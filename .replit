@@ -115,6 +115,10 @@ APP_PUBLIC_URL = "https://stepupapp.co"
 APP_PUBLIC_URL = "https://stepupapp.co"
 SUPABASE_TEST_PROJECT_REF = "ysvotyqqtyxjlmsoxutd"
 SUPABASE_TEST_URL = "https://ysvotyqqtyxjlmsoxutd.supabase.co"
+DISABLE_AUTH_BAN_SYNC = "1"
+DISABLE_DEV_STARTUP_SIDE_EFFECTS = "1"
+DISABLE_DOCUMENT_DELIVERY_RECOVERY = "1"
+EMAIL_DELIVERY_TEST_MODE = "1"
 
 [nix]
 channel = "stable-25_05"

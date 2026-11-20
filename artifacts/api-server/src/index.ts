@@ -7,6 +7,10 @@ initSentry();
 import { createClient } from "@supabase/supabase-js";
 import app from "./app";
 import { logger } from "./lib/logger";
+import {
+  isAuthBanSyncExplicitlyApproved,
+  shouldSkipDevelopmentStartupSideEffects,
+} from "./lib/auth-ban-sync-guard";
 import { runSyncAllProfiles } from "./routes/admin-subscription";
 import { resumeIncompleteGenerationJobs } from "./routes/smart-content";
 import { resumeDocumentDeliveries } from "./lib/document-deliveries";
@@ -37,9 +41,13 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 
+  const skipDevelopmentStartupSideEffects = shouldSkipDevelopmentStartupSideEffects(
+    process.env.NODE_ENV,
+    process.env.DISABLE_DEV_STARTUP_SIDE_EFFECTS,
+  );
   const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (supabaseUrl && serviceRoleKey) {
+  if (supabaseUrl && serviceRoleKey && !skipDevelopmentStartupSideEffects) {
     const admin = createClient(supabaseUrl, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
@@ -67,35 +75,43 @@ app.listen(port, (err) => {
       runDailyBriefingTick();
       setInterval(runDailyBriefingTick, 60_000).unref();
     }
+  } else if (skipDevelopmentStartupSideEffects) {
+    logger.info("Skipping development startup Supabase maintenance");
   }
 
-  // On startup, sync auth-ban flags for all profiles so existing blocked
-  // users (expired/cancelled) lose Supabase direct access even if they were
-  // set before this feature was deployed. Runs asynchronously; does not block
-  // request handling. Disposable browser-smoke servers share the isolated test
-  // project with integration tests, so their sync must not mutate those tests'
-  // users.
-  const disableAuthBanSync =
-    process.env.NODE_ENV !== "production" &&
-    process.env.DISABLE_AUTH_BAN_SYNC === "1";
-  if (disableAuthBanSync) {
-    logger.info("Skipping auth-ban sync for the isolated browser-smoke server");
-  } else {
+  // Fail closed: only sync when production explicitly approves the exact Live
+  // project. Development and test environments never update Supabase Auth bans.
+  const authBanSyncApproved = isAuthBanSyncExplicitlyApproved({
+    nodeEnv: process.env.NODE_ENV,
+    supabaseUrl,
+    productionApproval: process.env.AUTH_BAN_SYNC_PRODUCTION_APPROVED,
+    disabled: process.env.DISABLE_AUTH_BAN_SYNC,
+  });
+  if (authBanSyncApproved) {
     runSyncAllProfiles().catch((err) => {
       logger.warn({ err }, "startup sync-blocked-users failed (non-fatal)");
     });
     setInterval(() => {
       runSyncAllProfiles().catch((err) => logger.warn({ err }, "subscription sync failed"));
     }, 5 * 60_000).unref();
+  } else {
+    logger.info("Skipping auth-ban sync; production project approval is absent or invalid");
   }
-  resumeIncompleteGenerationJobs().catch((err) => {
-    logger.warn({ err }, "startup resume generation jobs failed (non-fatal)");
-  });
+
+  if (skipDevelopmentStartupSideEffects) {
+    logger.info("Skipping development startup generation-job recovery");
+  } else {
+    resumeIncompleteGenerationJobs().catch((err) => {
+      logger.warn({ err }, "startup resume generation jobs failed (non-fatal)");
+    });
+  }
   const disableDeliveryRecoveryForBrowserSmoke =
     process.env.NODE_ENV !== "production" &&
     process.env.EMAIL_DELIVERY_TEST_MODE === "1" &&
     process.env.DISABLE_DOCUMENT_DELIVERY_RECOVERY === "1";
-  if (!disableDeliveryRecoveryForBrowserSmoke) {
+  if (skipDevelopmentStartupSideEffects || disableDeliveryRecoveryForBrowserSmoke) {
+    logger.info("Skipping startup document-delivery recovery");
+  } else {
     resumeDocumentDeliveries().catch((err) => {
       logger.warn({ err }, "startup resume document deliveries failed (non-fatal)");
     });
