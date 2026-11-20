@@ -16,12 +16,12 @@ export function buildEmailBrandHeader(appOrigin = publicAppOrigin()): string {
         <td align="center" style="text-align:center;">
       <img
         src="${logoUrl}"
-        alt="StepUp logo"
+        alt="STEPUP logo"
         width="64"
         height="64"
         style="display:block;width:64px;height:64px;margin:0 auto 10px;border:0;border-radius:16px;"
       />
-      <div style="color:#0f172a;font-size:22px;font-weight:700;line-height:1.2;">StepUp</div>
+      <div style="color:#0f172a;font-size:22px;font-weight:700;line-height:1.2;">STEPUP</div>
         </td>
       </tr>
     </table>

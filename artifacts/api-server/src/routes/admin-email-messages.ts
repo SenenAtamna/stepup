@@ -672,7 +672,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const unsubscribeUrl = `${appOrigin}/email-unsubscribe#token=preview`;
       const supportWhatsAppUrl =
         "https://wa.me/972549397798?text=" +
-        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על StepUp");
+        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
       res.status(200).json({
         html: buildAdminEmailHtml(subject, content, {
           unsubscribeUrl,
@@ -722,7 +722,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         .digest("hex");
       const supportWhatsAppUrl =
         "https://wa.me/972549397798?text=" +
-        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על StepUp");
+        encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
       const response = await sendEmailViaProvider({
         method: "POST",
         headers: { "Idempotency-Key": `admin-email-test/${testKey}` },
@@ -1061,7 +1061,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             unsubscribeUrl = `${publicAppOrigin()}/email-unsubscribe#token=${token}`;
             supportWhatsAppUrl =
               "https://wa.me/972549397798?text=" +
-              encodeURIComponent("שלום, אשמח לקבל מידע נוסף על StepUp");
+              encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
             text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp.\nלהסרה מרשימת העדכונים: ${unsubscribeUrl}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
           }
 

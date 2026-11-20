@@ -18,6 +18,13 @@ function renderContent(content: string): string {
       const lines = block.split("\n").map((line) => line.trim()).filter(Boolean);
       if (lines.length === 0) return "";
 
+      if (lines.length === 1) {
+        const heading = /^(\d{1,2}\.)\s+(.+)$/.exec(lines[0]);
+        if (heading) {
+          return `<h2 dir="rtl" lang="he" style="margin:0 0 14px;text-align:right;direction:rtl;font-size:19px;line-height:1.5;color:#102a43;"><bdi dir="ltr" style="unicode-bidi:isolate;">${escapeHtml(heading[1])}</bdi> <span dir="rtl">${escapeHtml(heading[2])}</span></h2>`;
+        }
+      }
+
       const isList = lines.every((line) => /^[•*-]\s+/.test(line));
       if (isList) {
         const items = lines
@@ -45,15 +52,15 @@ export function buildAdminEmailHtml(
   const appOrigin = publicAppOrigin();
   const unsubscribeFooter = options.unsubscribeUrl
     ? `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
-        קיבלתם את העדכון כי בחרתם לקבל הודעות מ-StepUp.
+        קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.
         <a href="${escapeHtml(options.unsubscribeUrl)}" style="color:#0f766e;">להסרה מרשימת העדכונים</a>
       </p>`
     : `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
-        הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר להתעלם ממנה.
+        הכפתור יוביל אתכם לאפליקציית STEPUP. אם לא ביקשתם לקבל את ההודעה, אפשר להתעלם ממנה.
       </p>`;
   const supportLink = options.supportWhatsAppUrl
     ? `<p style="margin:0 0 22px;color:#334e68;font-size:14px;line-height:1.7;">
-        <a href="${escapeHtml(options.supportWhatsAppUrl)}" style="color:#0f766e;font-weight:bold;">לשאלות או להצעות לשיפור — דברו איתנו ב-WhatsApp</a>
+        <a href="${escapeHtml(options.supportWhatsAppUrl)}" style="color:#0f766e;font-weight:bold;">לשאלות או להצעות לשיפור — דברו איתנו ב-WhatsApp על STEPUP</a>
       </p>`
     : "";
 
@@ -74,8 +81,8 @@ export function buildAdminEmailHtml(
           <![endif]-->
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:620px;">
             <tr>
-              <td style="padding:28px 32px;background:#102a43;border-radius:16px 16px 0 0;text-align:right;">
-                <div style="margin-top:8px;color:#ffffff;font-size:24px;font-weight:bold;">כלים שעוזרים להתקדם</div>
+              <td dir="rtl" lang="he" style="box-sizing:border-box;width:100%;padding:24px 20px;background:#102a43;border-radius:16px 16px 0 0;text-align:right;direction:rtl;overflow-wrap:break-word;">
+                <div dir="rtl" lang="he" style="margin-top:8px;max-width:100%;color:#ffffff;font-size:22px;font-weight:bold;line-height:1.45;text-align:right;direction:rtl;white-space:normal;overflow-wrap:break-word;">כלים שעוזרים להתקדם</div>
               </td>
             </tr>
             <tr>
@@ -87,7 +94,7 @@ export function buildAdminEmailHtml(
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 26px;">
                   <tr>
                     <td align="center" bgcolor="#13b8a6" style="padding:14px 28px;border-radius:10px;background:#13b8a6;">
-                      <a href="${appOrigin}" style="display:block;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">כניסה ל-StepUp</a>
+                      <a href="${appOrigin}" style="display:block;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none;">כניסה ל-STEPUP</a>
                     </td>
                   </tr>
                 </table>
@@ -96,7 +103,7 @@ export function buildAdminEmailHtml(
             </tr>
             <tr>
               <td style="padding:18px 32px;background:#f7fafc;border-radius:0 0 16px 16px;text-align:center;color:#829ab1;font-size:12px;">
-                StepUp · מערכת עבודה מקצועית למטפלים
+                STEPUP · מערכת עבודה מקצועית למטפלים
               </td>
             </tr>
           </table>

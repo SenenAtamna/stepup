@@ -82,7 +82,7 @@ function expectOneStepUpLogo(html: string, appOrigin = "https://stepupapp.co") {
   const logos = [...html.matchAll(/<img\b[^>]*>/g)];
   expect(logos).toHaveLength(1);
   expect(logos[0][0]).toContain(`src="${appOrigin}/favicon.png"`);
-  expect(logos[0][0]).toContain('alt="StepUp logo"');
+  expect(logos[0][0]).toContain('alt="STEPUP logo"');
 }
 
 type Profile = {
@@ -1131,7 +1131,7 @@ describe("POST /admin/email-messages", () => {
         action: "preview",
         recipient_ids: [PROFILE_IDS.therapistA],
         subject: "עדכון קמפיין",
-        content: "שלום,\n\n• נקודה חשובה",
+        content: "שלום,\n\n1. סעיף ראשון\n\n• נקודה חשובה",
       }),
     });
     const json = await response.json();
@@ -1141,11 +1141,18 @@ describe("POST /admin/email-messages", () => {
     expect(json.html).toContain('<html lang="he" dir="rtl">');
     expect(json.html).toContain('<a href="https://stepupapp.co"');
     expectOneStepUpLogo(json.html);
+    expect(json.html).toContain("STEPUP");
+    expect(json.html).not.toContain("StepUp");
+    expect(json.html).toContain('dir="rtl" lang="he" style="margin:0 0 14px;text-align:right;direction:rtl;');
+    expect(json.html).toContain('<bdi dir="ltr" style="unicode-bidi:isolate;">1.</bdi>');
+    expect(json.html).toContain('overflow-wrap:break-word;">כלים שעוזרים להתקדם</div>');
+    expect(json.html).toContain("STEPUP · מערכת עבודה מקצועית למטפלים");
+    expect(json.html).not.toContain(">כניסה ל-StepUp<");
     expect(json.html).toContain(
       'href="https://stepupapp.co/email-unsubscribe#token=preview"',
     );
     expect(json.html).toContain(
-      'href="https://wa.me/972549397798?text=%D7%A9%D7%9C%D7%95%D7%9D%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A7%D7%91%D7%9C%20%D7%9E%D7%99%D7%93%D7%A2%20%D7%A0%D7%95%D7%A1%D7%A3%20%D7%A2%D7%9C%20StepUp"',
+      'href="https://wa.me/972549397798?text=%D7%A9%D7%9C%D7%95%D7%9D%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A7%D7%91%D7%9C%20%D7%9E%D7%99%D7%93%D7%A2%20%D7%A0%D7%95%D7%A1%D7%A3%20%D7%A2%D7%9C%20STEPUP"',
     );
     expect(json.html).toContain("עדכון קמפיין");
     expect(json.html).toContain("נקודה חשובה");

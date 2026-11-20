@@ -30,7 +30,7 @@ function assertEmailClientSafeMarkup(
 ) {
   const images = [...html.matchAll(/<img\b[^>]*>/gi)];
   expect(images, `${name} should contain exactly one logo`).toHaveLength(1);
-  expect(images[0][0]).toContain('alt="StepUp logo"');
+  expect(images[0][0]).toContain('alt="STEPUP logo"');
   expect(images[0][0]).toContain('width="64"');
   expect(images[0][0]).toContain('height="64"');
   expect(images[0][0]).toContain(`src="${logoOrigin}/favicon.png"`);
@@ -43,8 +43,8 @@ function assertEmailClientSafeMarkup(
   // A blocked remote image should still leave both useful alt text and a
   // visible text wordmark in the message.
   const withoutImages = html.replace(/<img\b[^>]*>/gi, "");
-  expect(withoutImages).toContain("StepUp");
-  expect(images[0][0]).toContain('alt="StepUp logo"');
+  expect(withoutImages).toContain("STEPUP");
+  expect(images[0][0]).toContain('alt="STEPUP logo"');
 }
 
 describe("StepUp email markup for common email clients", () => {

@@ -50,7 +50,7 @@ describe("AdminEmailDialog", () => {
         return {
           data: {
             eligible_count: 1,
-            html: '<img src="https://stepupapp.co/favicon.png" alt="StepUp logo"><a href="https://wa.me/972549397798">WhatsApp</a><a href="https://stepupapp.co/email-unsubscribe#token=preview">להסרה מרשימת העדכונים</a>',
+            html: '<img src="https://stepupapp.co/favicon.png" alt="STEPUP logo"><a href="https://wa.me/972549397798">WhatsApp</a><a href="https://stepupapp.co/email-unsubscribe#token=preview">להסרה מרשימת העדכונים</a>',
           },
           error: null,
         };
@@ -119,7 +119,7 @@ describe("AdminEmailDialog", () => {
         return {
           data: {
             eligible_count: 1,
-            html: '<img src="https://stepupapp.co/favicon.png" alt="StepUp logo"><a href="https://wa.me/972549397798">WhatsApp</a><a href="https://stepupapp.co/email-unsubscribe#token=preview">להסרה מרשימת העדכונים</a>',
+            html: '<img src="https://stepupapp.co/favicon.png" alt="STEPUP logo"><a href="https://wa.me/972549397798">WhatsApp</a><a href="https://stepupapp.co/email-unsubscribe#token=preview">להסרה מרשימת העדכונים</a>',
           },
           error: null,
         };
@@ -130,7 +130,7 @@ describe("AdminEmailDialog", () => {
     render(<AdminEmailDialog />);
     fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
     await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
-    expect(screen.getByAltText("לוגו StepUp").getAttribute("src")).toContain(
+    expect(screen.getByAltText("לוגו STEPUP").getAttribute("src")).toContain(
       "favicon.png",
     );
     fireEvent.click(
@@ -147,7 +147,7 @@ describe("AdminEmailDialog", () => {
       expect(screen.queryByText("מטפל ב")).toBeNull();
     });
     expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
-      "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",
+      "עדכונים חדשים ב-STEPUP: תמיכה מלאה בתח״י, תל״א משותפת ותפקיד גננת",
     );
     expect(screen.getByTestId("admin-email-preview-frame")).toBeTruthy();
 
@@ -157,7 +157,7 @@ describe("AdminEmailDialog", () => {
         "יישלח ל־1 משתמשים",
       );
       expect(screen.getByTestId("admin-email-preview-frame").getAttribute("srcdoc")).toContain(
-        "StepUp logo",
+        "STEPUP logo",
       );
     });
     fireEvent.click(screen.getByRole("button", { name: "שליחת עדכון ל־1" }));
@@ -177,7 +177,7 @@ describe("AdminEmailDialog", () => {
         marketing_confirmed: true,
         recipient_ids: ["recipient-a"],
         campaign_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-        subject: "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",
+        subject: "עדכונים חדשים ב-STEPUP: תמיכה מלאה בתח״י, תל״א משותפת ותפקיד גננת",
         content: expect.stringContaining("תוכנית חינוכית יחידנית"),
       }));
     });
@@ -199,7 +199,7 @@ describe("AdminEmailDialog", () => {
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", {
         action: "send_test",
-        subject: "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",
+        subject: "עדכונים חדשים ב-STEPUP: תמיכה מלאה בתח״י, תל״א משותפת ותפקיד גננת",
         content: expect.stringContaining("תוכנית חינוכית יחידנית"),
       });
     });
@@ -310,10 +310,10 @@ describe("AdminEmailDialog", () => {
       tone: "professional",
     });
     expect((screen.getByLabelText("נושא") as HTMLInputElement).value).toBe(
-      "ברוכים הבאים ל-StepUp",
+      "ברוכים הבאים ל-STEPUP",
     );
     expect((screen.getByLabelText("תוכן האימייל") as HTMLTextAreaElement).value).toContain(
-      "שמחים להזמין אתכם להשתמש ב-StepUp",
+      "שמחים להזמין אתכם להשתמש ב-STEPUP",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "שימוש בטיוטה" }));
@@ -372,8 +372,20 @@ describe("AdminEmailDialog", () => {
     await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
 
     const preview = screen.getByTestId("admin-email-preview");
-    expect(within(preview).getByText("ברוכים הבאים ל-StepUp")).toBeTruthy();
+    expect(within(preview).getByText("ברוכים הבאים ל-STEPUP")).toBeTruthy();
     expect(preview.textContent).toContain("לנהל את העבודה המקצועית בצורה מסודרת");
+    expect(preview.textContent).toContain("STEPUP");
+    expect(preview.textContent).not.toContain("StepUp");
+    const banner = preview.querySelector("div[dir='rtl'][lang='he']");
+    expect(banner?.getAttribute("style")).toContain("overflow-wrap: break-word");
+
+    fireEvent.change(screen.getByLabelText("תוכן האימייל"), {
+      target: { value: "1. סעיף ראשון" },
+    });
+    const sectionHeading = preview.querySelector("h3");
+    expect(sectionHeading?.getAttribute("dir")).toBe("rtl");
+    expect(sectionHeading?.style.textAlign).toBe("right");
+    expect(sectionHeading?.textContent).toContain("1. סעיף ראשון");
 
     const unsafeContent = '<img src="x" onerror="alert(1)">טקסט בטוח';
     fireEvent.change(screen.getByLabelText("נושא"), {

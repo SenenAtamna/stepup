@@ -102,14 +102,15 @@ const CAMPAIGN_FAILURE_LABELS: Record<string, string> = {
 
 type PreviewContentBlock =
   | { type: "paragraph"; lines: string[] }
-  | { type: "list"; items: string[] };
+  | { type: "list"; items: string[] }
+  | { type: "sectionHeading"; number: string; title: string };
 
 const DEFAULT_AI_LANGUAGE = "hebrew";
 const DEFAULT_AI_TONE = "professional";
-const DEFAULT_EMAIL_SUBJECT = "ברוכים הבאים ל-StepUp";
+const DEFAULT_EMAIL_SUBJECT = "ברוכים הבאים ל-STEPUP";
 const DEFAULT_EMAIL_CONTENT = `שלום,
 
-שמחים להזמין אתכם להשתמש ב-StepUp — מערכת שמרכזת במקום אחד את העבודה המקצועית, התיעוד והתוכניות שלכם.
+שמחים להזמין אתכם להשתמש ב-STEPUP — מערכת שמרכזת במקום אחד את העבודה המקצועית, התיעוד והתוכניות שלכם.
 
 באפליקציה תוכלו:
 • לנהל את העבודה המקצועית בצורה מסודרת
@@ -119,18 +120,34 @@ const DEFAULT_EMAIL_CONTENT = `שלום,
 נשמח לראותכם איתנו.
 
 בברכה,
-צוות StepUp`;
+צוות STEPUP`;
 const MARKETING_EMAIL_SUBJECT =
-  "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת";
-const MARKETING_EMAIL_CONTENT = `שלום,
+  "עדכונים חדשים ב-STEPUP: תמיכה מלאה בתח״י, תל״א משותפת ותפקיד גננת";
+const MARKETING_EMAIL_CONTENT = `שלום רב,
 
-שמחים לשתף ביכולות חדשות שנוספו ל-StepUp לעבודה חינוכית וטיפולית מסודרת:
+שמחים לעדכן על סדרת שדרוגים ויכולות חדשות שעלו לאוויר במערכת STEPUP, שנועדו להקל על עבודת הצוות החינוכי והטיפולי ולהפוך את בניית התוכניות האישיות למדויקת ומהירה יותר:
 
-• תח״י — תוכנית חינוכית יחידנית עם זיקה לתוכנית הכיתתית, מטרות מדידות, התאמות, הנחיות לצוות והפקת מסמך Word.
-• תל״א אישית ותל״א משותפת — שילוב תרומות הצוות, ניהול יעדים ותיעוד מפגשים והתקדמות.
-• תפקיד גננת — התאמת שאלונים ותצפיות לגן רגיל, לגן משלב ולחינוך מיוחד, כחלק משבעה מקצועות במערכת.
+1. תמיכה מלאה במסלול תח״י (תוכנית חינוכית יחידנית)
+התאמנו את המערכת לעבודה במסגרות שילוב וחינוך רגיל:
+• פרופיל תפקודי מאוחד וזיקה ברורה לתוכנית הלימודים הכיתתית.
+• הגדרת מטרות SMART עם 3 יעדים מדידים לכל מטרה, לצד התאמות, שינויים, חלופות והנחיית סייעת.
+• ייבוא קל ומהיר של תרומות ותצפיות שכבר מולאו על ידי הצוות ונתוני תרגול מהמאגר הפעיל.
+• ייצוא מסמך Word (DOCX) רשמי, מסודר ומוכן לחתימה בהתאם לדרישות משרד החינוך.
 
-היכנסו ל-StepUp כדי להכיר את העדכונים ולהמשיך לעבוד בדרך שמתאימה למסגרת שלכם.`;
+2. תל״א ותל״א משותפת (אקולוגית)
+שדרוג תהליך הבנייה המשותפת לצוותים רב-מקצועיים:
+• שילוב מובנה של תרומות הצוות, ניהול יעדים במאגר הפעיל ותיעוד שוטף של מפגשים והתקדמות לאורך השנה.
+
+3. הוספת תפקיד גננת (7 מקצועות במערכת)
+הרחבנו את ההתאמה האישית במערכת ל-7 מקצועות:
+• תמיכה ייעודית בתפקיד גננת עם הבחנה מותאמת בין גן רגיל, גן שילוב וחינוך מיוחד.
+• שאלונים ותצפיות המותאמים לסביבת הגן ולמסגרת החינוכית, והשתלבות מלאה בתל״א ובתח״י.
+
+מוזמנים להיכנס למערכת, להתנסות ביכולות החדשות ולשתף אותנו במשוב:
+https://stepupapp.co
+
+בברכה,
+צוות STEPUP`;
 
 function createCampaignUuid(): string {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -203,6 +220,17 @@ function previewContentBlocks(content: string): PreviewContentBlock[] {
         .map((line) => line.trim())
         .filter(Boolean);
       if (lines.length === 0) return null;
+
+      if (lines.length === 1) {
+        const heading = /^(\d{1,2}\.)\s+(.+)$/.exec(lines[0]);
+        if (heading) {
+          return {
+            type: "sectionHeading",
+            number: heading[1],
+            title: heading[2],
+          };
+        }
+      }
 
       if (lines.every((line) => /^[•*-]\s+/.test(line))) {
         return {
@@ -1137,7 +1165,7 @@ export function AdminEmailDialog() {
               placeholder="כתבו כאן הודעה מסודרת: פתיחה, גוף ההודעה, פרטים חשובים וסיום"
             />
             <p className="text-xs text-slate-500">
-              העיצוב הקבוע כולל RTL, לוגו StepUp וכפתור כניסה. אפשר לערוך כאן רק את הנושא והתוכן;
+              העיצוב הקבוע כולל RTL, לוגו STEPUP וכפתור כניסה. אפשר לערוך כאן רק את הנושא והתוכן;
               שורות ריקות ונקודות יישמרו בגוף האימייל.
               {marketingMode ? " קישור ההסרה וקישור WhatsApp לתמיכה יצורפו אוטומטית." : ""}
             </p>
@@ -1197,12 +1225,20 @@ export function AdminEmailDialog() {
               <div className="mx-auto max-w-[620px] overflow-hidden rounded-2xl">
                 <div
                   className="px-5 py-6 text-right sm:px-8"
-                  style={{ backgroundColor: "#102a43", borderRadius: "16px 16px 0 0" }}
+                  dir="rtl"
+                  lang="he"
+                  style={{
+                    backgroundColor: "#102a43",
+                    borderRadius: "16px 16px 0 0",
+                    direction: "rtl",
+                    textAlign: "right",
+                    overflowWrap: "break-word",
+                  }}
                 >
                   <div className="flex items-center gap-3">
                     <img
                       src={`${import.meta.env.BASE_URL}favicon.png`}
-                      alt="לוגו StepUp"
+                      alt="לוגו STEPUP"
                       width={48}
                       height={48}
                       className="h-12 w-12 rounded-xl"
@@ -1214,7 +1250,17 @@ export function AdminEmailDialog() {
                       STEPUP
                     </div>
                   </div>
-                  <div className="mt-2 text-xl font-bold text-white sm:text-2xl">
+                  <div
+                    dir="rtl"
+                    lang="he"
+                    className="mt-2 max-w-full break-words text-right text-xl font-bold leading-snug text-white sm:text-2xl"
+                    style={{
+                      direction: "rtl",
+                      textAlign: "right",
+                      whiteSpace: "normal",
+                      overflowWrap: "break-word",
+                    }}
+                  >
                     כלים שעוזרים להתקדם
                   </div>
                 </div>
@@ -1227,7 +1273,18 @@ export function AdminEmailDialog() {
                   </h2>
                   <div className="text-base" style={{ color: "#334e68" }}>
                     {previewBlocks.map((block, blockIndex) =>
-                      block.type === "list" ? (
+                      block.type === "sectionHeading" ? (
+                        <h3
+                          key={`heading-${blockIndex}`}
+                          dir="rtl"
+                          lang="he"
+                          className="mb-[14px] text-right text-lg font-bold leading-relaxed"
+                          style={{ color: "#102a43", direction: "rtl", textAlign: "right" }}
+                        >
+                          <bdi dir="ltr">{block.number}</bdi>{" "}
+                          <span dir="rtl">{block.title}</span>
+                        </h3>
+                      ) : block.type === "list" ? (
                         <ul
                           key={`list-${blockIndex}`}
                           className="mb-[18px] list-disc space-y-2 pr-[22px]"
@@ -1258,11 +1315,11 @@ export function AdminEmailDialog() {
                       className="inline-block rounded-[10px] px-7 py-3.5 text-base font-bold text-white no-underline"
                       style={{ backgroundColor: "#13b8a6" }}
                       >
-                      כניסה ל-StepUp
+                      כניסה ל-STEPUP
                     </a>
                   </div>
                   <p className="text-[13px] leading-relaxed" style={{ color: "#627d98" }}>
-                    הכפתור יוביל אתכם לאפליקציית StepUp. אם לא ביקשתם לקבל את ההודעה, אפשר
+                    הכפתור יוביל אתכם לאפליקציית STEPUP. אם לא ביקשתם לקבל את ההודעה, אפשר
                     להתעלם ממנה.
                   </p>
                 </div>
@@ -1274,7 +1331,7 @@ export function AdminEmailDialog() {
                     color: "#829ab1",
                   }}
                 >
-                  StepUp · מערכת עבודה מקצועית למטפלים
+                  STEPUP · מערכת עבודה מקצועית למטפלים
                 </div>
               </div>
             </div>
