@@ -131,26 +131,45 @@ export function WhatsNewEmailOptInPrompt({
           <li><strong>גננת:</strong> התאמה לעבודה בגן; שבעה מקצועות נתמכים במערכת.</li>
         </ul>
 
-        <p className="text-xs leading-5 text-slate-500">
-          אפשר לבחור לקבל במייל עדכונים על חידושים ויכולות ב-STEPUP. ההרשמה אינה חובה
-          ואפשר לבטל אותה בכל עת בהגדרות.
-        </p>
+        <section
+          aria-labelledby="whats-new-email-opt-in-title"
+          className="space-y-3 rounded-xl border border-primary/20 bg-primary/[0.05] p-4 text-right"
+          data-testid="whats-new-email-opt-in-choice"
+        >
+          <div className="flex items-start gap-3">
+            <span className="mt-0.5 rounded-full bg-white p-2 text-primary shadow-sm">
+              <Mail className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <div className="space-y-1">
+              <h3
+                id="whats-new-email-opt-in-title"
+                className="text-sm font-semibold text-slate-900"
+              >
+                רוצה לקבל עדכונים במייל?
+              </h3>
+              <p className="text-sm leading-6 text-slate-600">
+                ההרשמה לבחירתך, נפרדת לחלוטין מהודעות שירות ב-WhatsApp או ב-SMS,
+                ואפשר לבטל אותה בכל עת בהגדרות.
+              </p>
+            </div>
+          </div>
+        </section>
 
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button
             type="button"
-            className="min-h-11 flex-1 gap-2"
+            className="min-h-12 flex-1 gap-2"
             onClick={() => void optIn()}
             disabled={saving}
             data-testid="whats-new-email-opt-in"
           >
             <Mail className="h-4 w-4" aria-hidden="true" />
-            {saving ? "שומר…" : "כן, לקבל עדכונים במייל"}
+            {saving ? "שומר…" : "כן, אני מסכים/ה לקבל עדכונים במייל"}
           </Button>
           <Button
             type="button"
             variant="outline"
-            className="min-h-11 flex-1"
+            className="min-h-12 flex-1"
             onClick={dismiss}
             disabled={saving}
             data-testid="whats-new-email-dismiss"

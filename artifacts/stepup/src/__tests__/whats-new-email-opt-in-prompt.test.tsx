@@ -39,6 +39,9 @@ describe("WhatsNewEmailOptInPrompt", () => {
     expect(screen.getByText(/תח״י/)).toBeTruthy();
     expect(screen.getByText(/תל״א משותפת/)).toBeTruthy();
     expect(screen.getByText(/שבעה מקצועות/)).toBeTruthy();
+    expect(screen.getByTestId("whats-new-email-opt-in-choice")).toBeTruthy();
+    expect(screen.getByText(/נפרדת לחלוטין מהודעות שירות ב-WhatsApp או ב-SMS/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "כן, אני מסכים/ה לקבל עדכונים במייל" })).toBeTruthy();
     expect(invokeApi).toHaveBeenCalledWith(
       "email-marketing-preferences",
       {},

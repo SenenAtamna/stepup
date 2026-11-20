@@ -80,8 +80,9 @@ export function EmailMarketingPreferencesCard() {
         </h2>
       </div>
       <p className="text-sm leading-6 text-slate-600">
-        הרשמה זו היא לבחירתך ונפרדת מהודעות חשבון חיוניות. אם תבחר/י, נשלח מדי פעם
-        עדכונים על חידושים ויכולות ב-STEPUP. אפשר לבטל בכל עת.
+        ההרשמה לבחירתך ונפרדת מהודעות שירות ב-WhatsApp או ב-SMS ומהודעות חשבון
+        חיוניות. אם תבחר/י, נשלח מדי פעם עדכונים על חידושים ויכולות ב-STEPUP.
+        אפשר לבטל בכל עת.
       </p>
 
       {requiresAuth ? (

@@ -62,6 +62,7 @@ describe("EmailMarketingPreferencesCard", () => {
     expect(showSuccess).toHaveBeenCalledWith(
       "נרשמת לקבלת עדכונים במייל. אפשר לבטל זאת בכל עת.",
     );
+    expect(screen.getByText(/נפרדת מהודעות שירות ב-WhatsApp או ב-SMS/)).toBeTruthy();
   });
 
   it("asks visitors to sign in instead of exposing a preference control", async () => {
