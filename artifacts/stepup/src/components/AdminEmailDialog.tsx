@@ -486,6 +486,7 @@ export function AdminEmailDialog() {
   const sendEmail = async (
     recipientIds: string[] = [...selectedIds],
     previousResult?: SendResult,
+    marketingConfirmed = false,
   ) => {
     const trimmedSubject = previousResult?.subject ?? subject.trim();
     const trimmedContent = previousResult?.content ?? content.trim();
@@ -508,6 +509,10 @@ export function AdminEmailDialog() {
       setError("יש להמתין לאימות מספר הנמענים לפני השליחה.");
       return;
     }
+    if (campaignType === "marketing" && !marketingConfirmed) {
+      setError("יש לאשר במפורש את שליחת העדכון.");
+      return;
+    }
 
     setSending(true);
     setCampaignConfirmationOpen(false);
@@ -516,6 +521,9 @@ export function AdminEmailDialog() {
     const { data, error: apiError } = await invokeApi("admin/email-messages", {
       action: "send",
       campaign_type: campaignType,
+      ...(campaignType === "marketing"
+        ? { marketing_confirmed: marketingConfirmed }
+        : {}),
       ...(campaignId ? { campaign_id: campaignId } : {}),
       recipient_ids: recipientIds,
       subject: trimmedSubject,
@@ -602,7 +610,11 @@ export function AdminEmailDialog() {
       sendResult.campaign_type === "marketing"
         ? sendResult.results.map((recipient) => recipient.id)
         : failedIds;
-    void sendEmail(retryIds, sendResult);
+    void sendEmail(
+      retryIds,
+      sendResult,
+      sendResult.campaign_type === "marketing",
+    );
   };
 
   const sendTestEmail = async () => {
@@ -1203,7 +1215,7 @@ export function AdminEmailDialog() {
           <AlertDialogAction
             onClick={(event) => {
               event.preventDefault();
-              void sendEmail();
+              void sendEmail([...selectedIds], undefined, true);
             }}
             disabled={sending || !campaignPreviewIsCurrent || !campaignConfirmed}
           >

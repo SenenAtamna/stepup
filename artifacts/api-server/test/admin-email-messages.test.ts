@@ -214,6 +214,7 @@ const authUsers = [
 ];
 const emailTemplates: EmailTemplate[] = [];
 const subscribedProfileIds = new Set<string>();
+const invalidConsentProfileIds = new Set<string>();
 const campaignStates = new Map<
   string,
   { adminId: string; payloadHash: string; recipientCount: number; status: string; createdAt: number }
@@ -377,7 +378,9 @@ function fakeSupabase() {
             user_id,
             is_subscribed: true,
             consented_at: "2026-01-01T00:00:00Z",
-            consent_source: "profile_settings",
+            consent_source: invalidConsentProfileIds.has(user_id)
+              ? "   "
+              : "profile_settings",
           }));
         const chain = queryResult(makeRows([]));
         chain.eq = (column: string, value: unknown) => {
@@ -555,6 +558,7 @@ describe("POST /admin/email-messages", () => {
     campaignStates.clear();
     campaignRecipientStates.clear();
     unsubscribeAfterCampaignClaim.clear();
+    invalidConsentProfileIds.clear();
     subscribedProfileIds.clear();
     subscribedProfileIds.add(PROFILE_IDS.therapistA);
     subscribedProfileIds.add(PROFILE_IDS.therapistB);
@@ -898,6 +902,25 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(json)).not.toMatch(/qa\+test|unverified@|banned@|admin@/);
   });
 
+  it("excludes subscribed records without a meaningful consent source", async () => {
+    invalidConsentProfileIds.add(PROFILE_IDS.therapistA);
+    invalidConsentProfileIds.add(PROFILE_IDS.duplicateEmail);
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "marketing_recipients" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.recipients.map((recipient: { id: string }) => recipient.id)).toEqual([
+      PROFILE_IDS.therapistB,
+    ]);
+  });
+
   it("renders the exact campaign template and returns the currently eligible recipient count", async () => {
     const route = await startRoute();
     server = route.server;
@@ -916,6 +939,8 @@ describe("POST /admin/email-messages", () => {
 
     expect(response.status).toBe(200);
     expect(json.eligible_count).toBe(1);
+    expect(json.html).toContain('<html lang="he" dir="rtl">');
+    expect(json.html).toContain('<a href="https://stepupapp.co"');
     expectOneStepUpLogo(json.html);
     expect(json.html).toContain(
       'href="https://stepupapp.co/email-unsubscribe#token=preview"',
@@ -981,6 +1006,29 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(mocks.auditRows)).not.toContain("admin@clinic.org");
   });
 
+  it("requires explicit administrator confirmation before sending a marketing campaign", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send",
+        campaign_type: "marketing",
+        campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        recipient_ids: [PROFILE_IDS.therapistA],
+        subject: "עדכון חשוב",
+        content: "תוכן",
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(json.code).toBe("marketing_confirmation_required");
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
   it("does not send campaign duplicates when the same campaign id is retried", async () => {
     const route = await startRoute();
     server = route.server;
@@ -988,6 +1036,7 @@ describe("POST /admin/email-messages", () => {
       action: "send",
       campaign_type: "marketing",
       campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      marketing_confirmed: true,
       recipient_ids: [PROFILE_IDS.therapistA, PROFILE_IDS.therapistB],
       subject: "עדכון חשוב",
       content: "תוכן הודעת בדיקה",
@@ -1035,6 +1084,7 @@ describe("POST /admin/email-messages", () => {
       action: "send",
       campaign_type: "marketing",
       campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      marketing_confirmed: true,
       recipient_ids: [PROFILE_IDS.therapistA],
       subject: "עדכון חשוב",
       content: "תוכן",
@@ -1059,6 +1109,11 @@ describe("POST /admin/email-messages", () => {
       mocks.providerHeaders[1]["Idempotency-Key"],
     );
     expect(JSON.stringify(mocks.logPayloads)).not.toContain("a@clinic.org");
+    expect(JSON.stringify(mocks.auditRows)).not.toContain("a@clinic.org");
+    expect(mocks.auditRows.map((row) => row.details)).toEqual([
+      expect.objectContaining({ recipient_count: 1, sent_count: 0, failed_count: 1 }),
+      expect.objectContaining({ recipient_count: 1, sent_count: 1, failed_count: 0 }),
+    ]);
   });
 
   it("serializes concurrent requests for a campaign so a recipient is sent once", async () => {
@@ -1068,6 +1123,7 @@ describe("POST /admin/email-messages", () => {
       action: "send",
       campaign_type: "marketing",
       campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      marketing_confirmed: true,
       recipient_ids: [PROFILE_IDS.therapistA],
       subject: "עדכון חשוב",
       content: "תוכן",
@@ -1096,6 +1152,7 @@ describe("POST /admin/email-messages", () => {
           action: "send",
           campaign_type: "marketing",
           campaign_id: campaignId,
+          marketing_confirmed: true,
           recipient_ids: [PROFILE_IDS.therapistA],
           subject: "עדכון חשוב",
           content: "תוכן",
@@ -1137,6 +1194,7 @@ describe("POST /admin/email-messages", () => {
         action: "send",
         campaign_type: "marketing",
         campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        marketing_confirmed: true,
         recipient_ids: [PROFILE_IDS.therapistA],
         subject: "עדכון",
         content: "תוכן",

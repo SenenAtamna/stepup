@@ -438,6 +438,8 @@ describeIf("admin email templates end-to-end", () => {
       const blockedCampaign = await callTemplates(endpoint, admin!.token, {
         action: "send",
         campaign_type: "marketing",
+        campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        marketing_confirmed: true,
         recipient_ids: [therapist!.id],
         subject: "בדיקת הסכמה",
         content: "הודעת בדיקה",

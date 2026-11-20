@@ -171,6 +171,7 @@ describe("AdminEmailDialog", () => {
       expect(invokeApi).toHaveBeenCalledWith("admin/email-messages", expect.objectContaining({
         action: "send",
         campaign_type: "marketing",
+        marketing_confirmed: true,
         recipient_ids: ["recipient-a"],
         campaign_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         subject: "עדכונים חדשים ב-StepUp: תמיכה בתח״י, תל״א משותפת ותפקיד גננת",

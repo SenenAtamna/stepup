@@ -234,6 +234,15 @@ function isTestEmailAddress(email: string): boolean {
   );
 }
 
+function hasValidMarketingConsent(preference: {
+  consented_at?: string | null;
+  consent_source?: string | null;
+} | null | undefined): boolean {
+  if (!preference?.consented_at || !preference.consent_source?.trim()) return false;
+  const consentedAt = Date.parse(preference.consented_at);
+  return Number.isFinite(consentedAt) && consentedAt <= Date.now();
+}
+
 function isActiveVerifiedAuthUser(user: {
   email?: string | null;
   email_confirmed_at?: string | null;
@@ -299,7 +308,7 @@ async function getConsentedMarketingIds(
   if (error) throw error;
   return new Set(
     (data ?? [])
-      .filter((row) => row.consented_at && row.consent_source)
+      .filter((row) => hasValidMarketingConsent(row))
       .map((row) => row.user_id),
   );
 }
@@ -422,8 +431,7 @@ async function isMarketingRecipientStillEligible(
     isActiveVerifiedAuthUser(authData.user) &&
       authData.user?.email?.trim().toLowerCase() === recipient.email &&
       preference?.is_subscribed === true &&
-      preference.consented_at &&
-      preference.consent_source,
+      hasValidMarketingConsent(preference),
   );
 }
 
@@ -825,6 +833,13 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "מזהה הקמפיין חסר או אינו תקין" });
       return;
     }
+    if (campaignType === "marketing" && req.body?.marketing_confirmed !== true) {
+      res.status(400).json({
+        error: "יש לאשר במפורש את שליחת העדכון לפני השליחה",
+        code: "marketing_confirmation_required",
+      });
+      return;
+    }
 
     if (isEmailDeliveryDisabled()) {
       res.status(503).json({ error: "שליחת אימיילים מושבתת בסביבת הבדיקה" });
@@ -841,10 +856,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         : await loadSelectedRecipients(admin, recipientIds);
     const loadedIds = new Set(recipients.map((recipient) => recipient.id));
     if (recipientIds.some((id) => !loadedIds.has(id))) {
-      res.status(400).json({
+      res.status(campaignType === "marketing" ? 403 : 400).json({
         error:
           campaignType === "marketing"
-            ? "אחד או יותר מהנמענים אינם פעילים, מאומתים או רשומים לקבלת עדכונים"
+            ? "אחד או יותר מהנמענים אינם פעילים או מאומתים, או שלא בחרו לקבל עדכונים"
             : "אחד או יותר מהנמענים אינם זמינים לשליחת אימייל",
       });
       return;
