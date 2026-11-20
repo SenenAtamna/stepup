@@ -943,7 +943,7 @@ export function AdminEmailDialog() {
               </span>
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-3">
-              <div className="flex flex-col sm:flex-row gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <div className="relative flex-1">
                   <Search className="absolute right-3 top-2.5 w-4 h-4 text-slate-400" />
                   <Input
@@ -955,18 +955,26 @@ export function AdminEmailDialog() {
                     disabled={loadingRecipients || sending}
                   />
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={toggleFilteredRecipients}
-                  disabled={loadingRecipients || sending || filteredRecipients.length === 0}
-                >
-                  {filteredRecipients.length > 0 &&
-                  filteredRecipients.every((recipient) => selectedIds.has(recipient.id))
-                    ? "הסר בחירה"
-                    : "בחר תוצאות"}
-                </Button>
+                <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-white">
+                  <input
+                    type="checkbox"
+                    aria-label="סמן את כל הנמענים המוצגים"
+                    checked={
+                      filteredRecipients.length > 0 &&
+                      filteredRecipients.every((recipient) => selectedIds.has(recipient.id))
+                    }
+                    onChange={toggleFilteredRecipients}
+                    disabled={loadingRecipients || sending || filteredRecipients.length === 0}
+                    className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                  />
+                  <span>סמן את כל הנמענים המוצגים</span>
+                </label>
               </div>
+              {search.trim() ? (
+                <p className="text-xs text-slate-500">
+                  הסימון חל רק על הנמענים שמופיעים בתוצאות החיפוש.
+                </p>
+              ) : null}
 
               <div className="max-h-44 overflow-y-auto rounded-md border border-slate-200 bg-white sm:max-h-56">
                 {loadingRecipients ? (

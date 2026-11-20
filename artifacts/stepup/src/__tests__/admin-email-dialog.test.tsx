@@ -106,6 +106,24 @@ describe("AdminEmailDialog", () => {
     expect(showSuccess).toHaveBeenCalledWith("האימייל נשלח בהצלחה ל־1 מטפלים.");
   });
 
+  it("selects all visible search results without selecting hidden recipients", async () => {
+    render(<AdminEmailDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
+    await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
+
+    fireEvent.change(screen.getByLabelText("נמענים"), {
+      target: { value: "b@example.com" },
+    });
+    expect(screen.getByText("הסימון חל רק על הנמענים שמופיעים בתוצאות החיפוש.")).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "סמן את כל הנמענים המוצגים" }),
+    );
+    expect(screen.getByText("נבחרו 1")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("נמענים"), { target: { value: "" } });
+    expect(screen.getByText("נבחרו 1")).toBeTruthy();
+  });
+
   it("loads only opted-in recipients and marks the send as a marketing campaign", async () => {
     const optedInRecipient = recipients[0];
     invokeApi.mockImplementation(async (_route: string, body: { action: string }) => {
@@ -151,7 +169,9 @@ describe("AdminEmailDialog", () => {
     );
     expect(screen.getByTestId("admin-email-preview-frame")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "בחר תוצאות" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "סמן את כל הנמענים המוצגים" }),
+    );
     await waitFor(() => {
       expect(screen.getByTestId("campaign-recipient-count").textContent).toContain(
         "יישלח ל־1 משתמשים",
@@ -261,7 +281,9 @@ describe("AdminEmailDialog", () => {
     render(<AdminEmailDialog />);
     fireEvent.click(screen.getByRole("button", { name: "שליחת אימייל" }));
     await waitFor(() => expect(screen.getByText("מטפלת א")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "בחר תוצאות" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "סמן את כל הנמענים המוצגים" }),
+    );
     fireEvent.change(screen.getByLabelText("נושא"), { target: { value: "עדכון" } });
     fireEvent.change(screen.getByLabelText("תוכן האימייל"), { target: { value: "תוכן" } });
     fireEvent.click(screen.getByRole("button", { name: "שליחה ל־2" }));
