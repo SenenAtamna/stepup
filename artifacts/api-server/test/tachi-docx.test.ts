@@ -106,9 +106,9 @@ const input = (stage: string, extraValues: Record<string, unknown> = {}) => ({
   institutionalApprovedAt: "",
   teamMembers: [
     { id: managerId, name: "מנהלת הגן", role: "מנהל/ת המסגרת", isManager: true },
-    { id: classTeacherId, name: "מחנכת הגן", profession: "גננת" },
-    { id: inclusionTeacherId, name: "מורת שילוב", profession: "מורת שילוב" },
-    { id: therapistId, name: "מרפאה בעיסוק", profession: "ריפוי בעיסוק" },
+    { id: classTeacherId, name: "מחנכת הכיתה (א.ר.)", profession: "גננת" },
+    { id: inclusionTeacherId, name: "מורת שילוב (נ.ד.)", profession: "מורת שילוב" },
+    { id: therapistId, name: "קלינאית תקשורת (ל.מ.)", profession: "קלינאות תקשורת" },
   ],
 });
 
@@ -149,15 +149,17 @@ describe("official TACHI DOCX output", () => {
       "טיפול מוכלל בסביבת הלמידה",
       "לעודד יוזמה ולהפחית תיווך בהדרגה",
       "מנהלת הגן",
-      "מחנכת הגן",
+      "מחנכת הכיתה (א.ר.)",
       "מורת שילוב",
-      "מרפאה בעיסוק",
+      "קלינאית תקשורת (ל.מ.)",
       "הורה / אפוטרופוס",
       "הופק ע״י STEPUP",
     ]) expect(xml).toContain(text);
-    expect(xml).not.toContain("מחנכת / גננת · מחנכת הגן");
-    expect(xml).not.toContain("מורת שילוב · מורת שילוב");
-    expect(xml).toContain("צוות פרא־רפואי · מרפאה בעיסוק");
+    expect(xml).not.toContain("מחנכת / גננת · מחנכת הכיתה (א.ר.)");
+    expect(xml).not.toContain("מורת שילוב · מורת שילוב (נ.ד.)");
+    expect(xml).toContain("מחנכת הכיתה (א.ר.)");
+    expect(xml).toContain("מורת שילוב (נ.ד.)");
+    expect(xml).toContain("צוות פרא־רפואי · קלינאית תקשורת (ל.מ.)");
     expect(xml).not.toContain("תיאור מוקדם שאסור להציג");
   });
 
@@ -171,6 +173,18 @@ describe("official TACHI DOCX output", () => {
 
     expect(xml).toContain("דנה כהן");
     expect(xml).toContain("אבי כהן");
+    for (const parentName of ["דנה כהן", "אבי כהן"]) {
+      const nameIndex = xml.indexOf(parentName);
+      const rowStart = xml.lastIndexOf("<w:tr", nameIndex);
+      const rowEnd = xml.indexOf("</w:tr>", nameIndex);
+      const parentRow = xml.slice(rowStart, rowEnd);
+      const cellTexts = [...parentRow.matchAll(/<w:t(?:\s+[^>]*)?>(.*?)<\/w:t>/g)]
+        .map((match) => match[1]);
+      expect(cellTexts).toHaveLength(4);
+      expect(cellTexts[1]).toContain(parentName);
+      expect(cellTexts[2]).toContain("________");
+      expect(cellTexts[3]).toContain("________");
+    }
     expect(xml).not.toContain("נוסח המחשה");
     expect(xml).not.toContain("מידע המחשה");
     expect(xml).not.toContain("נתוני בדיקה");
