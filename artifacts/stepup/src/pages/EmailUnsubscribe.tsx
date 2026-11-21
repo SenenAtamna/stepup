@@ -9,7 +9,6 @@ type UnsubscribeState = "ready" | "submitting" | "done" | "invalid" | "error";
 export default function EmailUnsubscribe() {
   const [token, setToken] = useState("");
   const [state, setState] = useState<UnsubscribeState>("ready");
-
   useEffect(() => {
     const hash = window.location.hash.replace(/^#/, "");
     const value = new URLSearchParams(hash).get("token") ?? "";
@@ -52,7 +51,7 @@ export default function EmailUnsubscribe() {
         </div>
         <p className="mt-5 text-sm font-bold tracking-[0.18em] text-teal-700">STEPUP</p>
         <h1 className="mt-3 text-2xl font-bold text-slate-900">
-          {state === "done" ? "הוסרת מרשימת העדכונים" : "הסרה מעדכוני StepUp"}
+          {state === "done" ? "הוסרת מרשימת העדכונים" : "הסרה מעדכוני STEPUP"}
         </h1>
         {state === "done" ? (
           <p className="mt-3 leading-7 text-slate-600">
@@ -68,7 +67,7 @@ export default function EmailUnsubscribe() {
           </p>
         ) : (
           <p className="mt-3 leading-7 text-slate-600">
-            לחיצה על הכפתור תסיר אותך מעדכונים שיווקיים במייל. הדבר לא ישפיע על הודעות חשבון חיוניות.
+            לחיצה על הכפתור תסיר אותך מעדכונים במייל. אין צורך להתחבר לחשבון; הדבר לא ישפיע על הודעות חשבון חיוניות.
           </p>
         )}
 
@@ -79,7 +78,7 @@ export default function EmailUnsubscribe() {
             disabled={state === "submitting" || !token}
             className="mt-6 w-full"
           >
-            {state === "submitting" ? "מעדכן…" : "הסרה מעדכונים"}
+            {state === "submitting" ? "מעדכן…" : state === "error" ? "ניסיון הסרה נוסף" : "הסרה מעדכונים"}
           </Button>
         ) : null}
         {state === "invalid" || state === "done" ? (

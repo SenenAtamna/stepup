@@ -30,6 +30,7 @@ import { generatePDF } from '@/utils/pdf';
 import { supabase } from '@/lib/supabase';
 import { startBackgroundGeneration, resumePendingJob, getPendingJob, type GenerationStage } from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
+import { ClinicalWorkDisclaimer } from '@/components/ClinicalWorkDisclaimer';
 import { GOAL_BANK } from '@/utils/goal-bank';
 // Per-child smart defaults (last used template + instructions), kept locally.
 // Shared with the one-click תל"א flow in OnboardingWizard.
@@ -525,6 +526,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
               {profession ? ` בהתאם לתחום ${profession}` : ''}.
             </DialogDescription>
           </DialogHeader>
+          <ClinicalWorkDisclaimer />
 
           {step === 'setup' ? (
             <div className="space-y-4 md:space-y-6">

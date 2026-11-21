@@ -486,6 +486,7 @@ function ChildForm({ team, initial, enabledSettingTypes, onSave, onClose }: { te
     });
   };
   return <form onSubmit={submit}><div className="form-grid">
+    <p role="note" dir="rtl" data-testid="child-data-privacy-notice" style={{ gridColumn:'1 / -1', margin:0, padding:10, borderRadius:10, background:'hsl(var(--primary) / .06)', color:'hsl(var(--foreground))', fontSize:'.86rem', lineHeight:1.65 }}>לשמירה על פרטיות התלמיד בהתאם לחוק הגנת הפרטיות, מומלץ להזין ראשי תיבות או קוד מזהה בלבד (ללא שם מלא או מספר תעודת זהות).</p>
     <div><label className="field-label" htmlFor="child-name">שם מלא</label><input id="child-name" className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="למשל: דניאל ישראלי" required data-testid="input-child-name" /></div>
     <div><label className="field-label" htmlFor="child-age">גיל</label><input id="child-age" className="input" type="number" min="3" max="18" value={age} onChange={(event) => setAge(event.target.value)} data-testid="input-child-age" /></div>
     <div><label className="field-label" htmlFor="child-class">כיתה / קבוצה</label><input id="child-class" className="input" value={className} onChange={(event) => setClassName(event.target.value)} placeholder="למשל: ג׳2" required data-testid="input-child-class" /></div>

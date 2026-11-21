@@ -3191,11 +3191,13 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(profileId)
       || !iepPeriods.has(period)
       || rawGoalIds.length > 15
-      || rawGoalIds.some((goalId) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goalId))
+      || rawGoalIds.some((goalId: unknown) =>
+        typeof goalId !== "string"
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goalId))
     ) {
       return res.status(400).json({ error: "פרטי הכנת טיוטת התל״א אינם תקינים" });
     }
-    const goalIds = [...new Set(rawGoalIds)];
+    const goalIds = [...new Set(rawGoalIds as string[])];
     const { job, reused } = createOrganizationIepDraftJob({
       userId: auth.user.id,
       organizationId: auth.organizationId,

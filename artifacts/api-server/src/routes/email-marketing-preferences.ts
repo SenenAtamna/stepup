@@ -147,7 +147,9 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
 
 router.post("/email-marketing-unsubscribe", async (req, res): Promise<void> => {
   try {
-    const token = req.body?.token;
+    // The personal footer link uses the body token; RFC 8058 mail-client
+    // unsubscribe actions send the same token in the query string via POST.
+    const token = req.body?.token ?? req.query.token;
     if (
       typeof token !== "string" ||
       token.length < 32 ||

@@ -8,6 +8,7 @@ import {
   parseOptionalString,
 } from "../lib/admin-catalog";
 import {
+  buildOneClickUnsubscribeHeaders,
   isEmailDeliveryDisabled,
   sendEmailViaProvider,
 } from "../lib/email-delivery";
@@ -1541,6 +1542,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           }
 
           let unsubscribeUrl: string | undefined;
+          let oneClickUnsubscribeUrl: string | undefined;
           let supportWhatsAppUrl: string | undefined;
           let text = content;
 
@@ -1553,10 +1555,12 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             if (tokenError) throw tokenError;
 
             unsubscribeUrl = `${publicAppOrigin()}/email-unsubscribe#token=${token}`;
+            oneClickUnsubscribeUrl =
+              `${publicAppOrigin()}/api/email-marketing-unsubscribe?token=${encodeURIComponent(token)}`;
             supportWhatsAppUrl =
               "https://wa.me/972549397798?text=" +
               encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
-            text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים: ${unsubscribeUrl}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
+            text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}\nמפעיל השירות: STEPUP — ${publicAppOrigin()}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
           }
 
           const response = await sendEmailViaProvider({
@@ -1571,6 +1575,9 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
               to: [recipient.email],
               subject,
               text,
+              ...(oneClickUnsubscribeUrl
+                ? { headers: buildOneClickUnsubscribeHeaders(oneClickUnsubscribeUrl) }
+                : {}),
               html: buildAdminEmailHtml(subject, content, {
                 unsubscribeUrl,
                 supportWhatsAppUrl,

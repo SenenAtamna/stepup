@@ -17,6 +17,7 @@ import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { MetaTrackingPreferences } from "@/components/MetaTrackingConsent";
 import { EmailMarketingPreferencesCard } from "@/components/EmailMarketingPreferencesCard";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 type PrivacySection = {
   title: string;
@@ -142,6 +143,10 @@ const sections: PrivacySection[] = [
           קלינית, והמטפל/ת אחראי/ת לבדוק את התוצאה לפני שימוש או שיתוף. אין
           להכניס למערכת מידע שאינו נחוץ לתוצאה.
         </p>
+        <h3 className="pt-2 font-semibold text-slate-800">
+          תנאי שימוש בכלי AI ושקיפות לגבי התוצרים
+        </h3>
+        <ClinicalWorkDisclaimer />
       </>
     ),
   },

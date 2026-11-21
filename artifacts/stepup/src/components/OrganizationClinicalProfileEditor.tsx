@@ -29,6 +29,7 @@ import {
   type OrganizationClinicalProfileContent,
 } from "@/utils/organization-clinical-profile";
 import { showError, showSuccess } from "@/utils/toast";
+import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
 
 type Props = {
   childId: string;
@@ -231,6 +232,7 @@ export function OrganizationClinicalProfileEditor({
           </p>
         </CardHeader>
         <CardContent className="space-y-5">
+          <StudentDataPrivacyNotice />
           {!supportedProfession ? (
             <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-profile-profession-unavailable">
               לא ניתן לזהות מקצוע נתמך עבור המשתמש/ת. יש לעדכן את המקצוע בפרופיל לפני מילוי השאלון.

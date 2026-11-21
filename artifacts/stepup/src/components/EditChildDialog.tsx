@@ -21,6 +21,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child, YearlyGoal, ScheduleItem } from '@/lib/models';
+import { StudentDataPrivacyNotice } from '@/components/StudentDataPrivacyNotice';
 import GoalBankDialog from './GoalBankDialog';
 import GuidedQuestionnaire from './GuidedQuestionnaire';
 import ProfileGoalSuggestions from './ProfileGoalSuggestions';
@@ -244,6 +245,7 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="guided-profile-form w-full min-w-0 space-y-6 md:space-y-8">
+            <StudentDataPrivacyNotice />
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
                <div className="space-y-2 md:col-span-2">
                  <Label htmlFor="edit-child-name" className="flex items-center gap-1 text-xs md:text-sm">

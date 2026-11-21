@@ -20,7 +20,7 @@ describe("EmailUnsubscribe", () => {
     vi.clearAllMocks();
   });
 
-  it("posts the token only after the visitor clicks unsubscribe", async () => {
+  it("waits for an explicit click so link scanners cannot unsubscribe a recipient", async () => {
     const token = "A".repeat(43);
     window.history.replaceState(null, "", `/email-unsubscribe#token=${token}`);
     invokeApi.mockResolvedValue({ data: { success: true }, error: null });
@@ -34,7 +34,6 @@ describe("EmailUnsubscribe", () => {
     const button = await screen.findByRole("button", { name: "הסרה מעדכונים" });
     expect(invokeApi).not.toHaveBeenCalled();
     fireEvent.click(button);
-
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith(
         "email-marketing-unsubscribe",

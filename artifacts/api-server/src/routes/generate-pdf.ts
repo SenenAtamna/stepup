@@ -134,7 +134,7 @@ export function renderSessionPreparationWorksheetPdf(data: any): string {
           </div>`).join("")}
       </div>
       <p style="color: #64748b; text-align: center; border-top: 1px solid #e2e8f0; padding-top: 14px; margin-top: 40px; font-size: 11px; line-height: 1.6;">
-        תבנית עבודה קלינית מבית StepUp — מבוססת על עקרונות SMART ומודל אקולוגי לגיל הרך. מיועדת להתאמה אישית באחריות איש המקצוע המטפל.
+        התוכן המופק באמצעות כלי ה-AI של STEPUP נועד לשמש ככלי עזר מקצועי בלבד ואינו מחליף שיקול דעת פדגוגי או טיפולי של איש המקצוע. האחריות לבדיקת התוכן ואישורו הסופי חלה על המשתמש. הנתונים מעובדים לצורך הפקת המסמך בלבד ואינם משמשים לאימון מודלי בינה מלאכותית ציבוריים.
       </p>
     </div>
   `;

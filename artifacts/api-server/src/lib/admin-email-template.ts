@@ -53,7 +53,7 @@ export function buildAdminEmailHtml(
   const unsubscribeFooter = options.unsubscribeUrl
     ? `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
         קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.
-        <a href="${escapeHtml(options.unsubscribeUrl)}" style="color:#0f766e;">להסרה מרשימת העדכונים</a>
+        <a href="${escapeHtml(options.unsubscribeUrl)}" style="color:#0f766e;">להסרה מרשימת העדכונים ללא התחברות</a>
       </p>`
     : `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
         הכפתור יוביל אתכם לאפליקציית STEPUP. אם לא ביקשתם לקבל את ההודעה, אפשר להתעלם ממנה.
@@ -103,7 +103,8 @@ export function buildAdminEmailHtml(
             </tr>
             <tr>
               <td style="padding:18px 32px;background:#f7fafc;border-radius:0 0 16px 16px;text-align:center;color:#829ab1;font-size:12px;">
-                STEPUP · מערכת עבודה מקצועית למטפלים
+                <p style="margin:0 0 6px;">STEPUP — <a href="${escapeHtml(appOrigin)}" style="color:#486581;">${escapeHtml(appOrigin)}</a></p>
+                <p style="margin:0;">מערכת עבודה מקצועית למטפלים</p>
               </td>
             </tr>
           </table>

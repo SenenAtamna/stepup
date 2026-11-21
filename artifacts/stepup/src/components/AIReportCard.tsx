@@ -28,6 +28,7 @@ import type { DocumentDelivery } from "@/lib/smartContent";
 import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-delivery";
 import { ReportShareDialog } from "@/components/ReportShareDialog";
 import { normalizeAutismWording } from "@/utils/diagnosis";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 interface AIReportCardProps {
   report: AIReport;
@@ -604,6 +605,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
           <ScrollArea className="max-h-[400px]">
             {renderContent()}
           </ScrollArea>
+          <ClinicalWorkDisclaimer className="mt-3" />
           {!readOnly && !report.is_read && onMarkAsRead && (
             <Button
               variant="ghost"

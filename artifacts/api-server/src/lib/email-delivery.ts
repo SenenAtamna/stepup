@@ -22,6 +22,18 @@ type EmailProviderRequest = {
 };
 
 /**
+ * RFC 8058 one-click unsubscribe headers. Mail providers send a POST to this
+ * URL only after a user chooses their mail client's unsubscribe action; the
+ * endpoint must not mutate preferences on GET, which scanners may prefetch.
+ */
+export function buildOneClickUnsubscribeHeaders(url: string): Record<string, string> {
+  return {
+    "List-Unsubscribe": `<${url}>`,
+    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+  };
+}
+
+/**
  * Test-only opt-in for a test that replaces the connector with a local mock.
  * Keeping this separate from EMAIL_DELIVERY_DISABLED makes accidentally
  * re-enabling delivery fail instead of reaching the real provider.

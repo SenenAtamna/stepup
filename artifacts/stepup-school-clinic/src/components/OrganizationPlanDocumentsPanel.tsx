@@ -763,6 +763,14 @@ function PlanEditor({
   };
 
   return <form onSubmit={(event) => void save(event, "draft")} style={{ display: "grid", gap: 13 }}>
+    {type === "tachi_inclusion_plan" && <>
+      <aside role="note" aria-label="הנחיית פרטיות לתלמידים" data-testid="tachi-student-data-privacy-notice" dir="rtl" className="plan-info">
+        לשמירה על פרטיות התלמיד בהתאם לחוק הגנת הפרטיות, מומלץ להזין ראשי תיבות או קוד מזהה בלבד (ללא שם מלא או מספר תעודת זהות).
+      </aside>
+      <aside role="note" aria-label="שקיפות AI ואחריות מקצועית" data-testid="tachi-ai-transparency-disclaimer" dir="rtl" className="plan-info">
+        התוכן המופק באמצעות כלי ה-AI של STEPUP נועד לשמש ככלי עזר מקצועי בלבד ואינו מחליף שיקול דעת פדגוגי או טיפולי של איש המקצוע. האחריות לבדיקת התוכן ואישורו הסופי חלה על המשתמש. הנתונים מעובדים לצורך הפקת המסמך בלבד ואינם משמשים לאימון מודלי בינה מלאכותית ציבוריים.
+      </aside>
+    </>}
     <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
       <div>
         <h3 className="section-title" style={{ margin: 0, fontSize: "1.08rem" }}>{schema.title}</h3>

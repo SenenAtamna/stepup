@@ -19,6 +19,7 @@ import { invokeSmartContent } from "@/lib/smartContent";
 import { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
+import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
 import type { AgreedGoal } from "@/lib/agreed-goals";
 import { formatWorkedGoalIds, parseWorkedGoalIds, stripWorkedGoalMarker } from "@/lib/goal-progress";
 
@@ -274,6 +275,8 @@ const InitialObservationDialog = ({
             יצורף לטופס הפרופיל בעת בניית התל״א.
           </DialogDescription>
         </DialogHeader>
+
+        <StudentDataPrivacyNotice />
 
         <div className="space-y-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

@@ -18,7 +18,7 @@ describe("original visual worksheet templates", () => {
     expect(container.querySelector("svg")).toBeTruthy();
     expect(container.textContent).toContain("יצירה מקורית של StepUp");
     expect(container.textContent).toContain(
-      "תבנית עבודה קלינית מבית StepUp — מבוססת על עקרונות SMART ומודל אקולוגי לגיל הרך. מיועדת להתאמה אישית באחריות איש המקצוע המטפל.",
+      "התוכן המופק באמצעות כלי ה-AI של STEPUP נועד לשמש ככלי עזר מקצועי בלבד ואינו מחליף שיקול דעת פדגוגי או טיפולי של איש המקצוע. האחריות לבדיקת התוכן ואישורו הסופי חלה על המשתמש. הנתונים מעובדים לצורך הפקת המסמך בלבד ואינם משמשים לאימון מודלי בינה מלאכותית ציבוריים.",
     );
   });
 

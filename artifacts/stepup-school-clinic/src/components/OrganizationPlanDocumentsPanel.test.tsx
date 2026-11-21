@@ -208,6 +208,8 @@ describe("organization plan goal alignment", () => {
 
     fireEvent.click(await screen.findByTestId("tab-tachi-plan"));
     fireEvent.click(await screen.findByTestId("button-new-plan-document"));
+    expect(screen.getByTestId("tachi-student-data-privacy-notice").textContent).toContain("ראשי תיבות או קוד מזהה בלבד");
+    expect(screen.getByTestId("tachi-ai-transparency-disclaimer").textContent).toContain("אינו מחליף שיקול דעת פדגוגי או טיפולי");
     expect(screen.getAllByText("מוקדי כוח, חוזקות ומשאבים")).toHaveLength(6);
     expect(screen.getAllByText("מוקדים לחיזוק ותמיכה נדרשת")).toHaveLength(6);
 
@@ -304,6 +306,8 @@ describe("organization plan goal alignment", () => {
     fireEvent.click(screen.getByRole("button", { name: /תצוגה מקדימה/ }));
     const preview = await screen.findByRole("dialog", { name: "תצוגה מקדימה" });
     expect(within(preview).getByText("תצטרף למשחק קצר.")).toBeTruthy();
+    expect(within(preview).getByTestId("tachi-preview-privacy-notice").textContent).toContain("ללא שם מלא");
+    expect(within(preview).getByTestId("tachi-preview-ai-disclaimer").textContent).toContain("אינם משמשים לאימון");
     fireEvent.click(screen.getByRole("button", { name: "סגירת התצוגה" }));
 
     fireEvent.click(screen.getByRole("button", { name: /הורדת Word/ }));

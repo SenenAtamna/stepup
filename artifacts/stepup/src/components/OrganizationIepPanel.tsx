@@ -14,6 +14,8 @@ import GoalBankDialog from "@/components/GoalBankDialog";
 import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
 import type { EcoPlan, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -592,6 +594,8 @@ export function OrganizationIepPanel({
         )}
         {editing && (
           <div className="space-y-5" data-testid="organization-iep-editor">
+            <StudentDataPrivacyNotice />
+            <ClinicalWorkDisclaimer />
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="organization-iep-school-year">שנת לימודים</Label><Input id="organization-iep-school-year" value={schoolYear} onChange={(event) => setSchoolYear(event.target.value)} placeholder="2026–2027" required data-testid="input-organization-iep-school-year" /></div>
               <div className="space-y-2"><Label htmlFor="organization-iep-period">תקופה</Label><select id="organization-iep-period" value={period} onChange={(event) => setPeriod(event.target.value)} className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm" data-testid="select-organization-iep-period"><option>תחילת שנה</option><option>אמצע שנה</option><option>סוף שנה</option></select></div>

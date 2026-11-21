@@ -91,6 +91,9 @@ export function PlanDocumentPreview({
           <img src="/favicon.svg" alt="StepUp" />
           <span>StepUp</span>
         </header>
+        {type === "tachi_inclusion_plan" && <aside role="note" data-testid="tachi-preview-privacy-notice" dir="rtl" className="plan-preview-note">
+          מומלץ להשתמש בראשי תיבות או בקוד מזהה בלבד, ללא שם מלא או מספר תעודת זהות.
+        </aside>}
         <h1>{schema.title}</h1>
         <p className="plan-preview-purpose">{schema.purpose}</p>
         <div className="plan-preview-metadata">
@@ -142,7 +145,10 @@ export function PlanDocumentPreview({
             </p>}
           </section>;
         })}
-        <footer className="plan-preview-footer">המסמך מבוסס על מידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות.</footer>
+        <footer className="plan-preview-footer">
+          {type === "tachi_inclusion_plan" && <p role="note" data-testid="tachi-preview-ai-disclaimer" dir="rtl">התוכן המופק באמצעות כלי ה-AI של STEPUP נועד לשמש ככלי עזר מקצועי בלבד ואינו מחליף שיקול דעת פדגוגי או טיפולי של איש המקצוע. האחריות לבדיקת התוכן ואישורו הסופי חלה על המשתמש. הנתונים מעובדים לצורך הפקת המסמך בלבד ואינם משמשים לאימון מודלי בינה מלאכותית ציבוריים.</p>}
+          <p>המסמך מבוסס על מידע שנשמר במערכת. אין בו חתימה דיגיטלית או קביעה אוטומטית של זכאות.</p>
+        </footer>
       </article>
     </section>
   </div>;

@@ -37,6 +37,8 @@ import {
   type GoalRecommendation,
 } from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
+import { ClinicalWorkDisclaimer } from '@/components/ClinicalWorkDisclaimer';
+import { StudentDataPrivacyNotice } from '@/components/StudentDataPrivacyNotice';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
@@ -835,6 +837,8 @@ const OnboardingWizard = ({
               {step === 'review' && 'סקירת התל"א שנוצר. ניתן לצפות בו במלואו בכרטיסיית הניתוח החכם.'}
             </DialogDescription>
           </DialogHeader>
+          <StudentDataPrivacyNotice />
+          <ClinicalWorkDisclaimer />
 
           {/* Stepper */}
           <div className="flex items-center gap-2">

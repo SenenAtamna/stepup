@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
+import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
 import type { AgreedGoal } from "@/lib/agreed-goals";
 import { formatWorkedGoalIds, parseWorkedGoalIds, stripWorkedGoalMarker } from "@/lib/goal-progress";
 
@@ -140,6 +141,7 @@ export function OrganizationObservationDialog({
         </Button>
       </CardHeader>
       <CardContent className="space-y-4">
+        <StudentDataPrivacyNotice />
         {!canAdd && (
           <p className="rounded-lg border border-amber-200 bg-white/70 p-3 text-sm text-amber-900" data-testid="organization-observations-read-only">
             תיעוד תצפיות זמין רק למשתמשים שהוקצו לתיק או למנהל/ת עם הרשאה מתאימה.

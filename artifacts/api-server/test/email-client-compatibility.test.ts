@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildAdminEmailHtml } from "../src/lib/admin-email-template";
+import { buildOneClickUnsubscribeHeaders } from "../src/lib/email-delivery";
 import { buildChildShareEmail, buildReportShareEmail } from "../src/lib/child-sharing";
 import {
   buildDocumentDeliveryEmail,
@@ -91,5 +92,25 @@ describe("StepUp email markup for common email clients", () => {
       expect(html).toMatch(/<td\b[^>]*bgcolor="#(?:13b8a6|3b82f6)"/i);
       expect(html).toMatch(/<a\b[^>]*style="display:block;/i);
     }
+  });
+
+  it("shows the STEPUP service identity and a personal one-click unsubscribe link in marketing mail", () => {
+    const html = buildAdminEmailHtml(
+      "עדכון חשוב",
+      "תוכן הודעת בדיקה",
+      {
+        unsubscribeUrl: "https://stepup.example.com/email-unsubscribe#token=personal-token",
+      },
+    );
+    expect(html).toContain("STEPUP —");
+    expect(html).toContain('href="https://stepup.example.com"');
+    expect(html).toContain("להסרה מרשימת העדכונים ללא התחברות");
+    expect(html).toContain('href="https://stepup.example.com/email-unsubscribe#token=personal-token"');
+    expect(buildOneClickUnsubscribeHeaders(
+      "https://stepup.example.com/api/email-marketing-unsubscribe?token=personal-token",
+    )).toEqual({
+      "List-Unsubscribe": "<https://stepup.example.com/api/email-marketing-unsubscribe?token=personal-token>",
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
   });
 });
