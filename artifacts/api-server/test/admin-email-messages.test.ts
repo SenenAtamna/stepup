@@ -1124,6 +1124,127 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(json)).not.toContain("@clinic.org");
   });
 
+  it("keeps a partially failed draft locked to the same campaign until retry succeeds", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון STEPUP",
+      body: "שלום רב,\n\nעדכון חדש במערכת STEPUP.",
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.com>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    mocks.providerResponses.push(
+      { ok: false, status: 429, json: async () => ({ name: "rate_limit_exceeded" }) },
+      { ok: true, status: 200 },
+      { ok: true, status: 200 },
+    );
+    const route = await startRoute();
+    server = route.server;
+    const request = () =>
+      fetch(route.url, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          action: "send_draft",
+          draft_id: draftId,
+          campaign_id: campaignId,
+          marketing_confirmed: true,
+        }),
+      });
+
+    const firstResponse = await request();
+    const first = await firstResponse.json();
+    expect(firstResponse.status).toBe(200);
+    expect(first).toMatchObject({
+      sent: 1,
+      skipped: 0,
+      failed: 1,
+      processing: false,
+      draft_marked_sent: false,
+    });
+    expect(emailDraftRows[0]).toMatchObject({
+      status: "draft",
+      campaign_id: campaignId,
+    });
+
+    const retryResponse = await request();
+    const retry = await retryResponse.json();
+    expect(retryResponse.status).toBe(200);
+    expect(retry).toMatchObject({
+      sent: 2,
+      skipped: 0,
+      failed: 0,
+      draft_marked_sent: true,
+    });
+    expect(emailDraftRows[0].status).toBe("sent");
+    expect(mocks.providerAcceptedMessages).toHaveLength(2);
+    expect(mocks.providerAcceptedMessages.map((message) => message.idempotencyKey)).toEqual(
+      expect.arrayContaining([
+        `admin-email/${campaignId}/${createHash("sha256").update(PROFILE_IDS.therapistA).digest("hex")}`,
+        `admin-email/${campaignId}/${createHash("sha256").update(PROFILE_IDS.therapistB).digest("hex")}`,
+      ]),
+    );
+  });
+
+  it("releases a completed draft for editing when no message was sent", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון STEPUP",
+      body: "שלום רב,\n\nעדכון חדש במערכת STEPUP.",
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.com>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    unsubscribeAfterCampaignClaim.add(PROFILE_IDS.therapistA);
+    unsubscribeAfterCampaignClaim.add(PROFILE_IDS.therapistB);
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: campaignId,
+        marketing_confirmed: true,
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toMatchObject({
+      sent: 0,
+      skipped: 2,
+      failed: 0,
+      draft_marked_sent: false,
+      draft_released_for_edit: true,
+    });
+    expect(emailDraftRows[0]).toMatchObject({
+      status: "draft",
+      campaign_id: null,
+    });
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
   it("rejects non-admin callers before generating an AI draft", async () => {
     mocks.callerId = PROFILE_IDS.therapistA;
     const route = await startRoute();

@@ -57,9 +57,11 @@ type SendSummary = {
   sent: number;
   skipped: number;
   failed: number;
+  processing?: boolean;
   failure_codes?: Record<string, number>;
   skipped_reasons?: Record<string, number>;
   draft_marked_sent?: boolean;
+  draft_released_for_edit?: boolean;
 };
 
 type AdminEmailManagerProps = {
@@ -323,21 +325,29 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
         sent: Number(data?.sent ?? 0),
         skipped: Number(data?.skipped ?? 0),
         failed: Number(data?.failed ?? 0),
+        processing: data?.processing === true,
         failure_codes: data?.failure_codes ?? {},
         skipped_reasons: data?.skipped_reasons ?? {},
         draft_marked_sent: data?.draft_marked_sent,
+        draft_released_for_edit: data?.draft_released_for_edit,
       };
       setLastSend(result);
       setConfirmationOpen(false);
       setConfirmed(false);
-      setSelectedDraftId(null);
-      setSubject("");
-      setBody("");
+      if (result.draft_marked_sent) {
+        setSelectedDraftId(null);
+        setSubject("");
+        setBody("");
+      }
       await refresh();
       showSuccess(
-        result.failed > 0 || result.skipped > 0
+        result.draft_marked_sent
+          ? "העדכון נשלח לנמענים הזכאים."
+          : result.draft_released_for_edit
+            ? "לא נשלח מייל; הטיוטה נשארה זמינה לעריכה."
+            : result.failed > 0 || result.skipped > 0 || result.processing
           ? "ניסיון השליחה הסתיים; הפרטים מוצגים כאן ללא פרטי נמענים."
-          : "העדכון נשלח לנמענים הזכאים.",
+          : "הטיוטה נשארה פתוחה כי לא הושלמה שליחה.",
       );
     } catch (sendError) {
       setError(friendlyError(sendError, "שליחת העדכון נכשלה."));
@@ -456,8 +466,15 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                 </ul>
               )}
               {lastSend.draft_marked_sent === false && (
-                <p role="alert" className="mt-3 text-sm font-medium text-amber-900">
-                  השליחה הסתיימה, אך סטטוס הטיוטה לא עודכן. אין לנסות לשלוח אותה שוב לפני בדיקה.
+                <p
+                  role={lastSend.draft_released_for_edit ? "status" : "alert"}
+                  className="mt-3 text-sm font-medium text-amber-900"
+                >
+                  {lastSend.draft_released_for_edit
+                    ? "לא נשלח מייל. הטיוטה שוחררה לעריכה; שליחה עתידית תיפתח כניסיון חדש."
+                    : lastSend.processing
+                      ? "ניסיון השליחה עדיין בתהליך. הטיוטה נשארת משויכת לאותו קמפיין; המשיכו רק מאותה טיוטה."
+                      : "השליחה לא הושלמה לכל הנמענים. הטיוטה נשארת משויכת לאותו קמפיין; אפשר לנסות שוב מאותה טיוטה, בלי ליצור קמפיין חדש."}
                 </p>
               )}
             </section>

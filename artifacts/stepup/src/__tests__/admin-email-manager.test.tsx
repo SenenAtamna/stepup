@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  sendDraftResponses: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi: mocks.invokeApi }));
@@ -39,14 +40,19 @@ const summary = {
     over_limit: 0,
   },
 };
+let draftForApi: typeof draft | null = draft;
 
 describe("AdminEmailManager", () => {
   beforeEach(() => {
     mocks.invokeApi.mockReset();
     mocks.showError.mockReset();
     mocks.showSuccess.mockReset();
+    mocks.sendDraftResponses.length = 0;
+    draftForApi = { ...draft };
     mocks.invokeApi.mockImplementation(async (_route: string, body: Record<string, unknown>) => {
-      if (body.action === "drafts") return { data: { drafts: [draft] }, error: null };
+      if (body.action === "drafts") {
+        return { data: { drafts: draftForApi ? [draftForApi] : [] }, error: null };
+      }
       if (body.action === "marketing_summary") return { data: summary, error: null };
       if (body.action === "campaign_history") return { data: { campaigns: [] }, error: null };
       if (body.action === "update_draft") {
@@ -57,14 +63,25 @@ describe("AdminEmailManager", () => {
       }
       if (body.action === "preview_draft") return { data: { html: "<html>preview</html>", eligible_count: 3 }, error: null };
       if (body.action === "send_draft") {
+        const result = mocks.sendDraftResponses.shift() ?? {
+          sent: 2,
+          skipped: 1,
+          failed: 0,
+          failure_codes: {},
+          draft_marked_sent: true,
+        };
+        if (result.draft_marked_sent === true) {
+          draftForApi = null;
+        } else if (result.draft_released_for_edit === true) {
+          draftForApi = { ...draft, campaign_id: null };
+        } else {
+          draftForApi = {
+            ...draft,
+            campaign_id: String(body.campaign_id ?? draft.campaign_id),
+          };
+        }
         return {
-          data: {
-            sent: 2,
-            skipped: 1,
-            failed: 0,
-            failure_codes: {},
-            draft_marked_sent: true,
-          },
+          data: result,
           error: null,
         };
       }
@@ -154,6 +171,50 @@ describe("AdminEmailManager", () => {
     expect(sendCall?.[1]).not.toHaveProperty("recipient_ids");
     expect(await screen.findByLabelText("סיכום השליחה האחרונה")).toBeTruthy();
     expect(screen.getByText("נשלחו")).toBeTruthy();
+  });
+
+  it("keeps a failed draft selected and retries it with the same campaign id", async () => {
+    mocks.sendDraftResponses.push(
+      {
+        sent: 1,
+        skipped: 0,
+        failed: 1,
+        processing: false,
+        failure_codes: { provider_unavailable: 1 },
+        draft_marked_sent: false,
+      },
+      {
+        sent: 2,
+        skipped: 0,
+        failed: 0,
+        processing: false,
+        failure_codes: {},
+        draft_marked_sent: true,
+      },
+    );
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה." }));
+    fireEvent.click(screen.getByRole("button", { name: "שליחת העדכון" }));
+
+    await screen.findByText(/השליחה לא הושלמה לכל הנמענים/);
+    expect((screen.getByRole("textbox", { name: "נושא העדכון" }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה." }));
+    fireEvent.click(screen.getByRole("button", { name: "שליחת העדכון" }));
+    await waitFor(() =>
+      expect(mocks.invokeApi.mock.calls.filter(([, body]) => body.action === "send_draft")).toHaveLength(2),
+    );
+
+    const sendCalls = mocks.invokeApi.mock.calls
+      .filter(([, body]) => body.action === "send_draft")
+      .map(([, body]) => body.campaign_id);
+    expect(sendCalls[0]).toBeTruthy();
+    expect(sendCalls[1]).toBe(sendCalls[0]);
+    await waitFor(() => expect(screen.queryByLabelText("סיכום השליחה האחרונה")).toBeTruthy());
   });
 
   it("renders a non-modal HTML preview from the admin API", async () => {

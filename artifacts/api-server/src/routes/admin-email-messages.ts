@@ -668,6 +668,28 @@ async function markEmailDraftSent(
   return Boolean(data?.id);
 }
 
+async function releaseUnsentEmailDraft(
+  admin: SupabaseClient,
+  adminId: string,
+  draftId: string,
+  campaignId: string,
+): Promise<boolean> {
+  const { data, error } = await admin
+    .from("admin_email_campaign_drafts")
+    .update({
+      campaign_id: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", draftId)
+    .eq("admin_id", adminId)
+    .eq("campaign_id", campaignId)
+    .eq("status", "draft")
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  return Boolean(data?.id);
+}
+
 router.post("/admin/email-messages", async (req, res): Promise<void> => {
   try {
     const { admin, caller } = authClients(req.headers.authorization);
@@ -986,7 +1008,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       }
       const { data: campaign, error: campaignError } = await admin
         .from("admin_email_campaigns")
-        .select("campaign_id, status")
+        .select("campaign_id, status, sent_count, skipped_count, failed_count")
         .eq("campaign_id", campaignId)
         .eq("admin_id", gate.userId)
         .maybeSingle();
@@ -995,6 +1017,11 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         res.status(409).json({ error: "לא ניתן לסמן טיוטה לפני השלמת ניסיון השליחה" });
         return;
       }
+      const campaignSent = Number(campaign.sent_count ?? 0);
+      const campaignSkipped = Number(campaign.skipped_count ?? 0);
+      const campaignFailed = Number(campaign.failed_count ?? 0);
+      let draftMarkedSent = false;
+      let draftReleasedForEdit = false;
       const { data: draft } = await admin
         .from("admin_email_campaign_drafts")
         .select("subject, body, campaign_id")
@@ -1006,19 +1033,44 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         res.status(404).json({ error: "טיוטה לא נמצאה או שכבר סומנה" });
         return;
       }
-      const marked = await markEmailDraftSent(
-        admin,
-        gate.userId,
-        draftId!,
-        campaignId,
-        draft.subject,
-        draft.body,
-      );
-      if (!marked) {
-        res.status(409).json({ error: "לא ניתן לעדכן את סטטוס הטיוטה" });
+      if (campaignSent > 0 && campaignFailed === 0) {
+        draftMarkedSent = await markEmailDraftSent(
+          admin,
+          gate.userId,
+          draftId,
+          campaignId,
+          draft.subject,
+          draft.body,
+        );
+      } else if (campaignSent === 0 && campaignFailed === 0) {
+        // No recipient received a message. Release the draft so it can be
+        // edited and retried with a fresh campaign id.
+        draftReleasedForEdit = await releaseUnsentEmailDraft(
+          admin,
+          gate.userId,
+          draftId,
+          campaignId,
+        );
+      } else {
+        res.status(409).json({
+          error: "לא ניתן לסמן את הטיוטה כנשלחה כשנותרו כשלים בקמפיין",
+          code: "campaign_not_fully_sent",
+        });
         return;
       }
-      res.status(200).json({ success: true });
+      res.status(200).json({
+        success: true,
+        already_processed: true,
+        campaign_type: "marketing",
+        campaign_id: campaignId,
+        sent: campaignSent,
+        skipped: campaignSkipped,
+        failed: campaignFailed,
+        processing: false,
+        results: [],
+        draft_marked_sent: draftMarkedSent,
+        draft_released_for_edit: draftReleasedForEdit,
+      });
       return;
     }
 
@@ -1530,12 +1582,13 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             }
             recipientClaimed = true;
             if (!(await isMarketingRecipientStillEligible(admin, recipient))) {
-              await admin.rpc("finish_admin_email_campaign_recipient", {
+              const { error: finishSkippedError } = await admin.rpc("finish_admin_email_campaign_recipient", {
                 p_campaign_id: campaignId,
                 p_recipient_key: recipientKey,
                 p_status: "skipped",
                 p_failure_code: "not_eligible",
               });
+              if (finishSkippedError) throw finishSkippedError;
               recipientClaimed = false;
               return deliveryResult(recipient, false, "not_eligible", true);
             }
@@ -1599,12 +1652,13 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
               providerError,
             );
             if (campaignId && recipientKey && recipientClaimed) {
-              await admin.rpc("finish_admin_email_campaign_recipient", {
+              const { error: finishFailedError } = await admin.rpc("finish_admin_email_campaign_recipient", {
                 p_campaign_id: campaignId,
                 p_recipient_key: recipientKey,
                 p_status: "failed",
                 p_failure_code: failureCode,
               });
+              if (finishFailedError) throw finishFailedError;
               recipientClaimed = false;
             }
             req.log.warn(
@@ -1661,10 +1715,11 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       }
     }
 
-    const sent = results.filter((result) => result.sent).length;
-    const skipped = results.filter((result) => result.skipped).length;
-    const failed = results.filter((result) => !result.sent && !result.skipped).length;
+    const sentThisAttempt = results.filter((result) => result.sent).length;
+    const skippedThisAttempt = results.filter((result) => result.skipped).length;
+    const failedThisAttempt = results.filter((result) => !result.sent && !result.skipped).length;
     let campaignStatus: string | undefined;
+    let campaignCounts: { sent: number; skipped: number; failed: number } | null = null;
     if (campaignType === "marketing" && campaignId) {
       const { data: campaignSummary, error: summaryError } = await admin.rpc(
         "finish_admin_email_campaign",
@@ -1685,7 +1740,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         campaignSummary && typeof campaignSummary === "object"
           ? String((campaignSummary as Record<string, unknown>).status ?? "")
           : undefined;
+      if (campaignSummary && typeof campaignSummary === "object") {
+        const summary = campaignSummary as Record<string, unknown>;
+        campaignCounts = {
+          sent: Number(summary.sent ?? 0),
+          skipped: Number(summary.skipped ?? 0),
+          failed: Number(summary.failed ?? 0),
+        };
+      }
     }
+    const sent = campaignCounts?.sent ?? sentThisAttempt;
+    const skipped = campaignCounts?.skipped ?? skippedThisAttempt;
+    const failed = campaignCounts?.failed ?? failedThisAttempt;
     const failureCodes = results
       .filter((result) => !result.sent && !result.skipped && result.error)
       .reduce<Record<string, number>>((counts, result) => {
@@ -1701,26 +1767,48 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         return counts;
       }, {});
     let draftMarkedSent = false;
+    let draftReleasedForEdit = false;
     if (sendingDraft && draftId && campaignId) {
-      try {
-        draftMarkedSent = await markEmailDraftSent(
-          admin,
-          gate.userId,
-          draftId,
-          campaignId,
-          subject,
-          content,
-        );
-      } catch (error) {
-        req.log.warn(
-          {
-            errorCode:
-              error && typeof error === "object" && "code" in error
-                ? String((error as { code?: unknown }).code ?? "draft_status_failed")
-                : "draft_status_failed",
-          },
-          "[admin-email] sent draft status could not be updated",
-        );
+      if (campaignStatus === "completed" && sent > 0 && failed === 0) {
+        try {
+          draftMarkedSent = await markEmailDraftSent(
+            admin,
+            gate.userId,
+            draftId,
+            campaignId,
+            subject,
+            content,
+          );
+        } catch (error) {
+          req.log.warn(
+            {
+              errorCode:
+                error && typeof error === "object" && "code" in error
+                  ? String((error as { code?: unknown }).code ?? "draft_status_failed")
+                  : "draft_status_failed",
+            },
+            "[admin-email] sent draft status could not be updated",
+          );
+        }
+      } else if (campaignStatus === "completed" && sent === 0 && failed === 0) {
+        try {
+          draftReleasedForEdit = await releaseUnsentEmailDraft(
+            admin,
+            gate.userId,
+            draftId,
+            campaignId,
+          );
+        } catch (error) {
+          req.log.warn(
+            {
+              errorCode:
+                error && typeof error === "object" && "code" in error
+                  ? String((error as { code?: unknown }).code ?? "draft_release_failed")
+                  : "draft_release_failed",
+            },
+            "[admin-email] unsent draft could not be released for editing",
+          );
+        }
       }
     }
     const auditDetails = {
@@ -1761,6 +1849,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       skipped_reasons: skippedReasons,
       results: [],
       ...(sendingDraft ? { draft_marked_sent: draftMarkedSent } : {}),
+      ...(sendingDraft ? { draft_released_for_edit: draftReleasedForEdit } : {}),
     });
   } catch (err: any) {
     req.log.error(
