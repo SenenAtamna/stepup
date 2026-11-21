@@ -41,6 +41,7 @@ const PROFILE_IDS = {
   exampleAddress: "99999999-9999-4999-8999-999999999999",
   optedOut: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   noConsent: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  selectionExtra: "cccccccc-1111-4111-8111-cccccccccccc",
 } as const;
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -557,6 +558,10 @@ function fakeSupabase() {
             filters.push([column, value]);
             return chain;
           },
+          in: (column: string, values: unknown[]) => {
+            filters.push([column, values]);
+            return chain;
+          },
           order: () => chain,
           insert: (row: Record<string, unknown>) => {
             operation = "insert";
@@ -631,11 +636,19 @@ function fakeSupabase() {
             filters.push([column, value]);
             return chain;
           },
+          in: (column: string, values: unknown[]) => {
+            filters.push([column, values]);
+            return chain;
+          },
           order: () => chain,
           limit: () => chain,
           maybeSingle: async () => {
             const row = campaignHistoryRows.find((campaign) =>
-              filters.every(([column, value]) => campaign[column] === value),
+              filters.every(([column, value]) =>
+                Array.isArray(value)
+                  ? value.includes(campaign[column])
+                  : campaign[column] === value,
+              ),
             );
             if (!row) return { data: null, error: null };
             if (selectedFields) {
@@ -648,7 +661,11 @@ function fakeSupabase() {
           },
           then: (resolve: (result: { data: Record<string, unknown>[]; error: null }) => unknown) => {
             let rows = campaignHistoryRows.filter((row) =>
-              filters.every(([column, value]) => row[column] === value),
+              filters.every(([column, value]) =>
+                Array.isArray(value)
+                  ? value.includes(row[column])
+                  : row[column] === value,
+              ),
             );
             if (patch) {
               rows.forEach((row) => Object.assign(row, patch));
@@ -849,6 +866,14 @@ describe("POST /admin/email-messages", () => {
   afterEach(async () => {
     if (server) await stopServer(server);
     server = undefined;
+    const extraProfileIndex = profiles.findIndex(
+      (profile) => profile.id === PROFILE_IDS.selectionExtra,
+    );
+    if (extraProfileIndex >= 0) profiles.splice(extraProfileIndex, 1);
+    const extraAuthIndex = authUsers.findIndex(
+      (user) => user.id === PROFILE_IDS.selectionExtra,
+    );
+    if (extraAuthIndex >= 0) authUsers.splice(extraAuthIndex, 1);
     delete process.env.MAIL_FROM;
     delete process.env.APP_PUBLIC_URL;
     process.env.EMAIL_DELIVERY_DISABLED = "1";
@@ -990,6 +1015,40 @@ describe("POST /admin/email-messages", () => {
     expect(listed.drafts[0].id).toBe(created.draft.id);
     expect(JSON.stringify(listed)).not.toContain("@clinic.org");
     expect(JSON.stringify(listed)).not.toContain(PROFILE_IDS.therapistA);
+  });
+
+  it("restores only the locked recipient count for a draft campaign", async () => {
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    emailDraftRows.push({
+      id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון STEPUP",
+      body: "שלום רב,\n\nעדכון חדש במערכת STEPUP.",
+      status: "draft",
+      campaign_id: campaignId,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    campaignHistoryRows.push({
+      campaign_id: campaignId,
+      admin_id: PROFILE_IDS.admin,
+      recipient_count: 2,
+      status: "processing",
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "drafts" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.drafts[0].selected_recipient_count).toBe(2);
+    expect(JSON.stringify(json)).not.toContain("@");
+    expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.therapistA);
   });
 
   it("accepts valid Hebrew RTL copy with Hebrew quotes, bullets, the app URL and uppercase brand", async () => {
@@ -1175,6 +1234,143 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.providerRequests).toHaveLength(1);
     expect(mocks.providerRequests[0].to).toEqual(["b@clinic.org"]);
     expect(JSON.stringify(json)).not.toContain("@clinic.org");
+  });
+
+  it("sends a quantity-limited draft only to one consent-eligible recipient without exposing identities", async () => {
+    profiles.push({
+      id: PROFILE_IDS.selectionExtra,
+      full_name: "נמען נוסף",
+      email: "extra@clinic.org",
+      profession: "קלינאות תקשורת",
+      is_admin: false,
+    });
+    authUsers.push({
+      id: PROFILE_IDS.selectionExtra,
+      email: "extra@clinic.org",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
+      confirmed_at: "2026-01-01T00:00:00Z",
+      banned_until: null,
+      deleted_at: null,
+    });
+    subscribedProfileIds.add(PROFILE_IDS.selectionExtra);
+
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון STEPUP",
+      body: "שלום רב,\n\nעדכון חדש במערכת STEPUP.",
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.com>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    mocks.providerResponses.push({ ok: true, status: 200 });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: campaignId,
+        recipient_limit: 1,
+        marketing_confirmed: true,
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json).toMatchObject({
+      success: true,
+      sent: 1,
+      skipped: 0,
+      failed: 0,
+      draft_marked_sent: true,
+    });
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(["a@clinic.org", "b@clinic.org", "extra@clinic.org"]).toContain(
+      (mocks.providerRequests[0].to as string[])[0],
+    );
+    expect(campaignHistoryRows[0].recipient_count).toBe(1);
+    expect(JSON.stringify(json)).not.toContain("@");
+    expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.selectionExtra);
+  });
+
+  it("rejects an invalid recipient limit before sending", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון STEPUP",
+      body: "שלום רב,\n\nעדכון חדש במערכת STEPUP.",
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        recipient_limit: 101,
+        marketing_confirmed: true,
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
+  it("does not allow changing a recipient limit after a campaign attempt begins", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון STEPUP",
+      body: "שלום רב,\n\nעדכון חדש במערכת STEPUP.",
+      status: "draft",
+      campaign_id: campaignId,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    campaignHistoryRows.push({
+      campaign_id: campaignId,
+      admin_id: PROFILE_IDS.admin,
+      recipient_count: 1,
+      status: "partial",
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: campaignId,
+        recipient_limit: 2,
+        marketing_confirmed: true,
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(json.code).toBe("campaign_recipient_limit_locked");
+    expect(mocks.providerRequests).toHaveLength(0);
   });
 
   it("keeps a partially failed draft locked to the same campaign until retry succeeds", async () => {

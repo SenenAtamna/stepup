@@ -148,6 +148,19 @@ function parseRecipientIds(value: unknown): string[] | null {
   return ids;
 }
 
+function parseRecipientLimit(value: unknown): number | null | undefined {
+  if (value === undefined || value === null) return null;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_RECIPIENTS
+  ) {
+    return undefined;
+  }
+  return value;
+}
+
 function parseEmailDraftId(value: unknown): string | null {
   return typeof value === "string" && UUID_PATTERN.test(value.trim())
     ? value.trim().toLowerCase()
@@ -380,6 +393,12 @@ async function filterEligibleMarketingRecipients(
       }
       return true;
     })
+    .map((recipient) => ({
+      recipient,
+      selectionRank: createHash("sha256").update(recipient.id).digest("hex"),
+    }))
+    .sort((left, right) => left.selectionRank.localeCompare(right.selectionRank))
+    .map(({ recipient }) => recipient)
     .slice(0, MAX_RECIPIENTS);
 }
 
@@ -389,10 +408,7 @@ async function loadMarketingRecipients(
   const consentedIds = await getConsentedMarketingIds(admin);
   if (consentedIds.size === 0) return [];
   const recipients = await loadSelectedRecipients(admin, [...consentedIds]);
-  return (await filterEligibleMarketingRecipients(admin, recipients, consentedIds))
-    .sort((left, right) =>
-      (left.full_name ?? left.email).localeCompare(right.full_name ?? right.email, "he"),
-    );
+  return filterEligibleMarketingRecipients(admin, recipients, consentedIds);
 }
 
 type MarketingRecipientSummary = {
@@ -861,8 +877,36 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         .order("updated_at", { ascending: false })
         .limit(100);
       if (error) throw error;
+      const drafts = data ?? [];
+      const campaignIds = [
+        ...new Set(
+          drafts
+            .map((draft) => parseCampaignId(draft.campaign_id))
+            .filter((campaignId): campaignId is string => Boolean(campaignId)),
+        ),
+      ];
+      const recipientCountsByCampaign = new Map<string, number>();
+      if (campaignIds.length > 0) {
+        const { data: campaigns, error: campaignsError } = await admin
+          .from("admin_email_campaigns")
+          .select("campaign_id, recipient_count")
+          .eq("admin_id", gate.userId)
+          .in("campaign_id", campaignIds);
+        if (campaignsError) throw campaignsError;
+        for (const campaign of campaigns ?? []) {
+          recipientCountsByCampaign.set(
+            campaign.campaign_id,
+            Number(campaign.recipient_count),
+          );
+        }
+      }
       res.status(200).set("Cache-Control", "no-store").json({
-        drafts: data ?? [],
+        drafts: drafts.map((draft) => ({
+          ...draft,
+          selected_recipient_count: draft.campaign_id
+            ? recipientCountsByCampaign.get(draft.campaign_id) ?? null
+            : null,
+        })),
       });
       return;
     }
@@ -1283,6 +1327,19 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "פעולה לא מוכרת" });
       return;
     }
+    const requestedRecipientLimit = sendingDraft
+      ? parseRecipientLimit(req.body?.recipient_limit)
+      : null;
+    if (
+      sendingDraft &&
+      req.body?.recipient_limit !== undefined &&
+      requestedRecipientLimit === undefined
+    ) {
+      res.status(400).json({
+        error: `יש לבחור כמות שלמה בין 1 ל־${MAX_RECIPIENTS}, או את כל הזכאים`,
+      });
+      return;
+    }
 
     const draftId = sendingDraft ? parseEmailDraftId(req.body?.draft_id) : null;
     if (sendingDraft && !draftId) {
@@ -1378,6 +1435,38 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "מזהה הקמפיין חסר או אינו תקין" });
       return;
     }
+    let recipientLimit = requestedRecipientLimit ?? null;
+    if (sendingDraft && campaignId) {
+      const { data: existingCampaign, error: existingCampaignError } = await admin
+        .from("admin_email_campaigns")
+        .select("recipient_count")
+        .eq("campaign_id", campaignId)
+        .eq("admin_id", gate.userId)
+        .maybeSingle();
+      if (existingCampaignError) throw existingCampaignError;
+      if (existingCampaign) {
+        const lockedRecipientCount = Number(existingCampaign.recipient_count);
+        if (
+          !Number.isInteger(lockedRecipientCount) ||
+          lockedRecipientCount < 1 ||
+          lockedRecipientCount > MAX_RECIPIENTS
+        ) {
+          res.status(503).json({
+            error: "לא ניתן לאמת את כמות הנמענים של ניסיון השליחה הקודם",
+            code: "campaign_recipient_count_unavailable",
+          });
+          return;
+        }
+        if (recipientLimit !== null && recipientLimit !== lockedRecipientCount) {
+          res.status(409).json({
+            error: "כמות הנמענים נעולה לפי ניסיון השליחה הקודם",
+            code: "campaign_recipient_limit_locked",
+          });
+          return;
+        }
+        recipientLimit = lockedRecipientCount;
+      }
+    }
     if (campaignType === "marketing" && req.body?.marketing_confirmed !== true) {
       res.status(400).json({
         error: "יש לאשר במפורש את שליחת העדכון לפני השליחה",
@@ -1395,12 +1484,23 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    const recipients =
+    let recipients =
       sendingDraft
         ? await loadMarketingRecipients(admin)
         : campaignType === "marketing"
           ? await loadEligibleMarketingRecipientsByIds(admin, recipientIds!)
           : await loadSelectedRecipients(admin, recipientIds!);
+    if (sendingDraft && recipientLimit !== null) {
+      if (recipients.length < recipientLimit) {
+        res.status(409).json({
+          error:
+            "מספר הזכאים השתנה מאז בחירת הכמות. לא נשלח עדכון; רעננו את רשימת הנמענים ובדקו מחדש.",
+          code: "eligible_recipient_count_changed",
+        });
+        return;
+      }
+      recipients = recipients.slice(0, recipientLimit);
+    }
     if (sendingDraft) recipientIds = recipients.map((recipient) => recipient.id);
     if (sendingDraft && recipients.length === 0) {
       res.status(409).json({

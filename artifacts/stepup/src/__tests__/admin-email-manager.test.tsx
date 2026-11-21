@@ -40,7 +40,10 @@ const summary = {
     over_limit: 0,
   },
 };
-type DraftFixture = Omit<typeof draft, "campaign_id"> & { campaign_id: string | null };
+type DraftFixture = Omit<typeof draft, "campaign_id"> & {
+  campaign_id: string | null;
+  selected_recipient_count?: number | null;
+};
 let draftForApi: DraftFixture | null = draft;
 
 describe("AdminEmailManager", () => {
@@ -179,6 +182,59 @@ describe("AdminEmailManager", () => {
     expect(sendCall?.[1]).not.toHaveProperty("recipient_ids");
     expect(await screen.findByLabelText("סיכום השליחה האחרונה")).toBeTruthy();
     expect(screen.getByText("נשלחו")).toBeTruthy();
+  });
+
+  it("lets the admin limit the audience without showing recipient identities", async () => {
+    mocks.sendDraftResponses.push({
+      sent: 1,
+      skipped: 0,
+      failed: 0,
+      failure_codes: {},
+      draft_marked_sent: true,
+    });
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    fireEvent.click(screen.getByRole("radio", { name: "הגבלת כמות" }));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "מספר נמענים" }), {
+      target: { value: "1" },
+    });
+
+    expect(screen.getByText(/ניתן להגביל את הכמות בלי לחשוף שמות או כתובות/)).toBeTruthy();
+    expect(screen.queryByText(/@/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־1 זכאים" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה.",
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "שליחת העדכון" }));
+
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({
+          action: "send_draft",
+          draft_id: draft.id,
+          recipient_limit: 1,
+          marketing_confirmed: true,
+        }),
+      ),
+    );
+  });
+
+  it("restores and locks the audience count for an existing campaign retry", async () => {
+    draftForApi = {
+      ...draft,
+      campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      selected_recipient_count: 1,
+    };
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+
+    const quantityInput = screen.getByRole("spinbutton", { name: "מספר נמענים" });
+    expect((quantityInput as HTMLInputElement).value).toBe("1");
+    expect((quantityInput as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "הכנת שליחה ל־1 זכאים" })).toBeTruthy();
   });
 
   it("keeps a failed draft selected and retries it with the same campaign id", async () => {

@@ -25,6 +25,7 @@ type CampaignDraft = {
   status: "draft";
   created_via: "admin_ui" | "cli";
   campaign_id: string | null;
+  selected_recipient_count?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -144,6 +145,7 @@ function createCampaignId(): string {
 export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   const [drafts, setDrafts] = useState<CampaignDraft[]>([]);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
+  const [recipientLimit, setRecipientLimit] = useState<number | null>(null);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [summary, setSummary] = useState<MarketingSummary>(EMPTY_SUMMARY);
@@ -194,12 +196,19 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   }, [refresh]);
 
   const selectedDraft = drafts.find((draft) => draft.id === selectedDraftId) ?? null;
+  const selectedRecipientCount = recipientLimit ?? summary.eligible_count;
+  const recipientLimitIsValid =
+    Number.isInteger(selectedRecipientCount) &&
+    selectedRecipientCount > 0 &&
+    selectedRecipientCount <= summary.eligible_count;
+  const audienceSelectionLocked =
+    Boolean(selectedDraft?.campaign_id) || sending || saving;
   const canSave = Boolean(subject.trim() && body.trim());
   const canSend = Boolean(
     selectedDraftId &&
       subject.trim() &&
       body.trim() &&
-      summary.eligible_count > 0 &&
+      recipientLimitIsValid &&
       !sending &&
       !saving,
   );
@@ -211,17 +220,24 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setConfirmed(false);
     if (!checked) {
       setSelectedDraftId(null);
+      setRecipientLimit(null);
       setSubject("");
       setBody("");
       return;
     }
     setSelectedDraftId(draft.id);
+    setRecipientLimit(
+      draft.campaign_id && Number.isInteger(draft.selected_recipient_count)
+        ? Number(draft.selected_recipient_count)
+        : null,
+    );
     setSubject(draft.subject);
     setBody(draft.body);
   };
 
   const startNewDraft = () => {
     setSelectedDraftId(null);
+    setRecipientLimit(null);
     setSubject("");
     setBody("");
     setPreviewHtml("");
@@ -266,6 +282,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
         draft_id: selectedDraftId,
       });
       setSelectedDraftId(null);
+      setRecipientLimit(null);
       setSubject("");
       setBody("");
       setPreviewHtml("");
@@ -320,6 +337,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
         subject: subject.trim(),
         content: body.trim(),
         marketing_confirmed: true,
+        ...(recipientLimit !== null ? { recipient_limit: recipientLimit } : {}),
       });
       const result: SendSummary = {
         sent: Number(data?.sent ?? 0),
@@ -336,6 +354,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
       setConfirmed(false);
       if (result.draft_marked_sent) {
         setSelectedDraftId(null);
+        setRecipientLimit(null);
         setSubject("");
         setBody("");
       }
@@ -588,6 +607,79 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     הטיוטה תיבדק לפני שליחה. יש להשתמש בשם STEPUP באותיות גדולות, והמערכת תוסיף
                     קישור אישי להסרה בסוף כל הודעה.
                   </p>
+                  {selectedDraftId && (
+                    <fieldset
+                      className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+                      disabled={audienceSelectionLocked}
+                    >
+                      <legend className="px-1 text-sm font-semibold text-slate-900">
+                        בחירת קהל השליחה
+                      </legend>
+                      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
+                        <input
+                          type="radio"
+                          name="recipient-selection"
+                          checked={recipientLimit === null}
+                          onChange={() => {
+                            setRecipientLimit(null);
+                            setConfirmationOpen(false);
+                            setConfirmed(false);
+                          }}
+                          className="mt-1 h-5 w-5 shrink-0 accent-blue-700"
+                          aria-label="כל הזכאים"
+                          disabled={audienceSelectionLocked}
+                        />
+                        <span>כל הזכאים לשליחה ({summary.eligible_count})</span>
+                      </label>
+                      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
+                        <input
+                          type="radio"
+                          name="recipient-selection"
+                          checked={recipientLimit !== null}
+                          onChange={() => {
+                            setRecipientLimit(Math.min(10, summary.eligible_count || 1));
+                            setConfirmationOpen(false);
+                            setConfirmed(false);
+                          }}
+                          className="mt-1 h-5 w-5 shrink-0 accent-blue-700"
+                          aria-label="הגבלת כמות"
+                          disabled={audienceSelectionLocked}
+                        />
+                        <span>הגבלת הכמות</span>
+                      </label>
+                      {recipientLimit !== null && (
+                        <label className="block max-w-xs space-y-1.5 text-sm font-medium text-slate-800">
+                          מספר נמענים
+                          <Input
+                            type="number"
+                            min={1}
+                            max={summary.eligible_count}
+                            step={1}
+                            value={recipientLimit || ""}
+                            onChange={(event) => {
+                              const value = event.target.value;
+                              setRecipientLimit(value === "" ? 0 : Number(value));
+                              setConfirmationOpen(false);
+                              setConfirmed(false);
+                            }}
+                            className="min-h-11 text-base"
+                            aria-label="מספר נמענים"
+                            disabled={audienceSelectionLocked}
+                          />
+                        </label>
+                      )}
+                      <p className="text-xs leading-5 text-slate-600">
+                        ניתן להגביל את הכמות בלי לחשוף שמות או כתובות. השרת בוחר את תת-הקבוצה רק
+                        מתוך זכאים שאומתה עבורם הסכמה פעילה.
+                      </p>
+                      {selectedDraft?.campaign_id && !recipientLimitIsValid && (
+                        <p role="alert" className="text-sm text-amber-900">
+                          מספר הזכאים הפעילים השתנה מאז ניסיון השליחה. רעננו ובדקו את הקהל לפני
+                          ניסיון נוסף.
+                        </p>
+                      )}
+                    </fieldset>
+                  )}
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     <Button type="button" onClick={() => void saveDraft()} disabled={!canSave || saving || Boolean(selectedDraft?.campaign_id)} className="gap-2">
                       {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
@@ -632,13 +724,13 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                           data-testid="prepare-send"
                         >
                           <Send className="h-4 w-4" />
-                          הכנת שליחה ל־{summary.eligible_count} זכאים
+                          הכנת שליחה ל־{selectedRecipientCount} זכאים
                         </Button>
                       ) : (
                         <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
                           <p className="text-sm leading-6 text-amber-950">
                             ההודעה תישלח רק למשתמשים עם הסכמה פעילה. לפני האישור, בדקו את הנושא,
-                            התוכן ומספר הזכאים שמוצג בראש העמוד.
+                            התוכן ואת בחירת הקהל: {selectedRecipientCount} זכאים.
                           </p>
                           <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
                             <input
