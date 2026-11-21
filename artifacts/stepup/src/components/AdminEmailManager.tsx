@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Archive,
@@ -10,6 +10,7 @@ import {
   Send,
   Eye,
   UsersRound,
+  MailCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -17,6 +18,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { invokeApi } from "@/lib/apiClient";
 import { showSuccess } from "@/utils/toast";
+
+const MAX_SUBJECT_LENGTH = 120;
+const MAX_BODY_LENGTH = 10_000;
+const AUTO_SAVE_DELAY_MS = 30_000;
 
 type CampaignDraft = {
   id: string;
@@ -151,11 +156,16 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastSend, setLastSend] = useState<SendSummary | null>(null);
+  const [dirty, setDirty] = useState(false);
+  const [autoSaveHint, setAutoSaveHint] = useState<string | null>(null);
+  const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saveInFlightRef = useRef(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -207,6 +217,8 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setPreviewHtml("");
     setConfirmationOpen(false);
     setConfirmed(false);
+    setDirty(false);
+    setAutoSaveHint(null);
     if (!checked) {
       setSelectedDraftId(null);
       setSubject("");
@@ -226,15 +238,21 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setLastSend(null);
     setConfirmationOpen(false);
     setConfirmed(false);
+    setDirty(false);
+    setAutoSaveHint(null);
   };
 
-  const saveDraft = async () => {
+  const saveDraft = async (options?: { silent?: boolean }) => {
     if (!subject.trim() || !body.trim()) {
-      setError("יש למלא נושא ותוכן לפני שמירת הטיוטה.");
+      if (!options?.silent) {
+        setError("יש למלא נושא ותוכן לפני שמירת הטיוטה.");
+      }
       return;
     }
+    if (selectedDraft?.campaign_id || saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true);
-    setError(null);
+    if (!options?.silent) setError(null);
     try {
       const data = await requestAdminEmail({
         action: selectedDraftId ? "update_draft" : "create_draft",
@@ -245,14 +263,65 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
       const savedDraft = data?.draft as CampaignDraft | undefined;
       if (!savedDraft?.id) throw new Error("השרת לא החזיר טיוטה שמורה.");
       setSelectedDraftId(savedDraft.id);
+      setDirty(false);
       await refresh();
-      showSuccess("הטיוטה נשמרה.");
+      if (options?.silent) {
+        setAutoSaveHint(`נשמר אוטומטית ${new Date().toLocaleTimeString("he-IL")}`);
+      } else {
+        setAutoSaveHint(null);
+        showSuccess("הטיוטה נשמרה.");
+      }
     } catch (saveError) {
-      setError(friendlyError(saveError, "שמירת הטיוטה נכשלה."));
+      if (!options?.silent) {
+        setError(friendlyError(saveError, "שמירת הטיוטה נכשלה."));
+      }
     } finally {
+      saveInFlightRef.current = false;
       setSaving(false);
     }
   };
+
+  const sendTestEmail = async () => {
+    if (!subject.trim() || !body.trim()) {
+      setError("יש למלא נושא ותוכן לפני שליחת מייל בדיקה.");
+      return;
+    }
+    setSendingTest(true);
+    setError(null);
+    try {
+      await requestAdminEmail({
+        action: "send_test",
+        subject: subject.trim(),
+        content: body.trim(),
+      });
+      showSuccess("מייל הבדיקה נשלח לכתובת המנהל המחובר.");
+    } catch (testError) {
+      setError(friendlyError(testError, "שליחת מייל הבדיקה נכשלה."));
+    } finally {
+      setSendingTest(false);
+    }
+  };
+
+  useEffect(() => {
+    if (autoSaveTimerRef.current) {
+      clearTimeout(autoSaveTimerRef.current);
+      autoSaveTimerRef.current = null;
+    }
+    if (!dirty || !canSave || Boolean(selectedDraft?.campaign_id) || saving || sending) {
+      return;
+    }
+    autoSaveTimerRef.current = setTimeout(() => {
+      void saveDraft({ silent: true });
+    }, AUTO_SAVE_DELAY_MS);
+    return () => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current);
+        autoSaveTimerRef.current = null;
+      }
+    };
+    // saveDraft is intentionally omitted to avoid rescheduling on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dirty, canSave, subject, body, selectedDraftId, selectedDraft?.campaign_id, saving, sending]);
 
   const archiveDraft = async () => {
     if (!selectedDraftId) return;
@@ -531,30 +600,44 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                         </p>
                       )}
                   <label className="block space-y-1.5 text-sm font-medium text-slate-800">
-                    נושא
+                    <span className="flex items-center justify-between gap-2">
+                      <span>נושא</span>
+                      <span className="text-xs font-normal tabular-nums text-slate-500" aria-live="polite">
+                        {subject.length} / {MAX_SUBJECT_LENGTH}
+                      </span>
+                    </span>
                     <Input
                       value={subject}
-                          disabled={Boolean(selectedDraft?.campaign_id)}
+                      disabled={Boolean(selectedDraft?.campaign_id)}
                       onChange={(event) => {
-                        setSubject(event.target.value);
+                        setSubject(event.target.value.slice(0, MAX_SUBJECT_LENGTH));
                         setPreviewHtml("");
+                        setDirty(true);
+                        setAutoSaveHint(null);
                       }}
-                      maxLength={120}
+                      maxLength={MAX_SUBJECT_LENGTH}
                       dir="rtl"
                       className="text-base"
                       aria-label="נושא העדכון"
                     />
                   </label>
                   <label className="block space-y-1.5 text-sm font-medium text-slate-800">
-                    תוכן ההודעה
+                    <span className="flex items-center justify-between gap-2">
+                      <span>תוכן ההודעה</span>
+                      <span className="text-xs font-normal tabular-nums text-slate-500" aria-live="polite">
+                        {body.length} / {MAX_BODY_LENGTH}
+                      </span>
+                    </span>
                     <Textarea
                       value={body}
-                          disabled={Boolean(selectedDraft?.campaign_id)}
+                      disabled={Boolean(selectedDraft?.campaign_id)}
                       onChange={(event) => {
-                        setBody(event.target.value);
+                        setBody(event.target.value.slice(0, MAX_BODY_LENGTH));
                         setPreviewHtml("");
+                        setDirty(true);
+                        setAutoSaveHint(null);
                       }}
-                      maxLength={10_000}
+                      maxLength={MAX_BODY_LENGTH}
                       rows={12}
                       dir="rtl"
                       className="min-h-56 resize-y text-base leading-7"
@@ -565,6 +648,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                   <p className="text-xs leading-5 text-slate-500">
                     הטיוטה תיבדק לפני שליחה. יש להשתמש בשם STEPUP באותיות גדולות, והמערכת תוסיף
                     קישור אישי להסרה בסוף כל הודעה.
+                    {autoSaveHint ? ` · ${autoSaveHint}` : dirty ? " · שינויים לא שמורים" : ""}
                   </p>
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     <Button type="button" onClick={() => void saveDraft()} disabled={!canSave || saving || Boolean(selectedDraft?.campaign_id)} className="gap-2">
@@ -574,6 +658,17 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     <Button type="button" variant="outline" onClick={() => void loadPreview()} disabled={!canSave || loadingPreview} className="gap-2">
                       {loadingPreview ? <Loader2 className="h-4 w-4 animate-spin" /> : <Eye className="h-4 w-4" />}
                       תצוגה מקדימה
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void sendTestEmail()}
+                      disabled={!canSave || sendingTest || sending}
+                      className="gap-2"
+                      data-testid="send-test-email"
+                    >
+                      {sendingTest ? <Loader2 className="h-4 w-4 animate-spin" /> : <MailCheck className="h-4 w-4" />}
+                      שלח לעצמי לבדיקה
                     </Button>
                     {selectedDraftId && (
                       <Button type="button" variant="outline" onClick={() => void archiveDraft()} disabled={saving || sending || Boolean(selectedDraft?.campaign_id)} className="gap-2">

@@ -69,6 +69,7 @@ describe("AdminEmailManager", () => {
         };
       }
       if (body.action === "archive_draft") return { data: { success: true }, error: null };
+      if (body.action === "send_test") return { data: { success: true }, error: null };
       return { data: null, error: new Error(`Unexpected action: ${String(body.action)}`) };
     });
   });
@@ -166,5 +167,31 @@ describe("AdminEmailManager", () => {
       "admin/email-messages",
       expect.objectContaining({ action: "preview_draft" }),
     );
+  });
+
+  it("sends a test email to the signed-in admin via send_test", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    fireEvent.click(screen.getByRole("button", { name: "שלח לעצמי לבדיקה" }));
+
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({
+          action: "send_test",
+          subject: draft.subject,
+          content: draft.body,
+        }),
+      ),
+    );
+    expect(mocks.showSuccess).toHaveBeenCalled();
+  });
+
+  it("shows subject and body character counters", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+
+    expect(screen.getByText(`${draft.subject.length} / 120`)).toBeTruthy();
+    expect(screen.getByText(`${draft.body.length} / 10000`)).toBeTruthy();
   });
 });
