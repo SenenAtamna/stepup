@@ -386,7 +386,7 @@ describeIf("admin email management end-to-end", () => {
     );
   });
 
-  it("defaults marketing mail to off, records opt-in, supports unsubscribe, and blocks non-subscribers", async () => {
+  it("defaults marketing mail to off, prevents recipient enumeration, supports unsubscribe, and blocks non-subscribers", async () => {
     const initial = await callJson(preferencesEndpoint, "GET", therapist!.token);
     expect(initial.status).toBe(200);
     expect(initial.json.subscribed).toBe(false);
@@ -400,10 +400,9 @@ describeIf("admin email management end-to-end", () => {
     const listed = await callTemplates(endpoint, admin!.token, {
       action: "marketing_recipients",
     });
-    expect(listed.status).toBe(200);
-    expect(listed.json.recipients).toEqual(
-      expect.arrayContaining([expect.objectContaining({ id: therapist!.id })]),
-    );
+    expect(listed.status).toBe(410);
+    expect(listed.json.code).toBe("recipient_details_unavailable");
+    expect(listed.json).not.toHaveProperty("recipients");
 
     const unsubscribeToken = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(unsubscribeToken).digest("hex");
