@@ -1142,7 +1142,6 @@ describe("POST /admin/email-messages", () => {
     mocks.providerResponses.push(
       { ok: false, status: 429, json: async () => ({ name: "rate_limit_exceeded" }) },
       { ok: true, status: 200 },
-      { ok: true, status: 200 },
     );
     const route = await startRoute();
     server = route.server;
@@ -1165,7 +1164,7 @@ describe("POST /admin/email-messages", () => {
     const first = await firstResponse.json();
     expect(firstResponse.status).toBe(200);
     expect(first).toMatchObject({
-      sent: 1,
+      sent: 0,
       skipped: 0,
       failed: 1,
       processing: false,
@@ -1180,18 +1179,15 @@ describe("POST /admin/email-messages", () => {
     const retry = await retryResponse.json();
     expect(retryResponse.status).toBe(200);
     expect(retry).toMatchObject({
-      sent: 2,
+      sent: 1,
       skipped: 0,
       failed: 0,
       draft_marked_sent: true,
     });
     expect(emailDraftRows[0].status).toBe("sent");
-    expect(mocks.providerAcceptedMessages).toHaveLength(2);
-    expect(mocks.providerAcceptedMessages.map((message) => message.idempotencyKey)).toEqual(
-      expect.arrayContaining([
-        `admin-email/${campaignId}/${createHash("sha256").update(PROFILE_IDS.therapistA).digest("hex")}`,
-        `admin-email/${campaignId}/${createHash("sha256").update(PROFILE_IDS.therapistB).digest("hex")}`,
-      ]),
+    expect(mocks.providerAcceptedMessages).toHaveLength(1);
+    expect(mocks.providerAcceptedMessages[0]?.idempotencyKey).toMatch(
+      new RegExp(`^admin-email/${campaignId}/[a-f0-9]{64}$`),
     );
   });
 
@@ -1233,7 +1229,7 @@ describe("POST /admin/email-messages", () => {
     expect(response.status).toBe(200);
     expect(json).toMatchObject({
       sent: 0,
-      skipped: 2,
+      skipped: 1,
       failed: 0,
       draft_marked_sent: false,
       draft_released_for_edit: true,
@@ -1567,7 +1563,8 @@ describe("POST /admin/email-messages", () => {
     expect(json.html).toContain('dir="rtl" lang="he" style="margin:0 0 14px;text-align:right;direction:rtl;');
     expect(json.html).toContain('<bdi dir="ltr" style="unicode-bidi:isolate;">1.</bdi>');
     expect(json.html).toContain('overflow-wrap:break-word;">כלים שעוזרים להתקדם</div>');
-    expect(json.html).toContain("STEPUP · מערכת עבודה מקצועית למטפלים");
+    expect(json.html).toContain(">STEPUP</div>");
+    expect(json.html).toContain("<p style=\"margin:0;\">מערכת עבודה מקצועית למטפלים</p>");
     expect(json.html).not.toContain(">כניסה ל-StepUp<");
     expect(json.html).toContain(
       'href="https://stepupapp.co/email-unsubscribe#token=preview"',

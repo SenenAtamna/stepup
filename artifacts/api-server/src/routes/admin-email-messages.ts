@@ -1006,6 +1006,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         res.status(400).json({ error: "מזהה קמפיין לא תקין" });
         return;
       }
+      if (!draftId) {
+        res.status(400).json({ error: "מזהה טיוטה לא תקין" });
+        return;
+      }
       const { data: campaign, error: campaignError } = await admin
         .from("admin_email_campaigns")
         .select("campaign_id, status, sent_count, skipped_count, failed_count")
@@ -1458,16 +1462,48 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       }
       if (claimOutcome === "completed") {
         let draftMarkedSent = false;
+        let draftReleasedForEdit = false;
+        const { data: completedCampaign, error: completedCampaignError } = await admin
+          .from("admin_email_campaigns")
+          .select("sent_count, skipped_count, failed_count")
+          .eq("campaign_id", campaignId)
+          .eq("admin_id", gate.userId)
+          .maybeSingle();
+        if (completedCampaignError || !completedCampaign) {
+          req.log.warn(
+            { errorCode: completedCampaignError?.code ?? "campaign_summary_missing" },
+            "[admin-email] completed campaign counts unavailable",
+          );
+          res.status(503).json({
+            error: "לא ניתן לאמת את סיכום הקמפיין; אין לנסות שליחה חדשה.",
+            code: "campaign_summary_unavailable",
+          });
+          return;
+        }
+        const completedCounts = {
+          sent: Number(completedCampaign.sent_count ?? 0),
+          skipped: Number(completedCampaign.skipped_count ?? 0),
+          failed: Number(completedCampaign.failed_count ?? 0),
+        };
         if (sendingDraft && draftId) {
           try {
-            draftMarkedSent = await markEmailDraftSent(
-              admin,
-              gate.userId,
-              draftId,
-              campaignId!,
-              subject,
-              content,
-            );
+            if (completedCounts.sent > 0 && completedCounts.failed === 0) {
+              draftMarkedSent = await markEmailDraftSent(
+                admin,
+                gate.userId,
+                draftId,
+                campaignId!,
+                subject,
+                content,
+              );
+            } else if (completedCounts.sent === 0 && completedCounts.failed === 0) {
+              draftReleasedForEdit = await releaseUnsentEmailDraft(
+                admin,
+                gate.userId,
+                draftId,
+                campaignId!,
+              );
+            }
           } catch (error) {
             req.log.warn(
               {
@@ -1481,15 +1517,21 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           }
         }
         res.status(200).json({
-          success: true,
+          success: completedCounts.failed === 0,
           already_processed: true,
           campaign_type: campaignType,
           campaign_id: campaignId,
-          sent: 0,
-          skipped: 0,
-          failed: 0,
+          sent: completedCounts.sent,
+          skipped: completedCounts.skipped,
+          failed: completedCounts.failed,
+          processing: false,
           results: [],
-          ...(sendingDraft ? { draft_marked_sent: draftMarkedSent } : {}),
+          ...(sendingDraft
+            ? {
+                draft_marked_sent: draftMarkedSent,
+                draft_released_for_edit: draftReleasedForEdit,
+              }
+            : {}),
         });
         return;
       }
@@ -1751,7 +1793,9 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     }
     const sent = campaignCounts?.sent ?? sentThisAttempt;
     const skipped = campaignCounts?.skipped ?? skippedThisAttempt;
-    const failed = campaignCounts?.failed ?? failedThisAttempt;
+    const failed = campaignCounts
+      ? Math.max(campaignCounts.failed, failedThisAttempt)
+      : failedThisAttempt;
     const failureCodes = results
       .filter((result) => !result.sent && !result.skipped && result.error)
       .reduce<Record<string, number>>((counts, result) => {

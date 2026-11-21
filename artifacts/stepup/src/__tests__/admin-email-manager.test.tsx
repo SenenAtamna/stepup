@@ -40,7 +40,8 @@ const summary = {
     over_limit: 0,
   },
 };
-let draftForApi: typeof draft | null = draft;
+type DraftFixture = Omit<typeof draft, "campaign_id"> & { campaign_id: string | null };
+let draftForApi: DraftFixture | null = draft;
 
 describe("AdminEmailManager", () => {
   beforeEach(() => {
