@@ -17,6 +17,10 @@ vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 vi.mock("@/components/SubscriptionStatusCard", () => ({
   default: () => <div data-testid="subscription-status-test-stub" />,
 }));
+vi.mock("@/components/LicenseAndCancellationCard", () => ({
+  LicenseAndCancellationCard: () => <div data-testid="license-card-test-stub" />,
+  default: () => <div data-testid="license-card-test-stub" />,
+}));
 
 class ResizeObserverMock {
   observe() {}
@@ -56,6 +60,12 @@ describe("profile contact update settings", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
+    expect(await screen.findByRole("heading", { name: "עדכונים במייל" })).toBeTruthy();
+    expect(
+      screen.getByRole("checkbox", {
+        name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
+      }).getAttribute("data-state"),
+    ).toBe("unchecked");
     const consent = await screen.findByTestId("checkbox-profile-service-updates-consent");
     expect(consent.getAttribute("aria-checked")).toBe("true");
     expect((screen.getByTestId("input-profile-phone") as HTMLInputElement).value).toBe("0501234567");

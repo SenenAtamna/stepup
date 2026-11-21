@@ -16,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
 import { MetaTrackingPreferences } from "@/components/MetaTrackingConsent";
-import { EmailMarketingPreferencesCard } from "@/components/EmailMarketingPreferencesCard";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 type PrivacySection = {
@@ -244,8 +243,17 @@ export default function PrivacyCenter() {
         </section>
 
         <section className="bg-white px-4 pb-12 md:pb-16">
-          <div className="mx-auto max-w-5xl">
-            <EmailMarketingPreferencesCard />
+          <div className="mx-auto max-w-5xl rounded-3xl border border-slate-100 bg-slate-50 p-6 md:p-8">
+            <h2 className="text-lg font-bold text-slate-900">עדכונים במייל</h2>
+            <p className="mt-3 text-sm leading-7 text-slate-600">
+              ההרשמה לעדכונים על חידושים ויכולות ב-STEPUP היא לבחירתך, נפרדת
+              מהודעות שירות ב-WhatsApp או ב-SMS ומהודעות חשבון חיוניות, ואפשר
+              לבטל אותה בכל עת. הבחירה האישית נשמרת רק לאחר הצטרפות מפורשת או
+              ביטול מפורש בהגדרות החשבון.
+            </p>
+            <Button asChild variant="outline" className="mt-4 min-h-11">
+              <Link to="/auth">כניסה לניהול העדפות העדכונים במייל</Link>
+            </Button>
           </div>
         </section>
 

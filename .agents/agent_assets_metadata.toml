@@ -852,3 +852,17 @@ mtime_ms = 1795162467827
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/8bd9f2c8-2ae9-4c3e-825d-d00719fdcd3d/2f8f4c51-750e-47b8-a33d-994230ef7a00"
 storage_version_token = "1795162519752919"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "fmZZwZjLsJrBeIN6x5mP_"
+uri = "file://generated-artifacts/stepup-code-updated.zip"
+type = "unspecified"
+title = "קובץ קוד STEPUP מעודכן (ZIP)"
+description = "קוד הפרויקט המעודכן, ללא קבצי סוד או תיקיות תלויות. בדיקת הארכיון עברה."
+logical_id = "d368bb4e-e362-42f3-946a-3336a2c64eb9"
+content_hash = "sha256:8e9c4f515bda808bce3fb20310e2ab0380e95231dffdf8458f55689964b1ad7d"
+size = 5556625
+mtime_ms = 1795271298924
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/d368bb4e-e362-42f3-946a-3336a2c64eb9/a9bdd1d9-ba2b-46a6-b756-1865eae180dc"
+storage_version_token = "1795271323398513"
+content_type = "application/octet-stream"
