@@ -43,6 +43,7 @@ const AdminOverview = lazyWithRetry(() => import("./pages/admin/AdminOverview"),
 const AdminUsers = lazyWithRetry(() => import("./pages/admin/AdminUsers"), "admin-users");
 const AdminTherapistFolder = lazyWithRetry(() => import("./pages/admin/AdminTherapistFolder"), "admin-therapist-folder");
 const AdminOrganizations = lazyWithRetry(() => import("./pages/admin/AdminOrganizations"), "admin-organizations");
+const AdminPricingLicenses = lazyWithRetry(() => import("./pages/admin/AdminPricingLicenses"), "admin-pricing-licenses");
 const AdminBilling = lazyWithRetry(() => import("./pages/admin/AdminBilling"), "admin-billing");
 const AdminMessages = lazyWithRetry(() => import("./pages/admin/AdminMessages"), "admin-messages");
 const AdminAudit = lazyWithRetry(() => import("./pages/admin/AdminAudit"), "admin-audit");
@@ -198,6 +199,7 @@ function AppRoutes() {
                   <Route path="/admin/users" element={<AdminUsers />} />
                   <Route path="/admin/therapist/:therapistId" element={<AdminTherapistFolder />} />
                   <Route path="/admin/organizations" element={<AdminOrganizations />} />
+                  <Route path="/admin/pricing-licenses" element={<AdminPricingLicenses />} />
                   <Route path="/admin/billing" element={<AdminBilling />} />
                   <Route path="/admin/messages" element={<AdminMessages />} />
                   <Route path="/admin/audit" element={<AdminAudit />} />

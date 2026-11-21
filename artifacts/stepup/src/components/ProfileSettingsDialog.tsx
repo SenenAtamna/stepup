@@ -16,6 +16,7 @@ import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/professi
 import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 import { EmailMarketingPreferencesCard } from '@/components/EmailMarketingPreferencesCard';
 import { DailyBriefingPreferenceCard } from '@/components/DailyBriefingPreferenceCard';
+import { LicenseAndCancellationCard } from '@/components/LicenseAndCancellationCard';
 
 interface ProfileSettingsDialogProps {
   therapist: Therapist | null;
@@ -121,6 +122,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
           </div>
         ) : null}
 
+        <LicenseAndCancellationCard />
         <EmailMarketingPreferencesCard />
         <DailyBriefingPreferenceCard />
         
