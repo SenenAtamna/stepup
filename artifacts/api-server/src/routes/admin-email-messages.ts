@@ -148,19 +148,6 @@ function parseRecipientIds(value: unknown): string[] | null {
   return ids;
 }
 
-function parseRecipientLimit(value: unknown): number | null | undefined {
-  if (value === undefined || value === null) return null;
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < 1 ||
-    value > MAX_RECIPIENTS
-  ) {
-    return undefined;
-  }
-  return value;
-}
-
 function parseEmailDraftId(value: unknown): string | null {
   return typeof value === "string" && UUID_PATTERN.test(value.trim())
     ? value.trim().toLowerCase()
@@ -822,9 +809,23 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    if (action === "recipients" || action === "marketing_recipients") {
+    if (action === "marketing_recipients") {
+      const recipients = await loadMarketingRecipients(admin);
+      res.set("Cache-Control", "private, no-store");
+      res.status(200).json({
+        recipients: recipients
+          .map(({ id, full_name, email }) => ({ id, full_name, email }))
+          .sort((left, right) =>
+            (left.full_name ?? "").localeCompare(right.full_name ?? "", "he") ||
+            (left.email ?? "").localeCompare(right.email ?? "", "en"),
+          ),
+      });
+      return;
+    }
+
+    if (action === "recipients") {
       res.status(410).json({
-        error: "רשימות נמענים אישיות אינן זמינות. המערכת מציגה ספירות מצרפיות בלבד.",
+        error: "פעולת הרשימה הישנה אינה זמינה; רשימת הזכאים לבחירה מוגבלת למנהלי מערכת.",
         code: "recipient_details_unavailable",
       });
       return;
@@ -1327,16 +1328,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "פעולה לא מוכרת" });
       return;
     }
-    const requestedRecipientLimit = sendingDraft
-      ? parseRecipientLimit(req.body?.recipient_limit)
-      : null;
-    if (
-      sendingDraft &&
-      req.body?.recipient_limit !== undefined &&
-      requestedRecipientLimit === undefined
-    ) {
+    if (sendingDraft && req.body?.recipient_limit !== undefined) {
       res.status(400).json({
-        error: `יש לבחור כמות שלמה בין 1 ל־${MAX_RECIPIENTS}, או את כל הזכאים`,
+        error: "יש לבחור נמענים מהרשימה לפני הכנת השליחה",
+        code: "recipient_selection_required",
+      });
+      return;
+    }
+    const requestedRecipientIds = parseRecipientIds(req.body?.recipient_ids);
+    if (sendingDraft && !requestedRecipientIds) {
+      res.status(400).json({
+        error: "יש לבחור לפחות נמען אחד מרשימת הזכאים",
+        code: "recipient_selection_required",
       });
       return;
     }
@@ -1392,9 +1395,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           req.body?.content ?? selectedDraft?.body,
           MAX_CONTENT_LENGTH,
         );
-    let recipientIds = sendingDraft
-      ? null
-      : parseRecipientIds(req.body?.recipient_ids);
+    let recipientIds = requestedRecipientIds;
 
     if (!subject) {
       res.status(400).json({ error: "יש למלא נושא" });
@@ -1410,7 +1411,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       });
       return;
     }
-    if (!sendingDraft && !recipientIds) {
+    if (!recipientIds) {
       res.status(400).json({
         error: `יש לבחור בין נמען אחד ל־${MAX_RECIPIENTS} נמענים תקינים`,
       });
@@ -1435,38 +1436,6 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "מזהה הקמפיין חסר או אינו תקין" });
       return;
     }
-    let recipientLimit = requestedRecipientLimit ?? null;
-    if (sendingDraft && campaignId) {
-      const { data: existingCampaign, error: existingCampaignError } = await admin
-        .from("admin_email_campaigns")
-        .select("recipient_count")
-        .eq("campaign_id", campaignId)
-        .eq("admin_id", gate.userId)
-        .maybeSingle();
-      if (existingCampaignError) throw existingCampaignError;
-      if (existingCampaign) {
-        const lockedRecipientCount = Number(existingCampaign.recipient_count);
-        if (
-          !Number.isInteger(lockedRecipientCount) ||
-          lockedRecipientCount < 1 ||
-          lockedRecipientCount > MAX_RECIPIENTS
-        ) {
-          res.status(503).json({
-            error: "לא ניתן לאמת את כמות הנמענים של ניסיון השליחה הקודם",
-            code: "campaign_recipient_count_unavailable",
-          });
-          return;
-        }
-        if (recipientLimit !== null && recipientLimit !== lockedRecipientCount) {
-          res.status(409).json({
-            error: "כמות הנמענים נעולה לפי ניסיון השליחה הקודם",
-            code: "campaign_recipient_limit_locked",
-          });
-          return;
-        }
-        recipientLimit = lockedRecipientCount;
-      }
-    }
     if (campaignType === "marketing" && req.body?.marketing_confirmed !== true) {
       res.status(400).json({
         error: "יש לאשר במפורש את שליחת העדכון לפני השליחה",
@@ -1484,24 +1453,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
-    let recipients =
-      sendingDraft
-        ? await loadMarketingRecipients(admin)
-        : campaignType === "marketing"
-          ? await loadEligibleMarketingRecipientsByIds(admin, recipientIds!)
-          : await loadSelectedRecipients(admin, recipientIds!);
-    if (sendingDraft && recipientLimit !== null) {
-      if (recipients.length < recipientLimit) {
-        res.status(409).json({
-          error:
-            "מספר הזכאים השתנה מאז בחירת הכמות. לא נשלח עדכון; רעננו את רשימת הנמענים ובדקו מחדש.",
-          code: "eligible_recipient_count_changed",
-        });
-        return;
-      }
-      recipients = recipients.slice(0, recipientLimit);
+    const recipients =
+      campaignType === "marketing"
+        ? await loadEligibleMarketingRecipientsByIds(admin, recipientIds!)
+        : await loadSelectedRecipients(admin, recipientIds!);
+    if (campaignType === "marketing" && recipients.length !== recipientIds!.length) {
+      res.status(409).json({
+        error:
+          "אחד או יותר מהנמענים כבר אינם זכאים לשליחה. לא נשלח מייל; רעננו את הרשימה ובחרו מחדש.",
+        code: "eligible_recipient_selection_changed",
+      });
+      return;
     }
-    if (sendingDraft) recipientIds = recipients.map((recipient) => recipient.id);
     if (sendingDraft && recipients.length === 0) {
       res.status(409).json({
         error: "אין כרגע נמענים זכאים עם הסכמה פעילה",

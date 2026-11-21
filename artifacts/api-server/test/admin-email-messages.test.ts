@@ -887,7 +887,7 @@ describe("POST /admin/email-messages", () => {
     const response = await fetch(route.url, {
       method: "POST",
       headers: { Authorization: "Bearer therapist-token", "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "recipients" }),
+      body: JSON.stringify({ action: "marketing_recipients" }),
     });
 
     expect(response.status).toBe(403);
@@ -1189,6 +1189,29 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.therapistA);
   });
 
+  it("returns only consent-eligible identities to an authenticated admin for manual selection", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "marketing_recipients" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(json.recipients).toEqual([
+      {
+        id: PROFILE_IDS.therapistB,
+        full_name: "מטפל ב",
+        email: "b@clinic.org",
+      },
+    ]);
+    expect(JSON.stringify(json)).not.toContain("a@clinic.org");
+    expect(JSON.stringify(json)).not.toContain("out@clinic.org");
+  });
+
   it("sends a selected draft only to the current consent-eligible audience and marks it sent", async () => {
     const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -1215,6 +1238,7 @@ describe("POST /admin/email-messages", () => {
         action: "send_draft",
         draft_id: draftId,
         campaign_id: campaignId,
+        recipient_ids: [PROFILE_IDS.therapistB],
         marketing_confirmed: true,
       }),
     });
@@ -1236,7 +1260,7 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(json)).not.toContain("@clinic.org");
   });
 
-  it("sends a quantity-limited draft only to one consent-eligible recipient without exposing identities", async () => {
+  it("sends only to the exact manually selected consent-eligible recipient", async () => {
     profiles.push({
       id: PROFILE_IDS.selectionExtra,
       full_name: "נמען נוסף",
@@ -1279,7 +1303,7 @@ describe("POST /admin/email-messages", () => {
         action: "send_draft",
         draft_id: draftId,
         campaign_id: campaignId,
-        recipient_limit: 1,
+        recipient_ids: [PROFILE_IDS.selectionExtra],
         marketing_confirmed: true,
       }),
     });
@@ -1294,15 +1318,13 @@ describe("POST /admin/email-messages", () => {
       draft_marked_sent: true,
     });
     expect(mocks.providerRequests).toHaveLength(1);
-    expect(["a@clinic.org", "b@clinic.org", "extra@clinic.org"]).toContain(
-      (mocks.providerRequests[0].to as string[])[0],
-    );
+    expect(mocks.providerRequests[0].to).toEqual(["extra@clinic.org"]);
     expect(campaignHistoryRows[0].recipient_count).toBe(1);
     expect(JSON.stringify(json)).not.toContain("@");
     expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.selectionExtra);
   });
 
-  it("rejects an invalid recipient limit before sending", async () => {
+  it("rejects quantity-only sends without an explicit recipient selection", async () => {
     const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     emailDraftRows.push({
       id: draftId,
@@ -1324,7 +1346,7 @@ describe("POST /admin/email-messages", () => {
         action: "send_draft",
         draft_id: draftId,
         campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
-        recipient_limit: 101,
+        recipient_limit: 1,
         marketing_confirmed: true,
       }),
     });
@@ -1333,7 +1355,7 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.providerRequests).toHaveLength(0);
   });
 
-  it("does not allow changing a recipient limit after a campaign attempt begins", async () => {
+  it("does not allow changing selected identities after a campaign attempt begins", async () => {
     const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     emailDraftRows.push({
@@ -1346,11 +1368,28 @@ describe("POST /admin/email-messages", () => {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     });
-    campaignHistoryRows.push({
-      campaign_id: campaignId,
-      admin_id: PROFILE_IDS.admin,
-      recipient_count: 1,
-      status: "partial",
+    profiles.push({
+      id: PROFILE_IDS.selectionExtra,
+      full_name: "נמען נוסף",
+      email: "extra@clinic.org",
+      profession: "קלינאות תקשורת",
+      is_admin: false,
+    });
+    authUsers.push({
+      id: PROFILE_IDS.selectionExtra,
+      email: "extra@clinic.org",
+      email_confirmed_at: "2026-01-01T00:00:00Z",
+      confirmed_at: "2026-01-01T00:00:00Z",
+      banned_until: null,
+      deleted_at: null,
+    });
+    subscribedProfileIds.add(PROFILE_IDS.selectionExtra);
+    campaignStates.set(campaignId, {
+      adminId: PROFILE_IDS.admin,
+      payloadHash: "previous-selection-hash",
+      recipientCount: 1,
+      status: "processing",
+      createdAt: Date.now(),
     });
     const route = await startRoute();
     server = route.server;
@@ -1362,14 +1401,14 @@ describe("POST /admin/email-messages", () => {
         action: "send_draft",
         draft_id: draftId,
         campaign_id: campaignId,
-        recipient_limit: 2,
+        recipient_ids: [PROFILE_IDS.selectionExtra],
         marketing_confirmed: true,
       }),
     });
     const json = await response.json();
 
     expect(response.status).toBe(409);
-    expect(json.code).toBe("campaign_recipient_limit_locked");
+    expect(json.code).toBe("campaign_conflict");
     expect(mocks.providerRequests).toHaveLength(0);
   });
 
@@ -1405,6 +1444,7 @@ describe("POST /admin/email-messages", () => {
           action: "send_draft",
           draft_id: draftId,
           campaign_id: campaignId,
+          recipient_ids: [PROFILE_IDS.therapistB],
           marketing_confirmed: true,
         }),
       });
@@ -1470,6 +1510,7 @@ describe("POST /admin/email-messages", () => {
         action: "send_draft",
         draft_id: draftId,
         campaign_id: campaignId,
+        recipient_ids: [PROFILE_IDS.therapistB],
         marketing_confirmed: true,
       }),
     });

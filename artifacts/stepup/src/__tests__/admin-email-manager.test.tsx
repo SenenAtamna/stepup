@@ -40,6 +40,11 @@ const summary = {
     over_limit: 0,
   },
 };
+const eligibleRecipients = [
+  { id: "11111111-1111-4111-8111-111111111111", full_name: "א.א.", email: "first@example.org" },
+  { id: "22222222-2222-4222-8222-222222222222", full_name: "ב.ב.", email: "second@example.org" },
+  { id: "33333333-3333-4333-8333-333333333333", full_name: "ג.ג.", email: "third@example.org" },
+];
 type DraftFixture = Omit<typeof draft, "campaign_id"> & {
   campaign_id: string | null;
   selected_recipient_count?: number | null;
@@ -52,12 +57,16 @@ describe("AdminEmailManager", () => {
     mocks.showError.mockReset();
     mocks.showSuccess.mockReset();
     mocks.sendDraftResponses.length = 0;
+    sessionStorage.clear();
     draftForApi = { ...draft };
     mocks.invokeApi.mockImplementation(async (_route: string, body: Record<string, unknown>) => {
       if (body.action === "drafts") {
         return { data: { drafts: draftForApi ? [draftForApi] : [] }, error: null };
       }
       if (body.action === "marketing_summary") return { data: summary, error: null };
+      if (body.action === "marketing_recipients") {
+        return { data: { recipients: eligibleRecipients }, error: null };
+      }
       if (body.action === "campaign_history") return { data: { campaigns: [] }, error: null };
       if (body.action === "update_draft") {
         return { data: { draft: { ...draft, subject: body.subject, body: body.body } }, error: null };
@@ -99,10 +108,10 @@ describe("AdminEmailManager", () => {
     vi.clearAllMocks();
   });
 
-  it("shows only aggregate recipient eligibility and offers a checkbox draft list", async () => {
+  it("shows aggregate eligibility and keeps the individual list inside a selected draft", async () => {
     render(<AdminEmailManager onBack={vi.fn()} />);
 
-    expect(await screen.findByText("סיכום נמענים — ללא פרטים מזהים")).toBeTruthy();
+    expect(await screen.findByText("סיכום זכאות לדיוור")).toBeTruthy();
     expect(screen.getByText("3")).toBeTruthy();
     expect(screen.getByText("ללא הסכמה פעילה")).toBeTruthy();
     expect(screen.getByText("ביטלו הסכמה")).toBeTruthy();
@@ -110,9 +119,11 @@ describe("AdminEmailManager", () => {
     expect(
       screen.getByText(/נכללים בשליחה רק משתמשים פעילים ומאומתים שנתנו הסכמה מפורשת ופעילה/),
     ).toBeTruthy();
-    expect(screen.getByText(/ללא כתובות או פרטים אישיים/)).toBeTruthy();
+    expect(screen.getByText(/פרטי קשר יוצגו רק עבור הזכאים/)).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` })).toBeTruthy();
     expect(screen.queryByText(/@/)).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    expect(await screen.findByText("first@example.org")).toBeTruthy();
     expect(screen.queryByRole("button", { name: /AI/i })).toBeNull();
   });
 
@@ -161,7 +172,10 @@ describe("AdminEmailManager", () => {
   it("requires a separate confirmation and sends the selected draft through the consent-gated action", async () => {
     render(<AdminEmailManager onBack={vi.fn()} />);
     fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
-    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" }));
+    fireEvent.click(screen.getByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[0].full_name}, ${eligibleRecipients[0].email}`,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" }));
 
     const sendButton = screen.getByRole("button", { name: "שליחת העדכון" });
     expect((sendButton as HTMLButtonElement).disabled).toBe(true);
@@ -175,16 +189,17 @@ describe("AdminEmailManager", () => {
           action: "send_draft",
           draft_id: draft.id,
           marketing_confirmed: true,
+          recipient_ids: [eligibleRecipients[0].id],
         }),
       ),
     );
     const sendCall = mocks.invokeApi.mock.calls.find(([, body]) => body.action === "send_draft");
-    expect(sendCall?.[1]).not.toHaveProperty("recipient_ids");
+    expect(sendCall?.[1].recipient_ids).toEqual([eligibleRecipients[0].id]);
     expect(await screen.findByLabelText("סיכום השליחה האחרונה")).toBeTruthy();
     expect(screen.getByText("נשלחו")).toBeTruthy();
   });
 
-  it("lets the admin limit the audience without showing recipient identities", async () => {
+  it("lets the admin select the exact eligible recipients and review them before sending", async () => {
     mocks.sendDraftResponses.push({
       sent: 1,
       skipped: 0,
@@ -194,14 +209,14 @@ describe("AdminEmailManager", () => {
     });
     render(<AdminEmailManager onBack={vi.fn()} />);
     fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
-    fireEvent.click(screen.getByRole("radio", { name: "הגבלת כמות" }));
-    fireEvent.change(screen.getByRole("spinbutton", { name: "מספר נמענים" }), {
-      target: { value: "1" },
+    const recipientCheckbox = screen.getByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[1].full_name}, ${eligibleRecipients[1].email}`,
     });
-
-    expect(screen.getByText(/ניתן להגביל את הכמות בלי לחשוף שמות או כתובות/)).toBeTruthy();
-    expect(screen.queryByText(/@/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־1 זכאים" }));
+    fireEvent.click(recipientCheckbox);
+    expect(screen.getAllByText("second@example.org").length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" }));
+    expect(await screen.findByText("ההודעה תישלח רק לנמענים המפורטים כאן, לאחר בדיקה חוזרת של הסכמה פעילה:")).toBeTruthy();
+    expect(screen.getAllByText("second@example.org").length).toBeGreaterThan(0);
     fireEvent.click(
       screen.getByRole("checkbox", {
         name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה.",
@@ -215,26 +230,49 @@ describe("AdminEmailManager", () => {
         expect.objectContaining({
           action: "send_draft",
           draft_id: draft.id,
-          recipient_limit: 1,
+          recipient_ids: [eligibleRecipients[1].id],
           marketing_confirmed: true,
         }),
       ),
     );
   });
 
-  it("restores and locks the audience count for an existing campaign retry", async () => {
+  it("selects only the recipients currently visible after search", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "חיפוש נמען לפי שם או כתובת מייל" }), {
+      target: { value: "second@" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "סמן את כל המוצגים" }));
+
+    expect((screen.getByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[1].full_name}, ${eligibleRecipients[1].email}`,
+    }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.queryByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[0].full_name}, ${eligibleRecipients[0].email}`,
+    })).toBeNull();
+    expect(screen.getByText("נבחרו 1 מתוך 3 זכאים")).toBeTruthy();
+  });
+
+  it("restores and locks the selected recipients for an existing campaign retry", async () => {
     draftForApi = {
       ...draft,
       campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
       selected_recipient_count: 1,
     };
+    sessionStorage.setItem(
+      `stepup-admin-email-selection:${draft.id}:${draftForApi.campaign_id}`,
+      JSON.stringify([eligibleRecipients[0].id]),
+    );
     render(<AdminEmailManager onBack={vi.fn()} />);
     fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
 
-    const quantityInput = screen.getByRole("spinbutton", { name: "מספר נמענים" });
-    expect((quantityInput as HTMLInputElement).value).toBe("1");
-    expect((quantityInput as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole("button", { name: "הכנת שליחה ל־1 זכאים" })).toBeTruthy();
+    const recipientCheckbox = screen.getByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[0].full_name}, ${eligibleRecipients[0].email}`,
+    });
+    expect((recipientCheckbox as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole("group", { name: "בחירת נמענים" }) as HTMLFieldSetElement).disabled).toBe(true);
+    expect(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" })).toBeTruthy();
   });
 
   it("keeps a failed draft selected and retries it with the same campaign id", async () => {
@@ -258,15 +296,18 @@ describe("AdminEmailManager", () => {
     );
     render(<AdminEmailManager onBack={vi.fn()} />);
     fireEvent.click(await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` }));
-    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" }));
+    fireEvent.click(screen.getByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[0].full_name}, ${eligibleRecipients[0].email}`,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה." }));
     fireEvent.click(screen.getByRole("button", { name: "שליחת העדכון" }));
 
     await screen.findByText(/השליחה לא הושלמה לכל הנמענים/);
     expect((screen.getByRole("textbox", { name: "נושא העדכון" }) as HTMLInputElement).disabled).toBe(true);
-    expect(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־3 זכאים" }));
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה." }));
     fireEvent.click(screen.getByRole("button", { name: "שליחת העדכון" }));
     await waitFor(() =>

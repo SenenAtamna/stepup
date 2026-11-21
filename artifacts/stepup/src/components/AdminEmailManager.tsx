@@ -43,6 +43,12 @@ type MarketingSummary = {
   };
 };
 
+type EligibleRecipient = {
+  id: string;
+  full_name: string | null;
+  email: string;
+};
+
 type CampaignHistoryItem = {
   subject: string;
   status: string;
@@ -81,6 +87,7 @@ const EMPTY_SUMMARY: MarketingSummary = {
     over_limit: 0,
   },
 };
+const MAX_RECIPIENTS = 100;
 
 const failureLabels: Record<string, string> = {
   provider_unavailable: "שירות הדיוור לא זמין",
@@ -142,10 +149,57 @@ function createCampaignId(): string {
   ].join("-");
 }
 
+function recipientSelectionStorageKey(draftId: string, campaignId: string): string {
+  return `stepup-admin-email-selection:${draftId}:${campaignId}`;
+}
+
+function readRecipientSelection(draftId: string, campaignId: string): string[] | null {
+  try {
+    const saved = sessionStorage.getItem(recipientSelectionStorageKey(draftId, campaignId));
+    if (!saved) return null;
+    const parsed: unknown = JSON.parse(saved);
+    return Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed.length <= MAX_RECIPIENTS &&
+      parsed.every((id) => typeof id === "string")
+      ? [...new Set(parsed)]
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveRecipientSelection(
+  draftId: string,
+  campaignId: string,
+  recipientIds: string[],
+): boolean {
+  try {
+    sessionStorage.setItem(
+      recipientSelectionStorageKey(draftId, campaignId),
+      JSON.stringify(recipientIds),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearRecipientSelection(draftId: string, campaignId: string): void {
+  try {
+    sessionStorage.removeItem(recipientSelectionStorageKey(draftId, campaignId));
+  } catch {
+    // Keep sending fail-closed if browser storage is unavailable.
+  }
+}
+
 export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   const [drafts, setDrafts] = useState<CampaignDraft[]>([]);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
-  const [recipientLimit, setRecipientLimit] = useState<number | null>(null);
+  const [eligibleRecipients, setEligibleRecipients] = useState<EligibleRecipient[]>([]);
+  const [selectedRecipientIds, setSelectedRecipientIds] = useState<string[]>([]);
+  const [recipientSearch, setRecipientSearch] = useState("");
+  const [selectionRecoveryMissing, setSelectionRecoveryMissing] = useState(false);
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [summary, setSummary] = useState<MarketingSummary>(EMPTY_SUMMARY);
@@ -165,12 +219,14 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setLoading(true);
     setError(null);
     try {
-      const [draftData, summaryData] = await Promise.all([
+      const [draftData, summaryData, recipientData] = await Promise.all([
         requestAdminEmail({ action: "drafts" }),
         requestAdminEmail({ action: "marketing_summary" }),
+        requestAdminEmail({ action: "marketing_recipients" }),
       ]);
       setDrafts(draftData?.drafts ?? []);
       setSummary(summaryData ?? EMPTY_SUMMARY);
+      setEligibleRecipients(recipientData?.recipients ?? []);
     } catch (loadError) {
       setError(friendlyError(loadError, "לא ניתן לטעון את נתוני הדיוור."));
     } finally {
@@ -196,11 +252,23 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   }, [refresh]);
 
   const selectedDraft = drafts.find((draft) => draft.id === selectedDraftId) ?? null;
-  const selectedRecipientCount = recipientLimit ?? summary.eligible_count;
-  const recipientLimitIsValid =
-    Number.isInteger(selectedRecipientCount) &&
+  const selectedRecipientCount = selectedRecipientIds.length;
+  const selectedRecipientLabel =
+    selectedRecipientCount === 1 ? "נמען אחד" : `${selectedRecipientCount} נמענים`;
+  const selectedRecipientSet = new Set(selectedRecipientIds);
+  const selectedRecipients = eligibleRecipients.filter((recipient) =>
+    selectedRecipientSet.has(recipient.id),
+  );
+  const selectedRecipientsAreCurrent =
     selectedRecipientCount > 0 &&
-    selectedRecipientCount <= summary.eligible_count;
+    selectedRecipients.length === selectedRecipientCount &&
+    selectedRecipientCount <= MAX_RECIPIENTS;
+  const normalizedRecipientSearch = recipientSearch.trim().toLocaleLowerCase();
+  const visibleRecipients = eligibleRecipients.filter((recipient) =>
+    `${recipient.full_name ?? ""} ${recipient.email}`
+      .toLocaleLowerCase()
+      .includes(normalizedRecipientSearch),
+  );
   const audienceSelectionLocked =
     Boolean(selectedDraft?.campaign_id) || sending || saving;
   const canSave = Boolean(subject.trim() && body.trim());
@@ -208,7 +276,8 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     selectedDraftId &&
       subject.trim() &&
       body.trim() &&
-      recipientLimitIsValid &&
+      selectedRecipientsAreCurrent &&
+      !selectionRecoveryMissing &&
       !sending &&
       !saving,
   );
@@ -220,24 +289,29 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setConfirmed(false);
     if (!checked) {
       setSelectedDraftId(null);
-      setRecipientLimit(null);
+      setSelectedRecipientIds([]);
+      setRecipientSearch("");
+      setSelectionRecoveryMissing(false);
       setSubject("");
       setBody("");
       return;
     }
     setSelectedDraftId(draft.id);
-    setRecipientLimit(
-      draft.campaign_id && Number.isInteger(draft.selected_recipient_count)
-        ? Number(draft.selected_recipient_count)
-        : null,
-    );
+    const savedSelection = draft.campaign_id
+      ? readRecipientSelection(draft.id, draft.campaign_id)
+      : null;
+    setSelectedRecipientIds(savedSelection ?? []);
+    setSelectionRecoveryMissing(Boolean(draft.campaign_id) && savedSelection === null);
+    setRecipientSearch("");
     setSubject(draft.subject);
     setBody(draft.body);
   };
 
   const startNewDraft = () => {
     setSelectedDraftId(null);
-    setRecipientLimit(null);
+    setSelectedRecipientIds([]);
+    setRecipientSearch("");
+    setSelectionRecoveryMissing(false);
     setSubject("");
     setBody("");
     setPreviewHtml("");
@@ -282,7 +356,9 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
         draft_id: selectedDraftId,
       });
       setSelectedDraftId(null);
-      setRecipientLimit(null);
+      setSelectedRecipientIds([]);
+      setRecipientSearch("");
+      setSelectionRecoveryMissing(false);
       setSubject("");
       setBody("");
       setPreviewHtml("");
@@ -322,6 +398,26 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     }
   };
 
+  const toggleRecipient = (recipientId: string, checked: boolean) => {
+    setSelectedRecipientIds((current) =>
+      checked
+        ? current.includes(recipientId)
+          ? current
+          : [...current, recipientId]
+        : current.filter((id) => id !== recipientId),
+    );
+    setConfirmationOpen(false);
+    setConfirmed(false);
+  };
+
+  const selectVisibleRecipients = () => {
+    setSelectedRecipientIds((current) => [
+      ...new Set([...current, ...visibleRecipients.map((recipient) => recipient.id)]),
+    ]);
+    setConfirmationOpen(false);
+    setConfirmed(false);
+  };
+
   const sendSelectedDraft = async () => {
     if (!selectedDraftId || !canSend || !confirmed) return;
     setSending(true);
@@ -330,6 +426,9 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
       const campaignId =
         selectedDraft?.campaign_id ??
         createCampaignId();
+      if (!saveRecipientSelection(selectedDraftId, campaignId, selectedRecipientIds)) {
+        throw new Error("לא ניתן לשמור את בחירת הנמענים בדפדפן. לא נשלח מייל.");
+      }
       const data = await requestAdminEmail({
         action: "send_draft",
         draft_id: selectedDraftId,
@@ -337,7 +436,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
         subject: subject.trim(),
         content: body.trim(),
         marketing_confirmed: true,
-        ...(recipientLimit !== null ? { recipient_limit: recipientLimit } : {}),
+        recipient_ids: selectedRecipientIds,
       });
       const result: SendSummary = {
         sent: Number(data?.sent ?? 0),
@@ -353,10 +452,17 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
       setConfirmationOpen(false);
       setConfirmed(false);
       if (result.draft_marked_sent) {
+        clearRecipientSelection(selectedDraftId, campaignId);
         setSelectedDraftId(null);
-        setRecipientLimit(null);
+        setSelectedRecipientIds([]);
+        setRecipientSearch("");
+        setSelectionRecoveryMissing(false);
         setSubject("");
         setBody("");
+      } else if (result.draft_released_for_edit) {
+        clearRecipientSelection(selectedDraftId, campaignId);
+        setSelectedRecipientIds([]);
+        setSelectionRecoveryMissing(false);
       }
       await refresh();
       showSuccess(
@@ -435,7 +541,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
             <div className="mb-2 flex items-center gap-2">
               <UsersRound className="h-5 w-5 text-blue-700" />
               <h2 id="recipient-summary-heading" className="font-semibold text-slate-900">
-                סיכום נמענים — ללא פרטים מזהים
+                סיכום זכאות לדיוור
               </h2>
             </div>
             <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -450,11 +556,13 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
             <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-950">
               נכללים בשליחה רק משתמשים פעילים ומאומתים שנתנו הסכמה מפורשת ופעילה לעדכונים במייל.
               משתמשים ללא הסכמה פעילה, מי שביטלו הסכמה, וחשבונות לא מאומתים או לא פעילים אינם
-              נכללים. מוצגות כאן ספירות מצרפיות בלבד — ללא כתובות או פרטים אישיים.
+              נכללים. פרטי קשר יוצגו רק עבור הזכאים, כדי לאפשר בחירה מפורשת של הנמענים.
             </p>
             {summary.eligible_total_count > summary.eligible_count && (
               <p className="mt-2 text-xs text-amber-800">
-                השליחה מוגבלת ל־{summary.eligible_count} נמענים בכל קמפיין; יתר הזכאים מוצגים בנפרד.
+                ניתן לבחור עד {summary.eligible_count} זכאים בקמפיין זה;{" "}
+                {summary.eligible_total_count - summary.eligible_count} זכאים נוספים אינם מוצגים
+                לבחירה.
               </p>
             )}
           </section>
@@ -607,75 +715,107 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     הטיוטה תיבדק לפני שליחה. יש להשתמש בשם STEPUP באותיות גדולות, והמערכת תוסיף
                     קישור אישי להסרה בסוף כל הודעה.
                   </p>
-                  {selectedDraftId && (
+                   {selectedDraftId && (
                     <fieldset
                       className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
                       disabled={audienceSelectionLocked}
                     >
                       <legend className="px-1 text-sm font-semibold text-slate-900">
-                        בחירת קהל השליחה
+                        בחירת נמענים
                       </legend>
-                      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
-                        <input
-                          type="radio"
-                          name="recipient-selection"
-                          checked={recipientLimit === null}
-                          onChange={() => {
-                            setRecipientLimit(null);
-                            setConfirmationOpen(false);
-                            setConfirmed(false);
-                          }}
-                          className="mt-1 h-5 w-5 shrink-0 accent-blue-700"
-                          aria-label="כל הזכאים"
-                          disabled={audienceSelectionLocked}
-                        />
-                        <span>כל הזכאים לשליחה ({summary.eligible_count})</span>
-                      </label>
-                      <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
-                        <input
-                          type="radio"
-                          name="recipient-selection"
-                          checked={recipientLimit !== null}
-                          onChange={() => {
-                            setRecipientLimit(Math.min(10, summary.eligible_count || 1));
-                            setConfirmationOpen(false);
-                            setConfirmed(false);
-                          }}
-                          className="mt-1 h-5 w-5 shrink-0 accent-blue-700"
-                          aria-label="הגבלת כמות"
-                          disabled={audienceSelectionLocked}
-                        />
-                        <span>הגבלת הכמות</span>
-                      </label>
-                      {recipientLimit !== null && (
-                        <label className="block max-w-xs space-y-1.5 text-sm font-medium text-slate-800">
-                          מספר נמענים
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                        <label className="relative flex-1">
+                          <span className="sr-only">חיפוש נמען לפי שם או כתובת מייל</span>
                           <Input
-                            type="number"
-                            min={1}
-                            max={summary.eligible_count}
-                            step={1}
-                            value={recipientLimit || ""}
-                            onChange={(event) => {
-                              const value = event.target.value;
-                              setRecipientLimit(value === "" ? 0 : Number(value));
-                              setConfirmationOpen(false);
-                              setConfirmed(false);
-                            }}
+                            type="search"
+                            value={recipientSearch}
+                            onChange={(event) => setRecipientSearch(event.target.value)}
                             className="min-h-11 text-base"
-                            aria-label="מספר נמענים"
+                            placeholder="חיפוש לפי שם או כתובת מייל"
+                            aria-label="חיפוש נמען לפי שם או כתובת מייל"
                             disabled={audienceSelectionLocked}
                           />
                         </label>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={selectVisibleRecipients}
+                            disabled={audienceSelectionLocked || visibleRecipients.length === 0}
+                          >
+                            סמן את כל המוצגים
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setSelectedRecipientIds([]);
+                              setConfirmationOpen(false);
+                              setConfirmed(false);
+                            }}
+                            disabled={audienceSelectionLocked || selectedRecipientIds.length === 0}
+                          >
+                            נקה בחירה
+                          </Button>
+                        </div>
+                      </div>
+                      <p className="text-sm font-semibold text-slate-800">
+                        נבחרו {selectedRecipientCount} מתוך {eligibleRecipients.length} זכאים
+                      </p>
+                      {eligibleRecipients.length === 0 ? (
+                        <p className="rounded-md border border-dashed border-slate-300 p-4 text-center text-sm text-slate-600">
+                          אין כרגע נמענים זכאים להצגה.
+                        </p>
+                      ) : visibleRecipients.length === 0 ? (
+                        <p className="rounded-md border border-dashed border-slate-300 p-4 text-center text-sm text-slate-600">
+                          לא נמצאו זכאים התואמים לחיפוש.
+                        </p>
+                      ) : (
+                        <ul className="max-h-72 divide-y overflow-y-auto rounded-md border border-slate-200 bg-white">
+                          {visibleRecipients.map((recipient) => (
+                            <li key={recipient.id}>
+                              <label className="flex min-h-12 cursor-pointer items-start gap-3 px-3 py-2.5 hover:bg-blue-50">
+                                <input
+                                  type="checkbox"
+                                  className="mt-1 h-5 w-5 shrink-0 accent-blue-700"
+                                  checked={selectedRecipientSet.has(recipient.id)}
+                                  onChange={(event) =>
+                                    toggleRecipient(recipient.id, event.target.checked)
+                                  }
+                                  aria-label={`בחירת ${recipient.full_name || "ללא שם"}, ${recipient.email}`}
+                                />
+                                <span className="min-w-0 flex-1">
+                                  <span className="block break-words text-sm font-medium text-slate-900">
+                                    {recipient.full_name || "ללא שם"}
+                                  </span>
+                                  <span className="block break-all text-xs text-slate-600" dir="ltr">
+                                    {recipient.email}
+                                  </span>
+                                </span>
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                       <p className="text-xs leading-5 text-slate-600">
-                        ניתן להגביל את הכמות בלי לחשוף שמות או כתובות. השרת בוחר את תת-הקבוצה רק
-                        מתוך זכאים שאומתה עבורם הסכמה פעילה.
+                        הרשימה כוללת רק משתמשים פעילים ומאומתים עם הסכמה מפורשת פעילה. השרת בודק
+                        שוב את ההסכמה לכל נמען ממש לפני השליחה.
                       </p>
-                      {selectedDraft?.campaign_id && !recipientLimitIsValid && (
+                      {selectionRecoveryMissing && (
+                        <p role="alert" className="text-sm leading-6 text-amber-900">
+                          לא ניתן לשחזר את בחירת הנמענים של ניסיון השליחה הקודם בדפדפן הזה. לא ניתן
+                          לשנות את הקהל או להמשיך לניסיון אחר מתוך הטיוטה, כדי למנוע שליחה כפולה.
+                        </p>
+                      )}
+                      {selectedDraft?.campaign_id &&
+                        !selectionRecoveryMissing &&
+                        selectedRecipientIds.length > 0 &&
+                        !selectedRecipientsAreCurrent && (
                         <p role="alert" className="text-sm text-amber-900">
-                          מספר הזכאים הפעילים השתנה מאז ניסיון השליחה. רעננו ובדקו את הקהל לפני
-                          ניסיון נוסף.
+                          חלק מהנמענים שנבחרו כבר אינם זכאים. השליחה חסומה כדי לשמור על ההסכמה ועל
+                          מניעת כפילויות.
                         </p>
                       )}
                     </fieldset>
@@ -724,14 +864,22 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                           data-testid="prepare-send"
                         >
                           <Send className="h-4 w-4" />
-                          הכנת שליחה ל־{selectedRecipientCount} זכאים
+                          הכנת שליחה ל־{selectedRecipientLabel}
                         </Button>
                       ) : (
                         <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
                           <p className="text-sm leading-6 text-amber-950">
-                            ההודעה תישלח רק למשתמשים עם הסכמה פעילה. לפני האישור, בדקו את הנושא,
-                            התוכן ואת בחירת הקהל: {selectedRecipientCount} זכאים.
+                            ההודעה תישלח רק לנמענים המפורטים כאן, לאחר בדיקה חוזרת של הסכמה פעילה:
                           </p>
+                          <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-amber-200 bg-white p-2 text-sm">
+                            {selectedRecipients.map((recipient) => (
+                              <li key={recipient.id} className="break-words">
+                                <span className="font-medium">{recipient.full_name || "ללא שם"}</span>
+                                <span className="mx-1 text-slate-500">·</span>
+                                <span dir="ltr">{recipient.email}</span>
+                              </li>
+                            ))}
+                          </ul>
                           <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
                             <input
                               type="checkbox"
