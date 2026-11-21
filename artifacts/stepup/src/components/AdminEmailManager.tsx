@@ -428,6 +428,11 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
               {countCard("כתובות בדיקה או לא תקינות", summary.not_sent.invalid_address, "slate")}
               {countCard("מעבר למגבלת השליחה", summary.not_sent.over_limit, "slate")}
             </dl>
+            <p className="mt-3 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm leading-6 text-blue-950">
+              נכללים בשליחה רק משתמשים פעילים ומאומתים שנתנו הסכמה מפורשת ופעילה לעדכונים במייל.
+              משתמשים ללא הסכמה פעילה, מי שביטלו הסכמה, וחשבונות לא מאומתים או לא פעילים אינם
+              נכללים. מוצגות כאן ספירות מצרפיות בלבד — ללא כתובות או פרטים אישיים.
+            </p>
             {summary.eligible_total_count > summary.eligible_count && (
               <p className="mt-2 text-xs text-amber-800">
                 השליחה מוגבלת ל־{summary.eligible_count} נמענים בכל קמפיין; יתר הזכאים מוצגים בנפרד.

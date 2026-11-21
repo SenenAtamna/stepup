@@ -219,12 +219,20 @@ Return only the requested JSON object.`;
 
 function isValidCampaignDraft(subject: string, body: string): boolean {
   const text = `${subject}\n${body}`;
+  // The app's canonical URL contains the lowercase brand in its hostname.
+  // Exempt only that hostname; mixed/lowercase brand spellings in actual copy
+  // must still be corrected to STEPUP.
+  const textWithoutCanonicalHost = text.replace(
+    /https:\/\/stepupapp\.co(?=\/|[?#\s]|$)/giu,
+    "APP_DOMAIN",
+  );
+  const textWithoutAllowedBrand = textWithoutCanonicalHost.replace(/STEPUP/g, "");
   return (
     subject.length > 0 &&
     body.length > 0 &&
     /[\u0590-\u05ff]/u.test(body) &&
     /STEPUP/.test(text) &&
-    !/StepUp|stepup/.test(text) &&
+    !/stepup/i.test(textWithoutAllowedBrand) &&
     !/<\/?[a-z][\s\S]*?>/i.test(body)
   );
 }

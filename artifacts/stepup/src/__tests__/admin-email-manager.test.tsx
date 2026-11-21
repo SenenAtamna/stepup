@@ -101,6 +101,13 @@ describe("AdminEmailManager", () => {
 
     expect(await screen.findByText("סיכום נמענים — ללא פרטים מזהים")).toBeTruthy();
     expect(screen.getByText("3")).toBeTruthy();
+    expect(screen.getByText("ללא הסכמה פעילה")).toBeTruthy();
+    expect(screen.getByText("ביטלו הסכמה")).toBeTruthy();
+    expect(screen.getByText("לא מאומתים או לא פעילים")).toBeTruthy();
+    expect(
+      screen.getByText(/נכללים בשליחה רק משתמשים פעילים ומאומתים שנתנו הסכמה מפורשת ופעילה/),
+    ).toBeTruthy();
+    expect(screen.getByText(/ללא כתובות או פרטים אישיים/)).toBeTruthy();
     expect(screen.getByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` })).toBeTruthy();
     expect(screen.queryByText(/@/)).toBeNull();
     expect(screen.queryByRole("button", { name: /AI/i })).toBeNull();

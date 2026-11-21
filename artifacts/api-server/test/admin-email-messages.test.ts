@@ -987,6 +987,54 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(listed)).not.toContain(PROFILE_IDS.therapistA);
   });
 
+  it("accepts valid Hebrew RTL copy with Hebrew quotes, bullets, the app URL and uppercase brand", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "create_draft",
+        subject: "עדכונים חדשים ב-STEPUP",
+        body: [
+          "שלום רב,",
+          "",
+          "״עדכונים חדשים ב-STEPUP״",
+          "• יכולות חדשות זמינות.",
+          "כניסה למערכת: https://stepupapp.co",
+        ].join("\n"),
+      }),
+    });
+
+    expect(response.status).toBe(201);
+    expect((await response.json()).draft.body).toContain("https://stepupapp.co");
+  });
+
+  it("rejects lowercase or mixed-case STEPUP brand spelling in campaign copy", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        action: "create_draft",
+        subject: "עדכון חדש ב-STEPUP",
+        body: "שלום רב,\n\nמידע על StepUp זמין ב-https://stepupapp.co.",
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("STEPUP");
+  });
+
   it("rejects non-admin draft access before reading private draft records", async () => {
     emailDraftRows.push({
       id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
