@@ -91,11 +91,21 @@ function UpgradeRequests() {
           </button>
         ))}
       </div>
-      <Button type="button" onClick={submitRequest}
-        disabled={requesting || latestRequest?.status === "pending"} className="w-full sm:w-auto">
-        {requesting ? <Loader2 className="w-4 h-4 animate-spin ml-2" /> : null}
-        {latestRequest?.status === "pending" ? "בקשה ממתינה לטיפול" : "שליחת בקשת הרחבה"}
-      </Button>
+      <div
+        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        data-testid="pricing-request-actions"
+      >
+        <Button
+          type="button"
+          onClick={submitRequest}
+          disabled={requesting || latestRequest?.status === "pending"}
+          className="h-11 w-full"
+        >
+          {requesting ? <Loader2 className="w-4 h-4 animate-spin ml-2" /> : null}
+          {latestRequest?.status === "pending" ? "בקשה ממתינה לטיפול" : "שליחת בקשת הרחבה"}
+        </Button>
+        <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
+      </div>
       {requestsLoading ? (
         <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> טוען סטטוס בקשה…</p>
       ) : latestRequest ? (
@@ -110,7 +120,6 @@ function UpgradeRequests() {
           ) : null}
         </div>
       ) : null}
-      <AdminWhatsAppHelp preset="upgrade" label="בקשת הרחבה מול מנהל המערכת" />
     </div>
   );
 }

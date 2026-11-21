@@ -11,10 +11,6 @@ const { invokeApi, useAuth, showError, showSuccess } = vi.hoisted(() => ({
 }));
 import { MemoryRouter } from "react-router-dom";
 
-vi.mock("@/components/AdminWhatsAppHelp", () => ({
-  AdminWhatsAppHelp: () => null,
-}));
-
 vi.mock("@/components/AuthProvider", () => ({ useAuth }));
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi }));
@@ -39,12 +35,26 @@ const request = (plan: "monthly" | "annual") => ({
   updated_at: "2026-09-12T09:00:00.000Z",
 });
 
+const publicPlans = [{
+  id: "free-plan",
+  name: "החשבון החינמי",
+  plan_type: "personal",
+  price_incl_vat: 0,
+  billing_cycle: "monthly",
+  max_seats: 1,
+  max_children: 3,
+  features: [],
+}];
+
 describe("Pricing multi-patient request flow", () => {
   beforeEach(() => {
     cleanup();
     useAuth.mockReturnValue({ user: { id: "therapist-1" }, loading: false });
     invokeApi.mockReset();
-    invokeApi.mockImplementation(async (_route: string, body: { action: string; plan?: "monthly" | "annual" }) => {
+    invokeApi.mockImplementation(async (route: string, body: { action?: string; plan?: "monthly" | "annual" }) => {
+      if (route === "pricing-plans") {
+        return { data: { visible: true, plans: publicPlans }, error: null };
+      }
       if (body.action === "list") return { data: { requests: [] }, error: null };
       return { data: { request: request(body.plan ?? "monthly") }, error: null };
     });
@@ -75,26 +85,57 @@ describe("Pricing multi-patient request flow", () => {
     expect(showSuccess).toHaveBeenCalledWith("הבקשה נשלחה למנהל המערכת");
   });
 
-  it("keeps anonymous visitors on public pricing without reading account requests", () => {
+  it("renders the pending-request and WhatsApp actions at matching sizes", async () => {
+    invokeApi.mockImplementation(async (route: string, body: { action?: string }) => {
+      if (route === "pricing-plans") {
+        return { data: { visible: true, plans: [] }, error: null };
+      }
+      if (body.action === "list") {
+        return { data: { requests: [request("monthly")] }, error: null };
+      }
+      return { data: { request: request("monthly") }, error: null };
+    });
+
+    render(<MemoryRouter initialEntries={["/pricing"]}><PricingPage /></MemoryRouter>);
+
+    const actions = await screen.findByTestId("pricing-request-actions");
+    const pendingButton = await screen.findByRole("button", { name: "בקשה ממתינה לטיפול" });
+    const whatsappLink = screen.getByRole("link", { name: "בקשת הרחבה מול מנהל המערכת" });
+    expect(actions.className).toContain("sm:grid-cols-2");
+    expect(pendingButton.className).toContain("w-full");
+    expect(pendingButton.className).toContain("h-11");
+    expect(whatsappLink.className).toContain("w-full");
+    expect(whatsappLink.className).toContain("h-11");
+  });
+
+  it("keeps anonymous visitors on public pricing without reading account requests", async () => {
     useAuth.mockReturnValue({ user: null, loading: false });
     render(<MemoryRouter initialEntries={["/pricing"]}><PricingPage /></MemoryRouter>);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("מסלולים ומחירים");
-    expect(screen.getByRole("heading", { name: "החשבון החינמי — ₪0" })).toBeTruthy();
+    expect((await screen.findByRole("heading", { level: 1 })).textContent).toContain("מסלולים ומחירים");
+    expect(screen.getByRole("heading", { name: "החשבון החינמי" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /כניסה לשליחת בקשת הרחבה/ }).getAttribute("href")).toBe("/auth");
     expect(screen.queryByRole("button", { name: "שליחת בקשת הרחבה" })).toBeNull();
     expect(screen.queryByText("הבקשה האחרונה שלך")).toBeNull();
-    expect(invokeApi).not.toHaveBeenCalled();
+    expect(invokeApi.mock.calls.some(([route]) => route === "upgrade-requests")).toBe(false);
   });
 
-  it("does not fetch account data while authentication is loading", () => {
+  it("does not fetch account data while authentication is loading", async () => {
     useAuth.mockReturnValue({ user: { id: "previous-session" }, loading: true });
     render(<MemoryRouter><PricingPage /></MemoryRouter>);
-    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
-    expect(invokeApi).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { level: 1 })).toBeTruthy();
+    expect(invokeApi.mock.calls.some(([route]) => route === "upgrade-requests")).toBe(false);
   });
 
   it("clears account-specific state when the visitor signs out", async () => {
-    invokeApi.mockResolvedValue({ data: { requests: [request("monthly")] }, error: null });
+    invokeApi.mockImplementation(async (route: string, body: { action?: string }) => {
+      if (route === "pricing-plans") {
+        return { data: { visible: true, plans: publicPlans }, error: null };
+      }
+      if (body.action === "list") {
+        return { data: { requests: [request("monthly")] }, error: null };
+      }
+      return { data: null, error: null };
+    });
     const view = render(<MemoryRouter><PricingPage /></MemoryRouter>);
     expect(await screen.findByText("הבקשה האחרונה שלך")).toBeTruthy();
     useAuth.mockReturnValue({ user: null, loading: false });

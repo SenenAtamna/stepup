@@ -90,32 +90,46 @@ export default function PlanInformation({ children }: { children?: React.ReactNo
         </header>
         <CardContent className="p-5 md:p-8">
           {plans.length ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              {plans.map((plan) => (
-                <article key={plan.id} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                  <p className="text-xs font-bold text-primary">
-                    {plan.plan_type === "personal" ? "מסלול אישי" : plan.plan_type === "team" ? "מסלול צוותי" : "מסלול מוסדי"}
-                  </p>
-                  <h2 className="mt-2 text-xl font-bold text-slate-900">{plan.name}</h2>
-                  <p className="mt-4 text-3xl font-black text-slate-900">
-                    {money(plan.price_incl_vat)}
-                    <span className="mr-1 text-sm font-normal text-slate-500">/{plan.billing_cycle === "annual" ? "שנה" : "חודש"} · כולל מע״מ</span>
-                  </p>
-                  <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
-                    {plan.max_seats !== null ? <span className="rounded-full bg-slate-100 px-3 py-1">עד {plan.max_seats} מושבים</span> : null}
-                    {plan.max_children !== null ? <span className="rounded-full bg-slate-100 px-3 py-1">עד {plan.max_children} תלמידים/ילדים</span> : null}
-                  </div>
-                  {plan.features.length ? (
-                    <ul className="mt-4 space-y-2">
-                      {plan.features.map((feature, index) => (
-                        <li key={`${plan.id}-${index}`} className="flex items-start gap-2 text-sm text-slate-700">
-                          <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />{feature}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </article>
-              ))}
+            <div
+              className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 lg:grid-cols-3"
+              data-testid="public-plans-grid"
+            >
+              {plans.map((plan, index) => {
+                const centerLastCard =
+                  plans.length % 2 === 1 && index === plans.length - 1;
+                return (
+                  <article
+                    key={plan.id}
+                    className={`h-fit rounded-2xl border border-slate-200 bg-white p-5 shadow-sm ${
+                      centerLastCard
+                        ? "md:col-span-2 md:mx-auto md:w-1/2 lg:col-span-1 lg:mx-0 lg:w-auto"
+                        : ""
+                    }`}
+                  >
+                    <p className="text-xs font-bold text-primary">
+                      {plan.plan_type === "personal" ? "מסלול אישי" : plan.plan_type === "team" ? "מסלול צוותי" : "מסלול מוסדי"}
+                    </p>
+                    <h2 className="mt-2 text-xl font-bold text-slate-900">{plan.name}</h2>
+                    <p className="mt-4 text-3xl font-black text-slate-900">
+                      {money(plan.price_incl_vat)}
+                      <span className="mr-1 text-sm font-normal text-slate-500">/{plan.billing_cycle === "annual" ? "שנה" : "חודש"} · כולל מע״מ</span>
+                    </p>
+                    <div className="mt-4 flex flex-wrap gap-2 text-xs text-slate-600">
+                      {plan.max_seats !== null ? <span className="rounded-full bg-slate-100 px-3 py-1">עד {plan.max_seats} מושבים</span> : null}
+                      {plan.max_children !== null ? <span className="rounded-full bg-slate-100 px-3 py-1">עד {plan.max_children} תלמידים/ילדים</span> : null}
+                    </div>
+                    {plan.features.length ? (
+                      <ul className="mt-4 space-y-2">
+                        {plan.features.map((feature, index) => (
+                          <li key={`${plan.id}-${index}`} className="flex items-start gap-2 text-sm text-slate-700">
+                            <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" aria-hidden="true" />{feature}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </article>
+                );
+              })}
             </div>
           ) : (
             <p className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-600">אין כרגע מסלולים פעילים לפרסום.</p>

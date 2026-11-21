@@ -78,6 +78,36 @@ describe("public pricing visibility", () => {
     expect(screen.getByText(/250/)).toBeTruthy();
     expect(screen.getByText("ניהול צוות")).toBeTruthy();
   });
+
+  it("balances an odd number of public plans across desktop and tablet layouts", async () => {
+    invokeApi.mockResolvedValue({
+      data: {
+        visible: true,
+        plans: ["אישי", "צוותי", "מוסדי"].map((name, index) => ({
+          id: `plan-${index}`,
+          name,
+          plan_type: index === 0 ? "personal" : index === 1 ? "team" : "institutional",
+          price_incl_vat: 100 + index,
+          billing_cycle: "monthly",
+          max_seats: null,
+          max_children: 10,
+          features: [],
+        })),
+      },
+      error: null,
+    });
+
+    render(<MemoryRouter><PlanInformation /></MemoryRouter>);
+
+    const cards = await screen.findAllByRole("article");
+    const grid = cards[0].parentElement;
+    expect(cards).toHaveLength(3);
+    expect(grid?.className).toContain("md:grid-cols-2");
+    expect(grid?.className).toContain("lg:grid-cols-3");
+    expect(grid?.className).toContain("items-start");
+    expect(cards[2].className).toContain("md:col-span-2");
+    expect(cards[2].className).toContain("lg:col-span-1");
+  });
 });
 
 describe("account license and cancellation", () => {
