@@ -21,6 +21,8 @@ const exactClientOnlyRoutes = new Set([
   "/child-share",
   "/report-share",
   "/templates",
+  // Email links open this public client-side page directly, outside auth guards.
+  "/email-unsubscribe",
   "/admin/users",
   "/admin/organizations",
   "/admin/billing",

@@ -30,6 +30,8 @@ const validRoutes = [
   "/shared-with-me",
   "/shared-with-me/share-123",
   "/document-download",
+  "/email-unsubscribe",
+  "/email-unsubscribe/",
   "/child-share",
   "/report-share",
   "/templates",
