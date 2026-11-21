@@ -1155,6 +1155,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const testKey = createHash("sha256")
         .update(`${gate.userId}\n${subject}\n${content}`)
         .digest("hex");
+      const unsubscribeToken = randomBytes(32).toString("base64url");
+      const tokenHash = createHash("sha256").update(unsubscribeToken).digest("hex");
+      const { error: tokenError } = await admin
+        .from("email_marketing_unsubscribe_tokens")
+        .insert({ token_hash: tokenHash, user_id: adminUser.id });
+      if (tokenError) throw tokenError;
+
+      const appOrigin = publicAppOrigin().replace(/\/$/, "");
+      const unsubscribeUrl = `${appOrigin}/email-unsubscribe#token=${unsubscribeToken}`;
+      const oneClickUnsubscribeUrl =
+        `${appOrigin}/api/email-marketing-unsubscribe?token=${encodeURIComponent(unsubscribeToken)}`;
+      const testText = `${testContent}\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}\nמפעיל השירות: STEPUP — ${appOrigin}`;
       const supportWhatsAppUrl =
         "https://wa.me/972549397798?text=" +
         encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
@@ -1165,8 +1177,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           from: process.env.MAIL_FROM,
           to: [testEmail],
           subject: `[בדיקה] ${subject}`.slice(0, MAX_SUBJECT_LENGTH),
-          text: testContent,
+          text: testText,
+          headers: buildOneClickUnsubscribeHeaders(oneClickUnsubscribeUrl),
           html: buildAdminEmailHtml(`[בדיקה] ${subject}`, testContent, {
+            unsubscribeUrl,
             supportWhatsAppUrl,
           }),
         },

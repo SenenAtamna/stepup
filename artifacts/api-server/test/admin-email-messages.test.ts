@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     idempotencyKey: string | null;
     body: Record<string, unknown>;
   }>,
+  unsubscribeTokenRows: [] as Array<{ token_hash: string; user_id: string }>,
   auditRows: [] as Array<Record<string, unknown>>,
   logPayloads: [] as unknown[],
   callerId: "44444444-4444-4444-8444-444444444444",
@@ -478,7 +479,10 @@ function fakeSupabase() {
 
       if (table === "email_marketing_unsubscribe_tokens") {
         return {
-          insert: async () => ({ error: null }),
+          insert: async (row: { token_hash: string; user_id: string }) => {
+            mocks.unsubscribeTokenRows.push(row);
+            return { error: null };
+          },
         };
       }
 
@@ -815,6 +819,7 @@ describe("POST /admin/email-messages", () => {
     mocks.providerRequests.length = 0;
     mocks.providerHeaders.length = 0;
     mocks.providerAcceptedMessages.length = 0;
+    mocks.unsubscribeTokenRows.length = 0;
     mocks.auditRows.length = 0;
     mocks.logPayloads.length = 0;
     mocks.recipientResultPersistenceFailures = 0;
@@ -1646,6 +1651,14 @@ describe("POST /admin/email-messages", () => {
   });
 
   it("sends a single branded test message only to the verified admin account", async () => {
+    emailDraftRows.push({
+      id: "draft-for-test",
+      admin_id: PROFILE_IDS.admin,
+      subject: "עדכון לבדיקה",
+      body: "נוסח הבדיקה",
+      status: "draft",
+      campaign_id: null,
+    });
     const route = await startRoute();
     server = route.server;
 
@@ -1669,6 +1682,20 @@ describe("POST /admin/email-messages", () => {
       text: expect.stringContaining("נוסח הבדיקה"),
       html: expect.stringContaining("הודעת בדיקה"),
     });
+    const testEmailPayload = mocks.providerRequests[0];
+    const testHtml = String(testEmailPayload.html);
+    const unsubscribeMatch = /\/email-unsubscribe#token=([A-Za-z0-9_-]+)/.exec(testHtml);
+    expect(unsubscribeMatch?.[1]).toBeTruthy();
+    expect(testHtml).toContain("להסרה מרשימת העדכונים ללא התחברות");
+    expect(mocks.unsubscribeTokenRows).toHaveLength(1);
+    expect(mocks.unsubscribeTokenRows[0]).toMatchObject({
+      user_id: PROFILE_IDS.admin,
+      token_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(testEmailPayload.headers).toEqual({
+      "List-Unsubscribe": `<https://stepupapp.co/api/email-marketing-unsubscribe?token=${unsubscribeMatch?.[1]}>`,
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
     expectOneStepUpLogo(String(mocks.providerRequests[0].html));
     expect(mocks.auditRows[0].details).toEqual({
       recipient_count: 1,
@@ -1676,6 +1703,9 @@ describe("POST /admin/email-messages", () => {
       failed_count: 0,
     });
     expect(JSON.stringify(mocks.auditRows)).not.toContain("admin@clinic.org");
+    expect(emailDraftRows).toMatchObject([
+      { id: "draft-for-test", status: "draft", campaign_id: null },
+    ]);
   });
 
   it("requires explicit administrator confirmation before sending a marketing campaign", async () => {

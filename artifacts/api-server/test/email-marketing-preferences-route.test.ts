@@ -1,4 +1,5 @@
 import express from "express";
+import { createHash } from "node:crypto";
 import type { Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -23,8 +24,29 @@ type Preference = {
 
 function startRoute(initialPreference: Preference | null) {
   let preference = initialPreference;
+  const unsubscribeToken = "test-unsubscribe-token-with-enough-length-123456";
+  const unsubscribeTokenHash = createHash("sha256").update(unsubscribeToken).digest("hex");
   const admin = {
     from(table: string) {
+      if (table === "email_marketing_unsubscribe_tokens") {
+        return {
+          select() {
+            return {
+              eq(_column: string, value: string) {
+                return {
+                  maybeSingle: async () => ({
+                    data:
+                      value === unsubscribeTokenHash
+                        ? { user_id: "signed-in-user" }
+                        : null,
+                    error: null,
+                  }),
+                };
+              },
+            };
+          },
+        };
+      }
       if (table !== "email_marketing_preferences") {
         throw new Error(`unexpected table ${table}`);
       }
@@ -88,7 +110,7 @@ function startRoute(initialPreference: Preference | null) {
       resolve(`http://127.0.0.1:${address.port}`);
     });
   });
-  return { server, ready, currentPreference: () => preference };
+  return { server, ready, currentPreference: () => preference, unsubscribeToken };
 }
 
 async function stopServer(server: Server) {
@@ -154,5 +176,51 @@ describe("email marketing preference route", () => {
       unsubscribed_at: previousOptOut,
     });
     expect(Date.parse(String(started.currentPreference()?.consented_at))).not.toBeNaN();
+  });
+
+  it("sets the active preference off and records unsubscribe timestamps without login", async () => {
+    const started = startRoute({
+      user_id: "signed-in-user",
+      is_subscribed: true,
+      consented_at: "2026-01-02T09:00:00.000Z",
+      consent_source: "profile_settings",
+      unsubscribed_at: null,
+    });
+    server = started.server;
+    const baseUrl = await started.ready;
+    const response = await fetch(
+      `${baseUrl}/email-marketing-unsubscribe?token=${encodeURIComponent(started.unsubscribeToken)}`,
+      { method: "POST" },
+    );
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ success: true });
+    const saved = started.currentPreference();
+    expect(saved).toMatchObject({
+      is_subscribed: false,
+      consented_at: "2026-01-02T09:00:00.000Z",
+      consent_source: "profile_settings",
+    });
+    expect(saved?.unsubscribed_at).toBeTruthy();
+    expect(saved?.updated_at).toBe(saved?.unsubscribed_at);
+  });
+
+  it("does not mutate consent when the unsubscribe URL is only fetched", async () => {
+    const started = startRoute({
+      user_id: "signed-in-user",
+      is_subscribed: true,
+      consented_at: "2026-01-02T09:00:00.000Z",
+      consent_source: "profile_settings",
+      unsubscribed_at: null,
+    });
+    server = started.server;
+    const baseUrl = await started.ready;
+    const response = await fetch(
+      `${baseUrl}/email-marketing-unsubscribe?token=${encodeURIComponent(started.unsubscribeToken)}`,
+    );
+
+    expect(response.status).toBe(404);
+    expect(started.currentPreference()?.is_subscribed).toBe(true);
+    expect(started.currentPreference()?.unsubscribed_at).toBeNull();
   });
 });
