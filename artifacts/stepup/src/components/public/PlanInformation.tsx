@@ -45,11 +45,22 @@ export default function PlanInformation({ children }: { children?: React.ReactNo
 
   return (
     <main className="max-w-5xl mx-auto space-y-6 px-4 py-8 pb-16" dir="rtl">
-      <nav aria-label="קישורים ראשיים" className="flex flex-wrap gap-4 text-primary">
-        <Link to="/">StepUp — דף הבית</Link>
-        <Link to="/join">פתיחת חשבון חינמי</Link>
-        <Link to="/auth">כניסה למערכת</Link>
-        <Link to="/privacy">מרכז הפרטיות</Link>
+      <nav
+        aria-label="קישורים ראשיים"
+        className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
+      >
+        <Button asChild type="button" variant="outline" className="min-h-11 w-full whitespace-normal sm:w-auto">
+          <Link to="/">StepUp — דף הבית</Link>
+        </Button>
+        <Button asChild type="button" variant="outline" className="min-h-11 w-full whitespace-normal sm:w-auto">
+          <Link to="/join">פתיחת חשבון חינמי</Link>
+        </Button>
+        <Button asChild type="button" className="min-h-11 w-full whitespace-normal sm:w-auto">
+          <Link to="/auth">כניסה למערכת</Link>
+        </Button>
+        <Button asChild type="button" variant="outline" className="min-h-11 w-full whitespace-normal sm:w-auto">
+          <Link to="/privacy">מרכז הפרטיות</Link>
+        </Button>
       </nav>
       {loading ? (
         <Card className="border-none shadow-xl bg-white">

@@ -2,7 +2,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 
 const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
@@ -15,6 +15,11 @@ vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
 import PlanInformation from "@/components/public/PlanInformation";
 import { LicenseAndCancellationCard } from "@/components/LicenseAndCancellationCard";
+
+function CurrentPath() {
+  const location = useLocation();
+  return <output data-testid="current-path">{location.pathname}</output>;
+}
 
 const statusPayload = {
   personal: {
@@ -52,6 +57,38 @@ describe("public pricing visibility", () => {
       {},
       { method: "GET", allowAnon: true },
     );
+  });
+
+  it("renders accessible top navigation buttons and follows each destination", async () => {
+    invokeApi.mockResolvedValue({
+      data: { visible: false, plans: [] },
+      error: null,
+    });
+    render(
+      <MemoryRouter initialEntries={["/pricing"]}>
+        <PlanInformation />
+        <CurrentPath />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("פרטי המחירון אינם מוצגים כרגע")).toBeTruthy();
+    const nav = screen.getByRole("navigation", { name: "קישורים ראשיים" });
+    expect(nav.className).toContain("grid-cols-2");
+    expect(nav.className).toContain("sm:flex");
+
+    const destinations = [
+      ["StepUp — דף הבית", "/"],
+      ["פתיחת חשבון חינמי", "/join"],
+      ["כניסה למערכת", "/auth"],
+      ["מרכז הפרטיות", "/privacy"],
+    ] as const;
+    for (const [label, path] of destinations) {
+      const link = screen.getByRole("link", { name: label });
+      expect(link.getAttribute("href")).toBe(path);
+      expect(link.className).toContain("min-h-11");
+      fireEvent.click(link);
+      expect(screen.getByTestId("current-path").textContent).toBe(path);
+    }
   });
 
   it("shows only the published plans when public pricing is enabled", async () => {
