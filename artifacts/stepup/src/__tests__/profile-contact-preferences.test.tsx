@@ -2,8 +2,8 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
-import ProfileSettingsDialog from "@/components/ProfileSettingsDialog";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import ProfileSettingsDialog, { ProfileSettingsPage } from "@/components/ProfileSettingsDialog";
 import { Therapist } from "@/lib/models";
 
 const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
@@ -54,21 +54,19 @@ afterEach(() => {
 });
 
 describe("profile contact update settings", () => {
-  it("lets a therapist revoke phone-update consent without clearing the phone", async () => {
+  it("renders settings as a page and lets a therapist revoke phone-update consent", async () => {
     const onSuccess = vi.fn();
     render(
       <MemoryRouter>
-        <ProfileSettingsDialog therapist={therapist} onSuccess={onSuccess} />
+        <ProfileSettingsPage therapist={therapist} onSuccess={onSuccess} />
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
+    expect(screen.getByTestId("profile-settings-page")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(await screen.findByRole("heading", { name: "עדכונים במייל" })).toBeTruthy();
-    const dialog = screen.getByRole("dialog");
-    expect(dialog.className).toContain("h-[100dvh]");
-    expect(dialog.className).toContain("sm:max-h-[90dvh]");
-    expect(dialog.className).toContain("sm:overflow-hidden");
-    expect(screen.getByRole("button", { name: "חזרה וסגירת ההגדרות" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "הגדרות פרופיל מטפל" })).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "חזרה ללוח הבקרה" })).toHaveLength(2);
     expect(
       screen.getByRole("checkbox", {
         name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
@@ -98,12 +96,35 @@ describe("profile contact update settings", () => {
     );
   });
 
-  it("keeps a kindergarten profession visible and submits profile edits in the same dialog", async () => {
+  it("navigates to the internal settings route without opening a popup", async () => {
     const windowOpen = vi.spyOn(window, "open").mockImplementation(() => null);
-    const currentPath = window.location.pathname;
+
+    function CurrentPath() {
+      const { pathname } = useLocation();
+      return <span data-testid="current-path">{pathname}</span>;
+    }
+
+    render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <Routes>
+          <Route path="/dashboard" element={<ProfileSettingsDialog therapist={therapist} onSuccess={vi.fn()} />} />
+          <Route path="/settings/profile" element={<div data-testid="settings-route-page">הגדרות מלאות</div>} />
+        </Routes>
+        <CurrentPath />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
+    expect(await screen.findByTestId("settings-route-page")).toBeTruthy();
+    expect(screen.getByTestId("current-path").textContent).toBe("/settings/profile");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(windowOpen).not.toHaveBeenCalled();
+  });
+
+  it("keeps the kindergarten profession visible and saves from the full page", async () => {
     render(
       <MemoryRouter>
-        <ProfileSettingsDialog
+        <ProfileSettingsPage
           therapist={new Therapist({
             id: "kindergarten-profile-test",
             name: "גננת בדיקה",
@@ -115,12 +136,7 @@ describe("profile contact update settings", () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
-    await screen.findByRole("heading", { name: "הגדרות פרופיל מטפל" });
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "חזרה וסגירת ההגדרות" })).toBeTruthy();
-    expect(window.location.pathname).toBe(currentPath);
-    expect(windowOpen).not.toHaveBeenCalled();
+    expect(await screen.findByRole("heading", { name: "הגדרות פרופיל מטפל" })).toBeTruthy();
     expect(screen.getAllByText("גננת").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
 

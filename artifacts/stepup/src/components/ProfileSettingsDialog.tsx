@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,46 +17,48 @@ import { EmailMarketingPreferencesCard } from '@/components/EmailMarketingPrefer
 import { DailyBriefingPreferenceCard } from '@/components/DailyBriefingPreferenceCard';
 import { LicenseAndCancellationCard } from '@/components/LicenseAndCancellationCard';
 
-interface ProfileSettingsDialogProps {
+interface ProfileSettingsProps {
   therapist: Therapist | null;
   onSuccess: () => void;
 }
 
-const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogProps) => {
+type ProfileFormData = {
+  name: string;
+  idNumber: string;
+  birthDate: string;
+  profession: string;
+  licenseNumber: string;
+  institution: string;
+  phone: string;
+  serviceUpdatesConsent: boolean;
+};
+
+function buildProfileFormData(therapist: Therapist | null): ProfileFormData {
+  const config = getProfessionFormConfig(therapist?.profession);
+  return {
+    name: therapist?.name || "",
+    idNumber: therapist?.idNumber || "",
+    birthDate: therapist?.birthDate || "",
+    profession: !therapist?.profession
+      ? ""
+      : config.professionKey === "generic"
+        ? therapist.profession
+        : config.professionLabel,
+    licenseNumber: therapist?.licenseNumber || "",
+    institution: therapist?.institution || "",
+    phone: therapist?.phone || "",
+    serviceUpdatesConsent: therapist?.serviceUpdatesConsent === true,
+  };
+}
+
+export const ProfileSettingsPage = ({ therapist, onSuccess }: ProfileSettingsProps) => {
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState({
-    name: '',
-    idNumber: '',
-    birthDate: '',
-    profession: '',
-    licenseNumber: '',
-    institution: '',
-    phone: '',
-    serviceUpdatesConsent: false,
-  });
+  const [formData, setFormData] = useState<ProfileFormData>(() => buildProfileFormData(therapist));
 
   useEffect(() => {
-    if (therapist) {
-      const config = getProfessionFormConfig(therapist.profession);
-      const mappedProfession =
-        config.professionKey === "generic"
-          ? therapist.profession || ''
-          : config.professionLabel;
-
-      setFormData({
-        name: therapist.name || '',
-        idNumber: therapist.idNumber || '',
-        birthDate: therapist.birthDate || '',
-        profession: mappedProfession,
-        licenseNumber: therapist.licenseNumber || '',
-        institution: therapist.institution || '',
-        phone: therapist.phone || '',
-        serviceUpdatesConsent: therapist.serviceUpdatesConsent,
-      });
-    }
-  }, [therapist, open]);
+    setFormData(buildProfileFormData(therapist));
+  }, [therapist]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -83,7 +84,6 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
       }
 
       showSuccess("הפרופיל עודכן בהצלחה");
-      setOpen(false);
       await onSuccess();
     } catch (err) {
       showError(err instanceof Error ? err.message : "שגיאה בלתי צפויה בעדכון הפרופיל");
@@ -93,40 +93,28 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="ghost" className="w-full justify-start gap-2 text-sm text-slate-600 hover:text-primary hover:bg-primary/5 h-10">
-          <Settings className="w-4 h-4" />
-          הגדרות פרופיל
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        className="fixed inset-0 left-0 top-0 z-50 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none [&>button:last-child]:hidden sm:left-[50%] sm:top-[50%] sm:h-auto sm:max-h-[90dvh] sm:w-[95vw] sm:max-w-[550px] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:gap-4 sm:overflow-hidden sm:rounded-lg sm:border sm:p-4 sm:shadow-lg md:p-6"
-        dir="rtl"
-        data-testid="profile-settings-dialog"
-      >
-        <div className="shrink-0 border-b border-slate-200 bg-background px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:border-0 sm:p-0">
-          <div className="mb-3 flex items-center justify-start">
-            <DialogClose asChild>
-              <Button type="button" variant="ghost" className="min-h-11 gap-2 px-2" aria-label="חזרה וסגירת ההגדרות">
-                <ArrowRight className="h-4 w-4" />
-                חזרה
-              </Button>
-            </DialogClose>
+    <section
+      className="min-h-[calc(100dvh-5rem)] w-full pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      dir="rtl"
+      data-testid="profile-settings-page"
+    >
+      <div className="mx-auto w-full max-w-3xl space-y-4">
+        <header className="sticky top-0 z-30 -mx-3 border-b border-slate-200 bg-background/95 px-3 py-3 shadow-sm backdrop-blur sm:-mx-4 sm:px-4 xl:-mx-6 xl:px-6">
+          <Button type="button" variant="ghost" className="mb-2 min-h-11 gap-2 px-2" onClick={() => navigate("/dashboard")}>
+            <ArrowRight className="h-4 w-4" />
+            חזרה ללוח הבקרה
+          </Button>
+          <div className="flex items-center gap-2 text-right">
+            <Settings className="h-5 w-5 text-primary" />
+            <h1 className="text-xl font-bold md:text-2xl">הגדרות פרופיל מטפל</h1>
           </div>
-          <DialogHeader className="text-right">
-            <DialogTitle className="flex items-center gap-2 text-right text-lg font-bold md:text-xl lg:text-2xl">
-              <Settings className="h-4 w-4 text-primary md:h-5 md:w-5 lg:h-6 lg:w-6" />
-              הגדרות פרופיל מטפל
-            </DialogTitle>
-            <DialogDescription className="text-right text-xs md:text-sm">
-              עדכן את הפרטים המקצועיים והאישיים שלך המופיעים בדוחות ובמערכת.
-            </DialogDescription>
-          </DialogHeader>
-        </div>
+          <p className="mt-1 text-right text-sm text-slate-600">
+            עדכן את הפרטים המקצועיים והאישיים שלך המופיעים בדוחות ובמערכת.
+          </p>
+        </header>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-0 sm:pb-2">
-          <Button type="button" variant="outline" className="w-full justify-start gap-2" onClick={() => { setOpen(false); navigate("/privacy"); }}>
+        <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm sm:p-5">
+          <Button type="button" variant="outline" className="w-full justify-start gap-2" onClick={() => navigate("/privacy")}>
             <Shield className="h-4 w-4 text-primary" />
              מרכז הפרטיות — גישה, שיתוף וכלים חכמים
           </Button>
@@ -303,14 +291,35 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
               <Save className="w-4 h-4" />
               {loading ? "שומר..." : "שמור שינויים"}
             </Button>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} className="flex-1 h-11 md:h-12 order-2 sm:order-1 text-sm md:text-base">
-              ביטול
+            <Button type="button" variant="outline" onClick={() => navigate("/dashboard")} className="flex-1 h-11 md:h-12 order-2 sm:order-1 text-sm md:text-base">
+              חזרה ללוח הבקרה
             </Button>
           </div>
           </form>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </section>
+  );
+};
+
+interface ProfileSettingsDialogProps {
+  therapist: Therapist | null;
+  onSuccess: () => void;
+}
+
+const ProfileSettingsDialog = (_props: ProfileSettingsDialogProps) => {
+  const navigate = useNavigate();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      className="h-10 w-full justify-start gap-2 text-sm text-slate-600 transition-all hover:bg-primary/5 hover:text-primary"
+      onClick={() => navigate("/settings/profile")}
+      data-testid="button-profile-settings"
+    >
+      <Settings className="h-4 w-4" />
+      הגדרות פרופיל
+    </Button>
   );
 };
 
