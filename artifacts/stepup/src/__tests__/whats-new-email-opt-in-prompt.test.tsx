@@ -45,7 +45,7 @@ describe("WhatsNewEmailOptInPrompt", () => {
     expect(invokeApi).toHaveBeenCalledWith(
       "email-marketing-preferences",
       {},
-      { method: "GET" },
+      { method: "GET", cache: "no-store" },
     );
 
     invokeApi.mockResolvedValueOnce({

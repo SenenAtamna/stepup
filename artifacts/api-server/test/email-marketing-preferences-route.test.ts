@@ -22,7 +22,10 @@ type Preference = {
   updated_at?: string;
 };
 
-function startRoute(initialPreference: Preference | null) {
+function startRoute(
+  initialPreference: Preference | null,
+  upsertError: { code?: string; message?: string } | null = null,
+) {
   let preference = initialPreference;
   const unsubscribeToken = "test-unsubscribe-token-with-enough-length-123456";
   const unsubscribeTokenHash = createHash("sha256").update(unsubscribeToken).digest("hex");
@@ -61,6 +64,7 @@ function startRoute(initialPreference: Preference | null) {
           };
         },
         upsert(values: Preference) {
+          if (upsertError) return Promise.resolve({ error: upsertError });
           preference = values;
           return Promise.resolve({ error: null });
         },
@@ -139,6 +143,7 @@ describe("email marketing preference route", () => {
       headers: { authorization: "Bearer test-session" },
     });
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
     await expect(response.json()).resolves.toEqual({
       subscribed: false,
       preferenceSet: false,
@@ -211,6 +216,35 @@ describe("email marketing preference route", () => {
     });
     expect(Date.parse(String(started.currentPreference()?.consented_at))).not.toBeNaN();
     expect(Date.parse(String(started.currentPreference()?.updated_at))).not.toBeNaN();
+    expect(mocks.createClient).toHaveBeenCalledWith(
+      "https://supabase.example.test",
+      "service-role-key",
+      expect.any(Object),
+    );
+  });
+
+  it("returns a visible error when the preference upsert fails", async () => {
+    const started = startRoute(null, {
+      code: "42501",
+      message: "permission denied",
+    });
+    server = started.server;
+    const baseUrl = await started.ready;
+    const response = await fetch(`${baseUrl}/email-marketing-preferences`, {
+      method: "PUT",
+      headers: {
+        authorization: "Bearer test-session",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ subscribed: true }),
+    });
+
+    expect(response.status).toBe(500);
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    await expect(response.json()).resolves.toEqual({
+      error: "לא ניתן לשמור את העדפת הדיוור כרגע",
+    });
+    expect(started.currentPreference()).toBeNull();
   });
 
   it("sets the active preference off and records unsubscribe timestamps without login", async () => {

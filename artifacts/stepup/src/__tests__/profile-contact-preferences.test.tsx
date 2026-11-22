@@ -48,7 +48,10 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("profile contact update settings", () => {
   it("lets a therapist revoke phone-update consent without clearing the phone", async () => {
@@ -94,6 +97,8 @@ describe("profile contact update settings", () => {
   });
 
   it("keeps a kindergarten profession visible and submits profile edits in the same dialog", async () => {
+    const windowOpen = vi.spyOn(window, "open").mockImplementation(() => null);
+    const currentPath = window.location.pathname;
     render(
       <MemoryRouter>
         <ProfileSettingsDialog
@@ -110,6 +115,9 @@ describe("profile contact update settings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
     await screen.findByRole("heading", { name: "הגדרות פרופיל מטפל" });
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(window.location.pathname).toBe(currentPath);
+    expect(windowOpen).not.toHaveBeenCalled();
     expect(screen.getAllByText("גננת").length).toBeGreaterThanOrEqual(1);
     fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
 

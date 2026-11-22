@@ -44,6 +44,7 @@ export async function invokeApi(
   options: {
     allowAnon?: boolean;
     method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+    cache?: RequestCache;
     query?: Record<string, string | undefined>;
     organizationId?: string;
   } = {},
@@ -71,6 +72,7 @@ export async function invokeApi(
       `${import.meta.env.BASE_URL}api/${route}${query ? `?${query}` : ""}`,
       {
       method,
+      ...(options.cache ? { cache: options.cache } : {}),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${token}`,

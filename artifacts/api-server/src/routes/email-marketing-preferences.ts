@@ -5,6 +5,11 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 
 const router: IRouter = Router();
 
+router.use("/email-marketing-preferences", (_req, res, next) => {
+  res.set("Cache-Control", "no-store, no-cache, must-revalidate, private");
+  next();
+});
+
 function createClients(authHeader?: string): {
   admin: SupabaseClient;
   caller: SupabaseClient | null;
@@ -58,7 +63,7 @@ router.get("/email-marketing-preferences", async (req, res): Promise<void> => {
       preferenceSet: data !== null,
     });
   } catch (error) {
-    req.log.error(
+    req.log?.error(
       {
         errorName: error instanceof Error ? error.name : "UnknownError",
         errorCode:
@@ -127,7 +132,7 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
       preferenceSet: true,
     });
   } catch (error) {
-    req.log.error(
+    req.log?.error(
       {
         errorName: error instanceof Error ? error.name : "UnknownError",
         errorCode:
@@ -186,7 +191,7 @@ router.post("/email-marketing-unsubscribe", async (req, res): Promise<void> => {
     // revealing whether a specific user is subscribed.
     res.status(200).json({ success: true });
   } catch (error) {
-    req.log.error(
+    req.log?.error(
       {
         errorName: error instanceof Error ? error.name : "UnknownError",
         errorCode:

@@ -53,7 +53,7 @@ export function WhatsNewEmailOptInPrompt({
     }
 
     setState("loading");
-    void invokeApi("email-marketing-preferences", {}, { method: "GET" }).then(
+    void invokeApi("email-marketing-preferences", {}, { method: "GET", cache: "no-store" }).then(
       ({ data, error }) => {
         if (!active) return;
         if (

@@ -46,7 +46,7 @@ describe("EmailMarketingPreferencesCard", () => {
     expect(invokeApi).toHaveBeenCalledWith(
       "email-marketing-preferences",
       {},
-      { method: "GET" },
+      { method: "GET", cache: "no-store" },
     );
 
     fireEvent.click(checkbox);

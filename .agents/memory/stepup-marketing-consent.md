@@ -9,8 +9,8 @@ StepUp promotional email requires each user’s explicit opt-in. Existing accoun
 
 **How to apply:** Keep new preferences off by default; let signed-in users opt in or out; have the server recheck consent immediately before sending; include a working unsubscribe path; and use a dedicated, isolated Supabase test project for database-writing tests.
 
-The current single-row preference schema can preserve the latest opt-in and opt-out timestamps, but it is not a complete event ledger. When resubscribing, retain the previous `unsubscribed_at` value instead of clearing it.
+The current single-row preference schema stores the active consent state, not a complete event ledger. Resubscribing sets `is_subscribed = true`, clears `unsubscribed_at`, and refreshes the consent and update timestamps.
 
-**Why:** The opt-in timestamp and source must remain separate from service-message consent, and a full history table was not part of the no-Live-migration implementation.
+**Why:** The user repeatedly requested that renewed consent reset the active opt-out marker; email marketing consent remains separate from service-message consent.
 
-**How to apply:** Describe stored timestamps as the most recent events; use a forward-only migration for an append-only consent event history if a complete audit trail is required.
+**How to apply:** Treat the preference row as current state rather than historical proof of every change; use a forward-only append-only consent event table if a complete audit trail is later required.

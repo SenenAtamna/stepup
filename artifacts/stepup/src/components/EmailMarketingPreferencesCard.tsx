@@ -20,7 +20,7 @@ export function EmailMarketingPreferencesCard() {
     const { data, error: apiError } = await invokeApi(
       "email-marketing-preferences",
       {},
-      { method: "GET" },
+      { method: "GET", cache: "no-store" },
     );
     if (apiError) {
       const needsLogin =
