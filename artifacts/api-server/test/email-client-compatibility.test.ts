@@ -104,8 +104,13 @@ describe("StepUp email markup for common email clients", () => {
     );
     expect(html).toContain("STEPUP —");
     expect(html).toContain('href="https://stepup.example.com"');
-    expect(html).toContain("להסרה מרשימת העדכונים ללא התחברות");
+    expect(html).toContain("אפשר להסיר את ההרשמה בכל עת, ללא צורך בהתחברות");
+    expect(html).toContain("להסרה מרשימת העדכונים");
     expect(html).toContain('href="https://stepup.example.com/email-unsubscribe#token=personal-token"');
+    expect(html).toContain('min-height:48px');
+    expect(html).toContain('border-top:1px solid #d9e2ec');
+    expect(html).toContain('text-align:right;direction:rtl;color:#627d98');
+    expect(html).toContain("מערכת מקצועית לתכנון, תיעוד ומעקב בעבודה הטיפולית והחינוכית.");
     expect(buildOneClickUnsubscribeHeaders(
       "https://stepup.example.com/api/email-marketing-unsubscribe?token=personal-token",
     )).toEqual({

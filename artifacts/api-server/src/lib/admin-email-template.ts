@@ -51,10 +51,24 @@ export function buildAdminEmailHtml(
   const renderedContent = renderContent(content);
   const appOrigin = publicAppOrigin();
   const unsubscribeFooter = options.unsubscribeUrl
-    ? `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
-        קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.
-        <a href="${escapeHtml(options.unsubscribeUrl)}" style="color:#0f766e;">להסרה מרשימת העדכונים ללא התחברות</a>
-      </p>`
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin-top:22px;">
+        <tr>
+          <td dir="rtl" lang="he" style="padding:18px;background:#ffffff;border:1px solid #d9e2ec;border-radius:12px;text-align:right;direction:rtl;">
+            <p style="margin:0 0 14px;color:#334e68;font-size:14px;line-height:1.7;">
+              קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP. אפשר להסיר את ההרשמה בכל עת, ללא צורך בהתחברות.
+            </p>
+            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0;">
+              <tr>
+                <td align="center" bgcolor="#e6fffb" style="min-height:48px;padding:0;border:1px solid #0f766e;border-radius:10px;background:#e6fffb;">
+                  <a href="${escapeHtml(options.unsubscribeUrl)}" style="box-sizing:border-box;display:block;min-height:48px;padding:14px 20px;color:#0f766e;font-size:15px;font-weight:bold;line-height:20px;text-align:center;text-decoration:underline;">
+                    להסרה מרשימת העדכונים
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>`
     : `<p style="margin:0;color:#627d98;font-size:13px;line-height:1.7;">
         הכפתור יוביל אתכם לאפליקציית STEPUP. אם לא ביקשתם לקבל את ההודעה, אפשר להתעלם ממנה.
       </p>`;
@@ -98,13 +112,13 @@ export function buildAdminEmailHtml(
                     </td>
                   </tr>
                 </table>
-                ${unsubscribeFooter}
               </td>
             </tr>
             <tr>
-              <td style="padding:18px 32px;background:#f7fafc;border-radius:0 0 16px 16px;text-align:center;color:#829ab1;font-size:12px;">
-                <p style="margin:0 0 6px;">STEPUP — <a href="${escapeHtml(appOrigin)}" style="color:#486581;">${escapeHtml(appOrigin)}</a></p>
-                <p style="margin:0;">מערכת עבודה מקצועית למטפלים</p>
+              <td dir="rtl" lang="he" style="padding:24px 24px;background:#f7fafc;border-top:1px solid #d9e2ec;border-radius:0 0 16px 16px;text-align:right;direction:rtl;color:#627d98;font-size:13px;line-height:1.7;">
+                <p style="margin:0 0 6px;color:#334e68;font-size:14px;font-weight:bold;">STEPUP — <a href="${escapeHtml(appOrigin)}" style="color:#0f766e;text-decoration:underline;">${escapeHtml(appOrigin)}</a></p>
+                <p style="margin:0;">מערכת מקצועית לתכנון, תיעוד ומעקב בעבודה הטיפולית והחינוכית.</p>
+                ${unsubscribeFooter}
               </td>
             </tr>
           </table>

@@ -22,8 +22,9 @@ type EmailProviderRequest = {
 };
 
 /**
- * RFC 8058 one-click unsubscribe headers. Mail providers send a POST to this
- * URL only after a user chooses their mail client's unsubscribe action; the
+ * RFC 8058 one-click unsubscribe headers. Keep this endpoint and token format
+ * aligned with the visible footer's unsubscribe URL. Mail providers send a
+ * POST only after a user chooses their mail client's unsubscribe action; the
  * endpoint must not mutate preferences on GET, which scanners may prefetch.
  */
 export function buildOneClickUnsubscribeHeaders(url: string): Record<string, string> {

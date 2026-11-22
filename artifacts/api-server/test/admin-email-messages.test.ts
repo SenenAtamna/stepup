@@ -1854,11 +1854,15 @@ describe("POST /admin/email-messages", () => {
     expect(json.html).toContain('<bdi dir="ltr" style="unicode-bidi:isolate;">1.</bdi>');
     expect(json.html).toContain('overflow-wrap:break-word;">כלים שעוזרים להתקדם</div>');
     expect(json.html).toContain(">STEPUP</div>");
-    expect(json.html).toContain("<p style=\"margin:0;\">מערכת עבודה מקצועית למטפלים</p>");
+    expect(json.html).toContain(
+      "<p style=\"margin:0;\">מערכת מקצועית לתכנון, תיעוד ומעקב בעבודה הטיפולית והחינוכית.</p>",
+    );
     expect(json.html).not.toContain(">כניסה ל-StepUp<");
     expect(json.html).toContain(
       'href="https://stepupapp.co/email-unsubscribe#token=preview"',
     );
+    expect(json.html).toContain("אפשר להסיר את ההרשמה בכל עת, ללא צורך בהתחברות");
+    expect(json.html).toContain('min-height:48px');
     expect(json.html).toContain(
       'href="https://wa.me/972549397798?text=%D7%A9%D7%9C%D7%95%D7%9D%2C%20%D7%90%D7%A9%D7%9E%D7%97%20%D7%9C%D7%A7%D7%91%D7%9C%20%D7%9E%D7%99%D7%93%D7%A2%20%D7%A0%D7%95%D7%A1%D7%A3%20%D7%A2%D7%9C%20STEPUP"',
     );
@@ -1923,7 +1927,9 @@ describe("POST /admin/email-messages", () => {
     const testHtml = String(testEmailPayload.html);
     const unsubscribeMatch = /\/email-unsubscribe#token=([A-Za-z0-9_-]+)/.exec(testHtml);
     expect(unsubscribeMatch?.[1]).toBeTruthy();
-    expect(testHtml).toContain("להסרה מרשימת העדכונים ללא התחברות");
+    expect(testHtml).toContain("אפשר להסיר את ההרשמה בכל עת, ללא צורך בהתחברות");
+    expect(testHtml).toContain("להסרה מרשימת העדכונים");
+    expect(testHtml).toContain('min-height:48px');
     expect(mocks.unsubscribeTokenRows).toHaveLength(1);
     expect(mocks.unsubscribeTokenRows[0]).toMatchObject({
       user_id: PROFILE_IDS.admin,
