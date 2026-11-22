@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
+import { LandingDocumentExamples } from "@/components/landing-document-examples";
 import { SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import {
@@ -297,6 +298,8 @@ const Index = () => {
           </div>
         </div>
       </section>
+
+      <LandingDocumentExamples onSignup={() => goToJoin("document_examples")} />
 
       <section data-reveal id="privacy" className="landing-deferred landing-deferred--large py-12 md:py-16 px-4 bg-slate-50 border-y border-slate-100">
         <div className="max-w-5xl mx-auto">

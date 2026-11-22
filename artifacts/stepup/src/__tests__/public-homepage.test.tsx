@@ -60,7 +60,7 @@ describe("public homepage", () => {
       "טיפול רגשי",
       "גננת",
     ]) {
-      expect(screen.getByText(profession)).toBeTruthy();
+      expect(screen.getAllByText(profession).length).toBeGreaterThan(0);
     }
     const professionLabels = screen.getByTestId("profession-labels");
     expect(professionLabels.className).toContain("flex-wrap");
