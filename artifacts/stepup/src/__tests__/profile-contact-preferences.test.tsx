@@ -61,6 +61,9 @@ describe("profile contact update settings", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
     expect(await screen.findByRole("heading", { name: "עדכונים במייל" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("max-h-[90dvh]");
+    expect(dialog.className).toContain("overscroll-contain");
     expect(
       screen.getByRole("checkbox", {
         name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
@@ -83,5 +86,36 @@ describe("profile contact update settings", () => {
     ));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(showSuccess).toHaveBeenCalledWith("הפרופיל עודכן בהצלחה");
+    expect(invokeApi).not.toHaveBeenCalledWith(
+      "email-marketing-preferences",
+      expect.anything(),
+      { method: "PUT" },
+    );
+  });
+
+  it("keeps a kindergarten profession visible and submits profile edits in the same dialog", async () => {
+    render(
+      <MemoryRouter>
+        <ProfileSettingsDialog
+          therapist={new Therapist({
+            id: "kindergarten-profile-test",
+            name: "גננת בדיקה",
+            profession: "גננת",
+            phone: "0501234567",
+          })}
+          onSuccess={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
+    await screen.findByRole("heading", { name: "הגדרות פרופיל מטפל" });
+    expect(screen.getAllByText("גננת").length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
+
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledWith(
+      "profile",
+      expect.objectContaining({ profession: "גננת", phone: "0501234567" }),
+    ));
   });
 });

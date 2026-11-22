@@ -75,6 +75,10 @@ const DashboardLayout = ({
     return () => window.removeEventListener('beforeinstallprompt', handler);
   }, []);
 
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
+
   const [onboardingData, setOnboardingData] = useState({
     profession: '',
     idNumber: '',

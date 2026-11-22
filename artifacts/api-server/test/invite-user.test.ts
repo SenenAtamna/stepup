@@ -270,6 +270,16 @@ describe("parseTherapistProfileUpdate", () => {
     });
   });
 
+  it("accepts the kindergarten profession used by self-signup profile updates", () => {
+    expect(parseTherapistProfileUpdate({
+      ...completeProfile,
+      profession: "גננת",
+    })).toMatchObject({
+      ok: true,
+      value: { ...completeProfile, profession: "גננת" },
+    });
+  });
+
   it("rejects client-supplied consent event timestamps", () => {
     expect(parseTherapistProfileUpdate({
       ...completeProfile,

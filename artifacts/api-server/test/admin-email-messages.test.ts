@@ -1017,6 +1017,74 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(listed)).not.toContain(PROFILE_IDS.therapistA);
   });
 
+  it("lists only the admin's sent drafts and copies a selected message into a new draft", async () => {
+    const sentDraftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    emailDraftRows.push(
+      {
+        id: sentDraftId,
+        admin_id: PROFILE_IDS.admin,
+        subject: "עדכון שנשלח ב-STEPUP",
+        body: "שלום רב,\n\nעדכון שנשלח בעבר ב-STEPUP.",
+        status: "sent",
+        created_via: "admin_ui",
+        campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        created_at: "2026-11-21T20:00:00.000Z",
+        updated_at: "2026-11-21T20:30:45.662Z",
+      },
+      {
+        id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+        admin_id: PROFILE_IDS.therapistA,
+        subject: "הודעה של משתמש אחר",
+        body: "אין להחזיר",
+        status: "sent",
+        created_via: "admin_ui",
+        campaign_id: null,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    );
+    const route = await startRoute();
+    server = route.server;
+    const headers = {
+      Authorization: "Bearer admin-token",
+      "Content-Type": "application/json",
+    };
+
+    const listResponse = await fetch(route.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "sent_drafts" }),
+    });
+    const listed = await listResponse.json();
+    expect(listResponse.status).toBe(200);
+    expect(listed.sent_drafts).toHaveLength(1);
+    expect(listed.sent_drafts[0]).toMatchObject({
+      id: sentDraftId,
+      status: "sent",
+      subject: "עדכון שנשלח ב-STEPUP",
+    });
+    expect(listed.sent_drafts[0]).not.toHaveProperty("body");
+    expect(JSON.stringify(listed)).not.toContain("הודעה של משתמש אחר");
+
+    const reuseResponse = await fetch(route.url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ action: "reuse_sent_draft", draft_id: sentDraftId }),
+    });
+    const reused = await reuseResponse.json();
+    expect(reuseResponse.status).toBe(201);
+    expect(reused.draft).toMatchObject({
+      subject: "עדכון שנשלח ב-STEPUP",
+      body: "שלום רב,\n\nעדכון שנשלח בעבר ב-STEPUP.",
+      status: "draft",
+      campaign_id: null,
+    });
+    expect(reused.draft).not.toHaveProperty("admin_id");
+    expect(emailDraftRows.find((row) => row.id === sentDraftId)?.status).toBe("sent");
+    expect(emailDraftRows.find((row) => row.id === reused.draft.id)?.status).toBe("draft");
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
   it("restores only the locked recipient count for a draft campaign", async () => {
     const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     emailDraftRows.push({

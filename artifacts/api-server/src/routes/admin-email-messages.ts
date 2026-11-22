@@ -912,6 +912,21 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (action === "sent_drafts") {
+      const { data, error } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("id, subject, status, updated_at")
+        .eq("admin_id", gate.userId)
+        .eq("status", "sent")
+        .order("updated_at", { ascending: false })
+        .limit(30);
+      if (error) throw error;
+      res.status(200).set("Cache-Control", "no-store").json({
+        sent_drafts: data ?? [],
+      });
+      return;
+    }
+
     if (action === "marketing_summary") {
       res.status(200).set("Cache-Control", "no-store").json(
         await loadMarketingRecipientSummary(admin),
@@ -938,6 +953,44 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         }),
         eligible_count: summary.eligible_count,
       });
+      return;
+    }
+
+    if (action === "reuse_sent_draft") {
+      const draftId = parseEmailDraftId(req.body?.draft_id);
+      if (!draftId) {
+        res.status(400).json({ error: "מזהה הטיוטה אינו תקין" });
+        return;
+      }
+
+      const { data: sentDraft, error: sentDraftError } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("subject, body")
+        .eq("id", draftId)
+        .eq("admin_id", gate.userId)
+        .eq("status", "sent")
+        .maybeSingle();
+      if (sentDraftError) throw sentDraftError;
+      if (!sentDraft) {
+        res.status(404).json({ error: "ההודעה שנשלחה לא נמצאה" });
+        return;
+      }
+
+      const { data: copiedDraft, error: copyError } = await admin
+        .from("admin_email_campaign_drafts")
+        .insert({
+          admin_id: gate.userId,
+          subject: sentDraft.subject,
+          body: sentDraft.body,
+          status: "draft",
+          created_via: "admin_ui",
+          campaign_id: null,
+        })
+        .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+        .single();
+      if (copyError) throw copyError;
+
+      res.status(201).json({ draft: copiedDraft });
       return;
     }
 

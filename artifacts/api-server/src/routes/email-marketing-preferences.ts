@@ -111,7 +111,7 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
         ? "profile_settings"
         : existing?.consent_source ?? null,
       unsubscribed_at: subscribed
-        ? existing?.unsubscribed_at ?? null
+        ? null
         : existing?.is_subscribed
           ? now
           : existing?.unsubscribed_at ?? null,

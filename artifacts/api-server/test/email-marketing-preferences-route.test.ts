@@ -145,7 +145,7 @@ describe("email marketing preference route", () => {
     });
   });
 
-  it("preserves the last unsubscribe timestamp when a user opts in again", async () => {
+  it("resets the unsubscribe timestamp and returns the current consent after resubscribe", async () => {
     const previousOptOut = "2026-02-03T09:00:00.000Z";
     const started = startRoute({
       user_id: "signed-in-user",
@@ -166,6 +166,7 @@ describe("email marketing preference route", () => {
     });
 
     expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("no-store");
     await expect(response.json()).resolves.toEqual({
       subscribed: true,
       preferenceSet: true,
@@ -173,9 +174,43 @@ describe("email marketing preference route", () => {
     expect(started.currentPreference()).toMatchObject({
       is_subscribed: true,
       consent_source: "profile_settings",
-      unsubscribed_at: previousOptOut,
+      unsubscribed_at: null,
     });
     expect(Date.parse(String(started.currentPreference()?.consented_at))).not.toBeNaN();
+    expect(Date.parse(String(started.currentPreference()?.updated_at))).not.toBeNaN();
+
+    const refreshed = await fetch(`${baseUrl}/email-marketing-preferences`, {
+      headers: { authorization: "Bearer test-session" },
+    });
+    expect(refreshed.headers.get("cache-control")).toContain("no-store");
+    await expect(refreshed.json()).resolves.toEqual({
+      subscribed: true,
+      preferenceSet: true,
+    });
+  });
+
+  it("creates an active preference for a confirmed user when none exists", async () => {
+    const started = startRoute(null);
+    server = started.server;
+    const baseUrl = await started.ready;
+    const response = await fetch(`${baseUrl}/email-marketing-preferences`, {
+      method: "PUT",
+      headers: {
+        authorization: "Bearer test-session",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ subscribed: true }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(started.currentPreference()).toMatchObject({
+      user_id: "signed-in-user",
+      is_subscribed: true,
+      consent_source: "profile_settings",
+      unsubscribed_at: null,
+    });
+    expect(Date.parse(String(started.currentPreference()?.consented_at))).not.toBeNaN();
+    expect(Date.parse(String(started.currentPreference()?.updated_at))).not.toBeNaN();
   });
 
   it("sets the active preference off and records unsubscribe timestamps without login", async () => {

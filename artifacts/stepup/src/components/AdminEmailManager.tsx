@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Archive,
   Clock3,
+  Copy,
   Loader2,
   Plus,
   RefreshCw,
@@ -22,13 +23,15 @@ type CampaignDraft = {
   id: string;
   subject: string;
   body: string;
-  status: "draft";
+  status: "draft" | "sent";
   created_via: "admin_ui" | "cli";
   campaign_id: string | null;
   selected_recipient_count?: number | null;
   created_at: string;
   updated_at: string;
 };
+
+type SentEmailDraft = Pick<CampaignDraft, "id" | "subject" | "updated_at">;
 
 type MarketingSummary = {
   eligible_count: number;
@@ -195,7 +198,10 @@ function clearRecipientSelection(draftId: string, campaignId: string): void {
 
 export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   const [drafts, setDrafts] = useState<CampaignDraft[]>([]);
+  const [sentDrafts, setSentDrafts] = useState<SentEmailDraft[]>([]);
   const [selectedDraftId, setSelectedDraftId] = useState<string | null>(null);
+  const [showSentDrafts, setShowSentDrafts] = useState(false);
+  const [reusingDraftId, setReusingDraftId] = useState<string | null>(null);
   const [eligibleRecipients, setEligibleRecipients] = useState<EligibleRecipient[]>([]);
   const [selectedRecipientIds, setSelectedRecipientIds] = useState<string[]>([]);
   const [recipientSearch, setRecipientSearch] = useState("");
@@ -219,12 +225,14 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setLoading(true);
     setError(null);
     try {
-      const [draftData, summaryData, recipientData] = await Promise.all([
+      const [draftData, summaryData, recipientData, sentDraftData] = await Promise.all([
         requestAdminEmail({ action: "drafts" }),
         requestAdminEmail({ action: "marketing_summary" }),
         requestAdminEmail({ action: "marketing_recipients" }),
+        requestAdminEmail({ action: "sent_drafts" }),
       ]);
       setDrafts(draftData?.drafts ?? []);
+      setSentDrafts(sentDraftData?.sent_drafts ?? []);
       setSummary(summaryData ?? EMPTY_SUMMARY);
       setEligibleRecipients(recipientData?.recipients ?? []);
     } catch (loadError) {
@@ -368,6 +376,48 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
       setError(friendlyError(archiveError, "העברת הטיוטה לארכיון נכשלה."));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const reuseSentDraft = async (sentDraft: SentEmailDraft) => {
+    const activeDraft = drafts.find((draft) => draft.id === selectedDraftId);
+    const editorHasUnsavedChanges = activeDraft
+      ? subject !== activeDraft.subject || body !== activeDraft.body
+      : Boolean(subject.trim() || body.trim());
+    setReusingDraftId(sentDraft.id);
+    setError(null);
+    try {
+      const data = await requestAdminEmail({
+        action: "reuse_sent_draft",
+        draft_id: sentDraft.id,
+      });
+      const copiedDraft = data?.draft as CampaignDraft | undefined;
+      if (!copiedDraft?.id || copiedDraft.status !== "draft") {
+        throw new Error("לא ניתן היה ליצור עותק חדש של ההודעה.");
+      }
+      await refresh();
+      if (!editorHasUnsavedChanges) {
+        setSelectedDraftId(copiedDraft.id);
+        setSelectedRecipientIds([]);
+        setRecipientSearch("");
+        setSelectionRecoveryMissing(false);
+        setSubject(copiedDraft.subject);
+        setBody(copiedDraft.body);
+        setPreviewHtml("");
+        setLastSend(null);
+        setConfirmationOpen(false);
+        setConfirmed(false);
+        setShowSentDrafts(false);
+      }
+      showSuccess(
+        editorHasUnsavedChanges
+          ? "ההעתק נשמר כטיוטה חדשה. השינויים הנוכחיים נשארו פתוחים; הטיוטה החדשה מופיעה ברשימה."
+          : "נוצרה טיוטה חדשה לעריכה. ההודעה שכבר נשלחה נשמרה בנפרד.",
+      );
+    } catch (reuseError) {
+      setError(friendlyError(reuseError, "לא ניתן היה לשכפל את ההודעה שנשלחה."));
+    } finally {
+      setReusingDraftId(null);
     }
   };
 
@@ -665,6 +715,60 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                   )}
                 </CardContent>
               </Card>
+              <div className="mt-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full justify-between"
+                  aria-expanded={showSentDrafts}
+                  aria-controls="sent-email-drafts"
+                  onClick={() => setShowSentDrafts((current) => !current)}
+                >
+                  <span>הודעות שנשלחו שאפשר להשתמש בהן שוב ({sentDrafts.length})</span>
+                  <span aria-hidden="true">{showSentDrafts ? "−" : "+"}</span>
+                </Button>
+                {showSentDrafts && (
+                  <Card id="sent-email-drafts" className="mt-2">
+                    <CardContent className="space-y-2 p-3">
+                      {sentDrafts.length === 0 ? (
+                        <p className="rounded-lg border border-dashed p-4 text-center text-sm text-slate-500">
+                          עדיין אין הודעות שנשלחו שאפשר לשכפל.
+                        </p>
+                      ) : (
+                        sentDrafts.map((sentDraft) => (
+                          <div
+                            key={sentDraft.id}
+                            className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between"
+                          >
+                            <div className="min-w-0">
+                              <p className="break-words text-sm font-semibold text-slate-900">
+                                {sentDraft.subject}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                נשלחה {new Date(sentDraft.updated_at).toLocaleString("he-IL")}
+                              </p>
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="min-h-11 shrink-0 gap-2"
+                              disabled={Boolean(reusingDraftId) || saving || sending}
+                              onClick={() => void reuseSentDraft(sentDraft)}
+                            >
+                              {reusingDraftId === sentDraft.id ? (
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                              ) : (
+                                <Copy className="h-4 w-4" />
+                              )}
+                              העתקה לטיוטה חדשה
+                            </Button>
+                          </div>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
             </section>
 
             <section aria-labelledby="draft-editor-heading">

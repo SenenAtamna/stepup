@@ -27,6 +27,13 @@ const draft = {
   created_at: "2026-11-20T10:00:00.000Z",
   updated_at: "2026-11-20T10:00:00.000Z",
 };
+const sentDraft = {
+  ...draft,
+  id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  status: "sent",
+  campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  updated_at: "2026-11-21T20:30:45.662Z",
+};
 
 const summary = {
   eligible_count: 3,
@@ -50,6 +57,7 @@ type DraftFixture = Omit<typeof draft, "campaign_id"> & {
   selected_recipient_count?: number | null;
 };
 let draftForApi: DraftFixture | null = draft;
+let sentDraftsForApi: typeof sentDraft[] = [];
 
 describe("AdminEmailManager", () => {
   beforeEach(() => {
@@ -59,9 +67,13 @@ describe("AdminEmailManager", () => {
     mocks.sendDraftResponses.length = 0;
     sessionStorage.clear();
     draftForApi = { ...draft };
+    sentDraftsForApi = [];
     mocks.invokeApi.mockImplementation(async (_route: string, body: Record<string, unknown>) => {
       if (body.action === "drafts") {
         return { data: { drafts: draftForApi ? [draftForApi] : [] }, error: null };
+      }
+      if (body.action === "sent_drafts") {
+        return { data: { sent_drafts: sentDraftsForApi }, error: null };
       }
       if (body.action === "marketing_summary") return { data: summary, error: null };
       if (body.action === "marketing_recipients") {
@@ -73,6 +85,17 @@ describe("AdminEmailManager", () => {
       }
       if (body.action === "create_draft") {
         return { data: { draft: { ...draft, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" } }, error: null };
+      }
+      if (body.action === "reuse_sent_draft") {
+        const copiedDraft = {
+          ...sentDraft,
+          id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          status: "draft",
+          campaign_id: null,
+          created_via: "admin_ui",
+        };
+        draftForApi = copiedDraft;
+        return { data: { draft: copiedDraft }, error: null };
       }
       if (body.action === "preview_draft") return { data: { html: "<html>preview</html>", eligible_count: 3 }, error: null };
       if (body.action === "send_draft") {
@@ -167,6 +190,34 @@ describe("AdminEmailManager", () => {
       ),
     );
     expect(mocks.invokeApi.mock.calls.some(([, body]) => body.action === "draft")).toBe(false);
+  });
+
+  it("copies a sent message into a fresh editable draft without reusing its audience", async () => {
+    sentDraftsForApi = [{ ...sentDraft }];
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", {
+      name: `הודעות שנשלחו שאפשר להשתמש בהן שוב (${sentDraftsForApi.length})`,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "העתקה לטיוטה חדשה" }));
+
+    expect(await screen.findByRole("textbox", { name: "נושא העדכון" })).toHaveProperty(
+      "value",
+      sentDraft.subject,
+    );
+    expect(screen.getByRole("textbox", { name: "תוכן העדכון" })).toHaveProperty(
+      "value",
+      sentDraft.body,
+    );
+    expect(mocks.invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+      action: "reuse_sent_draft",
+      draft_id: sentDraft.id,
+    });
+    expect(mocks.invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+      action: "sent_drafts",
+    });
+    expect(mocks.showSuccess).toHaveBeenCalledWith(
+      "נוצרה טיוטה חדשה לעריכה. ההודעה שכבר נשלחה נשמרה בנפרד.",
+    );
   });
 
   it("requires a separate confirmation and sends the selected draft through the consent-gated action", async () => {

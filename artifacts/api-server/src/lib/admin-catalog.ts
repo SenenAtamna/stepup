@@ -204,11 +204,11 @@ export function parseTherapistProfileUpdate(
   if (!value.full_name) {
     return { ok: false, status: 400, error: "יש למלא שם מלא" };
   }
-  if (!value.profession || !isAllowedProfession(value.profession)) {
+  if (!value.profession || !isAllowedSelfSignupProfession(value.profession)) {
     return {
       ok: false,
       status: 400,
-      error: `יש לבחור מקצוע מהרשימה: ${ALLOWED_PROFESSION_LABELS.join(", ")}`,
+      error: `יש לבחור מקצוע מהרשימה: ${SELF_SIGNUP_PROFESSION_LABELS.join(", ")}`,
     };
   }
   if (value.birth_date) {

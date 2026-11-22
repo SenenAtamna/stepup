@@ -12,7 +12,7 @@ import { useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { Therapist } from '@/lib/models';
 import { invokeApi } from '@/lib/apiClient';
-import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
+import { SELF_SIGNUP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 import SubscriptionStatusCard from '@/components/SubscriptionStatusCard';
 import { EmailMarketingPreferencesCard } from '@/components/EmailMarketingPreferencesCard';
 import { DailyBriefingPreferenceCard } from '@/components/DailyBriefingPreferenceCard';
@@ -100,7 +100,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
           הגדרות פרופיל
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] w-[95vw] max-h-[90vh] overflow-y-auto p-4 md:p-6" dir="rtl">
+      <DialogContent className="sm:max-w-[550px] w-[95vw] max-h-[90dvh] overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6" dir="rtl">
         <DialogHeader>
           <DialogTitle className="text-lg md:text-xl lg:text-2xl font-bold text-right flex items-center gap-2">
             <Settings className="text-primary w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6" />
@@ -139,7 +139,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   id="profile-name"
                   value={formData.name}
                   onChange={(e) => setFormData({...formData, name: e.target.value})}
-                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.name ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  className={`pr-10 h-10 md:h-11 text-base md:text-sm ${therapist?.name ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   disabled={Boolean(therapist?.name)}
                 />
               </div>
@@ -156,7 +156,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   id="profile-id"
                   value={formData.idNumber}
                   onChange={(e) => setFormData({...formData, idNumber: e.target.value})}
-                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.idNumber ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  className={`pr-10 h-10 md:h-11 text-base md:text-sm ${therapist?.idNumber ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   disabled={Boolean(therapist?.idNumber)}
                 />
               </div>
@@ -174,7 +174,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   type="date"
                   value={formData.birthDate}
                   onChange={(e) => setFormData({...formData, birthDate: e.target.value})}
-                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.birthDate ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  className={`pr-10 h-10 md:h-11 text-base md:text-sm ${therapist?.birthDate ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   disabled={Boolean(therapist?.birthDate)}
                 />
               </div>
@@ -185,19 +185,24 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                 מקצוע <span className="font-normal text-red-600">(חובה)</span>
                 {therapist?.profession && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
+              {therapist?.profession ? (
+                <p className="text-xs leading-5 text-slate-500">
+                  המקצוע נשמר בפרופיל ונקבע בהרשמה; שינויו אינו משנה שיוך או הרשאות בארגון.
+                </p>
+              ) : null}
               <Select
                 value={formData.profession}
                 onValueChange={(val) => setFormData({...formData, profession: val})}
                 disabled={Boolean(therapist?.profession)}
               >
-                <SelectTrigger className={`w-full h-10 md:h-11 text-sm ${therapist?.profession ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}>
+                <SelectTrigger className={`w-full h-10 md:h-11 text-base md:text-sm ${therapist?.profession ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}>
                   <div className="flex items-center gap-2">
                     <Briefcase className="h-4 w-4 text-slate-400" />
                     <SelectValue placeholder="בחר מקצוע" />
                   </div>
                 </SelectTrigger>
                 <SelectContent>
-                  {APP_PROFESSION_LABELS.map((p) => (
+                  {SELF_SIGNUP_PROFESSION_LABELS.map((p) => (
                     <SelectItem key={p} value={p} className="text-sm">{p}</SelectItem>
                   ))}
                 </SelectContent>
@@ -215,7 +220,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                   id="profile-license"
                   value={formData.licenseNumber}
                   onChange={(e) => setFormData({...formData, licenseNumber: e.target.value})}
-                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.licenseNumber ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  className={`pr-10 h-10 md:h-11 text-base md:text-sm ${therapist?.licenseNumber ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   placeholder="מספר רישיון משרד הבריאות"
                   disabled={Boolean(therapist?.licenseNumber)}
                 />
@@ -224,16 +229,19 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
 
             <div className="space-y-2">
               <Label htmlFor="profile-institution" className="flex items-center gap-1 text-xs md:text-sm">
-                מוסד לימודים / בית ספר <span className="font-normal text-slate-500">(אופציונלי)</span>
+                מוסד / קליניקה בפרופיל <span className="font-normal text-slate-500">(אופציונלי)</span>
                 {therapist?.institution && <Lock className="w-3 h-3 text-slate-400" />}
               </Label>
+              <p className="text-xs leading-5 text-slate-500">
+                שיוך לארגון, תפקיד צוות והרשאות מנוהלים בנפרד על ידי מנהל/ת הארגון.
+              </p>
               <div className="relative">
                 <GraduationCap className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                 <Input
                   id="profile-institution"
                   value={formData.institution}
                   onChange={(e) => setFormData({...formData, institution: e.target.value})}
-                  className={`pr-10 h-10 md:h-11 text-sm ${therapist?.institution ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
+                  className={`pr-10 h-10 md:h-11 text-base md:text-sm ${therapist?.institution ? 'bg-slate-50 text-slate-500 cursor-not-allowed' : ''}`}
                   placeholder="שם המוסד"
                   disabled={Boolean(therapist?.institution)}
                 />
@@ -259,6 +267,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                 dir="ltr"
                 value={formData.phone}
                 onChange={(event) => setFormData({ ...formData, phone: event.target.value })}
+                className="text-base md:text-sm"
                 placeholder="050-1234567"
               />
             </div>
@@ -268,7 +277,7 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
                 onCheckedChange={(checked) => setFormData({ ...formData, serviceUpdatesConsent: checked === true })}
                 data-testid="checkbox-profile-service-updates-consent"
                 aria-label="הסכמה לקבלת עדכוני שירות בוואטסאפ או ב-SMS"
-                className="mt-1"
+                className="mt-1 min-h-5 min-w-5"
               />
               <span>אני מסכים/ה לקבל הודעות שירות ועדכונים על StepUp בוואטסאפ או ב-SMS.</span>
             </label>

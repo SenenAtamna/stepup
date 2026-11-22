@@ -139,6 +139,23 @@ describe("POST /profile contact preferences", () => {
     });
   });
 
+  it("allows a kindergarten therapist profile to save without touching email-marketing preferences", async () => {
+    await startProfileRoute();
+    const response = await updateProfile({
+      profession: "גננת",
+      phone: "0501234567",
+      service_updates_consent: false,
+    });
+
+    expect(response.status).toBe(200);
+    expect(profileUpdate.mock.calls[0][0]).toMatchObject({
+      profession: "גננת",
+      phone: "0501234567",
+      service_updates_consent: false,
+    });
+    expect((await response.json()).profile).toMatchObject({ profession: "גננת" });
+  });
+
   it("stores a phone without consent and supports withdrawing previous consent", async () => {
     await startProfileRoute();
 

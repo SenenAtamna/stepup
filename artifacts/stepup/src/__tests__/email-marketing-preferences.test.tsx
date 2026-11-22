@@ -65,6 +65,80 @@ describe("EmailMarketingPreferencesCard", () => {
     expect(screen.getByText(/נפרדת מהודעות שירות ב-WhatsApp או ב-SMS/)).toBeTruthy();
   });
 
+  it("shows the saved resubscription again after the settings card is reloaded", async () => {
+    let persistedPreference = false;
+    invokeApi.mockImplementation(
+      async (_route: string, body: Record<string, unknown>, options: { method?: string }) => {
+        if (options?.method === "PUT") {
+          persistedPreference = body.subscribed === true;
+          return { data: { subscribed: persistedPreference, preferenceSet: true }, error: null };
+        }
+        return {
+          data: { subscribed: persistedPreference, preferenceSet: persistedPreference },
+          error: null,
+        };
+      },
+    );
+
+    const firstRender = render(
+      <MemoryRouter>
+        <EmailMarketingPreferencesCard />
+      </MemoryRouter>,
+    );
+    const checkbox = await screen.findByRole("checkbox", {
+      name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
+    });
+    fireEvent.click(checkbox);
+    fireEvent.click(screen.getByRole("button", { name: "שמירת העדפה" }));
+    await waitFor(() => expect(persistedPreference).toBe(true));
+    await waitFor(() => expect(showSuccess).toHaveBeenCalledWith(
+      "נרשמת לקבלת עדכונים במייל. אפשר לבטל זאת בכל עת.",
+    ));
+    firstRender.unmount();
+
+    render(
+      <MemoryRouter>
+        <EmailMarketingPreferencesCard />
+      </MemoryRouter>,
+    );
+    expect(
+      (await screen.findByRole("checkbox", {
+        name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
+      })).getAttribute("data-state"),
+    ).toBe("checked");
+    expect(screen.getByText("הרשמה פעילה")).toBeTruthy();
+    expect(invokeApi).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows a clear Hebrew error when the server rejects resubscription", async () => {
+    invokeApi.mockImplementation(
+      async (_route: string, _body: Record<string, unknown>, options: { method?: string }) => {
+        if (options?.method === "PUT") {
+          return {
+            data: null,
+            error: Object.assign(new Error("לא ניתן לשמור את העדפת הדיוור כרגע"), { status: 503 }),
+          };
+        }
+        return { data: { subscribed: false, preferenceSet: true }, error: null };
+      },
+    );
+    render(
+      <MemoryRouter>
+        <EmailMarketingPreferencesCard />
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("checkbox", {
+      name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "שמירת העדפה" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "לא ניתן לשמור את העדפת הדיוור כרגע",
+    );
+    expect(showError).toHaveBeenCalledWith("לא ניתן לשמור את העדפת הדיוור כרגע");
+    expect(showSuccess).not.toHaveBeenCalled();
+  });
+
   it("asks visitors to sign in instead of exposing a preference control", async () => {
     invokeApi.mockResolvedValue({
       data: null,
