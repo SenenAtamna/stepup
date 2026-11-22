@@ -98,7 +98,11 @@ const ChildProfile = () => {
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
-  const [activeTab, setActiveTab] = useState(searchParams.get('report') ? 'iep_summaries' : 'sessions');
+  const requestedSection = searchParams.get("section");
+  const initialSection = requestedSection === "iep_summaries" || requestedSection === "profile"
+    ? requestedSection
+    : "sessions";
+  const [activeTab, setActiveTab] = useState(searchParams.get("report") ? "iep_summaries" : initialSection);
   const reportsEnabled = true;
   const { reports, loading: reportsLoading } = useAIReports(id, reportsEnabled);
   const { data: deliveries = [] } = useQuery({
@@ -182,7 +186,11 @@ const ChildProfile = () => {
   }, [wizardOpen]);
 
   useEffect(() => {
-    if (searchParams.get('report')) setActiveTab('iep_summaries');
+    if (searchParams.get("report") || searchParams.get("section") === "iep_summaries") {
+      setActiveTab("iep_summaries");
+    } else if (searchParams.get("section") === "profile" || searchParams.get("section") === "sessions") {
+      setActiveTab(searchParams.get("section") as "profile" | "sessions");
+    }
   }, [searchParams]);
 
   // Refresh recovery: if a generation job was in flight when the page was
@@ -384,7 +392,7 @@ const ChildProfile = () => {
   }, [child, quickAction, reports, reportsLoading]);
 
   const handleCopySession = (session: Session) => {
-    navigator.clipboard.writeText(session.observations);
+    navigator.clipboard.writeText(stripWorkedGoalMarker(session.observations));
     setCopiedSessionId(session.id);
     showSuccess("התיעוד הועתק ללוח");
     setTimeout(() => setCopiedSessionId(null), 2000);

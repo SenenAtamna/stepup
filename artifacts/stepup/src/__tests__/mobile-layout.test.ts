@@ -59,7 +59,8 @@ describe("session and child-profile mobile layout contracts", () => {
     const privateProfile = source("../pages/ChildProfile.tsx");
     const organizationProfile = source("../pages/OrganizationChildProfile.tsx");
     const sidebar = source("../components/DashboardLayout.tsx");
-    expect(privateProfile).toContain("searchParams.get('report') ? 'iep_summaries' : 'sessions'");
+    expect(privateProfile).toContain('searchParams.get("report") ? "iep_summaries" : initialSection');
+    expect(privateProfile).toContain('requestedSection === "iep_summaries" || requestedSection === "profile"');
     expect(privateProfile).toContain("private-child-identity");
     expect(organizationProfile).toContain("organization-child-identity");
     expect(organizationProfile).toContain("תל״א והפרופיל המקצועי שלי");

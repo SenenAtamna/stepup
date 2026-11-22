@@ -11,12 +11,14 @@ describe("parent session summary card", () => {
     const onChange = vi.fn();
     const onCopy = vi.fn();
     const onWhatsApp = vi.fn();
+    const onSave = vi.fn();
     render(
       <ParentSessionSummaryCard
         value="שלום, עדכון קצר"
         onChange={onChange}
         onCopy={onCopy}
         onWhatsApp={onWhatsApp}
+        onSave={onSave}
       />,
     );
 
@@ -25,9 +27,11 @@ describe("parent session summary card", () => {
     });
     fireEvent.click(screen.getByTestId("button-copy-parent-session-summary"));
     fireEvent.click(screen.getByTestId("button-open-parent-session-whatsapp"));
+    fireEvent.click(screen.getByTestId("button-save-parent-session-summary"));
 
     expect(onChange).toHaveBeenCalledWith("נוסח מעודכן");
     expect(onCopy).toHaveBeenCalledTimes(1);
     expect(onWhatsApp).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(1);
   });
 });

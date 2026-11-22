@@ -1,17 +1,24 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { testState, getUser, from, showSuccess, showError } = vi.hoisted(() => ({
   testState: {
-    existingEvents: [] as Array<{ title: string; date: string }>,
+    existingEvents: [] as Array<{ id: string; title: string; date: string; description?: string | null }>,
     insertedEvents: [] as Array<Record<string, string>>,
+    updatedEvents: [] as Array<Record<string, unknown>>,
+    deletedIds: [] as string[],
+    user: { id: "therapist-1" },
   },
   getUser: vi.fn(),
   from: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn(),
+}));
+
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => ({ user: testState.user, loading: false }),
 }));
 
 vi.mock("@/lib/supabase", () => ({
@@ -24,6 +31,8 @@ vi.mock("@/lib/supabase", () => ({
 vi.mock("@/utils/toast", () => ({ showSuccess, showError }));
 
 import AddEventDialog from "@/components/AddEventDialog";
+import { decodeCalendarEventMetadata } from "@/lib/calendar-event-metadata";
+import { Child } from "@/lib/models";
 
 afterEach(async () => {
   cleanup();
@@ -33,6 +42,9 @@ afterEach(async () => {
 beforeEach(() => {
   testState.existingEvents = [];
   testState.insertedEvents = [];
+  testState.updatedEvents = [];
+  testState.deletedIds = [];
+  testState.user = { id: "therapist-1" };
   getUser.mockReset();
   from.mockReset();
   showSuccess.mockReset();
@@ -52,6 +64,30 @@ beforeEach(() => {
           testState.insertedEvents.push(...rows);
           return { error: null };
         }),
+        update: vi.fn((payload: Record<string, unknown>) => {
+          testState.updatedEvents.push(payload);
+          return {
+            eq: vi.fn(() => ({
+              eq: vi.fn(() => ({
+                select: vi.fn(() => ({
+                  maybeSingle: vi.fn(async () => ({ data: { id: "event-1" }, error: null })),
+                })),
+              })),
+            })),
+          };
+        }),
+        delete: vi.fn(() => ({
+          eq: vi.fn((column: string, value: string) => ({
+            eq: vi.fn(() => ({
+              select: vi.fn(() => ({
+                maybeSingle: vi.fn(async () => {
+                  if (column === "id") testState.deletedIds.push(value);
+                  return { data: { id: "event-1" }, error: null };
+                }),
+              })),
+            })),
+          })),
+        })),
       };
     }
 
@@ -71,14 +107,14 @@ function openConflictDialog() {
   render(<AddEventDialog onSuccess={vi.fn()} />);
   fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
 
-  const title = screen.getByPlaceholderText("למשל: שיחת עדכון עם אמא של דני");
+  const title = screen.getByPlaceholderText("למשל: שיחת עדכון");
   fireEvent.change(title, { target: { value: "אירוע בדיקה" } });
 
   const inputs = document.querySelectorAll("input");
   const date = inputs[1] as HTMLInputElement;
   const time = inputs[2] as HTMLInputElement;
   testState.existingEvents = [
-    { title: "טיפול קיים", date: `${date.value}T${time.value}:00` },
+    { id: "existing-event", title: "טיפול קיים", date: `${date.value}T${time.value}:00` },
   ];
 
   fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
@@ -91,7 +127,7 @@ describe("AddEventDialog conflict confirmation", () => {
 
     expect(await screen.findByRole("heading", { name: "אירוע חופף" })).toBeTruthy();
     expect(
-      screen.getByText(/קיים כבר אירוע\/טיפול בשעה זו: "טיפול קיים"/),
+      screen.getByText(/קיים אירוע "טיפול קיים" בזמן זה/),
     ).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "ביטול" }));
@@ -109,7 +145,7 @@ describe("AddEventDialog conflict confirmation", () => {
     render(<AddEventDialog onSuccess={onSuccess} />);
     fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
     fireEvent.change(
-      screen.getByPlaceholderText("למשל: שיחת עדכון עם אמא של דני"),
+      screen.getByPlaceholderText("למשל: שיחת עדכון"),
       { target: { value: "אירוע בדיקה" } },
     );
 
@@ -117,7 +153,7 @@ describe("AddEventDialog conflict confirmation", () => {
     const date = inputs[1] as HTMLInputElement;
     const time = inputs[2] as HTMLInputElement;
     testState.existingEvents = [
-      { title: "טיפול קיים", date: `${date.value}T${time.value}:00` },
+      { id: "existing-event", title: "טיפול קיים", date: `${date.value}T${time.value}:00` },
     ];
     fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
 
@@ -132,8 +168,84 @@ describe("AddEventDialog conflict confirmation", () => {
       title: "אירוע בדיקה",
       type: "general",
     });
+    expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toMatchObject({
+      durationMinutes: 45,
+      childId: null,
+      participants: [],
+    });
     expect(showSuccess).toHaveBeenCalledWith("האירוע נוסף ליומן");
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("heading", { name: "אירוע חופף" })).toBeNull();
+  });
+
+  it("saves duration, child association, participants, and note using the existing description field", async () => {
+    const child = new Child({
+      id: "child-1",
+      name: "נועה",
+      therapist_id: "therapist-1",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    });
+    render(<AddEventDialog onSuccess={vi.fn()} children={[child]} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "שיחת צוות" },
+    });
+    fireEvent.change(screen.getByTestId("input-calendar-event-duration"), {
+      target: { value: "60" },
+    });
+    fireEvent.change(screen.getByTestId("select-calendar-event-child"), {
+      target: { value: "child-1" },
+    });
+    fireEvent.change(screen.getByTestId("input-calendar-event-participants"), {
+      target: { value: "מחנכת, הורה" },
+    });
+    fireEvent.change(screen.getByTestId("textarea-calendar-event-note"), {
+      target: { value: "מעקב קצר" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(testState.insertedEvents).toHaveLength(1));
+    expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toEqual({
+      durationMinutes: 60,
+      childId: "child-1",
+      participants: ["מחנכת", "הורה"],
+      note: "מעקב קצר",
+    });
+  });
+
+  it("edits and deletes only the selected one-off event through the owned event route", async () => {
+    const event = {
+      id: "event-1",
+      therapist_id: "therapist-1",
+      title: "שיחת צוות",
+      type: "staff",
+      date: "2026-11-23T10:00:00.000Z",
+      description: null,
+    };
+    const onSuccess = vi.fn();
+    const trigger = <button type="button">עריכת אירוע</button>;
+    const { rerender } = render(<AddEventDialog onSuccess={onSuccess} event={event} trigger={trigger} />);
+    fireEvent.click(screen.getByRole("button", { name: "עריכת אירוע" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "שיחת צוות מעודכנת" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
+
+    await waitFor(() => expect(testState.updatedEvents).toHaveLength(1));
+    expect(testState.updatedEvents[0]).toMatchObject({
+      therapist_id: "therapist-1",
+      title: "שיחת צוות מעודכנת",
+    });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+
+    rerender(<AddEventDialog onSuccess={onSuccess} event={event} trigger={trigger} />);
+    fireEvent.click(screen.getByRole("button", { name: "עריכת אירוע" }));
+    fireEvent.click(screen.getByTestId("button-delete-calendar-event"));
+    const deleteConfirmation = await screen.findByRole("alertdialog");
+    fireEvent.click(within(deleteConfirmation).getByRole("button", { name: "מחק אירוע" }));
+    await waitFor(() => expect(testState.deletedIds).toContain("event-1"));
+    expect(onSuccess).toHaveBeenCalledTimes(2);
   });
 });

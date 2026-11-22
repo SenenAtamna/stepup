@@ -5,7 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink } from 'lucide-react';
+import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy } from 'lucide-react';
 import { useChildren } from '@/hooks/use-children';
 import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents, useCalendarTreatmentOccurrences } from '@/hooks/use-calendar-events';
@@ -17,6 +17,7 @@ import { he } from 'date-fns/locale';
 import AddEventDialog from '@/components/AddEventDialog';
 import RecurringScheduleDialog from '@/components/RecurringScheduleDialog';
 import SessionDialog from '@/components/SessionDialog';
+import { CalendarParentSummaryDialog } from '@/components/CalendarParentSummaryDialog';
 import { useQueryClient } from '@tanstack/react-query';
 import type { CalendarAttendanceStatus, CalendarTreatmentOccurrence, Child, Session } from '@/lib/models';
 import { supabase } from '@/lib/supabase';
@@ -26,10 +27,21 @@ import {
   findLinkedSession,
   findOccurrenceForSchedule,
   occurrenceDateKey,
+  isMissingDocumentationWarning,
 } from '@/lib/calendar-occurrences';
+import { decodeCalendarEventMetadata } from '@/lib/calendar-event-metadata';
+import { readStoredParentSummary } from '@/lib/goal-progress';
+
+type CalendarViewMode = "day" | "week" | "list";
+type CalendarStatusFilter = "all" | CalendarAttendanceStatus | "missing" | "recorded" | "general";
 
 const CalendarPage = () => {
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [viewMode, setViewMode] = useState<CalendarViewMode>(() =>
+    typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches ? "day" : "week",
+  );
+  const [selectedChildId, setSelectedChildId] = useState("all");
+  const [selectedStatus, setSelectedStatus] = useState<CalendarStatusFilter>("all");
   const weekStart = startOfWeek(selectedDate, { weekStartsOn: 0 });
   const weekEnd = addDays(weekStart, 6);
   const [activeAppointment, setActiveAppointment] = useState<{
@@ -56,12 +68,12 @@ const CalendarPage = () => {
     isLoading: sessionsLoading,
     isError: sessionsError,
     refetch: refetchSessions,
-  } = useTherapistSessions();
+  } = useTherapistSessions(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
   const {
     data: generalEvents = [],
     isError: eventsError,
     refetch: refetchEvents,
-  } = useCalendarEvents();
+  } = useCalendarEvents(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
   const {
     data: occurrences = [],
     isLoading: occurrencesLoading,
@@ -198,6 +210,7 @@ const CalendarPage = () => {
           time: format(sessionDate, 'HH:mm'),
           title: session.children?.name || 'מפגש תועד',
           childId: session.child_id,
+          linkedSession: session,
           color: 'bg-green-50 text-green-700 border-green-100',
           icon: Users,
           isDone: true
@@ -209,6 +222,10 @@ const CalendarPage = () => {
     generalEvents.forEach(event => {
       const eventDate = new Date(event.date);
       if (isSameDay(eventDate, date)) {
+        const metadata = decodeCalendarEventMetadata(event.description);
+        const linkedChild = metadata.childId
+          ? children.find((child) => child.id === metadata.childId)
+          : undefined;
         const typeConfig: any = {
           family: { icon: Users, color: 'bg-purple-50 text-purple-700 border-purple-100' },
           manager: { icon: Briefcase, color: 'bg-amber-50 text-amber-700 border-amber-100' },
@@ -221,6 +238,13 @@ const CalendarPage = () => {
           type: 'general',
           time: format(eventDate, 'HH:mm'),
           title: event.title,
+          childId: linkedChild?.id,
+          child: linkedChild,
+          participants: metadata.participants,
+          note: metadata.note,
+          durationMinutes: metadata.durationMinutes,
+          eventRecord: event,
+          eventId: event.id,
           color: config.color,
           icon: config.icon
         });
@@ -230,8 +254,29 @@ const CalendarPage = () => {
     return events.sort((a, b) => a.time.localeCompare(b.time));
   };
 
+  const filteredEventsForDate = (date: Date) => getEventsForDate(date).filter((event) => {
+    if (selectedChildId !== "all" && event.childId !== selectedChildId) return false;
+    if (selectedStatus === "all") return true;
+    if (selectedStatus === "missing") {
+      return event.type === "scheduled" && isMissingDocumentationWarning(
+        date,
+        event.attendanceStatus as CalendarAttendanceStatus,
+        Boolean(event.linkedSession),
+        new Date(),
+        event.time,
+      );
+    }
+    if (selectedStatus === "recorded") return Boolean(event.type === "recorded" || event.linkedSession);
+    if (selectedStatus === "general") return event.type === "general";
+    return event.type === "scheduled" && event.attendanceStatus === selectedStatus;
+  });
+
   const markAttendance = async (event: any, status: CalendarAttendanceStatus, date: Date) => {
     if (!event.child || !event.slot || busyOccurrenceId) return;
+    if (event.child.therapistId !== user?.id) {
+      showError("אין הרשאת עדכון נוכחות לילד/ה משותף/ת. עדכנו דרך בעל/ת התיק.");
+      return;
+    }
     if (event.linkedSession && (status === "cancelled" || status === "no_show")) {
       showError("למפגש כבר קיים תיעוד. יש להסיר את הקישור לפני ביטול או סימון אי-הגעה.");
       return;
@@ -262,6 +307,10 @@ const CalendarPage = () => {
 
   const openTreatmentEditor = async (event: any, date: Date) => {
     if (!event.child || !event.slot || busyOccurrenceId) return;
+    if (event.child.therapistId !== user?.id) {
+      showError("אין הרשאה ליצור מופע ביומן לילד/ה משותף/ת. אפשר לפתוח את התיק לצפייה.");
+      return;
+    }
     if (event.linkedSession?.is_locked) {
       showError("התיעוד נעול ואינו ניתן לעריכה מהיומן.");
       return;
@@ -295,6 +344,10 @@ const CalendarPage = () => {
   const linkExistingSession = async (event: any, date: Date) => {
     const sessionId = selectedSessionIds[event.occurrence?.id || `${event.childId}-${date.toISOString()}-${event.time}`];
     if (!sessionId || !event.child || !event.slot || busyOccurrenceId) return;
+    if (event.child.therapistId !== user?.id) {
+      showError("רק בעל/ת התיק יכול/ה לקשר תיעוד למופע ביומן.");
+      return;
+    }
     const busyId = event.occurrence?.id || `${event.childId}-${date.toISOString()}-${event.time}`;
     setBusyOccurrenceId(busyId);
     try {
@@ -327,6 +380,10 @@ const CalendarPage = () => {
 
   const unlinkSession = async (event: any) => {
     if (!event.occurrence || busyOccurrenceId) return;
+    if (event.child?.therapistId !== user?.id) {
+      showError("רק בעל/ת התיק יכול/ה להסיר קישור למופע ביומן.");
+      return;
+    }
     setBusyOccurrenceId(event.occurrence.id);
     try {
       const { error } = await supabase.rpc("unlink_calendar_treatment_session", {
@@ -344,16 +401,26 @@ const CalendarPage = () => {
   };
 
   const weekDays = Array.from({ length: 7 }).map((_, i) => addDays(weekStart, i));
+  const visibleDates = viewMode === "day" ? [selectedDate] : weekDays;
+  const visibleDays = visibleDates
+    .map((day) => ({ day, events: filteredEventsForDate(day) }))
+    .filter((entry) => viewMode !== "list" || entry.events.length > 0);
+  const changeCalendarPeriod = (direction: -1 | 1) => {
+    setSelectedDate(addDays(selectedDate, direction * (viewMode === "day" ? 1 : 7)));
+  };
+  const calendarRangeLabel = viewMode === "day"
+    ? format(selectedDate, "EEEE, d MMMM", { locale: he })
+    : `${format(weekDays[0], "d MMM", { locale: he })} – ${format(weekDays[6], "d MMM", { locale: he })}`;
 
   return (
       <div className="min-w-0 space-y-6 md:space-y-8">
-        <header className="flex min-w-0 flex-col md:flex-row md:items-center justify-between gap-3 md:gap-4">
+        <header className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
           <div className="min-w-0">
             <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-slate-900">יומן פגישות</h1>
-            <p className="text-slate-500 text-xs md:text-sm">ניהול לו"ז טיפולים ופגישות כלליות.</p>
+            <p className="text-slate-500 text-sm">ניהול טיפולים, תיעוד ופגישות כלליות.</p>
           </div>
-          <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
-            <div className="flex-1 md:flex-none">
+          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:w-auto">
+            <div>
               <RecurringScheduleDialog
                 children={children}
                 onSuccess={() => {
@@ -361,26 +428,101 @@ const CalendarPage = () => {
                 }}
               />
             </div>
-            <div className="flex-1 md:flex-none">
-              <AddEventDialog onSuccess={() => refetchEvents()} />
+            <div>
+              <AddEventDialog children={children} onSuccess={() => void refetchEvents()} />
             </div>
-            <div className="flex shrink-0 items-center gap-1 bg-white p-1 rounded-xl shadow-sm border border-slate-100">
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, -7))} aria-label="שבוע קודם">
+            <div className="flex items-center justify-between gap-1 rounded-xl border border-slate-100 bg-white p-1 shadow-sm sm:col-span-2 md:min-w-[330px]">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 min-w-11 px-2"
+                onClick={() => changeCalendarPeriod(-1)}
+                aria-label={viewMode === "day" ? "יום קודם" : "שבוע קודם"}
+                data-testid="button-calendar-previous"
+              >
                 <ChevronRight className="w-4 h-4" />
               </Button>
-              <span className="text-[10px] md:text-xs font-bold px-2 min-w-[80px] md:min-w-[100px] text-center">
-                {format(weekDays[0], 'd MMM', { locale: he })}
+              <span className="min-w-0 flex-1 px-2 text-center text-sm font-bold" data-testid="text-calendar-range">
+                {calendarRangeLabel}
               </span>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setSelectedDate(addDays(selectedDate, 7))} aria-label="שבוע הבא">
+              <Button
+                type="button"
+                variant="ghost"
+                className="h-11 min-w-11 px-2"
+                onClick={() => changeCalendarPeriod(1)}
+                aria-label={viewMode === "day" ? "יום הבא" : "שבוע הבא"}
+                data-testid="button-calendar-next"
+              >
                 <ChevronLeft className="w-4 h-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                className="h-11 shrink-0 px-3 text-sm"
+                onClick={() => setSelectedDate(new Date())}
+                data-testid="button-calendar-today"
+              >
+                היום
               </Button>
             </div>
           </div>
         </header>
 
+        <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center" dir="rtl" aria-label="תצוגה וסינון היומן">
+          <div className="grid grid-cols-3 gap-2" role="group" aria-label="תצוגת יומן">
+            {([
+              ["day", "יום", CalendarDays],
+              ["week", "שבוע", CalendarClock],
+              ["list", "רשימה", List],
+            ] as const).map(([mode, label, Icon]) => (
+              <Button
+                key={mode}
+                type="button"
+                variant={viewMode === mode ? "default" : "outline"}
+                className="min-h-11 gap-2 px-2 text-sm"
+                aria-pressed={viewMode === mode}
+                onClick={() => setViewMode(mode)}
+                data-testid={`button-calendar-view-${mode}`}
+              >
+                <Icon className="h-4 w-4" />{label}
+              </Button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="sr-only" htmlFor="calendar-filter-child">סינון לפי ילד או ילדה</label>
+            <select
+              id="calendar-filter-child"
+              value={selectedChildId}
+              onChange={(event) => setSelectedChildId(event.target.value)}
+              className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+              data-testid="select-calendar-filter-child"
+            >
+              <option value="all">כל הילדים</option>
+              {children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
+            </select>
+            <label className="sr-only" htmlFor="calendar-filter-status">סינון לפי מצב</label>
+            <select
+              id="calendar-filter-status"
+              value={selectedStatus}
+              onChange={(event) => setSelectedStatus(event.target.value as CalendarStatusFilter)}
+              className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
+              data-testid="select-calendar-filter-status"
+            >
+              <option value="all">כל המצבים</option>
+              <option value="missing">טרם תועד</option>
+              <option value="scheduled">מתוכנן</option>
+              <option value="held">התקיים</option>
+              <option value="cancelled">בוטל</option>
+              <option value="no_show">לא הגיע</option>
+              <option value="recorded">תועד</option>
+              <option value="general">אירוע חד־פעמי</option>
+            </select>
+          </div>
+        </section>
+
          {childrenLoading ? (
-           <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" aria-label="טוען מערכת שעות">
-             {weekDays.map((day) => (
+            <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" aria-label="טוען מערכת שעות">
+              {visibleDates.map((day) => (
                <Card key={day.toISOString()} className="border-none shadow-sm">
                  <CardHeader className="h-[72px] animate-pulse bg-slate-100 p-3" />
                  <CardContent className="min-h-[120px] animate-pulse bg-white p-2 md:min-h-[300px]" />
@@ -428,23 +570,26 @@ const CalendarPage = () => {
                </CardContent>
              </Card>
            )}
-           <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" dir="rtl">
-             {weekDays.map((day, idx) => {
-            const events = getEventsForDate(day);
+            <div
+              className={`grid min-w-0 gap-3 md:gap-4 ${viewMode === "week" ? "grid-cols-1 sm:grid-cols-2 lg:grid-cols-7" : "grid-cols-1"}`}
+              dir="rtl"
+              data-testid={`calendar-view-${viewMode}`}
+            >
+              {visibleDays.map(({ day, events }, idx) => {
             const isToday = isSameDay(day, new Date());
             
             return (
-              <Card key={idx} className={`border-none shadow-sm overflow-hidden transition-all ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
+               <Card key={`${occurrenceDateKey(day)}-${idx}`} className={`border-none shadow-sm overflow-hidden transition-all ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
                 <CardHeader className={`p-2 md:p-3 text-center ${isToday ? 'bg-primary text-white' : 'bg-slate-50'}`}>
                   <p className="text-[9px] md:text-[10px] font-bold opacity-80 uppercase">{daysOfWeek[day.getDay()]}</p>
                   <p className="text-lg md:text-xl font-black">{format(day, 'd')}</p>
                 </CardHeader>
                 <CardContent className="p-1.5 md:p-2 space-y-1.5 md:space-y-2 min-h-[120px] md:min-h-[300px]">
-                  {events.length > 0 ? (
+                   {events.length > 0 ? (
                     events.map((event, eIdx) => (
                         <div
                         key={eIdx}
-                         className={`min-h-11 break-words p-2 md:p-2.5 rounded-xl border text-[10px] md:text-[11px] transition-all ${event.color}`}
+                          className={`min-h-11 break-words p-2.5 md:p-3 rounded-xl border text-xs transition-all ${event.color}`}
                       >
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-1 font-bold">
@@ -456,15 +601,62 @@ const CalendarPage = () => {
                          {event.childId ? (
                            <button
                              type="button"
-                             className="text-right font-bold leading-tight underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                              className="min-h-11 text-right font-bold leading-5 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                              aria-label={`פתיחת תיק המטופל/ת ${event.title}`}
                              onClick={() => navigate(`/child/${event.childId}`)}
+                              data-testid={`button-calendar-open-child-${event.childId}`}
                            >
                              {event.title}
                            </button>
                          ) : (
                            <div className="font-bold leading-tight">{event.title}</div>
-                         )}
+                  )}
+                          {event.type === "general" && (
+                            <div className="mt-1 space-y-1 text-[11px] text-current/80">
+                              <p>משך: {event.durationMinutes || 45} דקות</p>
+                              {event.participants?.length > 0 && <p>משתתפים: {event.participants.join(" · ")}</p>}
+                              {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
+                              {event.childId && (
+                                <div className="mt-2 flex flex-wrap gap-1">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="min-h-11 flex-1 gap-1 bg-white/80 px-2 text-xs"
+                                    onClick={() => navigate(`/child/${event.childId}?section=sessions`)}
+                                    data-testid={`button-calendar-goals-${event.childId}`}
+                                  >
+                                    <Target className="h-4 w-4" /> תיק ויעדים
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="min-h-11 flex-1 gap-1 bg-white/80 px-2 text-xs"
+                                    onClick={() => navigate(`/child/${event.childId}?section=iep_summaries`)}
+                                    data-testid={`button-calendar-documents-${event.childId}`}
+                                  >
+                                    <FileText className="h-4 w-4" /> תוכניות ו-DOCX
+                                  </Button>
+                                </div>
+                              )}
+                              {event.eventRecord && (
+                                <AddEventDialog
+                                  event={event.eventRecord}
+                                  children={children}
+                                  onSuccess={() => void refetchEvents()}
+                                  trigger={
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      className="mt-1 min-h-11 w-full gap-2 bg-white/80 text-xs"
+                                      data-testid={`button-edit-calendar-event-${event.eventId}`}
+                                    >
+                                      <Pencil className="h-4 w-4" /> עריכת אירוע
+                                    </Button>
+                                  }
+                                />
+                              )}
+                            </div>
+                          )}
                          {event.type === 'scheduled' && event.child && (
                            <>
                             <div className="mt-2 space-y-1 border-t border-current/10 pt-2">
@@ -488,7 +680,33 @@ const CalendarPage = () => {
                                     טרם תועד
                                   </span>
                                 )}
-                              </div>
+            </div>
+                              {isMissingDocumentationWarning(
+                                day,
+                                event.attendanceStatus as CalendarAttendanceStatus,
+                                Boolean(event.linkedSession),
+                                new Date(),
+                                event.time,
+                              ) && (
+                                <div
+                                  role="status"
+                                  className="rounded-lg border border-amber-300 bg-amber-50 px-2 py-2 text-xs font-bold text-amber-900"
+                                  data-testid={`status-calendar-missing-documentation-${event.occurrence?.id || event.childId}`}
+                                >
+                                  {event.attendanceStatus === "held"
+                                    ? "הטיפול סומן כהתקיים — התיעוד עדיין חסר"
+                                    : "מועד הטיפול עבר — התיעוד עדיין חסר"}
+                                </div>
+                              )}
+                              {event.child.therapistId !== user?.id && (
+                                <div
+                                  role="status"
+                                  className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-xs leading-5 text-amber-900"
+                                  data-testid={`status-calendar-shared-readonly-${event.childId}`}
+                                >
+                                  תיק משותף לצפייה: אין לך הרשאה לעדכן נוכחות או לקשר מופע ביומן. יש לפנות לבעל/ת התיק.
+                                </div>
+                              )}
                               {event.linkedSession && (
                                 <p className="text-[9px] font-medium text-current/75">
                                   {event.linkedSession.is_locked
@@ -509,11 +727,11 @@ const CalendarPage = () => {
                                 <Select
                                   value={event.attendanceStatus}
                                   onValueChange={(value) => void markAttendance(event, value as CalendarAttendanceStatus, day)}
-                                   disabled={Boolean(busyOccurrenceId) || treatmentDataUnavailable || !event.slot.occurrence_id}
+                                   disabled={Boolean(busyOccurrenceId) || treatmentDataUnavailable || !event.slot.occurrence_id || event.child.therapistId !== user?.id}
                                 >
                                   <SelectTrigger
                                     aria-label={`עדכון נוכחות עבור ${event.title} בשעה ${event.time}`}
-                                    className="h-8 min-w-0 flex-1 border-current/20 bg-white/75 px-2 text-[10px] text-slate-800"
+                                    className="h-11 min-w-0 flex-1 border-current/20 bg-white/75 px-2 text-xs text-slate-800"
                                     onClick={(clickEvent) => clickEvent.stopPropagation()}
                                   >
                                     <SelectValue />
@@ -542,8 +760,8 @@ const CalendarPage = () => {
                                     type="button"
                                     variant="secondary"
                                     size="sm"
-                                    className="h-8 min-w-0 flex-1 gap-1 px-2 text-[10px]"
-                                    disabled={Boolean(event.linkedSession.is_locked) || Boolean(busyOccurrenceId) || treatmentDataUnavailable}
+                                    className="min-h-11 min-w-0 flex-1 gap-1 px-2 text-xs"
+                                    disabled={Boolean(event.linkedSession.is_locked) || Boolean(busyOccurrenceId) || treatmentDataUnavailable || event.child.therapistId !== user?.id}
                                     onClick={(clickEvent) => {
                                       clickEvent.stopPropagation();
                                       void openTreatmentEditor(event, day);
@@ -552,17 +770,34 @@ const CalendarPage = () => {
                                     {event.linkedSession.is_locked ? <Lock className="h-3 w-3" /> : <Pencil className="h-3 w-3" />}
                                     {event.linkedSession.is_locked ? "תיעוד נעול" : "עריכת תיעוד"}
                                   </Button>
+                                  {readStoredParentSummary(event.linkedSession.observations) && (
+                                    <CalendarParentSummaryDialog
+                                      childName={event.child.name}
+                                      summary={readStoredParentSummary(event.linkedSession.observations)}
+                                      trigger={
+                                        <Button
+                                          type="button"
+                                          variant="outline"
+                                          className="min-h-11 flex-1 gap-1 px-2 text-xs"
+                                          onClick={(clickEvent) => clickEvent.stopPropagation()}
+                                          data-testid={`button-calendar-parent-summary-${event.occurrence?.id}`}
+                                        >
+                                          <Copy className="h-4 w-4" /> סיכום הורים
+                                        </Button>
+                                      }
+                                    />
+                                  )}
                                   {!event.linkedSession.is_locked && (
                                     <Button
                                       type="button"
                                       variant="ghost"
                                       size="sm"
-                                      className="h-8 min-w-0 gap-1 px-2 text-[10px] text-current"
+                                      className="min-h-11 min-w-0 gap-1 px-2 text-xs text-current"
                                       onClick={(clickEvent) => {
                                         clickEvent.stopPropagation();
                                         void unlinkSession(event);
                                       }}
-                                       disabled={Boolean(busyOccurrenceId) || treatmentDataUnavailable}
+                                       disabled={Boolean(busyOccurrenceId) || treatmentDataUnavailable || event.child.therapistId !== user?.id}
                                     >
                                       <Unlink className="h-3 w-3" />הסר קישור
                                     </Button>
@@ -574,12 +809,12 @@ const CalendarPage = () => {
                                     type="button"
                                     variant="secondary"
                                     size="sm"
-                                    className="h-8 min-w-0 flex-1 gap-1 px-2 text-[10px]"
+                                     className="min-h-11 min-w-0 flex-1 gap-1 px-2 text-xs"
                                     onClick={(clickEvent) => {
                                       clickEvent.stopPropagation();
                                       void openTreatmentEditor(event, day);
                                     }}
-                                    disabled={Boolean(busyOccurrenceId) || treatmentDataUnavailable || !event.slot.occurrence_id || event.attendanceStatus === "cancelled" || event.attendanceStatus === "no_show"}
+                                     disabled={Boolean(busyOccurrenceId) || treatmentDataUnavailable || !event.slot.occurrence_id || event.attendanceStatus === "cancelled" || event.attendanceStatus === "no_show" || event.child.therapistId !== user?.id}
                                   >
                                     {busyOccurrenceId && busyOccurrenceId === event.occurrence?.id
                                       ? <Loader2 className="h-3 w-3 animate-spin" />
@@ -598,11 +833,11 @@ const CalendarPage = () => {
                                           ...current,
                                           [event.occurrence?.id || `${event.childId}-${day.toISOString()}-${event.time}`]: sessionId,
                                         }))}
-                                        disabled={treatmentDataUnavailable || event.attendanceStatus === "cancelled" || event.attendanceStatus === "no_show"}
+                                        disabled={treatmentDataUnavailable || event.attendanceStatus === "cancelled" || event.attendanceStatus === "no_show" || event.child.therapistId !== user?.id}
                                       >
                                         <SelectTrigger
                                           aria-label={`בחירת תיעוד קיים עבור ${event.title} בשעה ${event.time}`}
-                                          className="h-8 min-w-0 flex-1 border-current/20 bg-white/75 px-2 text-[9px] text-slate-800"
+                                          className="h-11 min-w-0 flex-1 border-current/20 bg-white/75 px-2 text-xs text-slate-800"
                                           onClick={(clickEvent) => clickEvent.stopPropagation()}
                                         >
                                           <SelectValue placeholder="קישור לתיעוד קיים" />
@@ -623,10 +858,10 @@ const CalendarPage = () => {
                                         type="button"
                                         variant="ghost"
                                         size="icon"
-                                        className="h-8 w-8 shrink-0 text-current"
+                                        className="h-11 w-11 shrink-0 text-current"
                                         aria-label="קישור התיעוד שנבחר לטיפול"
                                         title="קישור התיעוד שנבחר לטיפול"
-                                         disabled={!selectedSessionIds[event.occurrence?.id || `${event.childId}-${day.toISOString()}-${event.time}`] || Boolean(busyOccurrenceId) || treatmentDataUnavailable || event.attendanceStatus === "cancelled" || event.attendanceStatus === "no_show"}
+                                          disabled={!selectedSessionIds[event.occurrence?.id || `${event.childId}-${day.toISOString()}-${event.time}`] || Boolean(busyOccurrenceId) || treatmentDataUnavailable || event.attendanceStatus === "cancelled" || event.attendanceStatus === "no_show" || event.child.therapistId !== user?.id}
                                         onClick={(clickEvent) => {
                                           clickEvent.stopPropagation();
                                           void linkExistingSession(event, day);
@@ -654,7 +889,8 @@ const CalendarPage = () => {
                                       type="button"
                                       variant="ghost"
                                       size="sm"
-                                      className="h-7 min-w-0 flex-1 gap-1 px-1 text-[9px] text-current hover:bg-white/60"
+                                      className="min-h-11 min-w-0 flex-1 gap-1 px-1 text-xs text-current hover:bg-white/60"
+                                      disabled={event.child.therapistId !== user?.id}
                                       onClick={(clickEvent) => clickEvent.stopPropagation()}
                                     >
                                       <Pencil className="h-3 w-3" />עריכת טיפול חוזר
@@ -667,8 +903,48 @@ const CalendarPage = () => {
                           )}
                         {event.isDone && <div className="mt-1 text-[8px] md:text-[9px] font-bold opacity-70 flex items-center gap-1">✓ תועד</div>}
                          {event.type === "recorded" && (
-                           <div className="mt-1 text-[9px] font-bold opacity-75">תיעוד היסטורי · לא קושר למופע ביומן</div>
+                            <div className="mt-1 space-y-2">
+                              <p className="text-[11px] font-bold opacity-75">תיעוד היסטורי · לא קושר למופע ביומן</p>
+                              {event.linkedSession && readStoredParentSummary(event.linkedSession.observations) && (
+                                <CalendarParentSummaryDialog
+                                  childName={event.title}
+                                  summary={readStoredParentSummary(event.linkedSession.observations)}
+                                  trigger={
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      className="min-h-11 w-full gap-2 bg-white/80 text-xs"
+                                      data-testid={`button-calendar-parent-summary-${event.linkedSession.id}`}
+                                    >
+                                      <Copy className="h-4 w-4" /> צפייה והעתקת סיכום הורים
+                                    </Button>
+                                  }
+                                />
+                              )}
+                            </div>
                          )}
+                          {event.childId && event.type !== "general" && (
+                            <div className="mt-2 grid grid-cols-2 gap-1 border-t border-current/10 pt-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 gap-1 bg-white/80 px-1 text-xs"
+                                onClick={() => navigate(`/child/${event.childId}?section=sessions`)}
+                                data-testid={`button-calendar-goals-${event.childId}`}
+                              >
+                                <Target className="h-4 w-4" /> תיק ויעדים
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 gap-1 bg-white/80 px-1 text-xs"
+                                onClick={() => navigate(`/child/${event.childId}?section=iep_summaries`)}
+                                data-testid={`button-calendar-documents-${event.childId}`}
+                              >
+                                 <FileText className="h-4 w-4" /> תוכניות ו-DOCX
+                              </Button>
+                            </div>
+                          )}
                       </div>
                     ))
                   ) : (
@@ -681,6 +957,13 @@ const CalendarPage = () => {
             );
           })}
         </div>
+            {viewMode === "list" && visibleDays.length === 0 && (
+              <Card className="border-dashed shadow-none">
+                <CardContent className="py-8 text-center text-sm text-slate-500">
+                  לא נמצאו אירועים בטווח ובסינון שנבחרו.
+                </CardContent>
+              </Card>
+            )}
         </>
         )}
 
@@ -733,7 +1016,6 @@ const CalendarPage = () => {
           }}
           onSuccess={() => {
             invalidateCalendarData();
-            setActiveAppointment(null);
           }}
         />
       </div>

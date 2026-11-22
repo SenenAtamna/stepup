@@ -1,5 +1,5 @@
 import React from "react";
-import { Copy, MessageCircle } from "lucide-react";
+import { Copy, MessageCircle, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -9,9 +9,20 @@ type Props = {
   onChange: (value: string) => void;
   onCopy: () => void;
   onWhatsApp: () => void;
+  onSave?: () => void;
+  saving?: boolean;
+  canSave?: boolean;
 };
 
-export function ParentSessionSummaryCard({ value, onChange, onCopy, onWhatsApp }: Props) {
+export function ParentSessionSummaryCard({
+  value,
+  onChange,
+  onCopy,
+  onWhatsApp,
+  onSave,
+  saving = false,
+  canSave = true,
+}: Props) {
   return (
     <div className="space-y-2 rounded-xl border border-emerald-100 bg-white p-3" data-testid="parent-session-summary">
       <Label htmlFor="parent-session-summary-text" className="text-xs font-semibold text-slate-800">
@@ -21,15 +32,28 @@ export function ParentSessionSummaryCard({ value, onChange, onCopy, onWhatsApp }
         id="parent-session-summary-text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="min-h-28 text-right text-sm leading-6"
+        className="min-h-28 text-right text-base leading-6 md:text-sm"
         data-testid="textarea-parent-session-summary"
       />
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Button type="button" variant="outline" className="gap-2" onClick={onCopy} data-testid="button-copy-parent-session-summary">
+        {onSave && (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 gap-2"
+            onClick={onSave}
+            disabled={saving || !canSave}
+            data-testid="button-save-parent-session-summary"
+          >
+            <Save className="h-4 w-4" />
+            {saving ? "שומר סיכום..." : "שמור סיכום"}
+          </Button>
+        )}
+        <Button type="button" variant="outline" className="min-h-11 gap-2" onClick={onCopy} data-testid="button-copy-parent-session-summary">
           <Copy className="h-4 w-4" />
           העתק הודעה להורים
         </Button>
-        <Button type="button" className="gap-2" onClick={onWhatsApp} data-testid="button-open-parent-session-whatsapp">
+        <Button type="button" className="min-h-11 gap-2" onClick={onWhatsApp} data-testid="button-open-parent-session-whatsapp">
           <MessageCircle className="h-4 w-4" />
           פתח לשליחה ב־WhatsApp
         </Button>

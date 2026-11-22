@@ -43,17 +43,24 @@ export function useRecentSessions(limit = 5) {
   });
 }
 
-/** All sessions for the therapist's children with child name (Calendar). */
-export function useTherapistSessions() {
+/** Sessions for the therapist's children with child names; calendar can request only its visible date range. */
+export function useTherapistSessions(startDate?: string, endDate?: string) {
   const { user, loading: authLoading } = useAuth();
 
   return useQuery<Session[]>({
-    queryKey: ["sessions", "therapist", user?.id],
+    queryKey: ["sessions", "therapist", user?.id, startDate, endDate],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await supabase
+      let request = supabase
         .from("sessions")
         .select("*, children!inner(name)");
+      if (startDate && endDate) {
+        const start = new Date(`${startDate}T00:00:00`);
+        const end = new Date(`${endDate}T00:00:00`);
+        end.setDate(end.getDate() + 1);
+        request = request.gte("date", start.toISOString()).lt("date", end.toISOString());
+      }
+      const { data, error } = await request.order("date", { ascending: false });
       if (error) throw error;
       return (data || []) as Session[];
     },

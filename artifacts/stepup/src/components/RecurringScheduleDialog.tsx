@@ -235,7 +235,7 @@ const RecurringScheduleDialog = ({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           {trigger || (
-            <Button className="gap-2 rounded-xl text-xs md:text-sm">
+            <Button className="min-h-11 gap-2 rounded-xl text-sm">
               <CalendarPlus className="h-4 w-4" />
               טיפול חוזר
             </Button>

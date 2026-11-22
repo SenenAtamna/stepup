@@ -809,9 +809,23 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       expect(screen.getByRole("heading", { name: "יומן פגישות" })).toBeTruthy();
       expectUsableControl("אירוע חדש");
+      expect(screen.getByTestId("button-calendar-previous").getAttribute("aria-label")).toMatch(/יום קודם|שבוע קודם/);
+      expect(screen.getByTestId("button-calendar-next").getAttribute("aria-label")).toMatch(/יום הבא|שבוע הבא/);
+      const today = expectUsableControl("היום");
+      expect(today.className).toContain("h-11");
+      expectUsableControl("יום");
+      expectUsableControl("שבוע");
+      expectUsableControl("רשימה");
+      expect(screen.getByTestId("select-calendar-filter-child")).toBeTruthy();
+      expect(screen.getByTestId("select-calendar-filter-status")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("button-calendar-view-day"));
+      expect(screen.getByTestId("calendar-view-day")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("button-calendar-view-list"));
+      expect(screen.getByTestId("calendar-view-list")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("button-calendar-view-week"));
       expectUsableControl("שבוע קודם");
       expectUsableControl("שבוע הבא");
-      fireEvent.click(screen.getByRole("button", { name: "שבוע הבא" }));
+      fireEvent.click(screen.getByTestId("button-calendar-next"));
       expectNoDocumentOverflow(width);
     },
   );
@@ -965,7 +979,7 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expectNoOverlayOverflow(dialog, width);
       expectUsableControlWithin(dialog, "שמור אירוע");
       expectOverlayCloseControl(dialog);
-      expect(within(dialog).getByPlaceholderText("למשל: שיחת עדכון עם אמא של דני")).toBeTruthy();
+      expect(within(dialog).getByPlaceholderText("למשל: שיחת עדכון")).toBeTruthy();
 
       fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
       expect(screen.queryByRole("dialog")).toBeNull();

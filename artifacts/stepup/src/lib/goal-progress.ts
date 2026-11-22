@@ -140,10 +140,39 @@ export function stripWorkedGoalMarker(observations: string): string {
     .filter((line) =>
       !line.startsWith("**מטרות שנעבדו:**")
       && !line.startsWith("**מטרות מוסכמות:**")
-      && !line.startsWith("**התקדמות מטרות:**"),
+      && !line.startsWith("**התקדמות מטרות:**")
+      && !line.startsWith("**__STEPUP_PARENT_SUMMARY_V1__:**"),
     )
     .join("\n")
     .trim();
+}
+
+const STORED_PARENT_SUMMARY_MARKER = "**__STEPUP_PARENT_SUMMARY_V1__:**";
+
+export function readStoredParentSummary(observations: unknown): string {
+  if (typeof observations !== "string") return "";
+  const line = observations.split("\n").find((item) => item.startsWith(STORED_PARENT_SUMMARY_MARKER));
+  if (!line) return "";
+  try {
+    const value: unknown = JSON.parse(line.slice(STORED_PARENT_SUMMARY_MARKER.length).trim());
+    return typeof value === "string" ? value : "";
+  } catch {
+    return "";
+  }
+}
+
+export function withStoredParentSummary(observations: string, summary: string): string {
+  const clinicalText = observations
+    .split("\n")
+    .filter((line) => !line.startsWith(STORED_PARENT_SUMMARY_MARKER))
+    .join("\n")
+    .trim();
+  const cleanSummary = summary.trim();
+  if (!cleanSummary) return clinicalText;
+  return [
+    clinicalText,
+    `${STORED_PARENT_SUMMARY_MARKER} ${JSON.stringify(cleanSummary)}`,
+  ].filter(Boolean).join("\n");
 }
 
 export function formatWorkedGoalIds(goalIds: readonly string[]): string {

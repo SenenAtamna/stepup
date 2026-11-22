@@ -29,7 +29,9 @@ import {
   normalizeApprovedGoals,
   parseGoalProgress,
   parseWorkedGoalIds,
+  readStoredParentSummary,
   stripWorkedGoalMarker,
+  withStoredParentSummary,
   mergeGoalProgressIntoTrackingGoals,
   validateGoalProgressUpdates,
   type GoalStatus,
@@ -198,6 +200,8 @@ const SessionDialog = ({
   const [savedSessionId, setSavedSessionId] = useState<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
   const [parentSummary, setParentSummary] = useState("");
+  const [persistedObservations, setPersistedObservations] = useState("");
+  const [savingParentSummary, setSavingParentSummary] = useState(false);
   const [goalTrackingRecords, setGoalTrackingRecords] = useState<unknown[]>([]);
   const [goalTrackingRecordsLoaded, setGoalTrackingRecordsLoaded] = useState(false);
   const [goalTrackingLoadError, setGoalTrackingLoadError] = useState(false);
@@ -283,6 +287,8 @@ const SessionDialog = ({
       setWorksheet(session?.worksheet_name || '');
 
       const obs = session?.observations || "";
+      setPersistedObservations(obs);
+      setParentSummary(readStoredParentSummary(obs));
       setObservationLocation(readObservationField(obs, "מיקום התצפית"));
        if (professionSessionForm) {
          const hydratedAnswers = Object.fromEntries(
@@ -893,6 +899,32 @@ const SessionDialog = ({
     window.open(buildWhatsAppShareUrl(parentSummary), "_blank", "noopener,noreferrer");
   };
 
+  const handleSaveParentSummary = async () => {
+    if (!savedSessionId || !parentSummary.trim() || session?.is_locked || savingParentSummary) return;
+    setSavingParentSummary(true);
+    const nextObservations = withStoredParentSummary(persistedObservations, parentSummary);
+    try {
+      const { data, error } = await supabase
+        .from("sessions")
+        .update({ observations: nextObservations })
+        .eq("id", savedSessionId)
+        .eq("child_id", childId)
+        .eq("is_locked", false)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("Session is locked or unavailable");
+      setPersistedObservations(nextObservations);
+      showSuccess("סיכום ההורים נשמר בתיעוד המפגש");
+      onSuccess();
+    } catch (error) {
+      console.error("[SessionDialog] parent summary save failed", error);
+      showError("לא הצלחנו לשמור את סיכום ההורים. אפשר לנסות שוב.");
+    } finally {
+      setSavingParentSummary(false);
+    }
+  };
+
   const buildObservations = () => {
     if (isFreeTextSessionMode) return notes.trim();
     if (professionSessionForm) {
@@ -1155,7 +1187,19 @@ const SessionDialog = ({
           return value ? [`**${metric.label}:** ${value}`] : [];
         })
       : [];
-    const formattedObservations = [
+    const nextParentSummary = buildParentSessionMessage({
+      childName,
+      goals: childGoals
+        .filter((goal) => selectedGoals.includes(goal.id))
+        .map((goal) => ({
+          description: goal.description,
+          status: goalUpdates.find((update) => update.goalId === goal.id)?.status || "in_progress",
+        })),
+      metrics: quickMetricValues,
+      nextStep,
+      sessionDescription: notes,
+    });
+    const formattedObservations = withStoredParentSummary([
       buildObservations(),
       ...metricLines,
       formatWorkedGoalIds(selectedGoals),
@@ -1163,7 +1207,7 @@ const SessionDialog = ({
         ? `**מטרות מוסכמות:** ${selectedGoalDescriptions.join(" · ")}`
         : "",
       ...progressStatusLines,
-    ].filter(Boolean).join('\n');
+    ].filter(Boolean).join('\n'), nextParentSummary);
     const combinedDateTime = parsedDateTime.toISOString();
     const existingId = session?.id || savedSessionId;
     try {
@@ -1217,18 +1261,8 @@ const SessionDialog = ({
         }
       }
 
-      setParentSummary(buildParentSessionMessage({
-        childName,
-        goals: childGoals
-          .filter((goal) => selectedGoals.includes(goal.id))
-          .map((goal) => ({
-            description: goal.description,
-            status: goalUpdates.find((update) => update.goalId === goal.id)?.status || "in_progress",
-          })),
-        metrics: quickMetricValues,
-        nextStep,
-        sessionDescription: notes,
-      }));
+      setPersistedObservations(formattedObservations);
+      setParentSummary(nextParentSummary);
       setSavedSessionId(sessionId);
       setJustSaved(true);
       showSuccess(existingId ? "המפגש עודכן בהצלחה" : "המפגש תועד בהצלחה");
@@ -2323,21 +2357,27 @@ const SessionDialog = ({
               </CollapsibleContent>
              </Collapsible>}
 
-            {justSaved && savedSessionId && !session?.is_locked && (
+            {savedSessionId && parentSummary && (
               <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
                 <div className="space-y-1">
-                  <p className="text-sm font-bold text-emerald-900">התיעוד נשמר.</p>
-                  <p className="text-xs leading-relaxed text-emerald-800">אפשר לעבור על הודעת ההורים, לערוך אותה ולהעתיק או לפתוח ב־WhatsApp.</p>
+                  <p className="text-sm font-bold text-emerald-900">סיכום ההורים נשמר בתיעוד המפגש.</p>
+                  <p className="text-xs leading-relaxed text-emerald-800">אפשר לפתוח את המפגש שוב מהיומן או מתיק הילד כדי לצפות, להעתיק או לעדכן את הסיכום.</p>
                 </div>
-                {parentSummary && (
-                  <ParentSessionSummaryCard
-                    value={parentSummary}
-                    onChange={setParentSummary}
-                    onCopy={handleCopyParentSummary}
-                    onWhatsApp={handleOpenWhatsApp}
-                  />
-                )}
+                <ParentSessionSummaryCard
+                  value={parentSummary}
+                  onChange={setParentSummary}
+                  onCopy={handleCopyParentSummary}
+                  onWhatsApp={handleOpenWhatsApp}
+                  onSave={() => void handleSaveParentSummary()}
+                  saving={savingParentSummary}
+                  canSave={!session?.is_locked && parentSummary.trim() !== readStoredParentSummary(persistedObservations)}
+                />
                 <p className="text-xs leading-relaxed text-emerald-800">פתיחת WhatsApp מציגה את ההודעה בלבד; היא לא נשלחת בלי פעולה שלך.</p>
+              </div>
+            )}
+            {justSaved && savedSessionId && !session?.is_locked && (
+              <div className="space-y-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-3">
+                <p className="text-sm font-semibold text-emerald-900">התיעוד נשמר.</p>
                 <Button
                   type="button"
                   className="w-full h-11 rounded-xl gap-2"

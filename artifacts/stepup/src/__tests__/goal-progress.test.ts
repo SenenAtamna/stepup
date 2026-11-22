@@ -6,7 +6,10 @@ import {
   normalizeApprovedGoals,
   parseGoalProgress,
   parseWorkedGoalIds,
+  readStoredParentSummary,
+  stripWorkedGoalMarker,
   validateGoalProgressUpdates,
+  withStoredParentSummary,
 } from "@/lib/goal-progress";
 
 describe("goal progress contract", () => {
@@ -40,6 +43,19 @@ describe("goal progress contract", () => {
     ]);
     expect(parseWorkedGoalIds(line)).toEqual(["g1", "g2"]);
     expect(parseGoalProgress(line)).toEqual({ g1: "achieved", g2: "in_progress" });
+  });
+
+  it("stores a parent summary in the existing session note and restores it without exposing metadata", () => {
+    const observations = withStoredParentSummary(
+      "**מה הצליח היום:** השלים את המשימה",
+      "היום תרגלנו עצמאות והילד/ה השלים/ה את המשימה.",
+    );
+    expect(readStoredParentSummary(observations)).toBe("היום תרגלנו עצמאות והילד/ה השלים/ה את המשימה.");
+    expect(stripWorkedGoalMarker(observations)).toBe("**מה הצליח היום:** השלים את המשימה");
+
+    const revised = withStoredParentSummary(observations, "נוסח מעודכן להורים");
+    expect(readStoredParentSummary(revised)).toBe("נוסח מעודכן להורים");
+    expect(revised.match(/STEPUP_PARENT_SUMMARY_V1/g)).toHaveLength(1);
   });
 
   it("updates only approved goal records", () => {
