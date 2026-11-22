@@ -118,4 +118,14 @@ describe("StepUp email markup for common email clients", () => {
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
   });
+
+  it("keeps Hebrew email list items comfortably spaced on mobile", () => {
+    const html = buildAdminEmailHtml(
+      "עדכון חשוב",
+      "• קישור להורדת מסמך ראשון\n• קישור להורדת מסמך שני",
+    );
+
+    expect(html.match(/<li style="margin:0 0 14px;line-height:1\.75;">/g)).toHaveLength(2);
+    expect(html).toContain('<ul style="margin:0 0 20px;padding-right:22px;">');
+  });
 });

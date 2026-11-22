@@ -29,9 +29,9 @@ function renderContent(content: string): string {
       if (isList) {
         const items = lines
           .map((line) => line.replace(/^[•*-]\s+/, ""))
-          .map((line) => `<li style="margin:0 0 8px;">${escapeHtml(line)}</li>`)
+          .map((line) => `<li style="margin:0 0 14px;line-height:1.75;">${escapeHtml(line)}</li>`)
           .join("");
-        return `<ul style="margin:0 0 18px;padding-right:22px;">${items}</ul>`;
+        return `<ul style="margin:0 0 20px;padding-right:22px;">${items}</ul>`;
       }
 
       return `<p style="margin:0 0 18px;line-height:1.8;">${lines
