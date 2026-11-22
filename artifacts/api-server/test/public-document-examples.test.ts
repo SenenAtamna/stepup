@@ -43,6 +43,20 @@ describe("public landing document examples", () => {
       expect(getDocumentXml(sample)).toContain("דוגמה");
     }
 
+    const caseMarkers = [
+      "א׳ ל׳",
+      "גן אופק",
+      "תשפ״ז",
+      "מגלה סקרנות ומשתתף/ת במשחק",
+      "התחלת פעילות עצמאית",
+    ];
+    for (const [index, sample] of samples.entries()) {
+      const xml = getDocumentXml(sample);
+      for (const marker of caseMarkers) {
+        expect(xml, `case marker "${marker}" in document ${index + 1}`).toContain(marker);
+      }
+    }
+
     for (const sample of samples.slice(0, 7)) {
       const xml = getDocumentXml(sample);
       expect(xml).toContain("מטרות שנתיות");
@@ -54,11 +68,20 @@ describe("public landing document examples", () => {
     expect(ecologicalXml).toContain("תל״א");
     expect(ecologicalXml).toContain("מטרות שנתיות");
     expect(ecologicalXml).toContain("יעד 1:");
+    for (const role of [
+      "גננת מובילה",
+      "מורת שילוב",
+      "ריפוי בעיסוק",
+      "קלינאות תקשורת",
+      "פיזיותרפיה",
+      "טיפול רגשי",
+      "ניתוח התנהגות",
+    ]) expect(ecologicalXml).toContain(role);
     expect(ecologicalXml).toContain("נתוני בדיקה");
     const tachiXml = getDocumentXml(samples[8]);
     expect(tachiXml).toContain("תח״י");
     expect(tachiXml).toContain("מטרה שנתית 1");
-    expect(tachiXml).toContain("יתחיל/תתחיל משימה");
+    expect(tachiXml).toContain("יתחיל/תתחיל פעילות גנית");
     expect(tachiXml).toContain("ישלים/תשלים שלושה שלבי עבודה");
     expect(tachiXml).toContain("יבקש/תבקש עזרה או התאמה");
     expect(tachiXml).toContain("נתוני בדיקה");

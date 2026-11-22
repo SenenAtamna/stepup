@@ -14,6 +14,10 @@ describe("landing document examples", () => {
 
     const section = screen.getByTestId("landing-document-examples");
     expect(section.getAttribute("dir")).toBe("rtl");
+    expect(screen.getByTestId("landing-case-study").textContent)
+      .toContain("גן אופק — גן חובה משלב (דוגמה)");
+    expect(screen.getByTestId("landing-case-study").textContent)
+      .toContain("מגלה סקרנות ומשתתף/ת במשחק");
     expect(screen.getByTestId("individual-plan-example")).toBeTruthy();
     expect(screen.getByRole("button", { name: "תל״א אישית לפי מקצוע" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "תל״א משותפת (אקולוגית)" })).toBeTruthy();
@@ -61,9 +65,27 @@ describe("landing document examples", () => {
     expect(screen.getByTestId("tachi-plan-example")).toBeTruthy();
     expect(screen.getByTestId("button-download-example-docx").getAttribute("href"))
       .toBe("/api/public/document-examples/tachi");
-    expect(screen.getByText(/זיקה למטרה הכיתתית/)).toBeTruthy();
+    expect(screen.getByText(/זיקה לתוכנית הגנית/)).toBeTruthy();
     expect(screen.getByText("הנחיית סייעת לדוגמה")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps the same fictional child, setting, and school year across all document modes", () => {
+    render(<LandingDocumentExamples onSignup={vi.fn()} />);
+    const caseStudy = screen.getByTestId("landing-case-study");
+    const sharedIdentity = ["א׳ ל׳", "גן אופק", "תשפ״ז"];
+
+    for (const marker of sharedIdentity) expect(caseStudy.textContent).toContain(marker);
+    expect(screen.getByText(/א׳ ל׳ · נתון בדוי/)).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("button-example-ecological"));
+    expect(screen.getByText(/א׳ ל׳ · נתון בדוי/)).toBeTruthy();
+    expect(screen.getByTestId("ecological-plan-example").textContent).toContain("גננת מובילה");
+
+    fireEvent.click(screen.getByTestId("button-example-tachi"));
+    expect(screen.getByText(/א׳ ל׳ · נתון בדוי/)).toBeTruthy();
+    expect(screen.getByTestId("tachi-plan-example").textContent)
+      .toContain("מגלה סקרנות ומשתתף/ת במשחק");
   });
 });

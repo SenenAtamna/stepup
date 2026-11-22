@@ -14,6 +14,24 @@ const PROGRAMS: Array<{ id: ProgramId; label: string; shortLabel: string }> = [
   { id: "tachi", label: "תח״י — תוכנית חינוכית יחידנית", shortLabel: "תח״י" },
 ];
 
+const LANDING_CASE_STUDY = {
+  child: "א׳ ל׳",
+  age: "5",
+  schoolYear: "תשפ״ז",
+  institution: "גן אופק — גן חובה משלב (דוגמה)",
+  strengths: "מגלה סקרנות ומשתתף/ת במשחק; מגיב/ה היטב לבחירה ולהדגמה חזותית.",
+  challenges: "נדרשת תמיכה בהתחלת פעילות עצמאית, במעבר בין שגרות ובבקשת עזרה בזמן.",
+  team: [
+    "גננת מובילה",
+    "מורת שילוב",
+    "ריפוי בעיסוק",
+    "קלינאות תקשורת",
+    "פיזיותרפיה",
+    "טיפול רגשי",
+    "ניתוח התנהגות",
+  ],
+} as const;
+
 const INDIVIDUAL_EXAMPLES: Record<
   string,
   { focus: string; goal: string; objectives: [string, string, string] }
@@ -91,17 +109,17 @@ const ECOLOGICAL_ENVIRONMENTS = [
 
 const TACHI_OBJECTIVES = [
   {
-    objective: "יתחיל/תתחיל משימה כיתתית לאחר הצגת צעד ראשון ברור.",
-    measure: "בתוך 2 דקות, ב־4 מתוך 5 שיעורים.",
+    objective: "יתחיל/תתחיל פעילות גנית לאחר בחירת צעד ראשון מתוך שתי אפשרויות.",
+    measure: "בתוך 2 דקות, ב־4 מתוך 5 הזדמנויות.",
     support: "כרטיס חזותי ורשימת שלבים קצרה.",
   },
   {
-    objective: "ישלים/תשלים שלושה שלבי עבודה ויבדוק/תבדוק את התוצר.",
-    measure: "3 מתוך 4 שלבים, ב־4 מתוך 5 משימות.",
-    support: "חלוקת המשימה לחלקים והפחתת רמזים.",
+    objective: "ישלים/תשלים רצף קצר של שלושה שלבים בעזרת לוח חזותי.",
+    measure: "3 מתוך 4 שלבים, ב־4 מתוך 5 פעילויות.",
+    support: "חלוקת הפעילות לחלקים והפחתת רמזים.",
   },
   {
-    objective: "יבקש/תבקש עזרה או התאמה לפני הפסקת העבודה.",
+    objective: "יבקש/תבקש עזרה או התאמה במהלך מעבר בין שגרות.",
     measure: "ב־4 מתוך 5 הזדמנויות מתאימות.",
     support: "בחירה בין סימן מוסכם, מילה או כרטיס עזרה.",
   },
@@ -153,6 +171,38 @@ export function LandingDocumentExamples({ onSignup }: LandingDocumentExamplesPro
             בחרו מסלול וצפו בהמחשה. כל הפרטים בדויים ונועדו להדגים את מבנה המסמך בלבד.
           </p>
         </div>
+
+        <aside
+          aria-label="מקרה מבחן משותף לכל דוגמאות המסמכים"
+          data-testid="landing-case-study"
+          className="mb-6 rounded-2xl border border-teal-200 bg-white p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-base font-bold text-slate-900">מקרה מבחן משותף לכל הדוגמאות</h3>
+            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">נתונים בדויים להמחשה בלבד</span>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <CaseFact label="תלמיד/ה" value={`${LANDING_CASE_STUDY.child} · גיל ${LANDING_CASE_STUDY.age}`} />
+            <CaseFact label="מסגרת" value={LANDING_CASE_STUDY.institution} />
+            <CaseFact label="שנת לימודים" value={LANDING_CASE_STUDY.schoolYear} />
+            <CaseFact label="מסלולים לדוגמה" value="תל״א אישית, תל״א משותפת ותח״י" />
+          </div>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <CaseFact label="חוזקות משותפות" value={LANDING_CASE_STUDY.strengths} />
+            <CaseFact label="מוקדים לחיזוק" value={LANDING_CASE_STUDY.challenges} />
+          </div>
+          <div className="mt-3">
+            <p className="text-xs font-bold text-slate-500">צוות רב־מקצועי בדוי</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {LANDING_CASE_STUDY.team.map((role) => (
+                <span key={role} className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-medium text-slate-700">{role}</span>
+              ))}
+            </div>
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">
+            המסמכים מציגים מסלולים שונים עבור אותו מקרה להמחשה, ואינם תוכניות המאושרות במקביל.
+          </p>
+        </aside>
 
         <div className="grid items-start gap-5 lg:grid-cols-[0.72fr_1.28fr] lg:gap-8">
           <nav aria-label="בחירת מסמך לדוגמה" className="space-y-2">
@@ -247,11 +297,15 @@ export function LandingDocumentExamples({ onSignup }: LandingDocumentExamplesPro
               <div className="flex flex-wrap justify-between gap-3 border-b border-dashed border-slate-200 pb-4">
                 <div>
                   <p className="text-xs font-semibold text-slate-400">תלמיד/ה</p>
-                  <p className="mt-1 text-sm font-bold text-slate-800">א׳ ל׳ · מזהה להמחשה</p>
+                  <p className="mt-1 text-sm font-bold text-slate-800">{LANDING_CASE_STUDY.child} · נתון בדוי</p>
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-slate-400">שנת לימודים</p>
-                  <p className="mt-1 text-sm font-medium text-slate-700">תשפ״ז</p>
+                  <p className="mt-1 text-sm font-medium text-slate-700">{LANDING_CASE_STUDY.schoolYear}</p>
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-400">מסגרת וגיל</p>
+                  <p className="mt-1 text-sm font-medium text-slate-700">{LANDING_CASE_STUDY.institution} · גיל {LANDING_CASE_STUDY.age}</p>
                 </div>
               </div>
 
@@ -331,13 +385,13 @@ function EcologicalPlanExample() {
     <div className="space-y-5" data-testid="ecological-plan-example">
       <div>
         <p className="text-xs font-bold text-teal-800">תל״א אקולוגית · עבודת צוות משותפת</p>
-        <h3 className="mt-2 text-lg font-extrabold text-slate-900">השתתפות בפעילות קבוצתית בגן</h3>
+        <h3 className="mt-2 text-lg font-extrabold text-slate-900">השתתפות בפעילויות הגן ומעבר בין שגרות</h3>
         <p className="mt-2 text-sm leading-6 text-slate-600">
           מטרה משותפת שנבנית מתרומות אנשי הצוות ומיושמת בסביבות היומיום של הילד/ה.
         </p>
       </div>
       <div className="flex flex-wrap gap-2" aria-label="צוות לדוגמה">
-        {["גננת", "קלינאית תקשורת", "ריפוי בעיסוק"].map((role) => (
+        {LANDING_CASE_STUDY.team.map((role) => (
           <span key={role} className="rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700">{role}</span>
         ))}
       </div>
@@ -367,19 +421,19 @@ function TachiPlanExample() {
     <div className="space-y-5" data-testid="tachi-plan-example">
       <div>
         <p className="text-xs font-bold text-teal-800">תח״י · תוכנית חינוכית יחידנית</p>
-        <h3 className="mt-2 text-lg font-extrabold text-slate-900">השתתפות במשימה לימודית בכיתה</h3>
+        <h3 className="mt-2 text-lg font-extrabold text-slate-900">השתתפות בשגרת למידה גנית</h3>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          זיקה למטרה הכיתתית: הבנת הוראות, עבודה לפי שלבים והצגת תוצר בדרך נגישה.
+          זיקה לתוכנית הגנית: השתתפות במפגש, במשחק ובלמידה לפי רצף קצר.
         </p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="rounded-xl bg-teal-50 p-3">
           <p className="text-xs font-bold text-teal-900">מוקד כוח</p>
-          <p className="mt-1 text-sm leading-5 text-slate-700">מתמיד/ה כשיש צעד ראשון ברור ואפשרות בחירה.</p>
+          <p className="mt-1 text-sm leading-5 text-slate-700">{LANDING_CASE_STUDY.strengths}</p>
         </div>
         <div className="rounded-xl bg-amber-50 p-3">
           <p className="text-xs font-bold text-amber-900">מוקד לחיזוק</p>
-          <p className="mt-1 text-sm leading-5 text-slate-700">ארגון רצף עבודה ובקשת עזרה בזמן.</p>
+          <p className="mt-1 text-sm leading-5 text-slate-700">{LANDING_CASE_STUDY.challenges}</p>
         </div>
       </div>
       <div>
@@ -401,6 +455,15 @@ function TachiPlanExample() {
         <p className="text-xs font-bold text-slate-800">הנחיית סייעת לדוגמה</p>
         <p className="mt-1 text-xs leading-5 text-slate-600">להציג את הכרטיס בתחילת המשימה, להמתין ליוזמת התלמיד/ה ולהפחית רמזים בהדרגה.</p>
       </div>
+    </div>
+  );
+}
+
+function CaseFact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="min-w-0 rounded-xl bg-slate-50 p-3">
+      <p className="text-xs font-bold text-slate-500">{label}</p>
+      <p className="mt-1 break-words text-sm leading-6 text-slate-700">{value}</p>
     </div>
   );
 }

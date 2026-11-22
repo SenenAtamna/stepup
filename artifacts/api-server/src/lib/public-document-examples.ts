@@ -19,6 +19,42 @@ export type LandingSampleProfession = keyof typeof LANDING_SAMPLE_PROFESSIONS;
 
 const SAMPLE_DATE = "2026-11-01T09:00:00.000Z";
 const SAMPLE_NOTICE = "דוגמה להמחשה בלבד — כל השמות והנתונים במסמך בדויים ואינם מתעדים תלמיד/ה אמיתי/ת.";
+type SampleTeamMember = {
+  id: string;
+  name: string;
+  profession?: string;
+  role: string;
+  isManager?: boolean;
+};
+
+const SAMPLE_CASE = {
+  childName: "א׳ ל׳",
+  documentChildName: "א׳ ל׳ (נתון בדוי)",
+  age: 5,
+  schoolYear: "תשפ״ז",
+  institution: "גן אופק — גן חובה משלב (דוגמה)",
+  className: "גן חובה — שילוב",
+  strengths: "מגלה סקרנות ומשתתף/ת במשחק; מגיב/ה היטב לבחירה ולהדגמה חזותית.",
+  challenges: "נדרשת תמיכה בהתחלת פעילות עצמאית, במעבר בין שגרות ובבקשת עזרה בזמן.",
+  team: [
+    { id: "sample-manager", name: "מנהל/ת לדוגמה", role: "מנהל/ת המסגרת", isManager: true },
+    { id: "sample-kindergarten-teacher", name: "גננת לדוגמה", profession: "kindergarten_teacher", role: "גננת מובילה" },
+    { id: "sample-inclusion-teacher", name: "מורת שילוב לדוגמה", profession: "class_teacher", role: "מורת שילוב" },
+    { id: "sample-ot", name: "מרפאה בעיסוק לדוגמה", profession: "occupational_therapist", role: "ריפוי בעיסוק" },
+    { id: "sample-slp", name: "קלינאית תקשורת לדוגמה", profession: "speech_language_pathologist", role: "קלינאות תקשורת" },
+    { id: "sample-pt", name: "פיזיותרפיסט/ית לדוגמה", profession: "physical_therapist", role: "פיזיותרפיה" },
+    { id: "sample-emotional", name: "מטפל/ת רגשי/ת לדוגמה", profession: "emotional_therapist", role: "טיפול רגשי" },
+    { id: "sample-behavior", name: "מנתח/ת התנהגות לדוגמה", profession: "behavior_analyst", role: "ניתוח התנהגות" },
+  ] as SampleTeamMember[],
+};
+
+function sharedCaseNote() {
+  const professions = SAMPLE_CASE.team
+    .filter((member) => !member.isManager)
+    .map((member) => member.role)
+    .join(", ");
+  return `מקרה מבחן משותף להמחשה: ${SAMPLE_CASE.childName}, גיל ${SAMPLE_CASE.age}, ${SAMPLE_CASE.institution}, שנת לימודים ${SAMPLE_CASE.schoolYear}. חוזקות משותפות: ${SAMPLE_CASE.strengths} מוקדים לחיזוק: ${SAMPLE_CASE.challenges} צוות לדוגמה: ${professions}. המסמכים מציגים מסלולים שונים לאותו מקרה ואינם תוכניות המאושרות במקביל.`;
+}
 
 const PERSONAL_EXAMPLES: Record<LandingSampleProfession, {
   focus: string;
@@ -117,19 +153,21 @@ const PERSONAL_EXAMPLES: Record<LandingSampleProfession, {
 function personalTalaInput(profession: LandingSampleProfession) {
   const label = LANDING_SAMPLE_PROFESSIONS[profession];
   const example = PERSONAL_EXAMPLES[profession];
+  const author = SAMPLE_CASE.team.find((member) => member.profession === profession);
   const content: PlanDocumentContent = {
     values: {
       discipline_role: label,
       service_delivery_model: ["תרגול מותאם בסביבה הטבעית"],
       weekly_allocation_hours: 1,
-      assessment_sources: ["תצפית מובנית", "שיח עם הצוות"],
-      domain_strengths: example.focus,
-      domain_challenges: example.challenge,
+      assessment_sources: ["תצפית מובנית", "שיח עם הצוות הרב־מקצועי לדוגמה"],
+      domain_strengths: `${SAMPLE_CASE.strengths} מוקד מקצועי: ${example.focus}.`,
+      domain_challenges: `${SAMPLE_CASE.challenges} ${example.challenge}`,
       review_date: "2027-01-15",
       progress_status: "תוכנית דוגמה — טרם הוערכה",
       evaluation_evidence: "נתוני המחשה בדויים בלבד.",
       parent_home_recommendations: "המלצה בדויה: לתרגל פעילות קצרה בתיאום עם הצוות.",
     },
+    sectionNotes: { discipline_assessment: sharedCaseNote() },
     repeatSections: {
       discipline_goals: [{
         id: `sample-${profession}-goal`,
@@ -148,13 +186,15 @@ function personalTalaInput(profession: LandingSampleProfession) {
 
   return {
     documentType: "individual_discipline_tala" as const,
-    childName: "תלמיד/ה לדוגמה (נתון בדוי)",
-    age: 5,
-    schoolYear: "תשפ״ז",
+    childName: SAMPLE_CASE.documentChildName,
+    age: SAMPLE_CASE.age,
+    organizationName: SAMPLE_CASE.institution,
+    className: SAMPLE_CASE.className,
+    schoolYear: SAMPLE_CASE.schoolYear,
     period: "תחילת שנה",
     status: "submitted" as const,
     version: 1,
-    authorName: "איש/אשת מקצוע לדוגמה",
+    authorName: author?.name ?? "איש/אשת מקצוע לדוגמה",
     professionLabel: label,
     updatedAt: SAMPLE_DATE,
     generatedAt: SAMPLE_DATE,
@@ -169,7 +209,7 @@ function tachiInput() {
   const goalId = "sample-tachi-goal";
   const objectiveValues = [
     {
-      objective: "יתחיל/תתחיל משימה לאחר בחירת צעד ראשון מתוך שתי אפשרויות.",
+      objective: "יתחיל/תתחיל פעילות גנית לאחר בחירת צעד ראשון מתוך שתי אפשרויות.",
       success_criteria: "בתוך 2 דקות, ב־4 מתוך 5 הזדמנויות.",
       timeframe: "עד סוף החודש הראשון",
       accommodation_types: ["התאמה"],
@@ -177,7 +217,7 @@ function tachiInput() {
       responsible_role: "מחנכת הכיתה",
     },
     {
-      objective: "ישלים/תשלים שלושה שלבי עבודה בעזרת רשימת שלבים קצרה.",
+      objective: "ישלים/תשלים רצף קצר של שלושה שלבים בעזרת לוח חזותי.",
       success_criteria: "3 מתוך 4 שלבים, ב־4 מתוך 5 משימות.",
       timeframe: "עד אמצע השנה",
       accommodation_types: ["שינוי"],
@@ -185,7 +225,7 @@ function tachiInput() {
       responsible_role: "מורת שילוב",
     },
     {
-      objective: "יבקש/תבקש עזרה או התאמה לפני הפסקת העבודה.",
+      objective: "יבקש/תבקש עזרה או התאמה במהלך מעבר בין שגרות.",
       success_criteria: "ב־4 מתוך 5 הזדמנויות מתאימות.",
       timeframe: "עד סוף שנת הלימודים",
       accommodation_types: ["חלופה"],
@@ -195,11 +235,11 @@ function tachiInput() {
   ];
   return {
     documentType: "tachi_inclusion_plan" as const,
-    childName: "תלמיד/ה לדוגמה (נתון בדוי)",
-    age: 9,
-    className: "כיתה ד׳ (דוגמה)",
-    organizationName: "מסגרת חינוכית לדוגמה",
-    schoolYear: "תשפ״ז",
+    childName: SAMPLE_CASE.documentChildName,
+    age: SAMPLE_CASE.age,
+    className: SAMPLE_CASE.className,
+    organizationName: SAMPLE_CASE.institution,
+    schoolYear: SAMPLE_CASE.schoolYear,
     period: "גיבוש תחילת שנה",
     status: "draft" as const,
     version: 1,
@@ -209,9 +249,9 @@ function tachiInput() {
     content: {
       values: {
         evaluation_stage: "גיבוש תחילת שנה",
-        student_strengths_and_interests: "מתמיד/ה במשימה כאשר הצעד הראשון ברור ויש אפשרות בחירה.",
-        student_voice: "מעדיף/ה לבחור את סדר הפעילויות.",
-        parent_requests: "המשפחה מבקשת לחזק עצמאות ולהציג מטרות באופן ברור.",
+        student_strengths_and_interests: SAMPLE_CASE.strengths,
+        student_voice: "מעדיף/ה לבחור את סדר הפעילויות ולהצטרף בהדרגה.",
+        parent_requests: "המשפחה מבקשת לחזק עצמאות במעברים ובבקשת עזרה.",
         support_services_allocated: ["הוראה מותאמת", "התייעצות עם צוות פרא־רפואי"],
         intervention_models: ["הוראה מפורשת", "תרגול מדורג", "העברה לשגרה"],
         aide_eligibility: "כן",
@@ -222,22 +262,22 @@ function tachiInput() {
         functional_profile: [{
           id: profileId,
           values: {
-            functional_domain: "למידה ועצמאות",
-            strengths: "מגיב/ה היטב להדגמה ולבחירה.",
-            support_focus: "ארגון רצף עבודה ובקשת עזרה בזמן.",
+            functional_domain: "השתתפות ועצמאות בשגרת הגן",
+            strengths: SAMPLE_CASE.strengths,
+            support_focus: SAMPLE_CASE.challenges,
             documented_evidence: "תצפית לדוגמה שנוצרה לצורך המחשה.",
           },
         }],
         tachi_goals: [{
           id: goalId,
           values: {
-            goal_area: "השתתפות ועצמאות בלמידה",
-            annual_goal: "ישתתף/תשתתף במשימה לימודית ויציג/תציג תוצר בדרך נגישה.",
-            class_curriculum_link: "זיקה בדויה ליעד כיתתי של עבודה לפי שלבים.",
-            goal_baseline: "נדרשת הצגת צעד ראשון ותזכורת חזותית.",
+            goal_area: "השתתפות ועצמאות בשגרות הגן",
+            annual_goal: "ישתתף/תשתתף בפעילויות הגן, יפעל/תפעל לפי רצף קצר ויביע/תביע צורך בעזרה.",
+            class_curriculum_link: "זיקה לתוכנית הגנית: השתתפות במפגש, במשחק ובלמידה לפי רצף קצר.",
+            goal_baseline: SAMPLE_CASE.challenges,
             goal_success_criteria: "ב־4 מתוך 5 הזדמנויות לאורך תקופת המדידה.",
             goal_timeframe: "עד סוף שנת הלימודים",
-            goal_responsible_role: "מחנכת הכיתה",
+            goal_responsible_role: "גננת מובילה",
           },
           objectives: objectiveValues.map((values, index) => ({
             id: `sample-tachi-objective-${index + 1}`,
@@ -247,45 +287,46 @@ function tachiInput() {
       },
     },
     overarchingGoalLabels: {},
-    teamMembers: [
-      { id: "sample-manager", name: "מנהל/ת לדוגמה", role: "מנהל/ת המסגרת", isManager: true },
-      { id: "sample-class-teacher", name: "מחנכת לדוגמה", profession: "מחנכת הכיתה", role: "מחנכת הכיתה" },
-      { id: "sample-inclusion-teacher", name: "מורת שילוב לדוגמה", profession: "מורת שילוב", role: "מורת שילוב" },
-    ],
+    teamMembers: [...SAMPLE_CASE.team],
     demoLabel: SAMPLE_NOTICE,
   };
 }
 
 function ecologicalPlan(): EcoPlan {
-  const sourceId = "sample-ecological-source";
   const goalCandidateId = "sample-ecological-goal";
-  const objectiveCandidateId = "sample-ecological-objective";
-  const source = {
-    id: sourceId,
-    organization_id: "sample-organization",
-    child_id: "sample-child",
-    school_year: "תשפ״ז",
-    period: "beginning",
-    author_id: "sample-author",
-    author_name: "צוות רב־מקצועי לדוגמה",
-    profession: "kindergarten_teacher",
-    version: 1,
-    created_at: SAMPLE_DATE,
-    content: {
-      answers: {},
-      notes: {},
-      environmentAnswers: {},
-      environmentNotes: {},
-      domainEvidence: { participation: "תצפית בדויה על השתתפות בפעילות קבוצתית." },
-    },
-  };
+  const evidenceSources = SAMPLE_CASE.team
+    .filter((member): member is SampleTeamMember & { profession: string } =>
+      !member.isManager && Boolean(member.profession))
+    .map((member) => ({
+      id: `${member.id}-contribution`,
+      organization_id: "sample-organization",
+      child_id: "sample-child",
+      school_year: SAMPLE_CASE.schoolYear,
+      period: "beginning",
+      author_id: member.id,
+      author_name: member.name,
+      profession: member.profession,
+      version: 1,
+      created_at: SAMPLE_DATE,
+      content: {
+        answers: {},
+        notes: {},
+        environmentAnswers: {},
+        environmentNotes: {},
+        domainEvidence: {
+          participation: `${SAMPLE_CASE.strengths} ${SAMPLE_CASE.challenges}`,
+        },
+      },
+    }));
+  const evidenceSourceIds = evidenceSources.map((source) => source.id);
   const makeCandidate = (
     id: string,
     goal: string,
     activity: string,
+    profession = "kindergarten_teacher",
   ) => ({
     id,
-    profession: "kindergarten_teacher",
+    profession,
     domainId: "participation",
     domainLabel: "השתתפות חברתית",
     goal,
@@ -295,51 +336,69 @@ function ecologicalPlan(): EcoPlan {
     source: "approved_goal_bank",
     ageMin: 3,
     ageMax: 6,
-    evidenceContributionIds: [sourceId],
+    evidenceContributionIds: evidenceSourceIds,
   });
   const content = {
     schemaVersion: 1,
     configVersion: 1,
-    educationalSettingType: "special_ed_kindergarten",
+    educationalSettingType: "mainstream_institutional_inclusion",
     context: {
       ...emptyEcoContext(),
-      institution: "גן לדוגמה",
-      childWishes: "הילד/ה בוחר/ת בפעילות משותפת.",
-      parentRequests: "המשפחה מעוניינת בעדכון תקופתי.",
-      team: "גננת, קלינאית תקשורת ומרפאה בעיסוק — תפקידי דוגמה.",
+      institution: SAMPLE_CASE.institution,
+      childWishes: "הילד/ה מעדיף/ה בחירה והצטרפות הדרגתית.",
+      parentRequests: "המשפחה מבקשת לחזק עצמאות במעברים ובבקשת עזרה.",
+      team: SAMPLE_CASE.team.map((member) => member.role).join(", "),
       meetingDetails: "פרטי הישיבה בדויים ונועדו להמחשה.",
     },
     goals: [{
       candidateId: goalCandidateId,
-      environmentIds: ["group_activity"],
+      environmentIds: ["group_activity", "workshop_art", "transitions_routines"],
       timeline: "עד סוף שנת הלימודים",
       evaluation: "השתתפות ב־4 מתוך 5 פעילויות מתועדות.",
-      objectives: [{
-        candidateId: objectiveCandidateId,
-        timeline: "עד אמצע השנה",
-        evaluation: "יצטרף/תצטרף לאחר תזכורת אחת ב־4 מתוך 5 הזדמנויות.",
-      }],
+      objectives: [
+        {
+          candidateId: "sample-ecological-objective-1",
+          timeline: "עד סוף החודש הראשון",
+          evaluation: "יבחר/תבחר פעילות מתוך שתי אפשרויות ב־4 מתוך 5 הזדמנויות.",
+        },
+        {
+          candidateId: "sample-ecological-objective-2",
+          timeline: "עד אמצע השנה",
+          evaluation: "יצטרף/תצטרף לקבוצה לאחר תזכורת אחת ב־4 מתוך 5 פעילויות.",
+        },
+        {
+          candidateId: "sample-ecological-objective-3",
+          timeline: "עד סוף שנת הלימודים",
+          evaluation: "יעבור/תעבור בין שגרות עם רמז חזותי אחד לכל היותר ב־4 מתוך 5 ימים.",
+        },
+      ],
       overarchingGoalIds: ["sample-overarching-goal"],
     }],
     candidates: [
-      makeCandidate(goalCandidateId, "ישתתף/תשתתף בפעילות קבוצתית בגן.", "בחירה והשתתפות בתור."),
-      makeCandidate(objectiveCandidateId, "יצטרף/תצטרף לפעילות לאחר הזמנה אחת.", "תרגול תור בקבוצה קטנה."),
+      makeCandidate(goalCandidateId, "ישתתף/תשתתף בפעילויות הגן, יפעל/תפעל לפי רצף קצר ויביע/תביע צורך בעזרה.", "בחירה, השתתפות בתור ומעבר בין שגרות."),
+      makeCandidate("sample-ecological-objective-1", "יבחר/תבחר פעילות מתוך שתי אפשרויות.", "תרגול בחירה בתוך שגרת הגן."),
+      makeCandidate("sample-ecological-objective-2", "יצטרף/תצטרף לקבוצה לאחר תזכורת אחת.", "תרגול השתתפות במפגש קבוצתי."),
+      makeCandidate("sample-ecological-objective-3", "יעבור/תעבור בין שגרות עם רמז חזותי.", "תרגול מעברים לאורך היום."),
     ],
-    sources: [source],
-    environments: [{ id: "group_activity", label: "מפגש קבוצתי בגן" }],
+    sources: evidenceSources,
+    environments: [
+      { id: "group_activity", label: "מפגש קבוצתי בגן" },
+      { id: "workshop_art", label: "סדנה ויצירה" },
+      { id: "transitions_routines", label: "מעברים ושגרות" },
+    ],
     overarchingGoals: [{
       id: "sample-overarching-goal",
       label: "השתתפות בפעילות משותפת",
       status: "מאושרת לדוגמה",
     }],
-    professionalProfileFallbacks: [{
-      sourceId,
-      profession: "kindergarten_teacher",
-      strengths: ["מגיב/ה היטב לבחירה מתוך שתי אפשרויות."],
-      supportFocuses: ["נדרשת הכנה לפני הצטרפות לקבוצה."],
-      homeRecommendations: ["המלצה בדויה לתרגול בחירה בשגרה."],
-    }],
-    child: { name: "ילד/ה לדוגמה (נתון בדוי)", age: 5 },
+    professionalProfileFallbacks: evidenceSources.map((source) => ({
+      sourceId: source.id,
+      profession: source.profession,
+      strengths: [SAMPLE_CASE.strengths],
+      supportFocuses: [SAMPLE_CASE.challenges],
+      homeRecommendations: ["המלצה בדויה לתרגול בחירה ומעבר בשגרה."],
+    })),
+    child: { name: SAMPLE_CASE.documentChildName, age: SAMPLE_CASE.age },
     gaps: [],
     demoLabel: SAMPLE_NOTICE,
     fictionalDemo: true,
@@ -347,7 +406,7 @@ function ecologicalPlan(): EcoPlan {
   return {
     id: "sample-ecological-plan",
     version: 1,
-    school_year: "תשפ״ז",
+    school_year: SAMPLE_CASE.schoolYear,
     period: "beginning",
     status: "draft",
     created_at: SAMPLE_DATE,
