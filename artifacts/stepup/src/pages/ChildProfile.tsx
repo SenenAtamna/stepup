@@ -25,6 +25,7 @@ import {
   FileDown,
   TrendingUp,
   Activity,
+  CalendarPlus,
   Trash2,
   CheckCircle2,
   Circle,
@@ -52,6 +53,7 @@ import {
   BACKGROUND_GENERATION_MESSAGE,
 } from '@/lib/generation-alerts';
 import SessionDialog from '@/components/SessionDialog';
+import AddEventDialog from '@/components/AddEventDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
@@ -538,6 +540,39 @@ const ChildProfile = () => {
                   <ClipboardList className="h-4 w-4 shrink-0" />
                   מפגש חדש
                 </Button>
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                {user?.id === child.therapistId ? (
+                  <AddEventDialog
+                    children={[child]}
+                    initialChildId={child.id}
+                    initialChildType="private"
+                    onSuccess={() => void queryClient.invalidateQueries({ queryKey: ["calendar_events"] })}
+                    trigger={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                        data-testid="button-add-child-calendar-event"
+                      >
+                        <CalendarPlus className="h-4 w-4 shrink-0" />
+                        הוספה ליומן
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
+                    disabled
+                    title="רק בעל/ת התיק יכול/ה לשייך את הילד/ה ליומן הפרטי"
+                    data-testid="button-add-child-calendar-event-disabled"
+                  >
+                    <CalendarPlus className="h-4 w-4 shrink-0" />
+                    אין הרשאת יומן
+                  </Button>
+                )}
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <InitialObservationDialog

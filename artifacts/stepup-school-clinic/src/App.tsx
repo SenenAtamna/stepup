@@ -9,6 +9,7 @@ import {
   Bell,
   Building2,
   BriefcaseMedical,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -686,6 +687,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   const canAddObservation = store.currentUserRole === "manager" || canDocument;
   const canChangeRecord = store.currentUserRole === "manager" || canDocument;
   const canDeleteChild = store.currentUserRole === "manager";
+  const canAddCalendarEvent = canDocument || store.currentUserRole === "manager" || store.currentUserRole === "admin";
   const save = async (value: Omit<Child, 'id' | 'updated' | 'goals' | 'progress'>) => { await saveChild(child.id, value); setEditOpen(false); };
   const saveGoal = async (value: Omit<Goal, 'id' | 'childId'>) => { await addGoal(child.id, value); setGoalOpen(false); };
   const saveSession = async (value: Omit<Session, 'id' | 'childId'>) => { await addSession(child.id, value); setSessionOpen(false); setQuickGoalId(null); };
@@ -707,6 +709,18 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
   const openQuickSession = (goalId?: string) => {
     setQuickGoalId(goalId ?? null);
     setSessionOpen(true);
+  };
+  const openCalendarForChild = () => {
+    if (!canAddCalendarEvent) return;
+    const params = new URLSearchParams({
+      calendarAction: "add",
+      calendarMode: "meeting",
+      childId: child.id,
+      childType: "organization",
+      organizationId: store.activeOrganizationId,
+      calendarDate: todayIso(),
+    });
+    window.location.assign(`/calendar?${params.toString()}`);
   };
   const remove = async () => {
     if (!window.confirm(`להסיר את ${child.name} מהארגון?`)) return;
@@ -753,7 +767,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
             </div>;
           })}</div> : canChangeRecord ? <EmptyState title="עדיין אין מטרות פעילות" text="השלימו ואשרו תוכנית, ואז סנכרנו את יעדיה לתיק הילד." action="סנכרון מטרות" onAction={() => void syncApprovedGoals()} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>עדיין אין מטרות פעילות בתוכנית.</p>}
         </section>
-        <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מפגשים אחרונים</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>תיעוד אחרון של הצוות</p></div>{canRecordSession && <button type="button" className="btn btn-primary btn-sm" onClick={() => openQuickSession()} data-testid="button-add-session"><Plus size={15} />תיעוד מפגש</button>}</div>{childSessions.length ? <div style={{ display:'grid', gap:0 }}>{childSessions.map((session) => <div key={session.id} style={{ display:'flex', gap:12, padding:'14px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`session-${session.id}`}><div style={{ width:36, height:36, borderRadius:11, display:'grid', placeItems:'center', background:'hsl(var(--primary)/.1)', color:'hsl(var(--primary))' }}><Activity size={18} /></div><div style={{ flex:1 }}><div style={{ display:'flex', justifyContent:'space-between', gap:10 }}><strong>{session.type}</strong><small style={{ color:'hsl(var(--muted-foreground))' }}>{session.date}</small></div><p style={{ margin:'4px 0 0', color:'hsl(var(--muted-foreground))', fontSize:'.86rem' }}>{session.note}</p><small style={{ color:'hsl(var(--primary))' }}>{therapistName(store.team, session.therapistId)}</small></div></div>)}</div> : canRecordSession ? <EmptyState title="אין עדיין מפגשים" text="תיעוד המפגש הראשון יופיע כאן." action="תיעוד מפגש" onAction={() => openQuickSession()} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>תיעוד מפגש נשמר על ידי מטפל/ת שמשויך/ת לילד/ה בתפקיד מטפל/ת, לפי המקצוע שבפרופיל. יועצת וצפייה בלבד יכולים לפתוח את התיק. התל״א, הדוחות ושיחות ההורים מופיעים בתיק הקליני למטה.</p>}</section>
+        <section className="card animate-in delay-2" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">מפגשים אחרונים</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>תיעוד אחרון של הצוות</p></div><div style={{ display:"flex", gap:7, flexWrap:"wrap", justifyContent:"flex-end" }}>{canAddCalendarEvent ? <button type="button" className="btn btn-secondary btn-sm" onClick={openCalendarForChild} data-testid="button-add-child-to-calendar"><CalendarDays size={15} />הוספה ליומן</button> : <span className="page-subtitle" role="status" data-testid="calendar-write-permission-notice">אין הרשאת עדכון ליומן עבור ילד/ה זה</span>}{canRecordSession && <button type="button" className="btn btn-primary btn-sm" onClick={() => openQuickSession()} data-testid="button-add-session"><Plus size={15} />תיעוד מפגש</button>}</div></div>{childSessions.length ? <div style={{ display:'grid', gap:0 }}>{childSessions.map((session) => <div key={session.id} style={{ display:'flex', gap:12, padding:'14px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`session-${session.id}`}><div style={{ width:36, height:36, borderRadius:11, display:'grid', placeItems:'center', background:'hsl(var(--primary)/.1)', color:'hsl(var(--primary))' }}><Activity size={18} /></div><div style={{ flex:1 }}><div style={{ display:'flex', justifyContent:'space-between', gap:10 }}><strong>{session.type}</strong><small style={{ color:'hsl(var(--muted-foreground))' }}>{session.date}</small></div><p style={{ margin:'4px 0 0', color:'hsl(var(--muted-foreground))', fontSize:'.86rem' }}>{session.note}</p><small style={{ color:'hsl(var(--primary))' }}>{therapistName(store.team, session.therapistId)}</small></div></div>)}</div> : canRecordSession ? <EmptyState title="אין עדיין מפגשים" text="תיעוד המפגש הראשון יופיע כאן." action="תיעוד מפגש" onAction={() => openQuickSession()} /> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>תיעוד מפגש נשמר על ידי מטפל/ת שמשויך/ת לילד/ה בתפקיד מטפל/ת, לפי המקצוע שבפרופיל. יועצת וצפייה בלבד יכולים לפתוח את התיק. התל״א, הדוחות ושיחות ההורים מופיעים בתיק הקליני למטה.</p>}</section>
         <section className="card animate-in delay-3" style={{ padding:22 }}><div className="section-head"><div><h2 className="section-title">הערות לצוות</h2><p className="page-subtitle" style={{ fontSize:'.82rem', marginTop:3 }}>{childNotes.length} הערות ברשומה</p></div>{canChangeRecord && <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNoteOpen(true)} data-testid="button-add-note"><Plus size={15} />הערה חדשה</button>}</div>{childNotes.length ? <div style={{ display:'grid', gap:12 }}>{childNotes.map((note) => <div key={note.id} style={{ padding:'12px 0', borderBottom:'1px solid hsl(var(--border))' }} data-testid={`note-${note.id}`}><p style={{ margin:'0 0 5px', lineHeight:1.65 }}>{note.body}</p><small style={{ color:'hsl(var(--muted-foreground))' }}>{note.authorName ? `${note.authorName} · ` : ""}נשמרה ב־{new Date(note.createdAt).toLocaleString('he-IL')}</small></div>)}</div> : <p className="page-subtitle" style={{ lineHeight:1.7, marginTop:12 }}>אין עדיין הערות. אפשר להוסיף הקשר שחשוב לכל הצוות.</p>}</section>
       </div>
       <aside style={{ display:'grid', gap:18, alignContent:'start' }}>

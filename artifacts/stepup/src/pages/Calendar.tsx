@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,7 +11,7 @@ import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents, useCalendarTreatmentOccurrences } from '@/hooks/use-calendar-events';
 import { useAuth } from '@/components/AuthProvider';
 import { useTherapist } from '@/hooks/use-therapist';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format, startOfWeek, addDays, isSameDay } from 'date-fns';
 import { he } from 'date-fns/locale';
 import AddEventDialog from '@/components/AddEventDialog';
@@ -48,11 +48,39 @@ function childFilterKey(event: { childId?: string; child?: CalendarChildLike }):
   return event.child ? childCalendarKey(event.child) : `private:${event.childId}`;
 }
 
+function parseCalendarDate(value: string | null): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T12:00:00`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 type CalendarViewMode = "day" | "week" | "list";
 type CalendarStatusFilter = "all" | CalendarAttendanceStatus | "missing" | "recorded" | "general";
+const CALENDAR_EVENT_CATEGORY_LABELS: Record<string, string> = {
+  family: "שיחת משפחה",
+  manager: "שיחה עם מנהלת",
+  staff: "ישיבת צוות",
+  general: "אחר",
+  follow_up: "מעקב",
+  committee: "ועדה",
+  reminder: "תזכורת",
+};
 
 const CalendarPage = () => {
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [requestedOrganizationId, setRequestedOrganizationId] = useState<string | undefined>(
+    () => searchParams.get("organizationId") || undefined,
+  );
+  const [selectedDate, setSelectedDate] = useState(() => parseCalendarDate(searchParams.get("calendarDate")) || new Date());
+  const [calendarEventOpen, setCalendarEventOpen] = useState(false);
+  const [calendarEventPrefill, setCalendarEventPrefill] = useState<{
+    childId: string;
+    childType: "private" | "organization";
+    organizationId?: string;
+    date?: string;
+    mode: "meeting" | "date";
+  } | null>(null);
+  const calendarEventLaunchHandled = useRef(false);
   const [viewMode, setViewMode] = useState<CalendarViewMode>(() =>
     typeof window !== "undefined" && window.matchMedia?.("(max-width: 639px)").matches ? "day" : "week",
   );
@@ -78,7 +106,7 @@ const CalendarPage = () => {
     isLoading: childrenLoading,
     isError: childrenError,
     refetch: refetchChildren,
-  } = useCalendarChildren();
+  } = useCalendarChildren(requestedOrganizationId);
   const {
     data: sessions = [],
     isLoading: sessionsLoading,
@@ -99,6 +127,44 @@ const CalendarPage = () => {
   const treatmentDataUnavailable =
     sessionsLoading || sessionsError || occurrencesLoading || occurrencesError;
   const privateChildren = children.filter((child) => !child.isOrganizationChild);
+
+  useEffect(() => {
+    if (calendarEventLaunchHandled.current || searchParams.get("calendarAction") !== "add") return;
+    if (authLoading || !user || childrenLoading) return;
+    const childId = searchParams.get("childId") || "";
+    const childType = searchParams.get("childType") === "organization" ? "organization" : "private";
+    const organizationId = searchParams.get("organizationId") || undefined;
+    if (organizationId && organizationId !== requestedOrganizationId) {
+      setRequestedOrganizationId(organizationId);
+      return;
+    }
+    const child = children.find((item) =>
+      item.id === childId &&
+      (childType === "organization"
+        ? item.isOrganizationChild === true && item.organizationId === organizationId
+        : !item.isOrganizationChild && !item.organizationId),
+    );
+    calendarEventLaunchHandled.current = true;
+    if (child) {
+      const date = searchParams.get("calendarDate") || undefined;
+      setCalendarEventPrefill({
+        childId: child.id,
+        childType,
+        organizationId: childType === "organization" ? child.organizationId : undefined,
+        date,
+        mode: searchParams.get("calendarMode") === "date" ? "date" : "meeting",
+      });
+      setSelectedDate(parseCalendarDate(date || null) || new Date());
+      setSelectedChildId(childCalendarKey(child));
+      setCalendarEventOpen(true);
+    } else {
+      showError("לא ניתן לאמת הרשאת גישה ליומן עבור הילד/ה. לא נפתח טופס שיוך.");
+    }
+    const cleanedParams = new URLSearchParams(searchParams);
+    ["calendarAction", "calendarMode", "childId", "childType", "organizationId", "calendarDate"]
+      .forEach((key) => cleanedParams.delete(key));
+    setSearchParams(cleanedParams, { replace: true });
+  }, [authLoading, children, childrenLoading, requestedOrganizationId, searchParams, setSearchParams, user]);
 
   useEffect(() => {
     if (!authLoading && !user) navigate('/auth');
@@ -253,13 +319,19 @@ const CalendarPage = () => {
           family: { icon: Users, color: 'bg-purple-50 text-purple-700 border-purple-100' },
           manager: { icon: Briefcase, color: 'bg-amber-50 text-amber-700 border-amber-100' },
           staff: { icon: MessageSquare, color: 'bg-indigo-50 text-indigo-700 border-indigo-100' },
+          follow_up: { icon: CalendarDays, color: 'bg-teal-50 text-teal-700 border-teal-100' },
+          committee: { icon: Users, color: 'bg-violet-50 text-violet-700 border-violet-100' },
+          reminder: { icon: CalendarClock, color: 'bg-orange-50 text-orange-700 border-orange-100' },
           general: { icon: CalendarPlus, color: 'bg-slate-50 text-slate-700 border-slate-100' }
         };
-        const config = typeConfig[event.type] || typeConfig.general;
+        const category = metadata.eventMode === "date"
+          ? metadata.eventCategory || "general"
+          : event.type;
+        const config = typeConfig[category] || typeConfig.general;
         
         events.push({
           type: 'general',
-          time: format(eventDate, 'HH:mm'),
+          time: metadata.eventMode === "date" ? "כל היום" : format(eventDate, 'HH:mm'),
           title: event.title,
           childId: linkedChild?.id,
           child: linkedChild,
@@ -268,6 +340,8 @@ const CalendarPage = () => {
           participants: metadata.participants,
           note: metadata.note,
           durationMinutes: metadata.durationMinutes,
+          eventMode: metadata.eventMode,
+          eventCategory: category,
           eventRecord: event,
           eventId: event.id,
           color: config.color,
@@ -276,7 +350,11 @@ const CalendarPage = () => {
       }
     });
 
-    return events.sort((a, b) => a.time.localeCompare(b.time));
+    return events.sort((a, b) => {
+      const aTime = a.time === "כל היום" ? "00:00" : a.time;
+      const bTime = b.time === "כל היום" ? "00:00" : b.time;
+      return aTime.localeCompare(bTime);
+    });
   };
 
   const filteredEventsForDate = (date: Date) => getEventsForDate(date).filter((event) => {
@@ -454,7 +532,20 @@ const CalendarPage = () => {
               />
             </div>
             <div>
-              <AddEventDialog children={children} onSuccess={() => void refetchEvents()} />
+              <AddEventDialog
+                children={children}
+                onSuccess={() => void refetchEvents()}
+                open={calendarEventOpen}
+                onOpenChange={(nextOpen) => {
+                  setCalendarEventOpen(nextOpen);
+                  if (!nextOpen) setCalendarEventPrefill(null);
+                }}
+                initialChildId={calendarEventPrefill?.childId}
+                initialChildType={calendarEventPrefill?.childType}
+                initialOrganizationId={calendarEventPrefill?.organizationId}
+                initialDate={calendarEventPrefill?.date}
+                initialMode={calendarEventPrefill?.mode}
+              />
             </div>
             <div className="flex items-center justify-between gap-1 rounded-xl border border-slate-100 bg-white p-1 shadow-sm sm:col-span-2 md:min-w-[330px]">
               <Button
@@ -636,7 +727,9 @@ const CalendarPage = () => {
                       >
                         <div className="flex items-center justify-between mb-1">
                           <div className="flex items-center gap-1 font-bold">
-                            <Clock className="w-2.5 h-2.5 md:w-3 md:h-3" />
+                            {event.eventMode === "date"
+                              ? <CalendarDays className="w-2.5 h-2.5 md:w-3 md:h-3" />
+                              : <Clock className="w-2.5 h-2.5 md:w-3 md:h-3" />}
                              {event.time}{event.endTime ? `–${event.endTime}` : ""}
                           </div>
                           <event.icon className="w-2.5 h-2.5 md:w-3 md:h-3 opacity-50" />
@@ -660,8 +753,9 @@ const CalendarPage = () => {
                          )}
                           {event.type === "general" && (
                             <div className="mt-1 space-y-1 text-[11px] text-current/80">
-                              <p>משך: {event.durationMinutes || 45} דקות</p>
-                              {event.participants?.length > 0 && <p>משתתפים: {event.participants.join(" · ")}</p>}
+                               <p className="font-semibold">{CALENDAR_EVENT_CATEGORY_LABELS[event.eventCategory] || "אירוע"}</p>
+                               {event.eventMode !== "date" && <p>משך: {event.durationMinutes || 45} דקות</p>}
+                               {event.eventMode !== "date" && event.participants?.length > 0 && <p>משתתפים: {event.participants.join(" · ")}</p>}
                               {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
                               {event.child && (
                                 <div className="flex flex-wrap items-center gap-2 rounded-lg bg-white/70 px-2 py-1.5">

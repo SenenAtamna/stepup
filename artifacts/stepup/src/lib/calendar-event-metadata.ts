@@ -1,5 +1,7 @@
 export type CalendarEventMetadata = {
   durationMinutes: number;
+  eventMode: "meeting" | "date";
+  eventCategory: string | null;
   childId: string | null;
   childType: "private" | "organization" | null;
   organizationId: string | null;
@@ -19,6 +21,10 @@ export function normalizeCalendarEventDuration(value: unknown): number {
 export function encodeCalendarEventMetadata(metadata: Partial<CalendarEventMetadata>): string {
   const normalized: CalendarEventMetadata = {
     durationMinutes: normalizeCalendarEventDuration(metadata.durationMinutes),
+    eventMode: metadata.eventMode === "date" ? "date" : "meeting",
+    eventCategory: typeof metadata.eventCategory === "string" && metadata.eventCategory.trim()
+      ? metadata.eventCategory.trim()
+      : null,
     childId: typeof metadata.childId === "string" && metadata.childId.trim()
       ? metadata.childId.trim()
       : null,
@@ -43,6 +49,8 @@ export function decodeCalendarEventMetadata(description: unknown): CalendarEvent
   if (!raw.startsWith(METADATA_PREFIX)) {
     return {
       durationMinutes: DEFAULT_CALENDAR_EVENT_DURATION_MINUTES,
+      eventMode: "meeting",
+      eventCategory: null,
       childId: null,
       childType: null,
       organizationId: null,
@@ -55,6 +63,10 @@ export function decodeCalendarEventMetadata(description: unknown): CalendarEvent
     const parsed = JSON.parse(raw.slice(METADATA_PREFIX.length)) as Partial<CalendarEventMetadata>;
     return {
       durationMinutes: normalizeCalendarEventDuration(parsed.durationMinutes),
+      eventMode: parsed.eventMode === "date" ? "date" : "meeting",
+      eventCategory: typeof parsed.eventCategory === "string" && parsed.eventCategory.trim()
+        ? parsed.eventCategory.trim()
+        : null,
       childId: typeof parsed.childId === "string" && parsed.childId.trim()
         ? parsed.childId.trim()
         : null,
@@ -75,6 +87,8 @@ export function decodeCalendarEventMetadata(description: unknown): CalendarEvent
     // Preserve an unknown or malformed legacy description instead of hiding it.
     return {
       durationMinutes: DEFAULT_CALENDAR_EVENT_DURATION_MINUTES,
+      eventMode: "meeting",
+      eventCategory: null,
       childId: null,
       childType: null,
       organizationId: null,

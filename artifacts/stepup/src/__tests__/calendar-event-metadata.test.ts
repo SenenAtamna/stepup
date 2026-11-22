@@ -6,15 +6,19 @@ import {
 } from "@/lib/calendar-event-metadata";
 
 describe("calendar one-off event metadata", () => {
-  it("round trips duration, optional child, participants, and notes in the existing description field", () => {
+  it("round trips duration, event mode, optional child, participants, and notes in the existing description field", () => {
     const encoded = encodeCalendarEventMetadata({
       durationMinutes: 75,
+      eventMode: "meeting",
+      eventCategory: null,
       childId: "child-1",
       participants: ["מחנכת", "הורה", "מחנכת", ""],
       note: "לסכם התאמות",
     });
     expect(decodeCalendarEventMetadata(encoded)).toEqual({
       durationMinutes: 75,
+      eventMode: "meeting",
+      eventCategory: null,
       childId: "child-1",
       childType: "private",
       organizationId: null,
@@ -40,6 +44,8 @@ describe("calendar one-off event metadata", () => {
   it("preserves legacy free-text descriptions and applies a safe default duration", () => {
     expect(decodeCalendarEventMetadata("הערת אירוע ישנה")).toEqual({
       durationMinutes: 45,
+      eventMode: "meeting",
+      eventCategory: null,
       childId: null,
       childType: null,
       organizationId: null,
@@ -67,5 +73,17 @@ describe("calendar one-off event metadata", () => {
     expect(normalizeCalendarEventDuration("bad")).toBe(45);
     expect(normalizeCalendarEventDuration(0)).toBe(5);
     expect(normalizeCalendarEventDuration(900)).toBe(480);
+  });
+
+  it("round trips date-only calendar items without changing the database schema", () => {
+    expect(decodeCalendarEventMetadata(encodeCalendarEventMetadata({
+      eventMode: "date",
+      durationMinutes: 5,
+      note: "ועדת מעקב",
+    }))).toMatchObject({
+      eventMode: "date",
+      durationMinutes: 5,
+      note: "ועדת מעקב",
+    });
   });
 });

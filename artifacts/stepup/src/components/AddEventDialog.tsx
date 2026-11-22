@@ -32,8 +32,15 @@ const eventTypes = [
   { value: "staff", label: "ישיבת צוות", icon: MessageSquare },
   { value: "general", label: "אחר", icon: CalendarPlus },
 ];
+const dateTypes = [
+  { value: "follow_up", label: "מעקב" },
+  { value: "committee", label: "ועדה" },
+  { value: "reminder", label: "תזכורת" },
+];
+type CalendarEventMode = "meeting" | "date";
 
 type EventForm = {
+  mode: CalendarEventMode;
   title: string;
   date: string;
   time: string;
@@ -49,14 +56,22 @@ type Props = {
   children?: CalendarChild[];
   event?: CalendarEvent;
   trigger?: ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  initialChildId?: string;
+  initialChildType?: "private" | "organization";
+  initialOrganizationId?: string;
+  initialDate?: string;
+  initialMode?: CalendarEventMode;
 };
 
 function emptyForm(): EventForm {
   const now = new Date();
   return {
+    mode: "meeting",
     title: "",
     date: localDateInput(now),
-    time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+    time: "09:00",
     durationMinutes: 45,
     type: "general",
     childKey: "",
@@ -65,9 +80,26 @@ function emptyForm(): EventForm {
   };
 }
 
-const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => {
+const AddEventDialog = ({
+  onSuccess,
+  children = [],
+  event,
+  trigger,
+  open,
+  onOpenChange,
+  initialChildId,
+  initialChildType = "private",
+  initialOrganizationId,
+  initialDate,
+  initialMode = "meeting",
+}: Props) => {
   const { user } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const dialogOpen = open ?? internalOpen;
+  const setDialogOpen = (nextOpen: boolean) => {
+    if (open === undefined) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
   const [loading, setLoading] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingConflict, setPendingConflict] = useState<string | null>(null);
@@ -82,21 +114,42 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
     ),
     [children, user?.id],
   );
+  const selectedChildForForm = selectableChildren.find((child) => {
+    const childKey = child.isOrganizationChild
+      ? `organization:${child.organizationId}:${child.id}`
+      : `private:${child.id}`;
+    return childKey === formData.childKey;
+  });
 
   useEffect(() => {
-    if (!open) return;
+    if (!dialogOpen) return;
     if (!event) {
-      setFormData(emptyForm());
+      const initial = emptyForm();
+      const initialChildKey = initialChildId
+        ? initialChildType === "organization" && initialOrganizationId
+          ? `organization:${initialOrganizationId}:${initialChildId}`
+          : `private:${initialChildId}`
+        : "";
+      setFormData({
+        ...initial,
+        mode: initialMode,
+        type: initialMode === "date" ? "follow_up" : "general",
+        date: initialDate || initial.date,
+        childKey: initialChildKey,
+      });
       return;
     }
     const metadata = decodeCalendarEventMetadata(event.description);
     const date = new Date(event.date);
     setFormData({
       title: event.title,
+      mode: metadata.eventMode,
       date: localDateInput(date),
       time: `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
       durationMinutes: metadata.durationMinutes,
-      type: event.type || "general",
+      type: metadata.eventMode === "date"
+        ? metadata.eventCategory || "follow_up"
+        : event.type || "general",
       childKey: metadata.childId
         ? metadata.childType === "organization" && metadata.organizationId
           ? `organization:${metadata.organizationId}:${metadata.childId}`
@@ -107,12 +160,12 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
     });
     setPendingConflict(null);
     setPendingPayload(null);
-  }, [open, event]);
+  }, [dialogOpen, event, initialChildId, initialChildType, initialOrganizationId, initialDate, initialMode]);
 
   const completeMutation = () => {
     setPendingConflict(null);
     setPendingPayload(null);
-    setOpen(false);
+    setDialogOpen(false);
     setFormData(emptyForm());
     onSuccess();
   };
@@ -155,23 +208,19 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
       showError("יש להתחבר מחדש כדי להוסיף אירוע");
       return;
     }
-    const durationMinutes = normalizeCalendarEventDuration(formData.durationMinutes);
-    const start = new Date(`${formData.date}T${formData.time}`);
+    const isDateOnly = formData.mode === "date";
+    const durationMinutes = isDateOnly ? 5 : normalizeCalendarEventDuration(formData.durationMinutes);
+    const start = new Date(`${formData.date}T${isDateOnly ? "00:00" : formData.time}`);
     if (!Number.isFinite(start.getTime())) {
       showError("יש לבחור תאריך ושעה תקינים");
       return;
     }
     const end = new Date(start.getTime() + durationMinutes * 60_000);
-    if (end.getDate() !== start.getDate()) {
+    if (!isDateOnly && end.getDate() !== start.getDate()) {
       showError("משך האירוע צריך להסתיים באותו יום");
       return;
     }
-    const selectedChild = selectableChildren.find((child) => {
-      const childKey = child.isOrganizationChild
-        ? `organization:${child.organizationId}:${child.id}`
-        : `private:${child.id}`;
-      return childKey === formData.childKey;
-    });
+    const selectedChild = selectedChildForForm;
     if (formData.childKey && !selectedChild) {
       showError("הילד/ה אינו/ה זמין/ה בהרשאות הנוכחיות. רעננו את היומן ובדקו את שיוך הארגון.");
       return;
@@ -193,9 +242,11 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
       therapist_id: user.id,
       title: formData.title.trim(),
       date: start.toISOString(),
-      type: formData.type,
+      type: isDateOnly ? "general" : formData.type,
       description: encodeCalendarEventMetadata({
         durationMinutes,
+        eventMode: formData.mode,
+        eventCategory: isDateOnly ? formData.type : null,
         childId: selectedChild?.id || null,
         childType: selectedChild?.isOrganizationChild ? "organization" : selectedChild ? "private" : null,
         organizationId: selectedChild?.isOrganizationChild ? selectedChild.organizationId || null : null,
@@ -210,6 +261,10 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
 
     setLoading(true);
     try {
+      if (isDateOnly) {
+        await persistEvent(payload);
+        return;
+      }
       const dayStart = new Date(start);
       dayStart.setHours(0, 0, 0, 0);
       const dayEnd = new Date(start);
@@ -313,7 +368,7 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
 
   return (
     <>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogTrigger asChild>
           {trigger || (
             <Button type="button" className="min-h-11 w-full gap-2 rounded-xl shadow-lg shadow-primary/10 text-sm md:w-auto">
@@ -330,7 +385,42 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
           </DialogHeader>
           <form onSubmit={handleSubmit} className="space-y-4 pt-2">
             <div className="space-y-2">
-              <Label htmlFor="calendar-event-type">סוג האירוע</Label>
+              <Label>מה להוסיף ליומן?</Label>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="סוג פריט ביומן">
+                <Button
+                  type="button"
+                  variant={formData.mode === "meeting" ? "default" : "outline"}
+                  className="min-h-11"
+                  onClick={() => setFormData((current) => ({
+                    ...current,
+                    mode: "meeting",
+                    type: eventTypes.some((type) => type.value === current.type) ? current.type : "general",
+                  }))}
+                  aria-pressed={formData.mode === "meeting"}
+                  data-testid="button-calendar-event-mode-meeting"
+                >
+                  פגישה
+                </Button>
+                <Button
+                  type="button"
+                  variant={formData.mode === "date" ? "default" : "outline"}
+                  className="min-h-11"
+                  onClick={() => setFormData((current) => ({
+                    ...current,
+                    mode: "date",
+                    type: dateTypes.some((type) => type.value === current.type) ? current.type : "follow_up",
+                  }))}
+                  aria-pressed={formData.mode === "date"}
+                  data-testid="button-calendar-event-mode-date"
+                >
+                  מועד
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="calendar-event-type">
+                {formData.mode === "meeting" ? "סוג הפגישה" : "סוג המועד"}
+              </Label>
               <select
                 id="calendar-event-type"
                 value={formData.type}
@@ -338,14 +428,16 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
                 className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm"
                 data-testid="select-calendar-event-type"
               >
-                {eventTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                {(formData.mode === "meeting" ? eventTypes : dateTypes).map((type) => (
+                  <option key={type.value} value={type.value}>{type.label}</option>
+                ))}
               </select>
             </div>
             <div className="space-y-2">
               <Label htmlFor="calendar-event-title">כותרת האירוע</Label>
               <Input
                 id="calendar-event-title"
-                placeholder="למשל: שיחת עדכון"
+                placeholder={formData.mode === "meeting" ? "למשל: שיחת עדכון" : "למשל: ועדת מעקב"}
                 value={formData.title}
                 onChange={(e) => setFormData((current) => ({ ...current, title: e.target.value }))}
                 required
@@ -353,7 +445,7 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
                 data-testid="input-calendar-event-title"
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid gap-3 ${formData.mode === "meeting" ? "grid-cols-2" : "grid-cols-1"}`}>
               <div className="space-y-2">
                 <Label htmlFor="calendar-event-date" className="flex items-center gap-2">
                   <Calendar className="h-4 w-4" /> תאריך
@@ -368,7 +460,7 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
                   data-testid="input-calendar-event-date"
                 />
               </div>
-              <div className="space-y-2">
+              {formData.mode === "meeting" && <div className="space-y-2">
                 <Label htmlFor="calendar-event-time" className="flex items-center gap-2">
                   <Clock className="h-4 w-4" /> שעה
                 </Label>
@@ -381,9 +473,9 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
                   className="h-11 text-base md:text-sm"
                   data-testid="input-calendar-event-time"
                 />
-              </div>
+              </div>}
             </div>
-            <div className="space-y-2">
+            {formData.mode === "meeting" && <div className="space-y-2">
               <Label htmlFor="calendar-event-duration">משך בדקות</Label>
               <Input
                 id="calendar-event-duration"
@@ -399,7 +491,7 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
                 className="h-11 text-base md:text-sm"
                 data-testid="input-calendar-event-duration"
               />
-            </div>
+            </div>}
             <div className="space-y-2">
               <Label htmlFor="calendar-event-child">שיוך לילד/ה (אופציונלי)</Label>
               <select
@@ -443,8 +535,13 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
               <p className="text-xs leading-5 text-slate-500">
                 ילדים בארגון מוצגים רק אם יש לך גישה אליהם. השיוך מציין את ההקשר לאירוע ביומן האישי ואינו משנה תיק או תיעוד ארגוני.
               </p>
+              {selectedChildForForm?.isOrganizationChild && (
+                <p className="inline-flex min-h-8 items-center rounded-full bg-blue-50 px-3 text-xs font-semibold text-blue-800" data-testid="badge-calendar-event-organization-child">
+                  ילד/ה ארגוני/ת · {selectedChildForForm.organizationName || "הארגון שלך"}
+                </p>
+              )}
             </div>
-            <div className="space-y-2">
+            {formData.mode === "meeting" && <div className="space-y-2">
               <Label htmlFor="calendar-event-participants">משתתפים (שמות או תפקידים, מופרדים בפסיק)</Label>
               <Input
                 id="calendar-event-participants"
@@ -454,7 +551,7 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
                 className="h-11 text-base md:text-sm"
                 data-testid="input-calendar-event-participants"
               />
-            </div>
+            </div>}
             <div className="space-y-2">
               <Label htmlFor="calendar-event-note">הערה קצרה (אופציונלי)</Label>
               <Textarea

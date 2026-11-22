@@ -614,6 +614,36 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.getByTestId("badge-calendar-organization-child-responsive-org-child")).toBeTruthy();
   });
 
+  it("opens a prefilled calendar event from an authorized organization-child route", async () => {
+    const organizationChild = Object.assign(new Child({
+      id: "calendar-prefill-child",
+      name: "ת.מ.",
+      age: 5,
+      therapist_id: "",
+      organization_id: "responsive-org",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן בדיקה",
+    });
+    calendarFixture.organizationChildren = [organizationChild];
+    renderRoute(
+      "/calendar?calendarAction=add&calendarMode=date&childId=calendar-prefill-child&childType=organization&organizationId=responsive-org&calendarDate=2026-12-10",
+      "/calendar",
+      <CalendarPage />,
+    );
+
+    await screen.findByTestId("input-calendar-event-title");
+    expect(screen.getByTestId("button-calendar-event-mode-date").getAttribute("aria-pressed")).toBe("true");
+    expect((screen.getByTestId("input-calendar-event-date") as HTMLInputElement).value).toBe("2026-12-10");
+    expect((screen.getByTestId("select-calendar-event-child") as HTMLSelectElement).value)
+      .toBe("organization:responsive-org:calendar-prefill-child");
+    expect(screen.getByTestId("badge-calendar-event-organization-child").textContent)
+      .toContain("ילד/ה ארגוני/ת");
+  });
+
   it("keeps optional therapist details collapsed and lets the therapist open them", () => {
     setViewport(390);
     const therapistWithoutProfession = new Therapist({
@@ -726,6 +756,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControl("חזרה לרשימת המטופלים");
       const quickActions = screen.getByTestId("child-profile-actions");
       expectUsableControlWithin(quickActions, "מפגש חדש");
+      expectUsableControlWithin(quickActions, "הוספה ליומן");
       expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
       expect(screen.getByTestId("button-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
       expect(screen.getByTestId("child-mobile-sticky-session-bar").parentElement?.className)
@@ -767,6 +798,16 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("opens a prefilled calendar event from the private child dossier", async () => {
+    renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
+
+    fireEvent.click(screen.getByTestId("button-add-child-calendar-event"));
+    await screen.findByTestId("input-calendar-event-title");
+    expect((screen.getByTestId("select-calendar-event-child") as HTMLSelectElement).value)
+      .toBe(`private:${child.id}`);
+    expect(screen.getByTestId("button-calendar-event-mode-meeting").getAttribute("aria-pressed")).toBe("true");
+  });
 
   it("shows the current plan expanded and older documents as compact rows", () => {
     renderRoute(`/child/${child.id}?report=1`, "/child/:id", <ChildProfile />);

@@ -40,11 +40,11 @@ export function mapOrganizationCalendarChildren(
  * of the app. Calendar adds organization children through a read-only API
  * that applies membership, assignment, and manager access rules.
  */
-export function useCalendarChildren() {
+export function useCalendarChildren(organizationIdOverride?: string) {
   const { user, loading: authLoading } = useAuth();
   const { therapist, loading: therapistLoading } = useTherapist();
   const privateChildren = useChildren();
-  const organizationId = therapist?.organizationId || "";
+  const organizationId = organizationIdOverride || therapist?.organizationId || "";
 
   const organizationChildren = useQuery<CalendarChild[]>({
     queryKey: ["calendar-organization-children", user?.id, organizationId],

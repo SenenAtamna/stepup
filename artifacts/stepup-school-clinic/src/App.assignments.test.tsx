@@ -28,6 +28,7 @@ const fixture = vi.hoisted(() => {
   return {
     team,
     currentUserId: "tm-1",
+    currentUserRole: "manager" as string,
     children: [] as Array<Record<string, unknown>>,
     goals: [] as Array<Record<string, unknown>>,
     sessions: [] as Array<Record<string, unknown>>,
@@ -93,7 +94,7 @@ function workspace() {
     audit: [],
     currentUserId: fixture.currentUserId,
     currentUserProfession: "ריפוי בעיסוק",
-    currentUserRole: "manager",
+    currentUserRole: fixture.currentUserRole,
   };
 }
 
@@ -127,6 +128,7 @@ function makeAssignment(
 
 beforeEach(() => {
   window.history.replaceState({}, "", "/org/org-fixture");
+  fixture.currentUserRole = "manager";
   fixture.children = [];
   fixture.goals = [];
   fixture.sessions = [];
@@ -276,6 +278,7 @@ describe("school/clinic child assignment browser flow", () => {
     fireEvent.click(screen.getByTestId("card-progress-child-fixture"));
     await screen.findByRole("heading", { name: "ילד בדיקת שיבוץ" });
     expect(screen.getByTestId("child-active-track").textContent).toContain("תח״י");
+    expect(screen.getByTestId("button-add-child-to-calendar")).toBeTruthy();
     expect(screen.getByText("מטפלת אחת")).toBeTruthy();
     expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
     expect(screen.getAllByText("ריפוי בעיסוק").length).toBeGreaterThan(0);
@@ -306,6 +309,49 @@ describe("school/clinic child assignment browser flow", () => {
     expect(screen.getByText("מטפלת שתיים")).toBeTruthy();
     expect(screen.getAllByText("צפייה בלבד").length).toBeGreaterThan(0);
     expect(screen.getAllByText("קלינאות תקשורת").length).toBeGreaterThan(0);
+  });
+
+  it("shows a clear calendar permission notice to a team member without update access", async () => {
+    fixture.currentUserRole = "member";
+    fixture.children = [{
+      id: "child-calendar-view-only",
+      name: "ילד לצפייה בלבד",
+      age: 8,
+      className: "ג׳2",
+      status: "פעיל",
+      assignments: [makeAssignment("tm-2", "מטפלת נוספת", 0)],
+      updated: "היום",
+      goals: 0,
+      progress: 0,
+    }];
+    window.history.replaceState({}, "", "/org/org-fixture/children/child-calendar-view-only");
+    render(<App />);
+    await screen.findByRole("heading", { name: "ילד לצפייה בלבד" });
+
+    expect(screen.queryByTestId("button-add-child-to-calendar")).toBeNull();
+    expect(screen.getByTestId("calendar-write-permission-notice").textContent)
+      .toContain("אין הרשאת עדכון ליומן");
+  });
+
+  it("allows an assigned therapist to open the child calendar action", async () => {
+    fixture.currentUserRole = "member";
+    fixture.children = [{
+      id: "child-calendar-assigned",
+      name: "ילד משויך",
+      age: 8,
+      className: "ג׳2",
+      status: "פעיל",
+      assignments: [makeAssignment("tm-1", "מטפלת נוספת", 0)],
+      updated: "היום",
+      goals: 0,
+      progress: 0,
+    }];
+    window.history.replaceState({}, "", "/org/org-fixture/children/child-calendar-assigned");
+    render(<App />);
+    await screen.findByRole("heading", { name: "ילד משויך" });
+
+    expect(screen.getByTestId("button-add-child-to-calendar")).toBeTruthy();
+    expect(screen.queryByTestId("calendar-write-permission-notice")).toBeNull();
   });
 
   it("shows assigned therapists in goal and session dialogs and sends the expected ownership", async () => {

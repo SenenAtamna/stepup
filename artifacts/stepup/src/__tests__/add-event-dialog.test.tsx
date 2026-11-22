@@ -195,6 +195,9 @@ describe("AddEventDialog conflict confirmation", () => {
     fireEvent.change(screen.getByTestId("input-calendar-event-duration"), {
       target: { value: "60" },
     });
+    fireEvent.change(screen.getByTestId("input-calendar-event-time"), {
+      target: { value: "10:00" },
+    });
     fireEvent.change(screen.getByTestId("select-calendar-event-child"), {
       target: { value: "private:child-1" },
     });
@@ -206,9 +209,12 @@ describe("AddEventDialog conflict confirmation", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
 
+    await waitFor(() => expect(showError).not.toHaveBeenCalled());
     await waitFor(() => expect(testState.insertedEvents).toHaveLength(1));
     expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toEqual({
       durationMinutes: 60,
+      eventMode: "meeting",
+      eventCategory: null,
       childId: "child-1",
       childType: "private",
       organizationId: null,
@@ -247,6 +253,55 @@ describe("AddEventDialog conflict confirmation", () => {
       childId: "org-child-1",
       childType: "organization",
       organizationId: "org-1",
+    });
+  });
+
+  it("prefills a child and saves an all-day date without a time field", async () => {
+    const child = new Child({
+      id: "child-1",
+      name: "נועה",
+      therapist_id: "therapist-1",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    });
+    render(
+      <AddEventDialog
+        onSuccess={vi.fn()}
+        children={[child]}
+        initialChildId="child-1"
+        initialChildType="private"
+        initialDate="2026-12-10"
+        initialMode="date"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+
+    expect(screen.getByTestId("button-calendar-event-mode-date").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByTestId("input-calendar-event-time")).toBeNull();
+    expect(screen.queryByTestId("input-calendar-event-duration")).toBeNull();
+    expect((screen.getByTestId("input-calendar-event-date") as HTMLInputElement).value).toBe("2026-12-10");
+    expect((screen.getByTestId("select-calendar-event-child") as HTMLSelectElement).value).toBe("private:child-1");
+
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "ועדת מעקב" },
+    });
+    fireEvent.change(screen.getByTestId("select-calendar-event-type"), {
+      target: { value: "committee" },
+    });
+    fireEvent.change(screen.getByTestId("textarea-calendar-event-note"), {
+      target: { value: "להביא סיכום התקדמות" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(testState.insertedEvents).toHaveLength(1));
+    expect(testState.insertedEvents[0].type).toBe("general");
+    expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toMatchObject({
+      eventMode: "date",
+      eventCategory: "committee",
+      childId: "child-1",
+      childType: "private",
+      note: "להביא סיכום התקדמות",
     });
   });
 
