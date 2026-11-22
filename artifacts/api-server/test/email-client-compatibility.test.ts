@@ -128,4 +128,20 @@ describe("StepUp email markup for common email clients", () => {
     expect(html.match(/<li style="margin:0 0 14px;line-height:1\.75;">/g)).toHaveLength(2);
     expect(html).toContain('<ul style="margin:0 0 20px;padding-right:22px;">');
   });
+
+  it("hides long document URLs behind clear Hebrew download links", () => {
+    const documentUrl =
+      "https://stepupapp.co/api/public/document-examples/individual?profession=occupational_therapist";
+    const caseUrl = "https://stepupapp.co/#document-examples";
+    const html = buildAdminEmailHtml(
+      "מקרה לדוגמה ב-STEPUP",
+      `• ריפוי בעיסוק — ${documentUrl}\n• לצפייה: ${caseUrl}`,
+    );
+
+    expect(html).toContain(`href="${documentUrl}"`);
+    expect(html).toContain(">הורדת קובץ Word</a>");
+    expect(html).toContain(`href="${caseUrl}"`);
+    expect(html).toContain(">לצפייה במקרה</a>");
+    expect(html).not.toContain(`>${documentUrl}</a>`);
+  });
 });

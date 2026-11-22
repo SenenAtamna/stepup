@@ -10,6 +10,49 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function linkLabel(url: URL): string {
+  if (url.pathname.startsWith("/api/public/document-examples/")) {
+    return "הורדת קובץ Word";
+  }
+  if (url.hash === "#document-examples") {
+    return "לצפייה במקרה";
+  }
+  if (url.origin === "https://stepupapp.co" && url.pathname === "/") {
+    return "כניסה ל-STEPUP";
+  }
+  return "פתיחת הקישור";
+}
+
+function renderInlineText(value: string): string {
+  const urlPattern = /https:\/\/[^\s<>"']+/gu;
+  let rendered = "";
+  let lastIndex = 0;
+
+  for (const match of value.matchAll(urlPattern)) {
+    const rawUrl = match[0];
+    const start = match.index ?? 0;
+    const trailingPunctuation = rawUrl.match(/[.,;:!?״׳)\]}]+$/u)?.[0] ?? "";
+    const href = trailingPunctuation
+      ? rawUrl.slice(0, -trailingPunctuation.length)
+      : rawUrl;
+
+    rendered += escapeHtml(value.slice(lastIndex, start));
+    try {
+      const parsedUrl = new URL(href);
+      if (parsedUrl.protocol !== "https:") {
+        rendered += escapeHtml(rawUrl);
+      } else {
+        rendered += `<a href="${escapeHtml(href)}" style="color:#0f766e;font-weight:bold;text-decoration:underline;">${linkLabel(parsedUrl)}</a>${escapeHtml(trailingPunctuation)}`;
+      }
+    } catch {
+      rendered += escapeHtml(rawUrl);
+    }
+    lastIndex = start + rawUrl.length;
+  }
+
+  return `${rendered}${escapeHtml(value.slice(lastIndex))}`;
+}
+
 function renderContent(content: string): string {
   const blocks = content.replaceAll("\r\n", "\n").split(/\n{2,}/);
 
@@ -29,13 +72,13 @@ function renderContent(content: string): string {
       if (isList) {
         const items = lines
           .map((line) => line.replace(/^[•*-]\s+/, ""))
-          .map((line) => `<li style="margin:0 0 14px;line-height:1.75;">${escapeHtml(line)}</li>`)
+          .map((line) => `<li style="margin:0 0 14px;line-height:1.75;">${renderInlineText(line)}</li>`)
           .join("");
         return `<ul style="margin:0 0 20px;padding-right:22px;">${items}</ul>`;
       }
 
       return `<p style="margin:0 0 18px;line-height:1.8;">${lines
-        .map(escapeHtml)
+        .map(renderInlineText)
         .join("<br>")}</p>`;
     })
     .filter(Boolean)
