@@ -91,12 +91,13 @@ import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 const ChildProfile = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const [quickSessionOpen, setQuickSessionOpen] = useState(false);
   const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
+  const [sessionPrefill, setSessionPrefill] = useState<{ date?: string; time?: string } | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
@@ -154,6 +155,7 @@ const ChildProfile = () => {
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
   const [creatingKind, setCreatingKind] = useState<'summary' | 'parent_snapshot' | null>(null);
   const quickActionHandledRef = React.useRef(false);
+  const sessionLaunchHandledRef = React.useRef(false);
 
   const [lockSessionDialogOpen, setLockSessionDialogOpen] = useState(false);
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
@@ -194,6 +196,32 @@ const ChildProfile = () => {
       setActiveTab(searchParams.get("section") as "profile" | "sessions");
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    if (searchParams.get("sessionAction") !== "add") {
+      sessionLaunchHandledRef.current = false;
+      return;
+    }
+    if (sessionLaunchHandledRef.current || authLoading || childLoading) return;
+
+    sessionLaunchHandledRef.current = true;
+    const nextParams = new URLSearchParams(searchParams);
+    ["sessionAction", "sessionDate", "sessionTime"].forEach((key) => nextParams.delete(key));
+    setSearchParams(nextParams, { replace: true });
+
+    if (!user || !child || child.therapistId !== user.id) {
+      showError("אין לך הרשאה לתעד מפגש עבור הילד/ה הזה/ו.");
+      return;
+    }
+
+    const requestedDate = searchParams.get("sessionDate") || "";
+    const requestedTime = searchParams.get("sessionTime") || "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : undefined;
+    const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(requestedTime) ? requestedTime : undefined;
+    setSessionPrefill({ date, time });
+    setActiveTab("sessions");
+    setQuickSessionOpen(true);
+  }, [authLoading, child, childLoading, searchParams, setSearchParams, user]);
 
   // Refresh recovery: if a generation job was in flight when the page was
   // refreshed/left, resume polling it in the background so the finished
@@ -1113,8 +1141,13 @@ const ChildProfile = () => {
           open={quickSessionOpen}
           onOpenChange={(nextOpen) => {
             setQuickSessionOpen(nextOpen);
-            if (!nextOpen) setQuickSessionGoal(null);
+            if (!nextOpen) {
+              setQuickSessionGoal(null);
+              setSessionPrefill(null);
+            }
           }}
+          defaultDate={sessionPrefill?.date}
+          defaultTime={sessionPrefill?.time}
           initialSelectedGoalId={quickSessionGoal?.id}
           initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
           lastSessionContext={lastSessionContext}

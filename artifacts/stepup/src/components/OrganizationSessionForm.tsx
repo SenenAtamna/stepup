@@ -48,6 +48,8 @@ type Props = {
   initialSelectedGoalId?: string | null;
   initialGoalStatus?: GoalStatus;
   lastSessionContext?: LastSessionGoalContext | null;
+  initialDate?: string;
+  initialTime?: string;
 };
 
 type Answer = string | string[];
@@ -66,6 +68,8 @@ export function OrganizationSessionForm({
   initialSelectedGoalId,
   initialGoalStatus,
   lastSessionContext,
+  initialDate,
+  initialTime,
 }: Props) {
   const type = getProfessionSessionForm(defaultProfession)?.profession
     || getProfessionSessionForm(defaultType)?.profession
@@ -87,6 +91,7 @@ export function OrganizationSessionForm({
   );
 
   useEffect(() => {
+    setDate(initialDate || today());
     if (!form) {
       setAnswers({});
       const initialGoalIsAvailable = Boolean(
@@ -100,7 +105,7 @@ export function OrganizationSessionForm({
     }
     const initialAnswers: Record<string, Answer> = {};
     for (const field of getSessionFormFields(form)) {
-      if (field.id === "session_time") initialAnswers[field.id] = "";
+      if (field.id === "session_time") initialAnswers[field.id] = initialTime || "";
     }
     setAnswers(initialAnswers);
     const initialGoalIsAvailable = Boolean(
@@ -112,7 +117,7 @@ export function OrganizationSessionForm({
       : {});
     setParentSummary("");
     setTeamSummary("");
-  }, [form, initialSelectedGoalId, initialGoalStatus]);
+  }, [form, initialDate, initialTime, initialSelectedGoalId, initialGoalStatus]);
 
   const setAnswer = (fieldId: string, value: Answer) => {
     setAnswers((current) => ({ ...current, [fieldId]: value }));

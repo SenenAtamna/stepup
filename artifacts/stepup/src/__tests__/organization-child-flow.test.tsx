@@ -140,6 +140,7 @@ beforeEach(() => {
   showError.mockReset();
   showSuccess.mockReset();
   childWorkspace.currentUserProfession = "ריפוי בעיסוק";
+  childWorkspace.childActions.canRecordSession = true;
   childWorkspace.children[0].assignments = [...defaultAssignments];
   childWorkspace.agreedGoals = [...defaultAgreedGoals];
   childWorkspace.children[0].assignments[0].profession = "ריפוי בעיסוק";
@@ -280,6 +281,45 @@ describe("assigned organization patient browser flow", () => {
     const temporaryError = await screen.findByTestId("organization-child-error");
     expect(temporaryError.textContent).toContain("השירות אינו זמין כרגע");
     expect(screen.queryByTestId("organization-child-setup-required")).toBeNull();
+  });
+
+  it("prefills the session form from a linked meeting without saving automatically", async () => {
+    render(
+      <MemoryRouter initialEntries={[
+        `/organization/${organization.id}/child/${patient.id}?sessionAction=add&sessionDate=2026-12-10&sessionTime=09%3A45`,
+      ]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByRole("dialog", { name: "תיעוד מפגש חדש" });
+    expect((screen.getByTestId("input-organization-session-date") as HTMLInputElement).value).toBe("2026-12-10");
+    expect((screen.getByTestId("input-organization-session-time") as HTMLInputElement).value).toBe("09:45");
+    expect(
+      invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
+    ).toBe(false);
+  });
+
+  it("does not open a linked meeting's form for a user without documentation permission", async () => {
+    childWorkspace.childActions.canRecordSession = false;
+    render(
+      <MemoryRouter initialEntries={[
+        `/organization/${organization.id}/child/${patient.id}?sessionAction=add&sessionDate=2026-12-10&sessionTime=09%3A45`,
+      ]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId("organization-child-identity");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(showError).toHaveBeenCalledWith("אין לך הרשאה לתעד מפגש עבור הילד/ה הזה/ו.");
+    expect(
+      invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
+    ).toBe(false);
   });
 
   it("opens the assigned organization file and shows a saved session without using private patient routes", async () => {

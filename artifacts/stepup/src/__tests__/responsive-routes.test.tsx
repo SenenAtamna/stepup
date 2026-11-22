@@ -2,7 +2,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Child, Therapist } from "@/lib/models";
 
@@ -433,6 +433,8 @@ import SessionDialog from "@/components/SessionDialog";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
 import { encodeCalendarEventMetadata } from "@/lib/calendar-event-metadata";
+import { localDateInput } from "@/lib/therapist-work";
+import { showError } from "@/utils/toast";
 
 const VIEWPORTS = [
   { name: "small phone", width: 360 },
@@ -471,6 +473,11 @@ function renderRoute(
       </MemoryRouter>
     </QueryClientProvider>,
   );
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="current-location">{`${location.pathname}${location.search}`}</div>;
 }
 
 /**
@@ -566,6 +573,7 @@ beforeEach(() => {
   wizardProps.current = null;
   calendarFixture.organizationChildren = [];
   calendarFixture.events = [];
+  child.therapistId = therapist.id;
   child.yearlyGoals = [];
   setViewport(390);
 });
@@ -612,6 +620,57 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(within(childFilter).getByRole("option", { name: "ת.מ. · גן בדיקה" })).toBeTruthy();
     fireEvent.change(childFilter, { target: { value: "organization:responsive-org:responsive-org-child" } });
     expect(screen.getByTestId("badge-calendar-organization-child-responsive-org-child")).toBeTruthy();
+  });
+
+  it("opens a linked organization meeting's session form route with the meeting time", async () => {
+    setViewport(390);
+    const organizationChild = Object.assign(new Child({
+      id: "calendar-meeting-child",
+      name: "ילד/ה לפגישת צוות",
+      age: 5,
+      therapist_id: "",
+      organization_id: "responsive-org",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן בדיקה",
+    });
+    const eventDate = new Date();
+    const eventTime = `${String(eventDate.getHours()).padStart(2, "0")}:${String(eventDate.getMinutes()).padStart(2, "0")}`;
+    calendarFixture.organizationChildren = [organizationChild];
+    calendarFixture.events = [{
+      id: "organization-meeting",
+      therapist_id: therapist.id,
+      title: "פגישת צוות",
+      type: "staff",
+      date: eventDate.toISOString(),
+      description: encodeCalendarEventMetadata({
+        childId: organizationChild.id,
+        childType: "organization",
+        organizationId: organizationChild.organizationId,
+      }),
+    }];
+
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/calendar"]}>
+          <Routes>
+            <Route path="/calendar" element={<CalendarPage />} />
+            <Route path="/organization/:organizationId/child/:childId" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByTestId("button-calendar-record-session-organization-meeting"));
+    const currentLocation = screen.getByTestId("current-location").textContent || "";
+    expect(currentLocation).toContain(`/organization/${organizationChild.organizationId}/child/${organizationChild.id}`);
+    expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionAction")).toBe("add");
+    expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionDate")).toBe(localDateInput(eventDate));
+    expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionTime")).toBe(eventTime);
   });
 
   it("opens a prefilled calendar event from an authorized organization-child route", async () => {
@@ -807,6 +866,33 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect((screen.getByTestId("select-calendar-event-child") as HTMLSelectElement).value)
       .toBe(`private:${child.id}`);
     expect(screen.getByTestId("button-calendar-event-mode-meeting").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("opens a private session form with the scheduled meeting date and time", async () => {
+    renderRoute(
+      `/child/${child.id}?sessionAction=add&sessionDate=2026-12-10&sessionTime=09%3A45`,
+      "/child/:id",
+      <ChildProfile />,
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect((dialog.querySelector("#session-date") as HTMLInputElement).value).toBe("2026-12-10");
+    expect((dialog.querySelector("#session-time") as HTMLInputElement).value).toBe("09:45");
+  });
+
+  it("does not open a private session form when the child is not owned by the therapist", async () => {
+    child.therapistId = "another-therapist";
+    vi.mocked(showError).mockClear();
+    renderRoute(
+      `/child/${child.id}?sessionAction=add&sessionDate=2026-12-10&sessionTime=09%3A45`,
+      "/child/:id",
+      <ChildProfile />,
+    );
+
+    await waitFor(() => {
+      expect(showError).toHaveBeenCalledWith("אין לך הרשאה לתעד מפגש עבור הילד/ה הזה/ו.");
+    });
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows the current plan expanded and older documents as compact rows", () => {

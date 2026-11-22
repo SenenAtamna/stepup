@@ -481,6 +481,25 @@ const CalendarPage = () => {
     }
   };
 
+  const openMeetingSessionDocumentation = (event: any, date: Date) => {
+    const child = event.child as Child | undefined;
+    if (!child || event.eventMode === "date" || !event.time || event.time === "כל היום") return;
+    if (!child.isOrganizationChild && child.therapistId !== user?.id) {
+      showError("אין לך הרשאה לתעד מפגש עבור הילד/ה הזה/ו.");
+      return;
+    }
+
+    const params = new URLSearchParams({
+      sessionAction: "add",
+      sessionDate: occurrenceDateKey(date),
+      sessionTime: event.time,
+    });
+    const target = child.isOrganizationChild && child.organizationId
+      ? organizationChildPath(child.organizationId, child.id)
+      : `/child/${child.id}`;
+    navigate(`${target}?${params.toString()}`);
+  };
+
   const unlinkSession = async (event: any) => {
     if (!event.occurrence || busyOccurrenceId) return;
     if (event.child?.therapistId !== user?.id) {
@@ -781,6 +800,20 @@ const CalendarPage = () => {
                                     </span>
                                   )}
                                 </div>
+                              )}
+                              {event.child && event.eventMode !== "date" && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="min-h-11 w-full gap-1 bg-white/80 px-2 text-xs"
+                                  onClick={(clickEvent) => {
+                                    clickEvent.stopPropagation();
+                                    openMeetingSessionDocumentation(event, day);
+                                  }}
+                                  data-testid={`button-calendar-record-session-${event.eventId}`}
+                                >
+                                  <CalendarPlus className="h-4 w-4" /> תיעוד מפגש
+                                </Button>
                               )}
                               {event.childAssociationUnavailable && (
                                 <p

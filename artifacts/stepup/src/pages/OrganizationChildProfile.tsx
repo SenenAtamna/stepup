@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
 import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
 import { ArrowRight, CalendarDays, Check, ChevronDown, Eye, Loader2, MessageSquareText, Plus, Users } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -192,6 +192,7 @@ function OrganizationChildRecord() {
   const { organizationId, childId } = useParams();
   const id = childId;
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [workspace, setWorkspace] = useState<OrganizationWorkspace | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -209,7 +210,9 @@ function OrganizationChildRecord() {
     moreSection?: string;
   } | null>(null);
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
+  const [sessionPrefill, setSessionPrefill] = useState<{ date?: string; time?: string } | null>(null);
   const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
+  const sessionLaunchHandledRef = useRef(false);
   const initializedTabContext = useRef<string | null>(null);
   const requestGeneration = useRef(0);
   const workspaceLoaded = useRef(false);
@@ -389,6 +392,32 @@ function OrganizationChildRecord() {
     setActiveTab("sessions");
     setSessionFormOpen(true);
   };
+  useEffect(() => {
+    if (searchParams.get("sessionAction") !== "add") {
+      sessionLaunchHandledRef.current = false;
+      return;
+    }
+    if (sessionLaunchHandledRef.current || loading || !child) return;
+
+    sessionLaunchHandledRef.current = true;
+    const nextParams = new URLSearchParams(searchParams);
+    ["sessionAction", "sessionDate", "sessionTime"].forEach((key) => nextParams.delete(key));
+    setSearchParams(nextParams, { replace: true });
+
+    if (!canRecordSession) {
+      showError("אין לך הרשאה לתעד מפגש עבור הילד/ה הזה/ו.");
+      return;
+    }
+
+    const requestedDate = searchParams.get("sessionDate") || "";
+    const requestedTime = searchParams.get("sessionTime") || "";
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : undefined;
+    const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(requestedTime) ? requestedTime : undefined;
+    setSessionPrefill({ date, time });
+    setQuickSessionGoal(null);
+    setActiveTab("sessions");
+    setSessionFormOpen(true);
+  }, [canRecordSession, child, loading, searchParams, setSearchParams]);
   const canReviewAllNotes =
     workspace?.currentUserRole === "manager" || workspace?.currentUserRole === "admin";
   const isManagerReview = workspace?.currentUserRole === "manager" && !canRecordSession;
@@ -781,7 +810,10 @@ function OrganizationChildRecord() {
         open={sessionFormOpen}
         onOpenChange={(nextOpen) => {
           setSessionFormOpen(nextOpen);
-          if (!nextOpen) setQuickSessionGoal(null);
+          if (!nextOpen) {
+            setQuickSessionGoal(null);
+            setSessionPrefill(null);
+          }
         }}
       >
         <DialogContent dir="rtl" className="organization-session-dialog max-h-[90dvh] overflow-y-auto overscroll-contain sm:max-w-2xl">
@@ -808,6 +840,8 @@ function OrganizationChildRecord() {
             defaultType={currentSessionProfession}
             iepGoals={agreedGoals}
             canRecord={canRecordSession}
+            initialDate={sessionPrefill?.date}
+            initialTime={sessionPrefill?.time}
             initialSelectedGoalId={quickSessionGoal?.id}
             initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
             lastSessionContext={lastSessionContext}
