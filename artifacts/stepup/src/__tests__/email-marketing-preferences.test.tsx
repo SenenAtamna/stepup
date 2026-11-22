@@ -19,7 +19,7 @@ import { EmailMarketingPreferencesCard } from "@/components/EmailMarketingPrefer
 describe("EmailMarketingPreferencesCard", () => {
   beforeEach(() => {
     invokeApi.mockImplementation(
-      async (_route: string, body: Record<string, unknown>, options: { method?: string }) => {
+      async (_route: string, body: Record<string, unknown>, options: { method?: string; cache?: RequestCache }) => {
         if (options?.method === "PUT") {
           return { data: { subscribed: body.subscribed, preferenceSet: true }, error: null };
         }
@@ -68,7 +68,7 @@ describe("EmailMarketingPreferencesCard", () => {
   it("shows the saved resubscription again after the settings card is reloaded", async () => {
     let persistedPreference = false;
     invokeApi.mockImplementation(
-      async (_route: string, body: Record<string, unknown>, options: { method?: string }) => {
+      async (_route: string, body: Record<string, unknown>, options: { method?: string; cache?: RequestCache }) => {
         if (options?.method === "PUT") {
           persistedPreference = body.subscribed === true;
           return { data: { subscribed: persistedPreference, preferenceSet: true }, error: null };
@@ -91,6 +91,12 @@ describe("EmailMarketingPreferencesCard", () => {
     fireEvent.click(checkbox);
     fireEvent.click(screen.getByRole("button", { name: "שמירת העדפה" }));
     await waitFor(() => expect(persistedPreference).toBe(true));
+    expect(invokeApi).toHaveBeenCalledWith(
+      "email-marketing-preferences",
+      {},
+      { method: "GET", cache: "no-store" },
+    );
+    expect(screen.getByText("הרשמה פעילה")).toBeTruthy();
     await waitFor(() => expect(showSuccess).toHaveBeenCalledWith(
       "נרשמת לקבלת עדכונים במייל. אפשר לבטל זאת בכל עת.",
     ));
@@ -107,7 +113,7 @@ describe("EmailMarketingPreferencesCard", () => {
       })).getAttribute("data-state"),
     ).toBe("checked");
     expect(screen.getByText("הרשמה פעילה")).toBeTruthy();
-    expect(invokeApi).toHaveBeenCalledTimes(3);
+    expect(invokeApi).toHaveBeenCalledTimes(4);
   });
 
   it("shows a clear Hebrew error when the server rejects resubscription", async () => {

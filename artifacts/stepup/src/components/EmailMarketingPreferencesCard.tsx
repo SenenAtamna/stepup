@@ -44,24 +44,38 @@ export function EmailMarketingPreferencesCard() {
   }, [loadPreference]);
 
   const savePreference = async () => {
+    const requestedPreference = subscribed;
     setSaving(true);
     setError("");
     const { data, error: apiError } = await invokeApi(
       "email-marketing-preferences",
-      { subscribed },
+      { subscribed: requestedPreference },
       { method: "PUT" },
     );
-    setSaving(false);
-    if (apiError || data?.subscribed !== subscribed) {
+    if (apiError || data?.subscribed !== requestedPreference) {
+      setSaving(false);
       const message = apiError?.message || data?.error || "לא ניתן לשמור את העדפת הדיוור.";
       setError(message);
       if (apiError?.status === 401) setRequiresAuth(true);
       showError(message);
       return;
     }
+
+    // Reflect the server's successful write immediately, then re-read the
+    // authoritative row so stale PWA/client state cannot leave the switch off.
+    setSubscribed(data.subscribed);
     setLoaded(true);
+    const { data: refreshed, error: refreshError } = await invokeApi(
+      "email-marketing-preferences",
+      {},
+      { method: "GET", cache: "no-store" },
+    );
+    if (!refreshError && typeof refreshed?.subscribed === "boolean") {
+      setSubscribed(refreshed.subscribed);
+    }
+    setSaving(false);
     showSuccess(
-      subscribed
+      data.subscribed
         ? "נרשמת לקבלת עדכונים במייל. אפשר לבטל זאת בכל עת."
         : "ההעדפה עודכנה; לא יישלחו אליך עדכונים שיווקיים.",
     );

@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock, Shield } from 'lucide-react';
+import { Settings, User, CreditCard, Save, Calendar, Briefcase, GraduationCap, ShieldCheck, Lock, Shield, ArrowRight } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { Therapist } from '@/lib/models';
@@ -100,33 +100,48 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
           הגדרות פרופיל
         </Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-[550px] w-[95vw] max-h-[90dvh] overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:p-6" dir="rtl">
-        <DialogHeader>
-          <DialogTitle className="text-lg md:text-xl lg:text-2xl font-bold text-right flex items-center gap-2">
-            <Settings className="text-primary w-4 h-4 md:w-5 md:h-5 lg:w-6 lg:h-6" />
-            הגדרות פרופיל מטפל
-          </DialogTitle>
-          <DialogDescription className="text-right text-xs md:text-sm">
-            עדכן את הפרטים המקצועיים והאישיים שלך המופיעים בדוחות ובמערכת.
-          </DialogDescription>
-        </DialogHeader>
-
-        <Button type="button" variant="outline" className="w-full justify-start gap-2" onClick={() => { setOpen(false); navigate("/privacy"); }}>
-          <Shield className="h-4 w-4 text-primary" />
-           מרכז הפרטיות — גישה, שיתוף וכלים חכמים
-        </Button>
-
-        {therapist ? (
-          <div className="pt-2" data-testid="settings-subscription-status">
-            <SubscriptionStatusCard therapist={therapist} />
+      <DialogContent
+        className="fixed inset-0 left-0 top-0 z-50 flex h-[100dvh] max-h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none border-0 p-0 shadow-none [&>button:last-child]:hidden sm:left-[50%] sm:top-[50%] sm:h-auto sm:max-h-[90dvh] sm:w-[95vw] sm:max-w-[550px] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:gap-4 sm:overflow-hidden sm:rounded-lg sm:border sm:p-4 sm:shadow-lg md:p-6"
+        dir="rtl"
+        data-testid="profile-settings-dialog"
+      >
+        <div className="shrink-0 border-b border-slate-200 bg-background px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:border-0 sm:p-0">
+          <div className="mb-3 flex items-center justify-start">
+            <DialogClose asChild>
+              <Button type="button" variant="ghost" className="min-h-11 gap-2 px-2" aria-label="חזרה וסגירת ההגדרות">
+                <ArrowRight className="h-4 w-4" />
+                חזרה
+              </Button>
+            </DialogClose>
           </div>
-        ) : null}
+          <DialogHeader className="text-right">
+            <DialogTitle className="flex items-center gap-2 text-right text-lg font-bold md:text-xl lg:text-2xl">
+              <Settings className="h-4 w-4 text-primary md:h-5 md:w-5 lg:h-6 lg:w-6" />
+              הגדרות פרופיל מטפל
+            </DialogTitle>
+            <DialogDescription className="text-right text-xs md:text-sm">
+              עדכן את הפרטים המקצועיים והאישיים שלך המופיעים בדוחות ובמערכת.
+            </DialogDescription>
+          </DialogHeader>
+        </div>
 
-        <LicenseAndCancellationCard />
-        <EmailMarketingPreferencesCard />
-        <DailyBriefingPreferenceCard />
-        
-        <form onSubmit={handleSubmit} className="space-y-3 md:space-y-4 lg:space-y-5 pt-4">
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-0 sm:pb-2">
+          <Button type="button" variant="outline" className="w-full justify-start gap-2" onClick={() => { setOpen(false); navigate("/privacy"); }}>
+            <Shield className="h-4 w-4 text-primary" />
+             מרכז הפרטיות — גישה, שיתוף וכלים חכמים
+          </Button>
+
+          {therapist ? (
+            <div className="pt-2" data-testid="settings-subscription-status">
+              <SubscriptionStatusCard therapist={therapist} />
+            </div>
+          ) : null}
+
+          <LicenseAndCancellationCard />
+          <EmailMarketingPreferencesCard />
+          <DailyBriefingPreferenceCard />
+
+          <form onSubmit={handleSubmit} className="space-y-3 pt-4 md:space-y-4 lg:space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
             <div className="space-y-2">
               <Label htmlFor="profile-name" className="flex items-center gap-1 text-xs md:text-sm">
@@ -292,7 +307,8 @@ const ProfileSettingsDialog = ({ therapist, onSuccess }: ProfileSettingsDialogPr
               ביטול
             </Button>
           </div>
-        </form>
+          </form>
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -65,8 +65,10 @@ describe("profile contact update settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
     expect(await screen.findByRole("heading", { name: "עדכונים במייל" })).toBeTruthy();
     const dialog = screen.getByRole("dialog");
-    expect(dialog.className).toContain("max-h-[90dvh]");
-    expect(dialog.className).toContain("overscroll-contain");
+    expect(dialog.className).toContain("h-[100dvh]");
+    expect(dialog.className).toContain("sm:max-h-[90dvh]");
+    expect(dialog.className).toContain("sm:overflow-hidden");
+    expect(screen.getByRole("button", { name: "חזרה וסגירת ההגדרות" })).toBeTruthy();
     expect(
       screen.getByRole("checkbox", {
         name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
@@ -116,6 +118,7 @@ describe("profile contact update settings", () => {
     fireEvent.click(screen.getByRole("button", { name: "הגדרות פרופיל" }));
     await screen.findByRole("heading", { name: "הגדרות פרופיל מטפל" });
     expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "חזרה וסגירת ההגדרות" })).toBeTruthy();
     expect(window.location.pathname).toBe(currentPath);
     expect(windowOpen).not.toHaveBeenCalled();
     expect(screen.getAllByText("גננת").length).toBeGreaterThanOrEqual(1);
