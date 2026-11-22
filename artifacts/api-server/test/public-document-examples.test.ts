@@ -82,8 +82,10 @@ describe("public landing document examples", () => {
     expect(tachiXml).toContain("תח״י");
     expect(tachiXml).toContain("מטרה שנתית 1");
     expect(tachiXml).toContain("יתחיל/תתחיל פעילות גנית");
-    expect(tachiXml).toContain("ישלים/תשלים שלושה שלבי עבודה");
+    expect(tachiXml).toContain("ישלים/תשלים רצף קצר של שלושה שלבים");
     expect(tachiXml).toContain("יבקש/תבקש עזרה או התאמה");
+    expect(tachiXml).not.toContain("physical_therapist");
+    expect(tachiXml).not.toContain("kindergarten_teacher");
     expect(tachiXml).toContain("נתוני בדיקה");
   });
 

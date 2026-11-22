@@ -287,7 +287,12 @@ function tachiInput() {
       },
     },
     overarchingGoalLabels: {},
-    teamMembers: [...SAMPLE_CASE.team],
+    teamMembers: SAMPLE_CASE.team.map((member) => ({
+      ...member,
+      profession: member.profession
+        ? LANDING_SAMPLE_PROFESSIONS[member.profession as LandingSampleProfession]
+        : undefined,
+    })),
     demoLabel: SAMPLE_NOTICE,
   };
 }
@@ -348,7 +353,7 @@ function ecologicalPlan(): EcoPlan {
       childWishes: "הילד/ה מעדיף/ה בחירה והצטרפות הדרגתית.",
       parentRequests: "המשפחה מבקשת לחזק עצמאות במעברים ובבקשת עזרה.",
       team: SAMPLE_CASE.team.map((member) => member.role).join(", "),
-      meetingDetails: "פרטי הישיבה בדויים ונועדו להמחשה.",
+      meetingDetails: `${sharedCaseNote()} פרטי הישיבה בדויים ונועדו להמחשה.`,
     },
     goals: [{
       candidateId: goalCandidateId,
