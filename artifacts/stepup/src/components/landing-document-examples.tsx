@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ArrowLeft, Check, FileText, HeartPulse, LockKeyhole, School, Users } from "lucide-react";
+import { ArrowLeft, Check, Download, FileText, HeartPulse, LockKeyhole, School, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   SELF_SIGNUP_PROFESSION_LABELS,
@@ -112,6 +112,19 @@ function getIndividualExample(professionLabel: string) {
   return INDIVIDUAL_EXAMPLES[professionKey] ?? INDIVIDUAL_EXAMPLES.occupational_therapist;
 }
 
+function getProfessionSampleKey(professionLabel: string) {
+  if (professionLabel === "גננת") return "kindergarten_teacher";
+  return getProfessionFormConfig(professionLabel).professionKey;
+}
+
+function getDownloadHref(programId: ProgramId, profession: string) {
+  const kind = programId === "individual" ? "individual" : programId;
+  const query = programId === "individual"
+    ? `?profession=${encodeURIComponent(getProfessionSampleKey(profession))}`
+    : "";
+  return `/api/public/document-examples/${kind}${query}`;
+}
+
 interface LandingDocumentExamplesProps {
   onSignup: () => void;
 }
@@ -203,7 +216,7 @@ export function LandingDocumentExamples({ onSignup }: LandingDocumentExamplesPro
 
             <div className="flex items-start gap-2 pt-2 text-xs leading-relaxed text-slate-500">
               <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
-              <p>כל שמות התלמידים, המדדים והנתונים בדוגמאות בדויים. ההמחשה מוצגת בדפדפן בלבד.</p>
+              <p>כל שמות התלמידים, המדדים והנתונים בדוגמאות בדויים. אפשר לצפות בהמחשה ולהוריד מסמך Word לדוגמה.</p>
             </div>
           </nav>
 
@@ -247,6 +260,20 @@ export function LandingDocumentExamples({ onSignup }: LandingDocumentExamplesPro
               )}
               {programId === "ecological" && <EcologicalPlanExample />}
               {programId === "tachi" && <TachiPlanExample />}
+            </div>
+            <div className="border-t border-slate-100 bg-slate-50 p-4 sm:px-6">
+              <a
+                href={getDownloadHref(programId, profession)}
+                download
+                data-testid="button-download-example-docx"
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-center text-sm font-bold text-white shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+                הורדת קובץ לדוגמה (DOCX)
+              </a>
+              <p className="mt-2 text-center text-xs leading-relaxed text-slate-500">
+                הקובץ נוצר ממנוע המסמכים של STEPUP ומשתמש בנתונים בדויים בלבד.
+              </p>
             </div>
           </article>
         </div>

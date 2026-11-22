@@ -2,4 +2,9 @@ export * from "./generated/api";
 export * from "./generated/types";
 // Orval uses *Params for both path validators and query parameter interfaces.
 // Prefer the executable path schemas; query validators remain *QueryParams.
-export { GetEcologicalDocxParams, GetEcologicalWorkspaceParams, UpdateEcologicalWorkspaceParams } from "./generated/api";
+export {
+  DownloadPublicDocumentExampleParams,
+  GetEcologicalDocxParams,
+  GetEcologicalWorkspaceParams,
+  UpdateEcologicalWorkspaceParams,
+} from "./generated/api";

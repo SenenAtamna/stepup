@@ -877,6 +877,26 @@ export interface OrganizationIepDraftResponse {
   draft: OrganizationIepDraft;
 }
 
+export type DownloadPublicDocumentExampleParams = {
+/**
+ * Required for kind=individual; ignored for ecological and tachi examples.
+ */
+profession?: DownloadPublicDocumentExampleProfession;
+};
+
+export type DownloadPublicDocumentExampleProfession = typeof DownloadPublicDocumentExampleProfession[keyof typeof DownloadPublicDocumentExampleProfession];
+
+
+export const DownloadPublicDocumentExampleProfession = {
+  occupational_therapist: 'occupational_therapist',
+  speech_language_pathologist: 'speech_language_pathologist',
+  physical_therapist: 'physical_therapist',
+  emotional_therapist: 'emotional_therapist',
+  behavior_analyst: 'behavior_analyst',
+  class_teacher: 'class_teacher',
+  kindergarten_teacher: 'kindergarten_teacher',
+} as const;
+
 export type GetEcologicalWorkspaceParams = {
 /**
  * @minLength 1

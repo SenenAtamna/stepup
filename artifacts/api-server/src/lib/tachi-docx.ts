@@ -17,7 +17,7 @@ import {
   type PlanFieldSchema,
 } from "@workspace/stepup-catalog/plan-documents";
 
-type TachiDocxInput = {
+export type TachiDocxInput = {
   documentType?: "individual_discipline_tala" | "tachi_inclusion_plan";
   childName: string;
   age?: number | null;

@@ -18,6 +18,8 @@ describe("landing document examples", () => {
     expect(screen.getByRole("button", { name: "תל״א אישית לפי מקצוע" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: "תל״א משותפת (אקולוגית)" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "תח״י — תוכנית חינוכית יחידנית" })).toBeTruthy();
+    expect(screen.getByTestId("button-download-example-docx").getAttribute("href"))
+      .toBe("/api/public/document-examples/individual?profession=speech_language_pathologist");
 
     fireEvent.click(screen.getByTestId("button-example-signup"));
     expect(onSignup).toHaveBeenCalledTimes(1);
@@ -32,6 +34,8 @@ describe("landing document examples", () => {
     expect(SELF_SIGNUP_PROFESSION_LABELS).toHaveLength(7);
 
     fireEvent.change(professionSelect, { target: { value: "גננת" } });
+    expect(screen.getByTestId("button-download-example-docx").getAttribute("href"))
+      .toBe("/api/public/document-examples/individual?profession=kindergarten_teacher");
     expect(screen.getByText("גננת · מוקדי הערכה")).toBeTruthy();
     expect(screen.getByText("יעדי SMART לדוגמה")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);
@@ -42,6 +46,8 @@ describe("landing document examples", () => {
 
     fireEvent.click(screen.getByTestId("button-example-ecological"));
     expect(screen.getByTestId("ecological-plan-example")).toBeTruthy();
+    expect(screen.getByTestId("button-download-example-docx").getAttribute("href"))
+      .toBe("/api/public/document-examples/ecological");
     expect(screen.getByText("מפגש קבוצתי")).toBeTruthy();
     expect(screen.getByText("סדנה ויצירה")).toBeTruthy();
     expect(screen.getByText("מעברים ושגרות")).toBeTruthy();
@@ -53,6 +59,8 @@ describe("landing document examples", () => {
 
     fireEvent.click(screen.getByTestId("button-example-tachi"));
     expect(screen.getByTestId("tachi-plan-example")).toBeTruthy();
+    expect(screen.getByTestId("button-download-example-docx").getAttribute("href"))
+      .toBe("/api/public/document-examples/tachi");
     expect(screen.getByText(/זיקה למטרה הכיתתית/)).toBeTruthy();
     expect(screen.getByText("הנחיית סייעת לדוגמה")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(3);

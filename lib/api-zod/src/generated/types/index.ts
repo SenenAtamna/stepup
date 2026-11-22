@@ -16,6 +16,8 @@ export * from './childEducationalSetting';
 export * from './childEducationalSettingInput';
 export * from './childEducationalSettingInputSettingType';
 export * from './childEducationalSettingSettingType';
+export * from './downloadPublicDocumentExampleParams';
+export * from './downloadPublicDocumentExampleProfession';
 export * from './ecologicalMutation';
 export * from './ecologicalMutationAction';
 export * from './ecologicalRecord';
