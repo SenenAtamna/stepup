@@ -64,9 +64,17 @@ function startRoute(
           };
         },
         upsert(values: Preference) {
-          if (upsertError) return Promise.resolve({ error: upsertError });
-          preference = values;
-          return Promise.resolve({ error: null });
+          return {
+            select() {
+              return {
+                single: async () => {
+                  if (upsertError) return { data: null, error: upsertError };
+                  preference = values;
+                  return { data: preference, error: null };
+                },
+              };
+            },
+          };
         },
         update(values: Partial<Preference>) {
           const query = {

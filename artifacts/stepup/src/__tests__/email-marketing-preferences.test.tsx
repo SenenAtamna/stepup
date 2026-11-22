@@ -50,7 +50,6 @@ describe("EmailMarketingPreferencesCard", () => {
     );
 
     fireEvent.click(checkbox);
-    fireEvent.click(screen.getByRole("button", { name: "שמירת העדפה" }));
 
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith(
@@ -62,6 +61,7 @@ describe("EmailMarketingPreferencesCard", () => {
     expect(showSuccess).toHaveBeenCalledWith(
       "נרשמת לקבלת עדכונים במייל. אפשר לבטל זאת בכל עת.",
     );
+    expect(screen.getByText("הרשמה פעילה")).toBeTruthy();
     expect(screen.getByText(/נפרדת מהודעות שירות ב-WhatsApp או ב-SMS/)).toBeTruthy();
   });
 
@@ -89,7 +89,6 @@ describe("EmailMarketingPreferencesCard", () => {
       name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
     });
     fireEvent.click(checkbox);
-    fireEvent.click(screen.getByRole("button", { name: "שמירת העדפה" }));
     await waitFor(() => expect(persistedPreference).toBe(true));
     expect(invokeApi).toHaveBeenCalledWith(
       "email-marketing-preferences",
@@ -113,7 +112,7 @@ describe("EmailMarketingPreferencesCard", () => {
       })).getAttribute("data-state"),
     ).toBe("checked");
     expect(screen.getByText("הרשמה פעילה")).toBeTruthy();
-    expect(invokeApi).toHaveBeenCalledTimes(4);
+    expect(invokeApi).toHaveBeenCalledTimes(3);
   });
 
   it("shows a clear Hebrew error when the server rejects resubscription", async () => {
@@ -136,11 +135,13 @@ describe("EmailMarketingPreferencesCard", () => {
     fireEvent.click(await screen.findByRole("checkbox", {
       name: "אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP",
     }));
-    fireEvent.click(screen.getByRole("button", { name: "שמירת העדפה" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "לא ניתן לשמור את העדפת הדיוור כרגע",
     );
+    expect(screen.getByText("השינוי עדיין לא נשמר")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "נסה לשמור שוב" }));
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledTimes(3));
     expect(showError).toHaveBeenCalledWith("לא ניתן לשמור את העדפת הדיוור כרגע");
     expect(showSuccess).not.toHaveBeenCalled();
   });

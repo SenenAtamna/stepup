@@ -8,6 +8,7 @@ import { showError, showSuccess } from "@/utils/toast";
 
 export function EmailMarketingPreferencesCard() {
   const [subscribed, setSubscribed] = useState(false);
+  const [savedSubscribed, setSavedSubscribed] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -34,6 +35,7 @@ export function EmailMarketingPreferencesCard() {
     } else {
       setRequiresAuth(false);
       setSubscribed(data.subscribed);
+      setSavedSubscribed(data.subscribed);
       setLoaded(true);
     }
     setLoading(false);
@@ -43,8 +45,8 @@ export function EmailMarketingPreferencesCard() {
     void loadPreference();
   }, [loadPreference]);
 
-  const savePreference = async () => {
-    const requestedPreference = subscribed;
+  const savePreference = async (requestedPreference: boolean) => {
+    if (saving) return;
     setSaving(true);
     setError("");
     const { data, error: apiError } = await invokeApi(
@@ -52,7 +54,7 @@ export function EmailMarketingPreferencesCard() {
       { subscribed: requestedPreference },
       { method: "PUT" },
     );
-    if (apiError || data?.subscribed !== requestedPreference) {
+    if (apiError || data?.subscribed !== requestedPreference || data?.preferenceSet !== true) {
       setSaving(false);
       const message = apiError?.message || data?.error || "לא ניתן לשמור את העדפת הדיוור.";
       setError(message);
@@ -61,18 +63,10 @@ export function EmailMarketingPreferencesCard() {
       return;
     }
 
-    // Reflect the server's successful write immediately, then re-read the
-    // authoritative row so stale PWA/client state cannot leave the switch off.
+    // The API confirms the persisted row before returning success.
     setSubscribed(data.subscribed);
+    setSavedSubscribed(data.subscribed);
     setLoaded(true);
-    const { data: refreshed, error: refreshError } = await invokeApi(
-      "email-marketing-preferences",
-      {},
-      { method: "GET", cache: "no-store" },
-    );
-    if (!refreshError && typeof refreshed?.subscribed === "boolean") {
-      setSubscribed(refreshed.subscribed);
-    }
     setSaving(false);
     showSuccess(
       data.subscribed
@@ -111,11 +105,20 @@ export function EmailMarketingPreferencesCard() {
           <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-700">
             <Checkbox
               checked={subscribed}
-              onCheckedChange={(checked) => setSubscribed(checked === true)}
+              onCheckedChange={(checked) => {
+                const requestedPreference = checked === true;
+                setSubscribed(requestedPreference);
+                void savePreference(requestedPreference);
+              }}
               disabled={loading || !loaded || saving}
               aria-label="אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP"
             />
-            <span>אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP.</span>
+            <span>
+              אני מסכים/ה לקבל עדכונים במייל על חידושים ויכולות ב-STEPUP.
+              <span className="mt-1 block text-xs text-slate-500">
+                הבחירה נשמרת מיד ואפשר לבטל אותה בכל עת.
+              </span>
+            </span>
           </label>
           {error ? (
             <p role="alert" className="text-xs text-red-700">
@@ -124,7 +127,15 @@ export function EmailMarketingPreferencesCard() {
           ) : null}
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs text-slate-500" aria-live="polite">
-              {loading ? "טוען העדפה…" : subscribed ? "הרשמה פעילה" : "לא נרשמת לעדכונים"}
+              {loading
+                ? "טוען העדפה…"
+                : saving
+                  ? "שומר העדפה…"
+                  : error
+                    ? "השינוי עדיין לא נשמר"
+                    : savedSubscribed
+                      ? "הרשמה פעילה"
+                      : "לא נרשמת לעדכונים"}
             </span>
             <div className="flex items-center gap-2">
               {error ? (
@@ -132,21 +143,12 @@ export function EmailMarketingPreferencesCard() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  onClick={() => void loadPreference()}
+                  onClick={() => void savePreference(subscribed)}
                   disabled={loading || saving}
                 >
-                  נסה שוב
+                  נסה לשמור שוב
                 </Button>
               ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void savePreference()}
-                disabled={loading || !loaded || saving}
-              >
-                {saving ? "שומר…" : "שמירת העדפה"}
-              </Button>
             </div>
           </div>
         </>

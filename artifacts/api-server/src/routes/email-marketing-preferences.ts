@@ -122,13 +122,22 @@ router.put("/email-marketing-preferences", async (req, res): Promise<void> => {
           : existing?.unsubscribed_at ?? null,
       updated_at: now,
     };
-    const { error: updateError } = await admin
+    const { data: savedPreference, error: updateError } = await admin
       .from("email_marketing_preferences")
-      .upsert(preference, { onConflict: "user_id" });
+      .upsert(preference, { onConflict: "user_id" })
+      .select("is_subscribed, unsubscribed_at")
+      .single();
     if (updateError) throw updateError;
+    if (
+      !savedPreference ||
+      savedPreference.is_subscribed !== subscribed ||
+      (subscribed && savedPreference.unsubscribed_at !== null)
+    ) {
+      throw new Error("preference_write_not_confirmed");
+    }
 
     res.status(200).set("Cache-Control", "no-store").json({
-      subscribed,
+      subscribed: savedPreference.is_subscribed === true,
       preferenceSet: true,
     });
   } catch (error) {
