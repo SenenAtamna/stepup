@@ -45,16 +45,16 @@ export function buildPasswordResetWhatsAppMessage(
 ): string {
   return `שלום ${fullName}! 👋
 
-הנה הקישור לאיפוס הסיסמה שלך ב-StepUp:
+ליצירת סיסמה חדשה, פתח/י את הקישור המאובטח של STEPUP:
 
 ${resetLink}
 
-הקישור תקף ל-24 שעות בלבד.
+הקישור אישי, חד-פעמי ותקף לזמן מוגבל.
 
 אם לא ביקשת לאפס סיסמה, אפשר להתעלם מההודעה.
 
 בברכה,
-צוות StepUp 🌟`;
+צוות STEPUP 🌟`;
 }
 
 /**

@@ -113,7 +113,12 @@ describe("POST /admin/reset-password-whatsapp", () => {
     mocks.targetProfile = { full_name: "מטפל לבדיקה", phone: "050-1234567" };
     mocks.auditRows.length = 0;
     mocks.generateLink.mockResolvedValue({
-      data: { properties: { action_link: "https://auth.example.test/recovery" } },
+      data: {
+        properties: {
+          action_link: "https://auth.example.test/recovery?long=provider-link",
+          hashed_token: "one-time-test-hash",
+        },
+      },
       error: null,
     });
   });
@@ -164,12 +169,14 @@ describe("POST /admin/reset-password-whatsapp", () => {
     });
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({
+    const body = await response.json();
+    expect(body).toMatchObject({
       success: true,
-      reset_link: "https://auth.example.test/recovery",
+      reset_link: "https://stepupapp.co/auth?type=recovery#token_hash=one-time-test-hash",
       phone: "050-1234567",
       full_name: "מטפל לבדיקה",
     });
+    expect(body.reset_link).not.toContain("auth.example.test");
     expect(mocks.generateLink).toHaveBeenCalledWith({
       type: "recovery",
       email: "therapist@example.com",

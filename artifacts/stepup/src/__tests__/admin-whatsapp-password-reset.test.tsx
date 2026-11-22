@@ -102,7 +102,7 @@ beforeEach(() => {
   cleanup();
   invokeApi.mockReset().mockResolvedValue({
     data: {
-      reset_link: "https://auth.example.test/recovery",
+      reset_link: "https://stepupapp.co/auth?type=recovery#token_hash=one-time-test-hash",
       phone: "050-1234567",
       full_name: "מטפל לבדיקה",
     },
@@ -127,7 +127,10 @@ const expectWhatsAppDraft = async () => {
   });
   expect(whatsappWindow.location.href).toContain("https://wa.me/972501234567?text=");
   expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
-    "https://auth.example.test/recovery",
+    "https://stepupapp.co/auth?type=recovery#token_hash=one-time-test-hash",
+  );
+  expect(decodeURIComponent(whatsappWindow.location.href)).not.toContain(
+    "auth.example.test",
   );
   expect(showSuccess).toHaveBeenCalledWith(
     "נפתחה טיוטת WhatsApp. יש ללחוץ על שליחה כדי להעביר את הקישור.",

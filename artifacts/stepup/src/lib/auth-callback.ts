@@ -10,6 +10,7 @@ const AUTH_HASH_KEYS = [
   "error_description",
   "error_reason",
   "error_status",
+  "token_hash",
 ];
 
 const AUTH_QUERY_KEYS = [

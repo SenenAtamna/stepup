@@ -8,6 +8,7 @@ import Auth from "@/pages/Auth";
 const { authState } = vi.hoisted(() => ({
   authState: {
     getSession: vi.fn(),
+    verifyOtp: vi.fn(),
     updateUser: vi.fn(),
     getUser: vi.fn(),
     profileResult: { data: null as any, error: null as any },
@@ -18,6 +19,7 @@ vi.mock("@/lib/supabase", () => ({
   supabase: {
     auth: {
       getSession: (...args: unknown[]) => authState.getSession(...args),
+      verifyOtp: (...args: unknown[]) => authState.verifyOtp(...args),
       onAuthStateChange: () => ({
         data: { subscription: { unsubscribe: vi.fn() } },
       }),
@@ -50,6 +52,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   authState.getSession.mockResolvedValue({
     data: { session: { user: { id: "recovery-user", user_metadata: {} } } },
+  });
+  authState.verifyOtp.mockResolvedValue({
+    data: { session: { user: { id: "recovery-user", user_metadata: {} } } },
+    error: null,
   });
   authState.updateUser.mockResolvedValue({ error: null });
   authState.getUser.mockResolvedValue({
@@ -95,5 +101,27 @@ describe("password recovery callback", () => {
         data: { must_change_password: false },
       });
     });
+  });
+
+  it("verifies a branded recovery token from the URL fragment and removes it from browser history", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    window.history.replaceState({}, "", "/auth?type=recovery#token_hash=one-time-test-hash");
+
+    render(
+      <MemoryRouter initialEntries={["/auth?type=recovery#token_hash=one-time-test-hash"]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByRole("heading", { name: "הגדרת סיסמה" })).toBeTruthy();
+    expect(authState.verifyOtp).toHaveBeenCalledWith({
+      type: "recovery",
+      token_hash: "one-time-test-hash",
+    });
+    expect(window.location.search).toBe("?type=recovery");
+    expect(window.location.hash).toBe("");
   });
 });

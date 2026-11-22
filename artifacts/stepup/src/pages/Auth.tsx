@@ -78,11 +78,16 @@ const Auth = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const inviteOrRecovery = params.get("type") === "recovery" || params.get("type") === "invite";
+    const recoveryTokenHash =
+      params.get("type") === "recovery"
+        ? getAuthCallbackHashParams(window.location.hash).get("token_hash")
+        : null;
     const callbackCode = params.get("code");
     const hashParams = getAuthCallbackHashParams(window.location.hash);
     const callbackErrorCode = params.get("error_code") || hashParams.get("error_code");
     const hasAuthCallback = Boolean(
       callbackCode ||
+      recoveryTokenHash ||
       hasAuthCallbackHash(window.location.hash) ||
       ["invite", "recovery"].includes(hashParams.get("type") || ""),
     );
@@ -115,6 +120,16 @@ const Auth = () => {
     const checkSession = async () => {
       try {
         let session = (await supabase.auth.getSession()).data.session;
+        if (recoveryTokenHash) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            type: "recovery",
+            token_hash: recoveryTokenHash,
+          });
+          if (error || !data.session) {
+            throw error || new Error("Recovery link did not create a session");
+          }
+          session = data.session;
+        }
         // Supabase can return invitation/recovery callbacks as a PKCE code.
         // Exchange it before allowing updateUser(), which otherwise returns
         // the confusing internal error "Auth session missing".
@@ -131,7 +146,9 @@ const Auth = () => {
             setPasswordLinkError(
               callbackErrorCode === "otp_expired"
                 ? "קישור איפוס הסיסמה פג או כבר נוצל. חזרו למסך הכניסה ובקשו קישור חדש."
-                : "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.",
+                : params.get("type") === "recovery"
+                  ? "קישור איפוס הסיסמה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח קישור חדש."
+                  : "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.",
             );
           }
         }
@@ -146,6 +163,11 @@ const Auth = () => {
           return;
         }
       } catch (e) {
+        if (recoveryTokenHash) {
+          setPasswordLinkError(
+            "קישור איפוס הסיסמה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח קישור חדש.",
+          );
+        }
         if (import.meta.env.DEV) {
           console.error("[Auth] Session check failed");
         }

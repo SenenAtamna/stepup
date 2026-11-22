@@ -280,12 +280,14 @@ router.post("/admin/reset-password-whatsapp", async (req, res): Promise<void> =>
         redirectTo: `${publicAppOrigin()}/auth?type=recovery`,
       },
     });
-    const resetLink = linkData?.properties?.action_link;
-    if (linkError || !resetLink) {
+    const recoveryTokenHash = linkData?.properties?.hashed_token;
+    if (linkError || !recoveryTokenHash) {
       req.log?.error({ err: linkError }, "Could not generate WhatsApp password recovery link");
       res.status(500).json({ error: "לא ניתן ליצור קישור לאיפוס סיסמה" });
       return;
     }
+    const resetUrl = new URL("/auth?type=recovery", publicAppOrigin());
+    resetUrl.hash = new URLSearchParams({ token_hash: recoveryTokenHash }).toString();
 
     const { error: auditError } = await adminClient.from("audit_log").insert({
       admin_id: caller.id,
@@ -298,7 +300,7 @@ router.post("/admin/reset-password-whatsapp", async (req, res): Promise<void> =>
 
     res.status(200).json({
       success: true,
-      reset_link: resetLink,
+      reset_link: resetUrl.toString(),
       phone: rawPhone,
       full_name: targetProfile?.full_name || targetUser.user_metadata?.full_name || "",
     });

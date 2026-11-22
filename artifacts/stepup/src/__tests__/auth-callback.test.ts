@@ -28,6 +28,15 @@ describe("auth callback URL sanitization", () => {
     );
   });
 
+  it("removes the one-time recovery token from the fragment while preserving recovery context", () => {
+    const input =
+      "https://stepupapp.co/auth?type=recovery#token_hash=one-time-test-hash";
+
+    expect(sanitizeAuthCallbackUrl(input)).toBe(
+      "https://stepupapp.co/auth?type=recovery",
+    );
+  });
+
   it("recognizes auth callback hash parameters without exposing their values", () => {
     const params = getAuthCallbackHashParams(
       "#access_token=secret&refresh_token=secret&expires_at=123",
