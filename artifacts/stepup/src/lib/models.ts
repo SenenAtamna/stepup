@@ -380,6 +380,8 @@ export class Child {
   yearlyGoals: YearlyGoal[];
   isLocked: boolean;
   organizationId?: string;
+  isOrganizationChild: boolean;
+  organizationName?: string;
 
   constructor(data: any) {
     this.id = data.id;
@@ -418,6 +420,8 @@ export class Child {
     this.yearlyGoals = data.yearly_goals || [];
     this.isLocked = data.is_locked || false;
     this.organizationId = data.organization_id || undefined;
+    this.isOrganizationChild = data.is_organization_child === true;
+    this.organizationName = data.organization_name || undefined;
   }
 
   getAgeDisplay(): string {

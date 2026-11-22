@@ -17,7 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import { showSuccess, showError } from "@/utils/toast";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
-import type { Child } from "@/lib/models";
+import type { CalendarChild } from "@/hooks/use-calendar-children";
 import type { CalendarEvent } from "@/hooks/use-calendar-events";
 import {
   decodeCalendarEventMetadata,
@@ -39,14 +39,14 @@ type EventForm = {
   time: string;
   durationMinutes: number;
   type: string;
-  childId: string;
+  childKey: string;
   participants: string;
   note: string;
 };
 
 type Props = {
   onSuccess: () => void;
-  children?: Child[];
+  children?: CalendarChild[];
   event?: CalendarEvent;
   trigger?: ReactNode;
 };
@@ -59,7 +59,7 @@ function emptyForm(): EventForm {
     time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
     durationMinutes: 45,
     type: "general",
-    childId: "",
+    childKey: "",
     participants: "",
     note: "",
   };
@@ -75,8 +75,11 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
   const [formData, setFormData] = useState<EventForm>(emptyForm);
   const editing = Boolean(event);
 
-  const ownedChildren = useMemo(
-    () => children.filter((child) => child.therapistId === user?.id && !child.organizationId),
+  const selectableChildren = useMemo(
+    () => children.filter((child) =>
+      child.isOrganizationChild === true ||
+      (child.therapistId === user?.id && !child.organizationId),
+    ),
     [children, user?.id],
   );
 
@@ -94,7 +97,11 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
       time: `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`,
       durationMinutes: metadata.durationMinutes,
       type: event.type || "general",
-      childId: metadata.childId || "",
+      childKey: metadata.childId
+        ? metadata.childType === "organization" && metadata.organizationId
+          ? `organization:${metadata.organizationId}:${metadata.childId}`
+          : `private:${metadata.childId}`
+        : "",
       participants: metadata.participants.join(", "),
       note: metadata.note,
     });
@@ -159,9 +166,26 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
       showError("משך האירוע צריך להסתיים באותו יום");
       return;
     }
-    const selectedChild = ownedChildren.find((child) => child.id === formData.childId);
-    if (formData.childId && !selectedChild) {
-      showError("אפשר לשייך אירוע רק לילד/ה שבבעלותך. לילד/ה משותף/ת יש לפנות לבעל/ת התיק.");
+    const selectedChild = selectableChildren.find((child) => {
+      const childKey = child.isOrganizationChild
+        ? `organization:${child.organizationId}:${child.id}`
+        : `private:${child.id}`;
+      return childKey === formData.childKey;
+    });
+    if (formData.childKey && !selectedChild) {
+      showError("הילד/ה אינו/ה זמין/ה בהרשאות הנוכחיות. רעננו את היומן ובדקו את שיוך הארגון.");
+      return;
+    }
+    if (selectedChild?.isOrganizationChild && !selectedChild.organizationId) {
+      showError("חסר שיוך ארגון תקין לילד/ה. האירוע לא נשמר.");
+      return;
+    }
+    if (
+      selectedChild &&
+      !selectedChild.isOrganizationChild &&
+      selectedChild.therapistId !== user.id
+    ) {
+      showError("אין הרשאה לשייך את האירוע לתיק הפרטי שנבחר.");
       return;
     }
 
@@ -173,6 +197,8 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
       description: encodeCalendarEventMetadata({
         durationMinutes,
         childId: selectedChild?.id || null,
+        childType: selectedChild?.isOrganizationChild ? "organization" : selectedChild ? "private" : null,
+        organizationId: selectedChild?.isOrganizationChild ? selectedChild.organizationId || null : null,
         participants: formData.participants.split(",").map((value) => value.trim()).filter(Boolean),
         note: formData.note,
       }),
@@ -378,15 +404,45 @@ const AddEventDialog = ({ onSuccess, children = [], event, trigger }: Props) => 
               <Label htmlFor="calendar-event-child">שיוך לילד/ה (אופציונלי)</Label>
               <select
                 id="calendar-event-child"
-                value={formData.childId}
-                onChange={(e) => setFormData((current) => ({ ...current, childId: e.target.value }))}
+                value={formData.childKey}
+                onChange={(e) => setFormData((current) => ({ ...current, childKey: e.target.value }))}
                 className="h-11 w-full rounded-md border border-input bg-background px-3 text-base md:text-sm"
                 data-testid="select-calendar-event-child"
               >
                 <option value="">ללא שיוך</option>
-                {ownedChildren.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
+                {selectableChildren.some((child) => !child.isOrganizationChild) && (
+                  <optgroup label="תיקים פרטיים">
+                    {selectableChildren.filter((child) => !child.isOrganizationChild).map((child) => (
+                      <option key={`private:${child.id}`} value={`private:${child.id}`}>{child.name}</option>
+                    ))}
+                  </optgroup>
+                )}
+                {selectableChildren.some((child) => child.isOrganizationChild) && (
+                  <optgroup label="ילדי הארגון — לפי ההרשאות שלך">
+                    {selectableChildren.filter((child) => child.isOrganizationChild).map((child) => (
+                      <option
+                        key={`organization:${child.organizationId}:${child.id}`}
+                        value={`organization:${child.organizationId}:${child.id}`}
+                      >
+                        {child.name}{child.organizationName ? ` · ${child.organizationName}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
-              <p className="text-xs leading-5 text-slate-500">לשמירה על הרשאות, אפשר לבחור רק ילד/ה שהתיק שלו/ה בבעלותך.</p>
+              {formData.childKey && !selectableChildren.some((child) => {
+                const key = child.isOrganizationChild
+                  ? `organization:${child.organizationId}:${child.id}`
+                  : `private:${child.id}`;
+                return key === formData.childKey;
+              }) && (
+                <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
+                  השיוך השמור אינו זמין בהרשאות הנוכחיות. אפשר לבחור ילד/ה מורשה/ית אחר/ת או להסיר את השיוך לפני שמירת האירוע.
+                </p>
+              )}
+              <p className="text-xs leading-5 text-slate-500">
+                ילדים בארגון מוצגים רק אם יש לך גישה אליהם. השיוך מציין את ההקשר לאירוע ביומן האישי ואינו משנה תיק או תיעוד ארגוני.
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="calendar-event-participants">משתתפים (שמות או תפקידים, מופרדים בפסיק)</Label>

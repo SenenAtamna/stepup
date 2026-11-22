@@ -28,6 +28,7 @@ type Row = Record<string, any>;
 
 const organizationId = "org-test";
 const otherOrganizationId = "org-other";
+const calendarOrganizationId = "11111111-1111-4111-8111-111111111111";
 const children: Row[] = [];
 const assignments: Row[] = [];
 const goals: Row[] = [];
@@ -47,6 +48,7 @@ let assignmentRpcCalls = 0;
 let assignmentRpcTail: Promise<void> = Promise.resolve();
 let organizationDocumentWorkCount = 0;
 let organizationDeletionInProgress = false;
+let calendarChildrenFixtureEnabled = false;
 let actorProfession = "ריפוי בעיסוק";
 
 function nextId(_prefix: string) {
@@ -127,6 +129,9 @@ function queryFor(table: string) {
       return [
         { id: organizationId, name: "ארגון בדיקה" },
         { id: otherOrganizationId, name: "ארגון בדיקה אחר" },
+        ...(calendarChildrenFixtureEnabled
+          ? [{ id: calendarOrganizationId, name: "גן בדיקה" }]
+          : []),
       ];
     }
     if (table === "organization_memberships") {
@@ -134,6 +139,12 @@ function queryFor(table: string) {
         { organization_id: organizationId, user_id: "tm-1", organization_role: "manager", status: "approved" },
         { organization_id: organizationId, user_id: "tm-2", organization_role: "therapist", status: "approved" },
         { organization_id: organizationId, user_id: "tm-3", organization_role: "therapist", status: "approved" },
+        ...(calendarChildrenFixtureEnabled
+          ? [
+              { organization_id: calendarOrganizationId, user_id: "tm-1", organization_role: "manager", status: "approved" },
+              { organization_id: calendarOrganizationId, user_id: "tm-2", organization_role: "therapist", status: "approved" },
+            ]
+          : []),
       ];
     }
     if (table === "profiles") {
@@ -217,6 +228,7 @@ function resetDatabase() {
   assignmentRpcTail = Promise.resolve();
   organizationDocumentWorkCount = 0;
   organizationDeletionInProgress = false;
+  calendarChildrenFixtureEnabled = false;
   actorProfession = "ריפוי בעיסוק";
   mocks.userId = "tm-1";
   mocks.callOpenAIWithRetry.mockReset();
@@ -361,6 +373,81 @@ const teamAssignments = [
 
 describe("school/clinic care-team regression coverage", () => {
   beforeEach(resetDatabase);
+
+  it("returns only actively assigned organization children from the read-only calendar endpoint", async () => {
+    mocks.userId = "tm-2";
+    calendarChildrenFixtureEnabled = true;
+    const assignedChildId = "22222222-2222-4222-8222-222222222222";
+    const unassignedChildId = "33333333-3333-4333-8333-333333333333";
+    children.push(
+      { id: assignedChildId, organization_id: calendarOrganizationId, name: "תלמידה משויכת", age: 7 },
+      { id: unassignedChildId, organization_id: calendarOrganizationId, name: "תלמיד לא משויך", age: 8 },
+    );
+    assignments.push({
+      organization_id: calendarOrganizationId,
+      child_id: assignedChildId,
+      therapist_id: "tm-2",
+      status: "פעילה",
+    });
+    const beforeChildren = structuredClone(children);
+    const beforeAssignments = structuredClone(assignments);
+
+    await withServer(async (baseUrl) => {
+      const response = await request(
+        baseUrl,
+        `/school-clinic/calendar-children?organization_id=${calendarOrganizationId}`,
+      );
+      expect(response.status).toBe(200);
+      const payload = await response.json();
+      expect(payload.organization).toEqual({ id: calendarOrganizationId, name: "גן בדיקה" });
+      expect(payload.children).toEqual([
+        { id: assignedChildId, name: "תלמידה משויכת", age: 7 },
+      ]);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    });
+
+    expect(children).toEqual(beforeChildren);
+    expect(assignments).toEqual(beforeAssignments);
+  });
+
+  it("lets an approved organization manager see the organization child list", async () => {
+    mocks.userId = "tm-1";
+    calendarChildrenFixtureEnabled = true;
+    children.push(
+      { id: "22222222-2222-4222-8222-222222222222", organization_id: calendarOrganizationId, name: "תלמידה אחת", age: 7 },
+      { id: "33333333-3333-4333-8333-333333333333", organization_id: calendarOrganizationId, name: "תלמיד שני", age: 8 },
+    );
+
+    await withServer(async (baseUrl) => {
+      const response = await request(
+        baseUrl,
+        `/school-clinic/calendar-children?organization_id=${calendarOrganizationId}`,
+      );
+      expect(response.status).toBe(200);
+      const payload = await response.json();
+      expect(payload.children).toHaveLength(2);
+    });
+  });
+
+  it("does not expose organization children to users without an approved membership", async () => {
+    mocks.userId = "tm-3";
+    calendarChildrenFixtureEnabled = true;
+    children.push({
+      id: "22222222-2222-4222-8222-222222222222",
+      organization_id: calendarOrganizationId,
+      name: "תלמיד חסוי",
+      age: 7,
+    });
+
+    await withServer(async (baseUrl) => {
+      const response = await request(
+        baseUrl,
+        `/school-clinic/calendar-children?organization_id=${calendarOrganizationId}`,
+      );
+      expect(response.status).toBe(403);
+      expect(await response.json()).not.toHaveProperty("children");
+    });
+  });
 
   it("sets the organization profession with server-derived actor and scope", async () => {
     await withServer(async (baseUrl) => {

@@ -1,6 +1,8 @@
 export type CalendarEventMetadata = {
   durationMinutes: number;
   childId: string | null;
+  childType: "private" | "organization" | null;
+  organizationId: string | null;
   participants: string[];
   note: string;
 };
@@ -20,6 +22,14 @@ export function encodeCalendarEventMetadata(metadata: Partial<CalendarEventMetad
     childId: typeof metadata.childId === "string" && metadata.childId.trim()
       ? metadata.childId.trim()
       : null,
+    childType: metadata.childId
+      ? metadata.childType === "organization" ? "organization" : "private"
+      : null,
+    organizationId:
+      metadata.childId && metadata.childType === "organization" &&
+      typeof metadata.organizationId === "string" && metadata.organizationId.trim()
+        ? metadata.organizationId.trim()
+        : null,
     participants: Array.isArray(metadata.participants)
       ? [...new Set(metadata.participants.map((value) => String(value).trim()).filter(Boolean))]
       : [],
@@ -34,6 +44,8 @@ export function decodeCalendarEventMetadata(description: unknown): CalendarEvent
     return {
       durationMinutes: DEFAULT_CALENDAR_EVENT_DURATION_MINUTES,
       childId: null,
+      childType: null,
+      organizationId: null,
       participants: [],
       note: raw,
     };
@@ -46,6 +58,14 @@ export function decodeCalendarEventMetadata(description: unknown): CalendarEvent
       childId: typeof parsed.childId === "string" && parsed.childId.trim()
         ? parsed.childId.trim()
         : null,
+      childType: parsed.childId
+        ? parsed.childType === "organization" ? "organization" : "private"
+        : null,
+      organizationId:
+        parsed.childId && parsed.childType === "organization" &&
+        typeof parsed.organizationId === "string" && parsed.organizationId.trim()
+          ? parsed.organizationId.trim()
+          : null,
       participants: Array.isArray(parsed.participants)
         ? [...new Set(parsed.participants.map((value) => String(value).trim()).filter(Boolean))]
         : [],
@@ -56,6 +76,8 @@ export function decodeCalendarEventMetadata(description: unknown): CalendarEvent
     return {
       durationMinutes: DEFAULT_CALENDAR_EVENT_DURATION_MINUTES,
       childId: null,
+      childType: null,
+      organizationId: null,
       participants: [],
       note: raw,
     };

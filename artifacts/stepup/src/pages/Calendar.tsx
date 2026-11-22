@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy } from 'lucide-react';
-import { useChildren } from '@/hooks/use-children';
+import { useCalendarChildren } from '@/hooks/use-calendar-children';
 import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents, useCalendarTreatmentOccurrences } from '@/hooks/use-calendar-events';
 import { useAuth } from '@/components/AuthProvider';
@@ -31,6 +31,22 @@ import {
 } from '@/lib/calendar-occurrences';
 import { decodeCalendarEventMetadata } from '@/lib/calendar-event-metadata';
 import { readStoredParentSummary } from '@/lib/goal-progress';
+import { organizationChildPath } from '@/lib/organization-paths';
+
+function childCalendarKey(child: CalendarChildLike): string {
+  return child.isOrganizationChild && child.organizationId
+    ? `organization:${child.organizationId}:${child.id}`
+    : `private:${child.id}`;
+}
+
+type CalendarChildLike = Pick<Child, "id" | "organizationId"> & {
+  isOrganizationChild?: boolean;
+};
+
+function childFilterKey(event: { childId?: string; child?: CalendarChildLike }): string | null {
+  if (!event.childId) return null;
+  return event.child ? childCalendarKey(event.child) : `private:${event.childId}`;
+}
 
 type CalendarViewMode = "day" | "week" | "list";
 type CalendarStatusFilter = "all" | CalendarAttendanceStatus | "missing" | "recorded" | "general";
@@ -58,11 +74,11 @@ const CalendarPage = () => {
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const {
-    data: children = [],
+    children = [],
     isLoading: childrenLoading,
     isError: childrenError,
     refetch: refetchChildren,
-  } = useChildren();
+  } = useCalendarChildren();
   const {
     data: sessions = [],
     isLoading: sessionsLoading,
@@ -82,6 +98,7 @@ const CalendarPage = () => {
   } = useCalendarTreatmentOccurrences(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
   const treatmentDataUnavailable =
     sessionsLoading || sessionsError || occurrencesLoading || occurrencesError;
+  const privateChildren = children.filter((child) => !child.isOrganizationChild);
 
   useEffect(() => {
     if (!authLoading && !user) navigate('/auth');
@@ -209,7 +226,8 @@ const CalendarPage = () => {
           type: 'recorded',
           time: format(sessionDate, 'HH:mm'),
           title: session.children?.name || 'מפגש תועד',
-          childId: session.child_id,
+            childId: session.child_id,
+            child: children.find((item) => item.id === session.child_id && !item.organizationId),
           linkedSession: session,
           color: 'bg-green-50 text-green-700 border-green-100',
           icon: Users,
@@ -224,7 +242,12 @@ const CalendarPage = () => {
       if (isSameDay(eventDate, date)) {
         const metadata = decodeCalendarEventMetadata(event.description);
         const linkedChild = metadata.childId
-          ? children.find((child) => child.id === metadata.childId)
+          ? children.find((child) =>
+              child.id === metadata.childId &&
+              (metadata.childType === "organization"
+                ? child.isOrganizationChild === true && child.organizationId === metadata.organizationId
+                : !child.organizationId),
+            )
           : undefined;
         const typeConfig: any = {
           family: { icon: Users, color: 'bg-purple-50 text-purple-700 border-purple-100' },
@@ -240,6 +263,8 @@ const CalendarPage = () => {
           title: event.title,
           childId: linkedChild?.id,
           child: linkedChild,
+          childAssociationType: metadata.childType,
+          childAssociationUnavailable: metadata.childType === "organization" && Boolean(metadata.childId && !linkedChild),
           participants: metadata.participants,
           note: metadata.note,
           durationMinutes: metadata.durationMinutes,
@@ -255,7 +280,7 @@ const CalendarPage = () => {
   };
 
   const filteredEventsForDate = (date: Date) => getEventsForDate(date).filter((event) => {
-    if (selectedChildId !== "all" && event.childId !== selectedChildId) return false;
+    if (selectedChildId !== "all" && childFilterKey(event) !== selectedChildId) return false;
     if (selectedStatus === "all") return true;
     if (selectedStatus === "missing") {
       return event.type === "scheduled" && isMissingDocumentationWarning(
@@ -422,7 +447,7 @@ const CalendarPage = () => {
           <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:w-auto">
             <div>
               <RecurringScheduleDialog
-                children={children}
+                children={privateChildren}
                 onSuccess={() => {
                   void refetchChildren();
                 }}
@@ -498,7 +523,25 @@ const CalendarPage = () => {
               data-testid="select-calendar-filter-child"
             >
               <option value="all">כל הילדים</option>
-              {children.map((child) => <option key={child.id} value={child.id}>{child.name}</option>)}
+              {children.some((child) => !child.isOrganizationChild) && (
+                <optgroup label="תיקים פרטיים">
+                  {children.filter((child) => !child.isOrganizationChild).map((child) => (
+                    <option key={`private:${child.id}`} value={`private:${child.id}`}>{child.name}</option>
+                  ))}
+                </optgroup>
+              )}
+              {children.some((child) => child.isOrganizationChild) && (
+                <optgroup label="ילדי הארגון">
+                  {children.filter((child) => child.isOrganizationChild).map((child) => (
+                    <option
+                      key={`organization:${child.organizationId}:${child.id}`}
+                      value={childCalendarKey(child)}
+                    >
+                      {child.name}{child.organizationName ? ` · ${child.organizationName}` : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
             </select>
             <label className="sr-only" htmlFor="calendar-filter-status">סינון לפי מצב</label>
             <select
@@ -532,8 +575,8 @@ const CalendarPage = () => {
          ) : childrenError ? (
            <Card className="border border-red-100 bg-red-50 shadow-none">
              <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-               <p className="font-bold text-red-700">לא הצלחנו לטעון את מערכת השעות.</p>
-               <p className="text-xs text-red-600">אפשר לנסות שוב בלי לשנות את הנתונים שכבר נשמרו.</p>
+               <p className="font-bold text-red-700">לא הצלחנו לטעון את הילדים או את מערכת השעות.</p>
+               <p className="text-xs text-red-600">ייתכן שהגישה לילדי הארגון השתנתה. אפשר לנסות שוב בלי לשנות נתונים.</p>
                <Button variant="outline" onClick={() => void refetchChildren()}>נסה שוב</Button>
              </CardContent>
            </Card>
@@ -598,44 +641,96 @@ const CalendarPage = () => {
                           </div>
                           <event.icon className="w-2.5 h-2.5 md:w-3 md:h-3 opacity-50" />
                         </div>
-                         {event.childId ? (
+                         {event.type !== "general" && event.childId && event.child ? (
                            <button
                              type="button"
                               className="min-h-11 text-right font-bold leading-5 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                              aria-label={`פתיחת תיק המטופל/ת ${event.title}`}
-                             onClick={() => navigate(`/child/${event.childId}`)}
+                             onClick={() => navigate(
+                               event.child.isOrganizationChild && event.child.organizationId
+                                 ? organizationChildPath(event.child.organizationId, event.child.id)
+                                 : `/child/${event.childId}`,
+                             )}
                               data-testid={`button-calendar-open-child-${event.childId}`}
                            >
-                             {event.title}
+                             {event.child.name}
                            </button>
                          ) : (
                            <div className="font-bold leading-tight">{event.title}</div>
-                  )}
+                         )}
                           {event.type === "general" && (
                             <div className="mt-1 space-y-1 text-[11px] text-current/80">
                               <p>משך: {event.durationMinutes || 45} דקות</p>
                               {event.participants?.length > 0 && <p>משתתפים: {event.participants.join(" · ")}</p>}
                               {event.note && <p className="whitespace-pre-wrap">{event.note}</p>}
+                              {event.child && (
+                                <div className="flex flex-wrap items-center gap-2 rounded-lg bg-white/70 px-2 py-1.5">
+                                  <span>משויך לתיק:</span>
+                                  <button
+                                    type="button"
+                                    className="min-h-11 font-bold underline-offset-2 hover:underline"
+                                    onClick={() => navigate(
+                                      event.child.isOrganizationChild && event.child.organizationId
+                                        ? organizationChildPath(event.child.organizationId, event.child.id)
+                                        : `/child/${event.child.id}`,
+                                    )}
+                                    data-testid={`button-calendar-associated-child-${event.child.id}`}
+                                  >
+                                    {event.child.name}
+                                  </button>
+                                  {event.child.isOrganizationChild && (
+                                    <span
+                                      className="rounded-full border border-violet-200 bg-violet-50 px-2 py-1 text-[10px] font-bold text-violet-800"
+                                      data-testid={`badge-calendar-organization-child-${event.child.id}`}
+                                    >
+                                      ילד/ה ארגוני/ת{event.child.organizationName ? ` · ${event.child.organizationName}` : ""}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              {event.childAssociationUnavailable && (
+                                <p
+                                  role="status"
+                                  className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-2 text-xs leading-5 text-amber-900"
+                                  data-testid={`status-calendar-org-child-unavailable-${event.eventId}`}
+                                >
+                                  השיוך לתיק ארגוני אינו זמין בהרשאות הנוכחיות. האירוע נשאר ביומן האישי; רעננו או פנו למנהל/ת הארגון.
+                                </p>
+                              )}
                               {event.childId && (
                                 <div className="mt-2 flex flex-wrap gap-1">
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="min-h-11 flex-1 gap-1 bg-white/80 px-2 text-xs"
-                                    onClick={() => navigate(`/child/${event.childId}?section=sessions`)}
-                                    data-testid={`button-calendar-goals-${event.childId}`}
-                                  >
-                                    <Target className="h-4 w-4" /> תיק ויעדים
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    className="min-h-11 flex-1 gap-1 bg-white/80 px-2 text-xs"
-                                    onClick={() => navigate(`/child/${event.childId}?section=iep_summaries`)}
-                                    data-testid={`button-calendar-documents-${event.childId}`}
-                                  >
-                                    <FileText className="h-4 w-4" /> תוכניות ו-DOCX
-                                  </Button>
+                                  {event.child?.isOrganizationChild && event.child.organizationId ? (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      className="min-h-11 w-full gap-1 bg-white/80 px-2 text-xs"
+                                      onClick={() => navigate(organizationChildPath(event.child.organizationId, event.child.id))}
+                                      data-testid={`button-calendar-organization-child-${event.child.id}`}
+                                    >
+                                      <Users className="h-4 w-4" /> פתיחת תיק ארגוני
+                                    </Button>
+                                  ) : (
+                                    <>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="min-h-11 flex-1 gap-1 bg-white/80 px-2 text-xs"
+                                        onClick={() => navigate(`/child/${event.childId}?section=sessions`)}
+                                        data-testid={`button-calendar-goals-${event.childId}`}
+                                      >
+                                        <Target className="h-4 w-4" /> תיק ויעדים
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        className="min-h-11 flex-1 gap-1 bg-white/80 px-2 text-xs"
+                                        onClick={() => navigate(`/child/${event.childId}?section=iep_summaries`)}
+                                        data-testid={`button-calendar-documents-${event.childId}`}
+                                      >
+                                        <FileText className="h-4 w-4" /> תוכניות ו-DOCX
+                                      </Button>
+                                    </>
+                                  )}
                                 </div>
                               )}
                               {event.eventRecord && (
@@ -880,7 +975,7 @@ const CalendarPage = () => {
                             {event.type === "scheduled" && event.scheduleIndex !== undefined && !event.historicalSnapshot && (
                               <div className="mt-1 flex items-center gap-1 border-t border-current/10 pt-1">
                                 <RecurringScheduleDialog
-                                  children={children}
+                                  children={privateChildren}
                                   child={event.child}
                                   scheduleIndex={event.scheduleIndex}
                                   onSuccess={() => void refetchChildren()}

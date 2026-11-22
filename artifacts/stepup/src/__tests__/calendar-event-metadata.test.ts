@@ -16,8 +16,24 @@ describe("calendar one-off event metadata", () => {
     expect(decodeCalendarEventMetadata(encoded)).toEqual({
       durationMinutes: 75,
       childId: "child-1",
+      childType: "private",
+      organizationId: null,
       participants: ["מחנכת", "הורה"],
       note: "לסכם התאמות",
+    });
+  });
+
+  it("round trips an organization child with its organization id", () => {
+    const encoded = encodeCalendarEventMetadata({
+      childId: "org-child-1",
+      childType: "organization",
+      organizationId: "organization-1",
+    });
+
+    expect(decodeCalendarEventMetadata(encoded)).toMatchObject({
+      childId: "org-child-1",
+      childType: "organization",
+      organizationId: "organization-1",
     });
   });
 
@@ -25,8 +41,25 @@ describe("calendar one-off event metadata", () => {
     expect(decodeCalendarEventMetadata("הערת אירוע ישנה")).toEqual({
       durationMinutes: 45,
       childId: null,
+      childType: null,
+      organizationId: null,
       participants: [],
       note: "הערת אירוע ישנה",
+    });
+  });
+
+  it("treats associations saved before the organization discriminator as private", () => {
+    const legacy = "__STEPUP_CALENDAR_EVENT_V1__:" + JSON.stringify({
+      durationMinutes: 45,
+      childId: "private-child-1",
+      participants: [],
+      note: "",
+    });
+
+    expect(decodeCalendarEventMetadata(legacy)).toMatchObject({
+      childId: "private-child-1",
+      childType: "private",
+      organizationId: null,
     });
   });
 

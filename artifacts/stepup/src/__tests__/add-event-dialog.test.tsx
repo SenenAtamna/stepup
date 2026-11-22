@@ -196,7 +196,7 @@ describe("AddEventDialog conflict confirmation", () => {
       target: { value: "60" },
     });
     fireEvent.change(screen.getByTestId("select-calendar-event-child"), {
-      target: { value: "child-1" },
+      target: { value: "private:child-1" },
     });
     fireEvent.change(screen.getByTestId("input-calendar-event-participants"), {
       target: { value: "מחנכת, הורה" },
@@ -210,8 +210,43 @@ describe("AddEventDialog conflict confirmation", () => {
     expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toEqual({
       durationMinutes: 60,
       childId: "child-1",
+      childType: "private",
+      organizationId: null,
       participants: ["מחנכת", "הורה"],
       note: "מעקב קצר",
+    });
+  });
+
+  it("allows associating an organization child returned by the authorized workspace", async () => {
+    const child = Object.assign(new Child({
+      id: "org-child-1",
+      name: "ת.מ.",
+      therapist_id: "",
+      organization_id: "org-1",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן שקד",
+    });
+    render(<AddEventDialog onSuccess={vi.fn()} children={[child]} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "פגישת צוות עבור תלמידה" },
+    });
+    const childSelect = screen.getByTestId("select-calendar-event-child");
+    expect(within(childSelect).getByRole("option", { name: "ת.מ. · גן שקד" })).toBeTruthy();
+    fireEvent.change(childSelect, {
+      target: { value: "organization:org-1:org-child-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(testState.insertedEvents).toHaveLength(1));
+    expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toMatchObject({
+      childId: "org-child-1",
+      childType: "organization",
+      organizationId: "org-1",
     });
   });
 

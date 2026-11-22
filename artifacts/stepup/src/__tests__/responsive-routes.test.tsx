@@ -19,7 +19,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
  * Responsive checks must be repeatable and must never depend on production
  * accounts, RLS policies, or live clinical data.
  */
-const { fixture, organizationContext, profileReports, wizardProps } = vi.hoisted(() => ({
+const { fixture, organizationContext, profileReports, wizardProps, calendarFixture } = vi.hoisted(() => ({
   fixture: {
     role: "therapist" as "therapist" | "admin",
     organizationState: "unconnected" as "unconnected" | "pending" | "connected" | "manager",
@@ -37,6 +37,10 @@ const { fixture, organizationContext, profileReports, wizardProps } = vi.hoisted
   },
   profileReports: { current: [] as any[] },
   wizardProps: { current: null as any },
+  calendarFixture: {
+    organizationChildren: [] as any[],
+    events: [] as any[],
+  },
 }));
 
 vi.mock("@/components/AuthProvider", () => ({
@@ -152,6 +156,16 @@ vi.mock("@/hooks/use-children", () => ({
   }),
 }));
 
+vi.mock("@/hooks/use-calendar-children", () => ({
+  useCalendarChildren: () => ({
+    children: [child, ...calendarFixture.organizationChildren],
+    isLoading: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+}));
+
 vi.mock("@/hooks/use-sessions", () => ({
   useRecentSessions: () => ({ data: [] }),
   useTherapistSessions: () => ({ data: [] }),
@@ -182,7 +196,7 @@ vi.mock("@/hooks/use-system-settings", () => ({
 }));
 
 vi.mock("@/hooks/use-calendar-events", () => ({
-  useCalendarEvents: () => ({ data: [], isError: false, refetch: vi.fn() }),
+  useCalendarEvents: () => ({ data: calendarFixture.events, isError: false, refetch: vi.fn() }),
   useCalendarTreatmentOccurrences: () => ({
     data: [],
     isLoading: false,
@@ -418,6 +432,7 @@ import AdminLayout from "@/components/AdminLayout";
 import SessionDialog from "@/components/SessionDialog";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { encodeCalendarEventMetadata } from "@/lib/calendar-event-metadata";
 
 const VIEWPORTS = [
   { name: "small phone", width: 360 },
@@ -549,6 +564,8 @@ beforeEach(() => {
     },
   ];
   wizardProps.current = null;
+  calendarFixture.organizationChildren = [];
+  calendarFixture.events = [];
   child.yearlyGoals = [];
   setViewport(390);
 });
@@ -558,6 +575,45 @@ afterEach(() => {
 });
 
 describe("authenticated therapist routes at responsive viewports", () => {
+  it("shows an organization-child badge and filters its linked calendar event distinctly", () => {
+    setViewport(390);
+    const organizationChild = Object.assign(new Child({
+      id: "responsive-org-child",
+      name: "ת.מ.",
+      age: 5,
+      therapist_id: "",
+      organization_id: "responsive-org",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן בדיקה",
+    });
+    calendarFixture.organizationChildren = [organizationChild];
+    calendarFixture.events = [{
+      id: "org-event-1",
+      therapist_id: therapist.id,
+      title: "ישיבת צוות",
+      type: "staff",
+      date: new Date().toISOString(),
+      description: encodeCalendarEventMetadata({
+        childId: organizationChild.id,
+        childType: "organization",
+        organizationId: organizationChild.organizationId,
+      }),
+    }];
+
+    renderRoute("/calendar", "/calendar", <CalendarPage />);
+
+    expect(screen.getByTestId("badge-calendar-organization-child-responsive-org-child")).toBeTruthy();
+    expect(screen.getByText(/ילד\/ה ארגוני\/ת · גן בדיקה/)).toBeTruthy();
+    const childFilter = screen.getByTestId("select-calendar-filter-child") as HTMLSelectElement;
+    expect(within(childFilter).getByRole("option", { name: "ת.מ. · גן בדיקה" })).toBeTruthy();
+    fireEvent.change(childFilter, { target: { value: "organization:responsive-org:responsive-org-child" } });
+    expect(screen.getByTestId("badge-calendar-organization-child-responsive-org-child")).toBeTruthy();
+  });
+
   it("keeps optional therapist details collapsed and lets the therapist open them", () => {
     setViewport(390);
     const therapistWithoutProfession = new Therapist({

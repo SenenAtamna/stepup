@@ -1631,6 +1631,99 @@ router.put("/school-clinic/children/:childId/educational-setting", async (req, r
   }
 });
 
+router.get("/school-clinic/calendar-children", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const organizationId =
+      typeof req.query.organization_id === "string" ? req.query.organization_id.trim() : "";
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(organizationId)) {
+      res.status(400).json({ error: "נדרש מזהה ארגון תקין" });
+      return;
+    }
+
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "יש להתחבר כדי לטעון ילדים מהארגון" });
+      return;
+    }
+    const { caller, admin } = clients(authHeader);
+    const { data: { user }, error: userError } = await caller.auth.getUser();
+    if (userError || !user) {
+      res.status(401).json({ error: "ההתחברות אינה תקפה" });
+      return;
+    }
+
+    const [{ data: profile, error: profileError }, { data: organization, error: organizationError }] =
+      await Promise.all([
+        admin.from("profiles").select("is_admin, organization_id, organization_role").eq("id", user.id).maybeSingle(),
+        admin.from("organizations").select("id, name").eq("id", organizationId).maybeSingle(),
+      ]);
+    if (profileError) throw profileError;
+    if (organizationError) throw organizationError;
+    if (!profile || !organization) {
+      res.status(404).json({ error: "הארגון או הפרופיל לא נמצאו" });
+      return;
+    }
+
+    const isAdmin = profile.is_admin === true;
+    let isManager = isAdmin;
+    if (!isAdmin) {
+      const { data: membership, error: membershipError } = await admin
+        .from("organization_memberships")
+        .select("organization_role")
+        .eq("user_id", user.id)
+        .eq("organization_id", organizationId)
+        .eq("status", "approved")
+        .maybeSingle();
+      if (membershipError) throw membershipError;
+      if (!membership) {
+        const isLegacyManager =
+          profile.organization_id === organizationId &&
+          profile.organization_role === "manager";
+        if (!isLegacyManager) {
+          res.status(403).json({ error: "אין לך חברות פעילה בארגון שנבחר" });
+          return;
+        }
+        isManager = true;
+      } else {
+        isManager = membership.organization_role === "manager";
+      }
+    }
+
+    const { data: children, error: childrenError } = await admin
+      .from("school_clinic_children")
+      .select("id, name, age")
+      .eq("organization_id", organizationId)
+      .order("name", { ascending: true });
+    if (childrenError) throw childrenError;
+
+    let visibleChildren = children || [];
+    if (!isManager && visibleChildren.length > 0) {
+      const { data: assignments, error: assignmentsError } = await admin
+        .from("school_clinic_child_assignments")
+        .select("child_id")
+        .eq("organization_id", organizationId)
+        .eq("therapist_id", user.id)
+        .eq("status", "פעילה");
+      if (assignmentsError) throw assignmentsError;
+      const assignedChildIds = new Set((assignments || []).map((assignment) => assignment.child_id));
+      visibleChildren = visibleChildren.filter((child) => assignedChildIds.has(child.id));
+    }
+
+    res.json({
+      organization: { id: organization.id, name: organization.name },
+      children: visibleChildren,
+    });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    console.error("[school-clinic] calendar children read failed", error);
+    res.status(500).json({ error: "לא ניתן לטעון את הילדים מהארגון" });
+  }
+});
+
 router.get("/school-clinic/workspace", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
