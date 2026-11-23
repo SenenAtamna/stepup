@@ -84,6 +84,8 @@ export async function buildPrivateSharedPlanDocx(input: {
   content: PlanDocumentContent;
   contributors: Array<{ name: string; profession?: string | null }>;
   teamMembers: Array<{ id: string; name: string }>;
+  reviewer?: { name: string; profession?: string | null } | null;
+  reviewNote?: string | null;
 }) {
   const schema = organizationPlanSchemas[TYPE_TO_SCHEMA[input.planType]];
   const content = input.content;
@@ -105,6 +107,18 @@ export async function buildPrivateSharedPlanDocx(input: {
       safeText(person.name) || "איש/אשת צוות",
     ])),
   ];
+
+  if (input.status === "approved" || input.status === "returned") {
+    const approved = input.status === "approved";
+    children.push(paragraph("בדיקה", true));
+    children.push(grid([
+      ["החלטת בדיקה", approved ? "אושרה" : "הוחזרה לתיקון"],
+      ["שם הבודק/ת", safeText(input.reviewer?.name) || "לא צוין"],
+      ["מקצוע הבודק/ת", safeText(input.reviewer?.profession) || "לא צוין"],
+    ]));
+    const reviewNote = safeText(input.reviewNote);
+    if (!approved && reviewNote) children.push(paragraph(`הערה לתיקון: ${reviewNote}`));
+  }
 
   for (const section of sections) {
     children.push(paragraph(section.section_title, true));

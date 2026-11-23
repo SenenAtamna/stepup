@@ -447,12 +447,18 @@ router.get("/private-plans/:planId/docx", async (req, res) => {
     ]);
     const contributorIds = [...new Set((contributionRows ?? []).map((row: any) => row.contributor_id))];
     const teamIds = [...new Set([access.child.therapist_id, ...(acceptedTeam ?? []).map((row: any) => row.collaborator_id)])];
-    const profileIds = [...new Set([...contributorIds, ...teamIds])];
+    const shouldIncludeReview = ["approved", "returned"].includes(plan.status) && Boolean(plan.reviewed_by);
+    const profileIds = [...new Set([
+      ...contributorIds,
+      ...teamIds,
+      ...(shouldIncludeReview ? [plan.reviewed_by] : []),
+    ])];
     const { data: profiles } = profileIds.length
       ? await auth.admin.from("profiles").select("id, full_name, profession").in("id", profileIds)
       : { data: [] };
     const profileMap = new Map((profiles ?? []).map((profile: any) => [profile.id, profile]));
     const contributors = contributorIds.map((id) => profileMap.get(id)).filter(Boolean);
+    const reviewer: any = shouldIncludeReview ? profileMap.get(plan.reviewed_by) : null;
     const buffer = await buildPrivateSharedPlanDocx({
       planType: plan.plan_type,
       childName: access.child.name,
@@ -466,6 +472,11 @@ router.get("/private-plans/:planId/docx", async (req, res) => {
         name: profile.full_name ?? "איש/אשת צוות",
         profession: profile.profession,
       })),
+      reviewer: reviewer ? {
+        name: reviewer.full_name ?? "איש/אשת צוות",
+        profession: reviewer.profession,
+      } : null,
+      reviewNote: plan.review_note,
       teamMembers: teamIds.map((id) => {
         const profile: any = profileMap.get(id);
         return { id, name: profile?.full_name ?? profile?.profession ?? "איש/אשת צוות" };

@@ -417,6 +417,12 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(initialDraft.response.status).toBe(200);
     const planId = String(initialDraft.payload.plan?.id);
     expect(planId).toMatch(/^[0-9a-f-]{36}$/i);
+    const draftExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
+    expect(draftExport.status).toBe(200);
+    const draftXml = extractDocxDocumentXml(Buffer.from(await draftExport.arrayBuffer()));
+    expect(draftXml).not.toContain("החלטת בדיקה");
+    expect(draftXml).not.toContain("אושרה");
+    expect(draftXml).not.toContain("משתמש בדיקה reviewer");
 
     const viewerCannotEdit = await savePlan(viewer, {
       childId: child.id,
@@ -482,6 +488,12 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     });
     expect(submittedTahi.response.status).toBe(200);
     expect(submittedTahi.payload.plan?.status).toBe("submitted");
+    const submittedExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
+    expect(submittedExport.status).toBe(200);
+    const submittedXml = extractDocxDocumentXml(Buffer.from(await submittedExport.arrayBuffer()));
+    expect(submittedXml).not.toContain("החלטת בדיקה");
+    expect(submittedXml).not.toContain("אושרה");
+    expect(submittedXml).not.toContain("משתמש בדיקה reviewer");
 
     const ownerCannotApprove = await apiJson(owner, `/private-plans/${planId}/review`, { decision: "approve", note: "" });
     expect(ownerCannotApprove.response.status).toBe(403);
@@ -494,6 +506,14 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(returned.response.status).toBe(200);
     expect(returned.payload.plan?.status).toBe("returned");
     expect(returned.payload.plan?.review_note).toContain("מקור תיעוד");
+    const returnedExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
+    expect(returnedExport.status).toBe(200);
+    const returnedXml = extractDocxDocumentXml(Buffer.from(await returnedExport.arrayBuffer()));
+    expect(returnedXml).toContain("הוחזרה לתיקון");
+    expect(returnedXml).toContain("משתמש בדיקה reviewer");
+    expect(returnedXml).toContain("פסיכולוגיה");
+    expect(returnedXml).toContain("הערה לתיקון");
+    expect(returnedXml).toContain("מקור תיעוד");
 
     const reSubmitted = await savePlan(teacher, {
       childId: child.id,
@@ -531,6 +551,10 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(documentXml).toContain("2025-2026");
     expect(documentXml).toContain(getEducationalSetting("mainstream_personal_eligibility")!.label);
     expect(documentXml).toContain("משתמש בדיקה teacher");
+    expect(documentXml).toContain("אושרה");
+    expect(documentXml).toContain("משתמש בדיקה reviewer");
+    expect(documentXml).toContain("פסיכולוגיה");
+    expect(documentXml).not.toContain("מקור תיעוד");
     expect(documentXml).not.toContain(otherChildren[0].name);
     expect(documentXml).toContain("<w:rtl");
 
