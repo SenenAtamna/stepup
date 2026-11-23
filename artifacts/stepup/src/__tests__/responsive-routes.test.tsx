@@ -38,8 +38,10 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
   profileReports: { current: [] as any[] },
   wizardProps: { current: null as any },
   calendarFixture: {
+    privateChildren: [] as any[],
     organizationChildren: [] as any[],
     events: [] as any[],
+    sessions: [] as any[],
   },
 }));
 
@@ -158,7 +160,7 @@ vi.mock("@/hooks/use-children", () => ({
 
 vi.mock("@/hooks/use-calendar-children", () => ({
   useCalendarChildren: () => ({
-    children: [child, ...calendarFixture.organizationChildren],
+    children: [child, ...calendarFixture.privateChildren, ...calendarFixture.organizationChildren],
     isLoading: false,
     isError: false,
     error: null,
@@ -168,7 +170,7 @@ vi.mock("@/hooks/use-calendar-children", () => ({
 
 vi.mock("@/hooks/use-sessions", () => ({
   useRecentSessions: () => ({ data: [] }),
-  useTherapistSessions: () => ({ data: [] }),
+  useTherapistSessions: () => ({ data: calendarFixture.sessions }),
   useChildSessions: () => ({ data: [] }),
 }));
 
@@ -571,8 +573,10 @@ beforeEach(() => {
     },
   ];
   wizardProps.current = null;
+  calendarFixture.privateChildren = [];
   calendarFixture.organizationChildren = [];
   calendarFixture.events = [];
+  calendarFixture.sessions = [];
   child.therapistId = therapist.id;
   child.yearlyGoals = [];
   setViewport(390);
@@ -620,6 +624,132 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(within(childFilter).getByRole("option", { name: "ת.מ. · גן בדיקה" })).toBeTruthy();
     fireEvent.change(childFilter, { target: { value: "organization:responsive-org:responsive-org-child" } });
     expect(screen.getByTestId("badge-calendar-organization-child-responsive-org-child")).toBeTruthy();
+  });
+
+  it("filters every calendar event by an authorized child and restores all events with one action", () => {
+    setViewport(390);
+    const now = new Date();
+    const otherPrivateChild = new Child({
+      id: "responsive-authorized-other-child",
+      name: "ילד/ה מורשה נוסף/ת",
+      age: 6,
+      therapist_id: therapist.id,
+      created_at: now.toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    });
+    const authorizedOrganizationChild = Object.assign(new Child({
+      id: "responsive-authorized-org-child",
+      name: "תיק ארגוני מורשה",
+      age: 5,
+      therapist_id: "",
+      organization_id: "responsive-org",
+      created_at: now.toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן בדיקה",
+    });
+    calendarFixture.privateChildren = [otherPrivateChild];
+    calendarFixture.organizationChildren = [authorizedOrganizationChild];
+    calendarFixture.sessions = [
+      {
+        id: "calendar-filter-session-current",
+        child_id: child.id,
+        date: now.toISOString(),
+        children: { name: child.name },
+        calendar_occurrence_id: null,
+      },
+      {
+        id: "calendar-filter-session-other",
+        child_id: otherPrivateChild.id,
+        date: now.toISOString(),
+        children: { name: otherPrivateChild.name },
+        calendar_occurrence_id: null,
+      },
+      {
+        id: "calendar-filter-session-org",
+        child_id: authorizedOrganizationChild.id,
+        date: now.toISOString(),
+        children: { name: authorizedOrganizationChild.name },
+        calendar_occurrence_id: null,
+      },
+    ];
+    calendarFixture.events = [
+      {
+        id: "calendar-filter-unassigned-event",
+        therapist_id: therapist.id,
+        title: "אירוע כללי ללא שיוך",
+        type: "staff",
+        date: now.toISOString(),
+        description: null,
+      },
+      {
+        id: "calendar-filter-org-event",
+        therapist_id: therapist.id,
+        title: "פגישת צוות לילד הארגוני",
+        type: "staff",
+        date: now.toISOString(),
+        description: encodeCalendarEventMetadata({
+          childId: authorizedOrganizationChild.id,
+          childType: "organization",
+          organizationId: authorizedOrganizationChild.organizationId,
+        }),
+      },
+      {
+        id: "calendar-filter-unknown-org-event",
+        therapist_id: therapist.id,
+        title: "אירוע מתיק שאינו מורשה",
+        type: "staff",
+        date: now.toISOString(),
+        description: encodeCalendarEventMetadata({
+          childId: "unauthorized-org-child",
+          childType: "organization",
+          organizationId: "unauthorized-org",
+        }),
+      },
+    ];
+
+    renderRoute("/calendar", "/calendar", <CalendarPage />);
+
+    const childFilter = screen.getByTestId("select-calendar-filter-child") as HTMLSelectElement;
+    expect(within(childFilter).getByRole("option", { name: "כל המפגשים" })).toBeTruthy();
+    expect(within(childFilter).getByRole("option", { name: "תיק ארגוני מורשה · גן בדיקה" })).toBeTruthy();
+    expect(within(childFilter).queryByRole("option", { name: "ילד לא מורשה" })).toBeNull();
+    expect(screen.getAllByTestId(`button-calendar-open-child-${child.id}`).length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId(`button-calendar-open-child-${otherPrivateChild.id}`).length).toBeGreaterThan(0);
+    expect(screen.getByText("אירוע כללי ללא שיוך")).toBeTruthy();
+    expect(screen.getByText("פגישת צוות לילד הארגוני")).toBeTruthy();
+
+    fireEvent.change(childFilter, { target: { value: `private:${child.id}` } });
+    const activeFilterStatus = screen.getByTestId("status-calendar-child-filter-active");
+    expect(activeFilterStatus.textContent).toContain(child.name);
+    expect(activeFilterStatus.getAttribute("dir")).toBe("rtl");
+    expect(activeFilterStatus.className).toContain("sm:flex-row");
+    expect(screen.getByTestId("button-calendar-clear-child-filter").className).toContain("min-h-11");
+    expect(screen.getAllByTestId(`button-calendar-open-child-${child.id}`).length).toBeGreaterThan(0);
+    expect(screen.queryAllByTestId(`button-calendar-open-child-${otherPrivateChild.id}`)).toHaveLength(0);
+    expect(screen.queryByText("אירוע כללי ללא שיוך")).toBeNull();
+    expect(screen.queryByText("פגישת צוות לילד הארגוני")).toBeNull();
+    expect(screen.queryByText("אירוע מתיק שאינו מורשה")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("button-calendar-clear-child-filter"));
+    expect(childFilter.value).toBe("all");
+    expect(screen.queryByTestId("status-calendar-child-filter-active")).toBeNull();
+    expect(screen.getAllByTestId(`button-calendar-open-child-${otherPrivateChild.id}`).length).toBeGreaterThan(0);
+    expect(screen.getByText("אירוע כללי ללא שיוך")).toBeTruthy();
+
+    fireEvent.change(childFilter, {
+      target: { value: "organization:responsive-org:responsive-authorized-org-child" },
+    });
+    expect(screen.getByTestId("status-calendar-child-filter-active").textContent)
+      .toContain("ילד/ה ארגוני/ת · גן בדיקה");
+    expect(screen.getByText("פגישת צוות לילד הארגוני")).toBeTruthy();
+    expect(screen.getByTestId(`button-calendar-open-child-${authorizedOrganizationChild.id}`)).toBeTruthy();
+    expect(screen.queryAllByTestId(`button-calendar-open-child-${child.id}`)).toHaveLength(0);
+    expect(screen.queryByText("אירוע כללי ללא שיוך")).toBeNull();
+    expect(screen.queryByText("אירוע מתיק שאינו מורשה")).toBeNull();
   });
 
   it("opens a linked organization meeting's session form route with the meeting time", async () => {

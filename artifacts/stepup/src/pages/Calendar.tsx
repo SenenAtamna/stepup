@@ -127,6 +127,16 @@ const CalendarPage = () => {
   const treatmentDataUnavailable =
     sessionsLoading || sessionsError || occurrencesLoading || occurrencesError;
   const privateChildren = children.filter((child) => !child.isOrganizationChild);
+  const selectedChild = selectedChildId === "all"
+    ? null
+    : children.find((child) => childCalendarKey(child) === selectedChildId) ?? null;
+
+  useEffect(() => {
+    if (selectedChildId === "all" || childrenLoading) return;
+    if (!children.some((child) => childCalendarKey(child) === selectedChildId)) {
+      setSelectedChildId("all");
+    }
+  }, [children, childrenLoading, selectedChildId]);
 
   useEffect(() => {
     if (calendarEventLaunchHandled.current || searchParams.get("calendarAction") !== "add") return;
@@ -292,8 +302,8 @@ const CalendarPage = () => {
           type: 'recorded',
           time: format(sessionDate, 'HH:mm'),
           title: session.children?.name || 'מפגש תועד',
-            childId: session.child_id,
-            child: children.find((item) => item.id === session.child_id && !item.organizationId),
+          childId: session.child_id,
+          child: children.find((item) => item.id === session.child_id),
           linkedSession: session,
           color: 'bg-green-50 text-green-700 border-green-100',
           icon: Users,
@@ -358,6 +368,7 @@ const CalendarPage = () => {
   };
 
   const filteredEventsForDate = (date: Date) => getEventsForDate(date).filter((event) => {
+    if (selectedChildId !== "all" && !selectedChild) return false;
     if (selectedChildId !== "all" && childFilterKey(event) !== selectedChildId) return false;
     if (selectedStatus === "all") return true;
     if (selectedStatus === "missing") {
@@ -632,9 +643,9 @@ const CalendarPage = () => {
               className="h-11 min-w-0 rounded-md border border-input bg-background px-2 text-base md:text-sm"
               data-testid="select-calendar-filter-child"
             >
-              <option value="all">כל הילדים</option>
+              <option value="all">כל המפגשים</option>
               {children.some((child) => !child.isOrganizationChild) && (
-                <optgroup label="תיקים פרטיים">
+                <optgroup label="תיקים פרטיים ומשותפים">
                   {children.filter((child) => !child.isOrganizationChild).map((child) => (
                     <option key={`private:${child.id}`} value={`private:${child.id}`}>{child.name}</option>
                   ))}
@@ -672,6 +683,33 @@ const CalendarPage = () => {
             </select>
           </div>
         </section>
+        {selectedChild && (
+          <div
+            className="flex flex-col gap-2 rounded-xl border border-primary/20 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between"
+            dir="rtl"
+            role="status"
+            aria-live="polite"
+            data-testid="status-calendar-child-filter-active"
+          >
+            <p className="min-w-0 text-sm font-semibold text-slate-800">
+              מוצגים מפגשים של {selectedChild.name}
+              {selectedChild.isOrganizationChild && (
+                <span className="mr-2 rounded-full bg-violet-100 px-2 py-1 text-xs font-bold text-violet-800">
+                  ילד/ה ארגוני/ת{selectedChild.organizationName ? ` · ${selectedChild.organizationName}` : ""}
+                </span>
+              )}
+            </p>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 shrink-0 bg-white"
+              onClick={() => setSelectedChildId("all")}
+              data-testid="button-calendar-clear-child-filter"
+            >
+              הצג את כל המפגשים
+            </Button>
+          </div>
+        )}
 
          {childrenLoading ? (
             <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" aria-label="טוען מערכת שעות">
@@ -1145,7 +1183,20 @@ const CalendarPage = () => {
                               )}
                             </div>
                          )}
-                          {event.childId && event.type !== "general" && (
+                          {event.childId && event.type !== "general" && event.child?.isOrganizationChild && event.child.organizationId && (
+                            <div className="mt-2 border-t border-current/10 pt-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="min-h-11 w-full gap-1 bg-white/80 px-1 text-xs"
+                                onClick={() => navigate(organizationChildPath(event.child.organizationId, event.child.id))}
+                                data-testid={`button-calendar-organization-child-${event.child.id}`}
+                              >
+                                <Users className="h-4 w-4" /> פתיחת תיק ארגוני
+                              </Button>
+                            </div>
+                          )}
+                          {event.childId && event.type !== "general" && !event.child?.isOrganizationChild && (
                             <div className="mt-2 grid grid-cols-2 gap-1 border-t border-current/10 pt-2">
                               <Button
                                 type="button"
