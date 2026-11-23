@@ -79,7 +79,7 @@ function App() {
     <label>תפקיד בדיקה <select value={actor} onChange={(event) => setActor(event.target.value)}>
       <option value="teacher">גננת</option><option value="therapist">מרפאה בעיסוק</option><option value="manager">מנהלת</option>
     </select></label>
-    <EcologicalPanel key={actor} organizationId="fixture" childId="fixture-child" transport={transport} logoSrc="/favicon.svg" />
+    <EcologicalPanel key={actor} organizationId="fixture" childId="fixture-child" transport={transport} logoSrc="/favicon.png" />
   </main>;
 }
 createRoot(document.getElementById("root")!).render(<App />);

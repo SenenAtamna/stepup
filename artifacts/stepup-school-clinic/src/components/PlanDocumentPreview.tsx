@@ -88,7 +88,7 @@ export function PlanDocumentPreview({
       </div>
       <article className="plan-preview-paper">
         <header className="plan-preview-document-header">
-          <img src="/favicon.svg" alt="StepUp" />
+          <img src="/favicon.png?v=stepup-heart-v2" alt="StepUp" />
           <span>StepUp</span>
         </header>
         {type === "tachi_inclusion_plan" && <aside role="note" data-testid="tachi-preview-privacy-notice" dir="rtl" className="plan-preview-note">

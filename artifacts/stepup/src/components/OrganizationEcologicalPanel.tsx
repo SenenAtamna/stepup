@@ -59,7 +59,7 @@ export function OrganizationEcologicalPanel({ organizationId, childId }: { organ
   const transport = useMemo(() => createStepUpEcoTransport(organizationId, childId), [organizationId, childId]);
   return <div className="space-y-3">
     <ClinicalWorkDisclaimer />
-    <EcologicalPanel userId={user?.id} organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.svg`}
+    <EcologicalPanel userId={user?.id} organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.png`}
       guardBridge={(guard) => <EcologicalLeaveGuard guard={guard} />} />
   </div>;
 }

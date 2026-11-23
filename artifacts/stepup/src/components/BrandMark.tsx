@@ -11,7 +11,7 @@ type BrandMarkProps = {
 export function BrandMark({ className = "h-8 w-8" }: BrandMarkProps) {
   return (
     <img
-      src="/favicon.svg"
+      src="/favicon.png?v=stepup-heart-v2"
       alt=""
       aria-hidden="true"
       className={className}

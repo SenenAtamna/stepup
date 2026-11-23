@@ -81,7 +81,7 @@ export default function ManagerOrganizationDashboard({ organization, isSystemAdm
         <div className="relative flex flex-col gap-5 p-5 sm:p-7 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex items-start gap-4">
             <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#f4efe6] p-2.5 shadow-inner">
-              <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="StepUp" className="h-full w-full" />
+              <img src={`${import.meta.env.BASE_URL}favicon.png`} alt="StepUp" className="h-full w-full" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">

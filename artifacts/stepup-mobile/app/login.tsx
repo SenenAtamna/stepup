@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   Platform,
   Pressable,
   StyleSheet,
@@ -55,7 +56,11 @@ export default function LoginScreen() {
     >
         <View style={s.topSection}>
           <View style={s.logoContainer}>
-            <Ionicons name="footsteps" size={36} color={colors.primary} />
+            <Image
+              source={require('../assets/images/icon.png')}
+              accessibilityLabel="לוגו STEPUP"
+              style={s.logoImage}
+            />
           </View>
           <Text style={s.title}>StepUp</Text>
           <Text style={s.subtitle}>פלטפורמת ניהול טיפולים</Text>
@@ -159,13 +164,15 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     logoContainer: {
       width: 72,
       height: 72,
-      borderRadius: 36,
-      backgroundColor: colors.card,
+      borderRadius: 18,
       justifyContent: 'center',
       alignItems: 'center',
       marginBottom: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
+    },
+    logoImage: {
+      width: '100%',
+      height: '100%',
+      borderRadius: 18,
     },
     title: {
       fontSize: 32,

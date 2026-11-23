@@ -59,5 +59,5 @@ export function createClinicEcoTransport(organizationId: string, childId: string
 export function EcologicalPanelMount({ organizationId, childId }: { organizationId: string; childId: string }) {
   const transport = useMemo(() => createClinicEcoTransport(organizationId, childId), [organizationId, childId]);
   // StepUp brand mark is served by the main StepUp app at the site root.
-  return <div style={{ marginTop: 18 }}><EcologicalPanel organizationId={organizationId} childId={childId} transport={transport} logoSrc="/favicon.svg" /></div>;
+  return <div style={{ marginTop: 18 }}><EcologicalPanel organizationId={organizationId} childId={childId} transport={transport} logoSrc="/favicon.png" /></div>;
 }

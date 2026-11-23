@@ -1,5 +1,6 @@
 <svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="StepUp">
-  <rect width="512" height="512" rx="112" fill="#0F172A"/>
-  <path d="M256 430C256 430 64 320 64 184C64 113 121 72 176 72C213 72 241 93 256 121C271 93 299 72 336 72C391 72 448 113 448 184C448 320 256 430 256 430Z" stroke="#F8FAFC" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M80 256H164L194 176L248 336L280 256H432" stroke="#60A5FA" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="512" height="512" fill="#0F172A"/>
+  <path d="M65 244C56 224 53 201 57 178C66 113 116 63 177 63C213 63 240 84 256 124C272 84 300 63 336 63C400 63 449 113 455 178C457 195 454 213 449 230" stroke="#F8FAFC" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M84 284C121 345 183 402 256 441C326 402 390 345 425 270" stroke="#F8FAFC" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M74 257H169L193 169L242 339L272 258H438" stroke="#60A5FA" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
