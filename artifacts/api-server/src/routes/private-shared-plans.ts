@@ -135,7 +135,7 @@ router.get("/private-plans/access", async (req, res) => {
     const access = await childAccess(auth, childId);
     if (!access?.owner) return res.status(404).json({ error: "תיק הילד/ה לא נמצא." });
     const { data: rows, error } = await auth.admin.from("private_child_plan_access")
-      .select("id, collaborator_id, permission, can_review, status, created_at, accepted_at, revoked_at")
+      .select("id, collaborator_id, permission, can_review, status, created_at, accepted_at, declined_at, revoked_at")
       .eq("child_id", childId).order("created_at", { ascending: false });
     if (error) throw error;
     const ids = (rows ?? []).map((row: any) => row.collaborator_id);
@@ -229,6 +229,17 @@ router.post("/private-plans/invitations/:accessId/accept", async (req, res) => {
   });
   if (error || data !== true) return res.status(404).json({ error: "ההזמנה אינה זמינה או שכבר טופלה." });
   return res.json({ accepted: true });
+});
+
+router.post("/private-plans/invitations/:accessId/decline", async (req, res) => {
+  const auth = await authenticate(req);
+  if (!auth) return res.status(401).json({ error: "יש להתחבר מחדש." });
+  if (!uuidPattern.test(req.params.accessId)) return res.status(400).json({ error: "מזהה הזמנה אינו תקין." });
+  const { data, error } = await auth.caller.rpc("decline_private_child_plan_invitation", {
+    p_access_id: req.params.accessId,
+  });
+  if (error || data !== true) return res.status(404).json({ error: "ההזמנה אינה זמינה או שכבר טופלה." });
+  return res.json({ declined: true });
 });
 
 router.get("/private-plans/shared", async (req, res) => {

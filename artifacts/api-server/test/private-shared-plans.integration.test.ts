@@ -365,6 +365,41 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(pendingInvites.payload.shares).toHaveLength(1);
     expect(pendingInvites.payload.shares[0].status).toBe("pending");
 
+    const ownerCannotDecline = await apiJson(owner, `/private-plans/invitations/${pendingInvites.payload.shares[0].id}/decline`, {});
+    expect(ownerCannotDecline.response.status).toBe(404);
+    const declined = await apiJson<{ declined: boolean; emailSent?: boolean }>(
+      pending,
+      `/private-plans/invitations/${pendingInvites.payload.shares[0].id}/decline`,
+      {},
+    );
+    expect(declined.response.status).toBe(200);
+    expect(declined.payload).toEqual({ declined: true });
+    const noLongerShared = await apiJson<{ shares: Array<{ id: string }> }>(pending, "/private-plans/shared", undefined, "GET");
+    expect(noLongerShared.response.status).toBe(200);
+    expect(noLongerShared.payload.shares).toHaveLength(0);
+    const ownerAccessAfterDecline = await apiJson<{
+      access: Array<{ id: string; status: string; declined_at: string | null }>;
+    }>(owner, `/private-plans/access?childId=${child.id}`, undefined, "GET");
+    const declinedAccess = ownerAccessAfterDecline.payload.access.find((row) => row.id === pendingInvites.payload.shares[0].id);
+    expect(declinedAccess?.status).toBe("declined");
+    expect(declinedAccess?.declined_at).toBeTruthy();
+    const repeatedDecline = await apiJson(
+      pending,
+      `/private-plans/invitations/${pendingInvites.payload.shares[0].id}/decline`,
+      {},
+    );
+    expect(repeatedDecline.response.status).toBe(404);
+
+    const renewedPendingInvite = await apiJson<{ access: { id: string; status: string; declined_at: string | null } }>(
+      owner,
+      "/private-plans/access",
+      { childId: child.id, email: pending.email, permission: "contributor", canReview: false },
+    );
+    expect(renewedPendingInvite.response.status).toBe(201);
+    expect(renewedPendingInvite.payload.access.id).toBe(pendingInvites.payload.shares[0].id);
+    expect(renewedPendingInvite.payload.access.status).toBe("pending");
+    expect(renewedPendingInvite.payload.access.declined_at).toBeNull();
+
     const tableProbe = await fetch(`${URL}/rest/v1/private_shared_plans?select=id`, {
       headers: authHeaders(viewer),
     });

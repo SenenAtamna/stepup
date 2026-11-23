@@ -44,7 +44,7 @@ type AccessRow = {
   id: string;
   permission: "viewer" | "contributor";
   can_review: boolean;
-  status: "pending" | "accepted" | "revoked";
+  status: "pending" | "accepted" | "declined" | "revoked";
   collaborator: { full_name?: string; profession?: string } | null;
 };
 type TeamMember = { id: string; profile: { full_name?: string; profession?: string } | null };
@@ -733,8 +733,8 @@ export function PrivateSharedPlansPanel({
         <div className="space-y-2">
           {accessRows.length === 0 && <p className="text-sm text-slate-500">אין שיתופים רשומים.</p>}
           {accessRows.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-sm">
-            <span>{row.collaborator?.full_name || "משתמש/ת"} · {row.permission === "viewer" ? "צפייה בלבד" : "תרומה ועריכה"}{row.can_review ? " · רשאי/ת לבדוק" : ""} · {row.status === "pending" ? "ממתין לאישור" : row.status === "accepted" ? "פעיל" : "הוסר"}</span>
-            {row.status !== "revoked" && <Button type="button" variant="ghost" size="sm" onClick={() => void revoke(row.id)} disabled={busy}>הסרת גישה</Button>}
+            <span>{row.collaborator?.full_name || "משתמש/ת"} · {row.permission === "viewer" ? "צפייה בלבד" : "תרומה ועריכה"}{row.can_review ? " · רשאי/ת לבדוק" : ""} · {row.status === "pending" ? "ממתין לאישור" : row.status === "accepted" ? "פעיל" : row.status === "declined" ? "ההזמנה נדחתה" : "הוסר"}</span>
+            {["pending", "accepted"].includes(row.status) && <Button type="button" variant="ghost" size="sm" onClick={() => void revoke(row.id)} disabled={busy}>הסרת גישה</Button>}
           </div>)}
         </div>
       </section>}

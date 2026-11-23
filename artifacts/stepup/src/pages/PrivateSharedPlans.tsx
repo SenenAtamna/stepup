@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { ArrowRight, BookOpenCheck, Loader2, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, BookOpenCheck, Loader2, ShieldCheck, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { invokeApi } from "@/lib/apiClient";
@@ -22,7 +22,7 @@ export default function PrivateSharedPlans() {
   const [shares, setShares] = useState<SharedPlanAccess[]>([]);
   const [selected, setSelected] = useState<SharedPlanAccess | null>(null);
   const [loading, setLoading] = useState(true);
-  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [handlingInvitationId, setHandlingInvitationId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -43,7 +43,7 @@ export default function PrivateSharedPlans() {
   useEffect(() => { void load(); }, [load]);
 
   const accept = async (share: SharedPlanAccess) => {
-    setAcceptingId(share.id);
+    setHandlingInvitationId(share.id);
     const result = await invokeApi(`private-plans/invitations/${share.id}/accept`, {});
     if (result.error) {
       showError(result.error.message || "לא ניתן לאשר את השיתוף.");
@@ -51,7 +51,19 @@ export default function PrivateSharedPlans() {
       showSuccess("השיתוף אושר. התוכניות זמינות לצפייה.");
       await load();
     }
-    setAcceptingId(null);
+    setHandlingInvitationId(null);
+  };
+
+  const decline = async (share: SharedPlanAccess) => {
+    setHandlingInvitationId(share.id);
+    const result = await invokeApi(`private-plans/invitations/${share.id}/decline`, {});
+    if (result.error) {
+      showError(result.error.message || "לא ניתן לדחות את ההזמנה.");
+    } else {
+      showSuccess("ההזמנה נדחתה.");
+      await load();
+    }
+    setHandlingInvitationId(null);
   };
 
   if (selected) {
@@ -95,10 +107,16 @@ export default function PrivateSharedPlans() {
             {share.can_review ? " · כולל בדיקה מקצועית" : ""}
           </p>
         </div>
-        <Button type="button" onClick={() => void accept(share)} disabled={acceptingId === share.id}>
-          {acceptingId === share.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="ml-2 h-4 w-4" />}
-          אישור שיתוף
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" onClick={() => void accept(share)} disabled={handlingInvitationId === share.id}>
+            {handlingInvitationId === share.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="ml-2 h-4 w-4" />}
+            אישור שיתוף
+          </Button>
+          <Button type="button" variant="outline" onClick={() => void decline(share)} disabled={handlingInvitationId === share.id}>
+            {handlingInvitationId === share.id ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <X className="ml-2 h-4 w-4" />}
+            דחיית הזמנה
+          </Button>
+        </div>
       </CardContent></Card>)}
     </section>}
 
