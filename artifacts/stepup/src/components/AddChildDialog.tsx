@@ -12,6 +12,13 @@ import { invokeApi } from '@/lib/apiClient';
 import { showSuccess, showError } from '@/utils/toast';
 import { DEFAULT_FREE_CHILD_LIMIT } from '@/lib/admin-catalog';
 import { getFreeChildLimitMessage } from '@workspace/stepup-catalog';
+import { EDUCATIONAL_SETTINGS, isEducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
+
+function currentSchoolYear() {
+  const now = new Date();
+  const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}-${start + 1}`;
+}
 
 interface AddChildDialogProps {
   onSuccess: (childId: string) => void | Promise<void>;
@@ -33,6 +40,7 @@ const AddChildDialog = ({
     name: '',
     age: '',
     gender: 'זכר',
+    educationalSettingType: '',
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -53,6 +61,10 @@ const AddChildDialog = ({
         name: formData.name.trim(),
         age: ageNum,
         gender: formData.gender,
+        educationalSettingType: isEducationalSettingType(formData.educationalSettingType)
+          ? formData.educationalSettingType
+          : null,
+        educationalSettingSchoolYear: currentSchoolYear(),
       });
 
       if (error || data?.error) {
@@ -67,7 +79,7 @@ const AddChildDialog = ({
       }
       showSuccess("המטופל נוסף בהצלחה");
       setOpen(false);
-      setFormData({ name: '', age: '', gender: 'זכר' });
+      setFormData({ name: '', age: '', gender: 'זכר', educationalSettingType: '' });
       await onSuccess(childId);
       if (navigateOnSuccess) {
         navigate(`/child/${childId}`);
@@ -160,6 +172,29 @@ const AddChildDialog = ({
                   </SelectContent>
                 </Select>
               </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="child-educational-setting" className="text-sm md:text-base">
+                מסגרת חינוכית לשנת הלימודים {currentSchoolYear()}
+              </Label>
+              <Select
+                value={formData.educationalSettingType || "unspecified"}
+                onValueChange={(value) => setFormData({ ...formData, educationalSettingType: value === "unspecified" ? "" : value })}
+                disabled={disabled || loading}
+              >
+                <SelectTrigger id="child-educational-setting" className="h-10 md:h-11 text-right flex-row-reverse text-sm">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent dir="rtl">
+                  <SelectItem value="unspecified">אחר / לא צוין</SelectItem>
+                  {EDUCATIONAL_SETTINGS.map((setting) => (
+                    <SelectItem key={setting.id} value={setting.id}>{setting.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-slate-500">
+                בחירת אחר / לא צוין לא מפעילה תוכנית אוטומטית. אפשר להוסיף מסגרת גם לשנים אחרות מתוך התיק.
+              </p>
             </div>
             <p className="text-xs text-slate-500">
               מטופל/ת שנוספ/ה כאן נשמר/ת במסלול הפרטי שלך. מטופלים ארגוניים מנוהלים רק מתוך מרחב הארגון.

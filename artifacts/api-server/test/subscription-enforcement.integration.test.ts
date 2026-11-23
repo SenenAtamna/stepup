@@ -23,6 +23,9 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+// Keeps the other subscription checks runnable without changing ban_duration.
+const skipAuthBanIntegration =
+  process.env.SKIP_AUTH_BAN_INTEGRATION === "1";
 
 const serviceHeaders = {
   apikey: SERVICE_KEY,
@@ -82,13 +85,15 @@ async function setProfile(
   // tests. The development API process may periodically sync blocked profiles
   // and revoke the disposable user's token while this suite is transitioning
   // statuses; those tests must receive a valid session to assert 403 vs 400.
-  const unbanRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
-    method: "PUT",
-    headers: { ...serviceHeaders, "Content-Type": "application/json" },
-    body: JSON.stringify({ ban_duration: "none" }),
-  });
-  if (!unbanRes.ok) {
-    throw new Error(`clear auth ban failed: ${unbanRes.status} ${await unbanRes.text()}`);
+  if (!skipAuthBanIntegration) {
+    const unbanRes = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+      method: "PUT",
+      headers: { ...serviceHeaders, "Content-Type": "application/json" },
+      body: JSON.stringify({ ban_duration: "none" }),
+    });
+    if (!unbanRes.ok) {
+      throw new Error(`clear auth ban failed: ${unbanRes.status} ${await unbanRes.text()}`);
+    }
   }
 }
 
@@ -129,6 +134,8 @@ async function callEndpoint(token: string): Promise<{ status: number; json: any 
 }
 
 const describeIf = hasEnv ? describe : describe.skip;
+const describeAuthBanIf =
+  hasEnv && !skipAuthBanIntegration ? describe : describe.skip;
 
 describeIf("subscription enforcement on /api/generate-smart-content", () => {
   beforeAll(async () => {
@@ -271,7 +278,7 @@ describeIf("subscription enforcement on /api/generate-smart-content", () => {
 // This suite tests the auth-ban mechanism that admin/update-subscription
 // applies: after banning an expired user they cannot sign in again, and after
 // unbanning (restoring to active) sign-in succeeds.
-describeIf("auth-ban sign-in enforcement (data-boundary layer)", () => {
+describeAuthBanIf("auth-ban sign-in enforcement (data-boundary layer)", () => {
   let banUser: SeededUser;
 
   /** Apply or clear a Supabase Auth ban via the admin API (service-role). */

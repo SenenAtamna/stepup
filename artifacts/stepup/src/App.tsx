@@ -37,6 +37,7 @@ const EmailUnsubscribe = lazyWithRetry(() => import("./pages/EmailUnsubscribe"),
 const ChildShare = lazyWithRetry(() => import("./pages/ChildShare"), "child-share");
 const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-share");
 const SharedWithMe = lazyWithRetry(() => import("./pages/SharedWithMe"), "shared-with-me");
+const PrivateSharedPlans = lazyWithRetry(() => import("./pages/PrivateSharedPlans"), "private-shared-plans");
 const ProfileSettings = lazyWithRetry(() => import("./pages/ProfileSettings"), "profile-settings");
 
 // Lazy load admin pages
@@ -186,6 +187,7 @@ function AppRoutes() {
                   <Route path="/organizations" element={<Navigate to="/organization" replace />} />
                   <Route path="/shared-with-me" element={<SharedWithMe />} />
                   <Route path="/shared-with-me/:id" element={<SharedWithMe />} />
+                  <Route path="/private-shared-plans" element={<PrivateSharedPlans />} />
                 </Route>
 
                 <Route

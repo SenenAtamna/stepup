@@ -29,6 +29,7 @@ import dailyBriefingRouter from "./daily-briefing";
 import organizationEcologicalRouter from "./organization-ecological";
 import pricingLicensesRouter from "./pricing-licenses";
 import publicDocumentExamplesRouter from "./public-document-examples";
+import privateSharedPlansRouter from "./private-shared-plans";
 
 const router: IRouter = Router();
 
@@ -62,4 +63,5 @@ router.use(organizationEcologicalRouter);
 router.use(pricingLicensesRouter);
 router.use(publicDocumentExamplesRouter);
 router.use(dailyBriefingRouter);
+router.use(privateSharedPlansRouter);
 export default router;

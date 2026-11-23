@@ -9,6 +9,7 @@ const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const skipAuthBanWrites = process.env.SKIP_AUTH_BAN_INTEGRATION === "1";
 const RUN_TAG = `preparation_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 
 const serviceHeaders = {
@@ -87,6 +88,7 @@ async function setSubscriptionStatus(userId: string, status: "active" | "expired
 }
 
 async function clearAuthBan(userId: string) {
+  if (skipAuthBanWrites) return;
   const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
     method: "PUT",
     headers: serviceHeaders,

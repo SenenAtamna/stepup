@@ -1534,7 +1534,11 @@ async function snapshotProfessionSessionForm(client) {
         .map((field) => field.textContent?.trim() || ""),
       checkboxes: [...dialog.querySelectorAll('input[type="checkbox"]')]
         .map((field) => field.checked),
-      text: [...dialog.querySelectorAll('input:not([type="date"]):not([type="time"]):not([type="checkbox"]), textarea')]
+      // The generated parent message is a separate saved artifact, not a session field.
+      text: [...dialog.querySelectorAll(
+        'input:not([type="date"]):not([type="time"]):not([type="checkbox"]), '
+        + 'textarea:not([data-testid="textarea-parent-session-summary"])',
+      )]
         .map((field) => field.value || ""),
     };
   })()`);
@@ -2224,7 +2228,11 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     );
     const structuredSessionAfterReopen = await snapshotProfessionSessionForm(browser);
     if (JSON.stringify(structuredSessionAfterReopen) !== JSON.stringify(structuredSessionBeforeSave)) {
-      throw new Error(`The ${profession} session editor did not restore all structured values after reopening`);
+      throw new Error(
+        `The ${profession} session editor did not restore all structured values after reopening; `
+        + `before=${JSON.stringify(structuredSessionBeforeSave)} `
+        + `after=${JSON.stringify(structuredSessionAfterReopen)}`,
+      );
     }
     await browser.evaluate(clickDialogButtonExpression("שלח ל-AI לסידור"));
     await waitForExpression(

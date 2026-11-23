@@ -398,7 +398,7 @@ describeIf("admin email management end-to-end", () => {
     expect(optedIn.json.subscribed).toBe(true);
 
     const listed = await callTemplates(endpoint, admin!.token, {
-      action: "marketing_recipients",
+      action: "recipients",
     });
     expect(listed.status).toBe(410);
     expect(listed.json.code).toBe("recipient_details_unavailable");
@@ -447,8 +447,9 @@ describeIf("admin email management end-to-end", () => {
         subject: "בדיקת הסכמה",
         content: "הודעת בדיקה",
       });
-      expect(blockedCampaign.status).toBe(403);
-      expect(blockedCampaign.json.error).toContain("בחרו לקבל עדכונים");
+      expect(blockedCampaign.status).toBe(409);
+      expect(blockedCampaign.json.code).toBe("eligible_recipient_selection_changed");
+      expect(blockedCampaign.json.error).toContain("לא נשלח מייל");
     } finally {
       if (oldMailFrom === undefined) delete process.env.MAIL_FROM;
       else process.env.MAIL_FROM = oldMailFrom;

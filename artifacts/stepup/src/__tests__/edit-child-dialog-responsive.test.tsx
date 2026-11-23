@@ -85,7 +85,7 @@ describe("edit-patient dialog responsive contract", () => {
       });
       const goalsActions = goalsHeading.parentElement;
       const nameInput = within(dialog).getByLabelText("שם המטופל");
-      const genderSelect = within(dialog).getByRole("combobox");
+      const genderSelect = within(dialog).getByLabelText("מגדר");
       const ageInput = within(dialog).getByLabelText("גיל");
 
       expect(dialog.className).toMatch(/max-h-\[90vh\]/);

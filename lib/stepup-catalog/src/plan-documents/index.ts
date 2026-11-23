@@ -79,6 +79,7 @@ export function isRepeatSection(section: PlanSectionSchema): boolean {
 
 export type PlanContentValidationOptions = {
   requireComplete?: boolean;
+  allowIncomplete?: boolean;
 };
 
 export function validatePlanDocumentContent(
@@ -154,7 +155,7 @@ export function validatePlanDocumentContent(
   for (const [id, field] of normalFields) {
     const normalized = validateValue(field, rawValues[id]);
     if (normalized === null) return { ok: false, error: `התשובה לשדה „${field.label}” אינה תקינה` };
-    if (field.required && (normalized === "" || (Array.isArray(normalized) && !normalized.length))) {
+    if (!options.allowIncomplete && field.required && (normalized === "" || (Array.isArray(normalized) && !normalized.length))) {
       return { ok: false, error: `יש למלא את השדה „${field.label}”` };
     }
     if (normalized !== "") safeValues[id] = normalized;
@@ -196,7 +197,7 @@ export function validatePlanDocumentContent(
         const field = rowFields.get(id)!;
         const normalized = validateValue(field, value);
         if (normalized === null) return { ok: false, error: `התשובה לשדה „${field.label}” אינה תקינה` };
-        if (field.required && (normalized === "" || (Array.isArray(normalized) && !normalized.length))) {
+        if (!options.allowIncomplete && field.required && (normalized === "" || (Array.isArray(normalized) && !normalized.length))) {
           return { ok: false, error: `יש למלא את השדה „${field.label}”` };
         }
         if (normalized !== "") normalizedRow[id] = normalized;

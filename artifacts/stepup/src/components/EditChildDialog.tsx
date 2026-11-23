@@ -29,6 +29,8 @@ import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-f
 import { displayClinicalText } from '@/utils/goal-bank';
 import { fetchGoalRecommendations, type GoalRecommendation } from '@/lib/smartContent';
 import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
+import { EDUCATIONAL_SETTINGS, isEducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
+import { invokeApi } from "@/lib/apiClient";
 import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
@@ -53,6 +55,12 @@ interface EditChildDialogProps {
   therapistProfession?: string | null;
 }
 
+function currentSchoolYear() {
+  const now = new Date();
+  const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+  return `${start}-${start + 1}`;
+}
+
 const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: EditChildDialogProps) => {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -73,6 +81,9 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
   const [recommendationAttempted, setRecommendationAttempted] = useState(false);
   const [recommendationsStale, setRecommendationsStale] = useState(false);
   const [recommendationMessage, setRecommendationMessage] = useState<string | null>(null);
+  const [educationalSettingType, setEducationalSettingType] = useState("");
+  const [settingLoadMessage, setSettingLoadMessage] = useState<string | null>(null);
+  const [settingDirty, setSettingDirty] = useState(false);
 
   // Get profession-specific form configuration
   const formConfig = getProfessionFormConfig(therapistProfession);
@@ -96,6 +107,23 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
       setRecommendationAttempted(false);
       setRecommendationsStale(false);
       setRecommendationMessage(null);
+      setEducationalSettingType("");
+      setSettingDirty(false);
+      setSettingLoadMessage(null);
+      if (child.organizationId) return;
+      void invokeApi("private-plans/settings", {}, {
+        method: "GET",
+        query: { childId: child.id },
+        cache: "no-store",
+      }).then(({ data, error }) => {
+        if (!open) return;
+        if (error) {
+          setSettingLoadMessage("לא ניתן לטעון את המסגרת השנתית כרגע. אפשר להמשיך לערוך את הפרופיל.");
+          return;
+        }
+        const current = data?.settings?.find((setting: any) => setting.school_year === currentSchoolYear());
+        setEducationalSettingType(isEducationalSettingType(current?.setting_type) ? current.setting_type : "");
+      });
     }
   }, [open, child]);
 
@@ -181,6 +209,16 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
       if (error) {
         showError("שגיאה בעדכון הפרופיל");
         return false;
+      }
+      if (!child.organizationId && settingDirty) {
+        const { error: settingError } = await invokeApi("private-plans/settings", {
+          childId: child.id,
+          schoolYear: currentSchoolYear(),
+          settingType: isEducationalSettingType(educationalSettingType) ? educationalSettingType : null,
+        }, { method: "PUT" });
+        if (settingError) {
+          showError(`הפרופיל נשמר, אך המסגרת לשנה לא נשמרה: ${settingError.message}`);
+        }
       }
       return true;
     } catch {
@@ -297,6 +335,31 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
            <p className="text-xs text-slate-500">
              מטופלים ארגוניים מנוהלים בנפרד מתוך מרחב הארגון.
            </p>
+              {!child.organizationId && <div className="space-y-2">
+                <Label htmlFor="edit-child-educational-setting" className="text-xs md:text-sm">
+                  מסגרת חינוכית לשנת הלימודים {currentSchoolYear()}
+                </Label>
+                <Select
+                  value={educationalSettingType || "unspecified"}
+                  onValueChange={(value) => {
+                    setEducationalSettingType(value === "unspecified" ? "" : value);
+                    setSettingDirty(true);
+                  }}
+                  disabled={loading || recommendationLoading}
+                >
+                  <SelectTrigger id="edit-child-educational-setting" className="h-10 md:h-11 text-right flex-row-reverse text-sm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectItem value="unspecified">אחר / לא צוין</SelectItem>
+                    {EDUCATIONAL_SETTINGS.map((setting) => (
+                      <SelectItem key={setting.id} value={setting.id}>{setting.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {settingLoadMessage && <p role="status" className="text-xs text-amber-700">{settingLoadMessage}</p>}
+                <p className="text-xs text-slate-500">מסגרת לא מוגדרת לא תפעיל תוכנית. לשנים אחרות אפשר להגדיר מסגרת באזור התוכניות המשותפות.</p>
+              </div>}
             
              <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => { invalidateGoalRecommendations(); setFormData({...formData, diagnosis: e.target.value}); }} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
 

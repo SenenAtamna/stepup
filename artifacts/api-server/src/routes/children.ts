@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { getFreeChildLimitMessage } from "@workspace/stepup-catalog";
+import { isEducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { FREE_CHILD_LIMIT } from "../lib/child-access";
 
@@ -117,7 +118,29 @@ router.post("/children", async (req, res) => {
       p_gender: gender,
     };
     if (organizationId) rpcArgs.p_organization_id = organizationId;
-    const { data, error } = await caller.rpc("create_child_for_current_user", rpcArgs);
+    const rawSettingType = req.body?.educationalSettingType;
+    const settingType = isEducationalSettingType(rawSettingType) ? rawSettingType : null;
+    if (rawSettingType != null && rawSettingType !== "" && !settingType) {
+      return res.status(400).json({ error: "מסגרת חינוכית אינה תקינה." });
+    }
+    const schoolYear =
+      typeof req.body?.educationalSettingSchoolYear === "string"
+        ? req.body.educationalSettingSchoolYear.trim()
+        : null;
+    if (settingType && (!schoolYear || schoolYear.length > 30)) {
+      return res.status(400).json({ error: "יש לבחור שנת לימודים תקינה למסגרת." });
+    }
+    const createFunction = organizationId || !settingType
+      ? "create_child_for_current_user"
+      : "create_private_child_with_setting";
+    const createArgs = organizationId || !settingType
+      ? rpcArgs
+      : {
+          ...rpcArgs,
+          p_school_year: settingType ? schoolYear : null,
+          p_setting_type: settingType,
+        };
+    const { data, error } = await caller.rpc(createFunction, createArgs);
 
     if (error) {
       const message = error.message || "";
@@ -139,7 +162,7 @@ router.post("/children", async (req, res) => {
           code: "child_organization_not_allowed",
         });
       }
-      if (message.includes("create_child_for_current_user")) {
+      if (message.includes("create_child_for_current_user") || message.includes("create_private_child_with_setting")) {
         return res.status(503).json({
           error: "מסד הנתונים אינו כולל עדיין את מנגנון מגבלת המטופלים. יש להריץ את קוד ה-SQL המעודכן.",
           code: "child_creation_not_configured",

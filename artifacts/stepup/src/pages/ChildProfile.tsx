@@ -87,6 +87,7 @@ import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
 import PreparationWorkspace from '@/components/PreparationWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
+import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -929,6 +930,11 @@ const ChildProfile = () => {
 
           {activeTab === "iep_summaries" && (
           <div className="space-y-6 outline-none">
+            <PrivateSharedPlansPanel
+              childId={child.id}
+              childName={child.name}
+              therapistProfession={therapist?.profession}
+            />
             <section className="space-y-3">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                 <Target className="text-primary" />
