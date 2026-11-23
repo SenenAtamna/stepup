@@ -866,3 +866,31 @@ mtime_ms = 1795271298924
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/d368bb4e-e362-42f3-946a-3336a2c64eb9/a9bdd1d9-ba2b-46a6-b756-1865eae180dc"
 storage_version_token = "1795271323398513"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "DkZhp6LVmPC2bVZlst3DQ"
+uri = "file://generated-artifacts/shared-tala-case-study-without-org.docx"
+type = "word_document"
+title = "תל״א משותפת — Case Study לדוגמה"
+description = "מסמך Word בדוי להמחשה, הופק דרך ייצוא StepUp ונבדק כ-DOCX תקין."
+logical_id = "68ad0038-788d-4577-b69b-3e5d5120adbc"
+content_hash = "sha256:4ef823d79a3a595ccf8db8e5e97d83a002c3c5efd58ff197d93c0d1f35e3ae08"
+size = 10978
+mtime_ms = 1795430799515
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/68ad0038-788d-4577-b69b-3e5d5120adbc/2dc2787b-f4be-43a5-9204-309ff9df722d"
+storage_version_token = "1795431089944186"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "H2HnF16qCd36eXrrnxEzU"
+uri = "file://generated-artifacts/tahi-case-study-without-org.docx"
+type = "word_document"
+title = "תח״י — Case Study לדוגמה"
+description = "מסמך Word בדוי להמחשה, הופק דרך ייצוא StepUp ונבדק כ-DOCX תקין."
+logical_id = "163cf3d0-d921-409e-9e93-a978610e95f7"
+content_hash = "sha256:ae24791f07cd24ce2cc2ef0aed4b05729741ba1208bbab0f91db52c92d19b994"
+size = 12635
+mtime_ms = 1795430799519
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/163cf3d0-d921-409e-9e93-a978610e95f7/6ebbee94-5492-4bc7-be0d-e197ec3b9f6c"
+storage_version_token = "1795431091296962"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
