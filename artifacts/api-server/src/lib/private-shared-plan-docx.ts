@@ -22,6 +22,19 @@ const TYPE_TO_SCHEMA: Record<"shared_tahi" | "shared_tala", OrganizationPlanDocu
   shared_tala: "shared_ecological_tala",
 };
 
+const PERIOD_LABELS: Record<string, string> = {
+  beginning: "תחילת שנה",
+  mid: "הערכת ביניים",
+  end: "הערכה מסכמת",
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "טיוטה",
+  submitted: "הוגשה לבדיקה",
+  approved: "מאושרת",
+  returned: "הוחזרה לתיקון",
+};
+
 function safeText(value: unknown): string {
   if (typeof value === "string") {
     return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").trim();
@@ -29,6 +42,11 @@ function safeText(value: unknown): string {
   if (typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.map(safeText).filter(Boolean).join(" · ");
   return "";
+}
+
+function isPlaceholderValue(value: string, fieldLabel: string): boolean {
+  return value === fieldLabel
+    || /^תיעוד סינתטי(?: לבדיקה| להמחשה בלבד)?(?:\s*[—–-].*)?$/u.test(value);
 }
 
 function paragraph(text: string, bold = false) {
@@ -93,14 +111,20 @@ export async function buildPrivateSharedPlanDocx(input: {
   const sections = schema.sections.filter((section) => !section.nested_under);
   const teamNames = new Map(input.teamMembers.map((member) => [member.id, safeText(member.name)]));
   const fieldText = (field: { id: string; label: string; type?: string }, value: unknown, note?: string) => {
-    if (field.type === "team_member_select") return teamNames.get(String(value ?? "")) || "איש/אשת צוות";
-    return safeText(value) || safeText(note);
+    const valueText = field.type === "team_member_select"
+      ? teamNames.get(String(value ?? "")) ?? ""
+      : safeText(value);
+    const noteText = safeText(note);
+    if (!isPlaceholderValue(valueText, field.label)) return valueText || noteText;
+    return isPlaceholderValue(noteText, field.label) ? "" : noteText;
   };
   const children: Array<Paragraph | Table> = [
     paragraph(schema.title, true),
     paragraph(`שם הילד/ה: ${safeText(input.childName)}`),
     paragraph(`שנת לימודים: ${safeText(input.schoolYear)} · מסגרת: ${safeText(input.settingLabel)}`),
-    paragraph(`תקופה: ${safeText(input.period)} · סטטוס: ${safeText(input.status)} · גרסה ${input.version}`),
+    paragraph(
+      `תקופה: ${PERIOD_LABELS[input.period] ?? "לא צוינה"} · סטטוס: ${STATUS_LABELS[input.status] ?? "לא צוין"} · גרסה ${input.version}`,
+    ),
     paragraph("תרומות למסמך", true),
     grid(input.contributors.map((person) => [
       safeText(person.profession) || "שותף/ה לתוכנית",
@@ -117,7 +141,9 @@ export async function buildPrivateSharedPlanDocx(input: {
       ["מקצוע הבודק/ת", safeText(input.reviewer?.profession) || "לא צוין"],
     ]));
     const reviewNote = safeText(input.reviewNote);
-    if (!approved && reviewNote) children.push(paragraph(`הערה לתיקון: ${reviewNote}`));
+    if (reviewNote) {
+      children.push(paragraph(`${approved ? "הערת בדיקה" : "הערה לתיקון"}: ${reviewNote}`));
+    }
   }
 
   for (const section of sections) {
