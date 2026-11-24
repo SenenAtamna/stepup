@@ -837,6 +837,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         .select(
           "campaign_id, subject, status, recipient_count, sent_count, skipped_count, failed_count, created_at, updated_at",
         )
+        .eq("admin_id", gate.userId)
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) throw error;

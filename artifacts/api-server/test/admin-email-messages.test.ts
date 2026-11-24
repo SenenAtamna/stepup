@@ -42,6 +42,7 @@ const PROFILE_IDS = {
   optedOut: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   noConsent: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
   selectionExtra: "cccccccc-1111-4111-8111-cccccccccccc",
+  secondAdmin: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
 } as const;
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -137,6 +138,13 @@ const profiles: Profile[] = [
     is_admin: true,
   },
   {
+    id: PROFILE_IDS.secondAdmin,
+    full_name: "מנהל נוסף",
+    email: "admin-second@clinic.org",
+    profession: null,
+    is_admin: true,
+  },
+  {
     id: PROFILE_IDS.testAddress,
     full_name: "מטפל כתובת בדיקה",
     email: "qa+test@clinic.org",
@@ -206,6 +214,14 @@ const authUsers = [
   {
     id: PROFILE_IDS.admin,
     email: "admin@clinic.org",
+    email_confirmed_at: "2026-01-01T00:00:00Z",
+    confirmed_at: "2026-01-01T00:00:00Z",
+    banned_until: null,
+    deleted_at: null,
+  },
+  {
+    id: PROFILE_IDS.secondAdmin,
+    email: "admin-second@clinic.org",
     email_confirmed_at: "2026-01-01T00:00:00Z",
     confirmed_at: "2026-01-01T00:00:00Z",
     banned_until: null,
@@ -438,7 +454,11 @@ function fakeSupabase() {
         return {
           select(selection: string) {
             if (selection === "is_admin") {
-              return queryResult({ is_admin: mocks.callerId === PROFILE_IDS.admin });
+              return queryResult({
+                is_admin:
+                  mocks.callerId === PROFILE_IDS.admin ||
+                  mocks.callerId === PROFILE_IDS.secondAdmin,
+              });
             }
 
             const chain = queryResult<Profile[]>([]);
@@ -2094,6 +2114,51 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(mocks.auditRows)).not.toContain("b@clinic.org");
     expect(JSON.stringify(mocks.logPayloads)).not.toContain("a@clinic.org");
     expect(JSON.stringify(mocks.logPayloads)).not.toContain("b@clinic.org");
+  });
+
+  it("conflicts when a different admin reuses a campaign id with the same payload", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      marketing_confirmed: true,
+      recipient_ids: [PROFILE_IDS.therapistA],
+      subject: "עדכון חשוב",
+      content: "תוכן הודעת בדיקה",
+    };
+    const send = () =>
+      fetch(route.url, {
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const firstResponse = await send();
+    expect(firstResponse.status).toBe(200);
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(campaignStates.get(body.campaign_id)?.adminId).toBe(PROFILE_IDS.admin);
+
+    mocks.callerId = PROFILE_IDS.secondAdmin;
+    const secondResponse = await send();
+    const second = await secondResponse.json();
+
+    expect(secondResponse.status).toBe(409);
+    expect(second.code).toBe("campaign_conflict");
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(campaignStates.get(body.campaign_id)?.adminId).toBe(PROFILE_IDS.admin);
+
+    const historyResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "campaign_history" }),
+    });
+    const history = await historyResponse.json();
+
+    expect(historyResponse.status).toBe(200);
+    expect(history.campaigns).toEqual([]);
+    expect(mocks.providerRequests).toHaveLength(1);
   });
 
   it("rejects changed campaign content or recipients before provider delivery", async () => {
