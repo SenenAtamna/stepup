@@ -13,8 +13,8 @@ import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
 import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { AdminWhatsAppHelp } from "./components/AdminWhatsAppHelp";
-import { MetaPixelRouteTracker } from "./components/MetaPixelRouteTracker";
-import { MetaTrackingConsentBanner } from "./components/MetaTrackingConsent";
+import { GoogleAdsRouteTracker } from "./components/GoogleAdsRouteTracker";
+import { GoogleAdsTrackingConsentBanner } from "./components/MetaTrackingConsent";
 import Dashboard from "./pages/Dashboard";
 import ChildProfile from "./pages/ChildProfile";
 import HelperPages from "./pages/HelperPages";
@@ -149,8 +149,8 @@ function AppRoutes() {
   return <>
             <RouteRobots />
             <AuthCallbackErrorRedirect />
-            <MetaPixelRouteTracker />
-            <MetaTrackingConsentBanner />
+            <GoogleAdsRouteTracker />
+            <GoogleAdsTrackingConsentBanner />
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<Index />} />

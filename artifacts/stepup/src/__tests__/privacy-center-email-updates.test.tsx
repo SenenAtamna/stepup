@@ -13,6 +13,7 @@ vi.mock("@/components/BrandMark", () => ({
 }));
 vi.mock("@/components/MetaTrackingConsent", () => ({
   MetaTrackingPreferences: () => null,
+  GoogleAdsTrackingPreferences: () => null,
 }));
 vi.mock("@/components/ClinicalWorkDisclaimer", () => ({
   ClinicalWorkDisclaimer: () => null,
@@ -20,8 +21,8 @@ vi.mock("@/components/ClinicalWorkDisclaimer", () => ({
 
 import PrivacyCenter from "@/pages/PrivacyCenter";
 
-describe("PrivacyCenter email updates section", () => {
-  it("explains the optional email preference and links to account settings without exposing a public toggle", () => {
+describe("PrivacyCenter public preferences", () => {
+  it("explains separate email and Google Ads preferences without exposing a public email toggle", () => {
     render(
       <MemoryRouter>
         <PrivacyCenter />
@@ -29,6 +30,9 @@ describe("PrivacyCenter email updates section", () => {
     );
 
     expect(screen.getByRole("heading", { name: "עדכונים במייל" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מדידת פרסום של Google Ads" })).toBeTruthy();
+    expect(screen.getByText(/רק לאחר אישור נשלחת מדידת צפייה בדף הבית/)).toBeTruthy();
+    expect(screen.getByText(/לא נשלחים ערכי טופס, פרטי זהות או מידע רפואי וקליני/)).toBeTruthy();
     expect(
       screen.getByText(/ההרשמה לעדכונים על חידושים ויכולות ב-STEPUP היא לבחירתך/),
     ).toBeTruthy();

@@ -9,14 +9,16 @@ import {
   getBoundedElapsedSeconds,
 } from "@/lib/analytics";
 
-const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
+const { invokeApi, showError, showSuccess, trackGoogleAdsLeadConversion } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  trackGoogleAdsLeadConversion: vi.fn(),
 }));
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
+vi.mock("@/lib/google-ads", () => ({ trackGoogleAdsLeadConversion }));
 
 class ResizeObserverMock {
   observe() {}
@@ -155,6 +157,32 @@ describe("signup campaign analytics", () => {
     expect(serializedEvents).not.toContain("Example Person");
     expect(serializedEvents).not.toContain("person@example.com");
     expect(serializedEvents).not.toContain("secure-password");
+  });
+
+  it("requests the Google Ads conversion only after signup is confirmed", async () => {
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" });
+    expect(trackGoogleAdsLeadConversion).toHaveBeenCalledTimes(1);
+    expect(trackGoogleAdsLeadConversion).toHaveBeenCalledWith("/join");
+
+    invokeApi.mockResolvedValueOnce({
+      data: { error: "signup failed" },
+      error: null,
+    });
+    cleanup();
+    trackGoogleAdsLeadConversion.mockClear();
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+    await waitFor(() => expect(showError).toHaveBeenCalled());
+    expect(trackGoogleAdsLeadConversion).not.toHaveBeenCalled();
   });
 
   it("tells the new user verification is the only required step and initially blocks resend", async () => {

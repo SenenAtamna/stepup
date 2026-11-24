@@ -15,7 +15,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { BrandMark } from "@/components/BrandMark";
-import { MetaTrackingPreferences } from "@/components/MetaTrackingConsent";
+import { GoogleAdsTrackingPreferences } from "@/components/MetaTrackingConsent";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 type PrivacySection = {
@@ -228,17 +228,15 @@ export default function PrivacyCenter() {
 
         <section className="bg-white px-4 pb-12 md:pb-16">
           <div className="mx-auto max-w-5xl rounded-3xl border border-slate-100 bg-white p-6 shadow-sm md:p-8">
-            <h2 className="text-lg font-bold text-slate-900">
-              מדידת פרסום של Meta
-            </h2>
+            <h2 className="text-lg font-bold text-slate-900">מדידת פרסום של Google Ads</h2>
             <p className="mt-3 text-sm leading-7 text-slate-600">
-              רק לאחר אישור, Meta Pixel מודד צפיות בדף הבית, בעמוד ההצטרפות
-              ובעמוד המחירים, וכן אירוע הרשמה שהושלמה. Meta עשויה לקבל נתונים
-              טכניים על הביקור, כגון מזהי דפדפן וכתובת העמוד. StepUp לא שולחת
-              פרטי טופס או מידע רפואי וקליני באמצעות אירועים אלה. אפשר לשנות את
-              הבחירה בכל עת כאן.
+              רק לאחר אישור נשלחת מדידת צפייה בדף הבית, בעמוד ההצטרפות או בעמוד המחירים
+              באתר StepUp. Google Ads מקבלת כתובת ציבורית נקייה של העמוד, ללא פרמטרים
+              מהכתובת, וכן עשויה לקבל נתונים טכניים של הדפדפן. לא נשלחים ערכי טופס,
+              פרטי זהות או מידע רפואי וקליני. הבחירה ב-Google Ads נפרדת מהעדפות אחרות,
+              ואפשר לשנות אותה בכל עת.
             </p>
-            <MetaTrackingPreferences />
+            <GoogleAdsTrackingPreferences />
           </div>
         </section>
 

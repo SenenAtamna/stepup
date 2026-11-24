@@ -36,7 +36,7 @@ import {
   getBoundedElapsedSeconds,
   trackCampaignEvent,
 } from "@/lib/analytics";
-import { trackMetaRegistration } from "@/lib/meta-pixel";
+import { trackGoogleAdsLeadConversion } from "@/lib/google-ads";
 
 type SignupField = "fullName" | "email" | "profession" | "password" | "phone";
 type SignupFieldErrors = Partial<Record<SignupField, string>>;
@@ -236,7 +236,7 @@ const Join = () => {
       }
       setSent(true);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
-      trackMetaRegistration("/join");
+      trackGoogleAdsLeadConversion("/join");
       trackCampaignEvent("signup_completed", {
         location: "join_form",
         duration_seconds: getBoundedElapsedSeconds(
