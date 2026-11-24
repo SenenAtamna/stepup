@@ -254,26 +254,51 @@ async function launchChromium(userDataDir) {
     await stopProcessGroup(browser);
     throw new Error(`Chromium did not expose a page target:\n${browserLogs.join("").slice(-2_000)}`);
   }
-  const client = new CdpClient(pageTarget.webSocketDebuggerUrl);
-  await client.connect();
-  await client.send("Page.enable");
-  await client.send("Runtime.enable");
-  await client.send("Network.enable");
-  // The smoke test inspects the app's queued Google tag events without
-  // contacting Google's tag, analytics, or advertising endpoints.
-  await client.send("Network.setBlockedURLs", {
-    urls: [
-      "*googletagmanager.com/*",
-      "*google-analytics.com/*",
-      "*google.com/*",
-      "*googleadservices.com/*",
-      "*doubleclick.net/*",
-    ],
-  });
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const browserClient = new CdpClient(version.webSocketDebuggerUrl);
+  await browserClient.connect();
+
+  async function connectPage(target) {
+    const page = new CdpClient(target.webSocketDebuggerUrl);
+    await page.connect();
+    await page.send("Page.enable");
+    await page.send("Runtime.enable");
+    await page.send("Network.enable");
+    // The smoke test inspects the app's queued Google tag events without
+    // contacting Google's tag, analytics, or advertising endpoints.
+    await page.send("Network.setBlockedURLs", {
+      urls: [
+        "*googletagmanager.com/*",
+        "*google-analytics.com/*",
+        "*google.com/*",
+        "*googleadservices.com/*",
+        "*doubleclick.net/*",
+      ],
+    });
+    return page;
+  }
+
+  const client = await connectPage(pageTarget);
   return {
     client,
+    async newPage() {
+      const { targetId } = await browserClient.send("Target.createTarget", { url: "about:blank" });
+      const targetStartedAt = Date.now();
+      let target;
+      while (Date.now() - targetStartedAt < timeoutMs) {
+        const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+        target = targets.find((candidate) => candidate.id === targetId);
+        if (target?.webSocketDebuggerUrl) break;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      if (!target?.webSocketDebuggerUrl) {
+        throw new Error("Chromium did not expose the second tab");
+      }
+      return connectPage(target);
+    },
     close: async () => {
       client.close();
+      browserClient.close();
       await stopProcessGroup(browser);
     },
   };
@@ -534,8 +559,64 @@ async function run() {
       "A browser request sent private route data to a Google Ads endpoint",
     );
 
+    const secondTab = await browser.newPage();
+    try {
+      await secondTab.send("Page.navigate", { url: `${baseUrl}/privacy` });
+      await waitForExpression(
+        secondTab,
+        'Boolean(document.querySelector(\'button[aria-label="לכבות Google Ads"]\'))',
+        "Google Ads consent controls in the second tab",
+      );
+      await secondTab.evaluate(`(() => {
+        const button = document.querySelector('button[aria-label="לכבות Google Ads"]');
+        if (!button) throw new Error("Google Ads revoke button was not found in the second tab");
+        button.click();
+      })()`);
+
+      await waitForExpression(
+        browser.client,
+        '(window.dataLayer || []).some((call) => call[0] === "consent" && call[1] === "update" && call[2]?.ad_storage === "denied")',
+        "the original tab to apply the cross-tab revocation",
+      );
+      const revokedState = await getAdsCalls(browser.client);
+      const revokedEvents = revokedState.calls.filter((call) => call[0] === "event");
+      assert(
+        JSON.stringify(revokedEvents) === JSON.stringify(finalEvents),
+        `The original tab queued an event after consent was revoked in the second tab: ${JSON.stringify(revokedEvents)}`,
+      );
+
+      await navigateSpa(browser.client, "/join?email=private-google-ads-probe%40example.test", "public join page after revocation");
+      const afterRevokedNavigation = await getAdsCalls(browser.client);
+      const eventsAfterRevocation = afterRevokedNavigation.calls.filter((call) => call[0] === "event");
+      assert(
+        JSON.stringify(eventsAfterRevocation) === JSON.stringify(finalEvents),
+        `A public route restarted Google Ads measurement without renewed consent: ${JSON.stringify(eventsAfterRevocation)}`,
+      );
+
+      await secondTab.evaluate(`(() => {
+        const button = document.querySelector('button[aria-label="לאפשר Google Ads"]');
+        if (!button) throw new Error("Google Ads accept button was not found in the second tab");
+        button.click();
+      })()`);
+      await waitForExpression(
+        browser.client,
+        '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 3',
+        "the original tab to resume measurement only after consent is accepted again",
+      );
+      const restoredState = await getAdsCalls(browser.client);
+      const restoredEvents = restoredState.calls.filter((call) => call[0] === "event");
+      assert(
+        restoredEvents.length === 3
+          && restoredEvents[2]?.[1] === "page_view"
+          && restoredEvents[2]?.[2]?.page_location === "https://stepupapp.co/join",
+        `The original tab did not resume with only the sanitized public page view after renewed consent: ${JSON.stringify(restoredEvents)}`,
+      );
+    } finally {
+      secondTab.close();
+    }
+
     console.log(
-      "[google-ads-route-browser-smoke] PASS build=production consent=accepted public_views=2 private_routes=3 google_ads_events=2 private_url_leak=false",
+      "[google-ads-route-browser-smoke] PASS build=production consent=accepted cross_tab_revoke=paused cross_tab_reaccept=resumed public_views=3 private_routes=3 google_ads_events=3 private_url_leak=false",
     );
   } finally {
     browser?.close && await browser.close();
