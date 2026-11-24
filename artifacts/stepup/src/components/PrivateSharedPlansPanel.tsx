@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi, downloadApiBlob } from "@/lib/apiClient";
+import { formatAppDate } from "@/lib/utils";
 import { showError, showSuccess } from "@/utils/toast";
 import {
   isNestedSection,
@@ -44,6 +45,7 @@ type PlanRow = {
   status: "draft" | "submitted" | "returned" | "approved" | "locked" | "archived";
   content: PlanDocumentContent;
   version: number;
+  reviewed_at?: string | null;
   review_note?: string | null;
   reviewStatus?: "approved" | "returned" | null;
   reviewer?: { full_name?: string | null; profession?: string | null } | null;
@@ -668,6 +670,12 @@ export function PrivateSharedPlansPanel({
           <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3">
             <div>
               <strong>{plan.status === "approved" ? "אושרה" : plan.status === "submitted" ? "ממתינה לבדיקה" : plan.status === "returned" ? "הוחזרה לתיקון" : plan.status === "locked" ? "נעולה" : "טיוטה"} · גרסה {plan.version}</strong>
+              {(plan.status === "approved" || plan.status === "returned") && plan.reviewed_at && <span
+                className="mr-2 text-xs text-slate-600"
+                data-testid={`text-plan-review-date-${plan.id}`}
+              >
+                · תאריך בדיקה: <time dateTime={plan.reviewed_at}>{formatAppDate(plan.reviewed_at)}</time>
+              </span>}
               <p className="mt-1 text-xs text-slate-500">
                 תורמים: {plan.contributors.map((item) => item.profile?.full_name || "איש/אשת צוות").join(" · ") || "טרם נשמרו תרומות"}
               </p>

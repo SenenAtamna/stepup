@@ -546,6 +546,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
       note: "יש להוסיף מקור תיעוד ליעד.",
     });
     expect(returnedList.payload.plans[0].reviewHistory[0].reviewed_at).toBeTruthy();
+    expect(returnedList.payload.plans[0].reviewed_at).toBe(returned.payload.plan?.reviewed_at);
     expect(returnedList.payload.plans[0].reviewer).toMatchObject({
       full_name: "משתמש בדיקה reviewer",
       profession: reviewer.profession,
@@ -596,6 +597,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(list.response.status).toBe(200);
     expect(list.payload.child).toEqual({ id: child.id, name: child.name });
     expect(list.payload.plans[0].canEdit).toBe(false);
+    expect(list.payload.plans[0].reviewed_at).toBe(approved.payload.plan?.reviewed_at);
     expect(list.payload.plans[0].reviewer).toMatchObject({
       full_name: "משתמש בדיקה reviewer",
       profession: reviewer.profession,

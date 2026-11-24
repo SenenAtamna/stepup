@@ -80,6 +80,7 @@ describe("private shared plan setting gates", () => {
         status: "approved",
         content: { values: {} },
         version: 2,
+        reviewed_at: "2026-06-09T12:00:00.000Z",
         review_note: null,
         reviewer: { full_name: "ד״ר נועה כהן", profession: "פסיכולוגית" },
         canEdit: false,
@@ -95,6 +96,7 @@ describe("private shared plan setting gates", () => {
         status: "returned",
         content: { values: {} },
         version: 3,
+        reviewed_at: "2026-06-10T12:00:00.000Z",
         review_note: "יש להוסיף מקור תיעוד.",
         reviewer: { full_name: "מר יואב לוי", profession: "קלינאי תקשורת" },
         reviewHistory: [{
@@ -167,6 +169,7 @@ describe("private shared plan setting gates", () => {
         status,
         content: { values: {} },
         version: 1,
+        reviewed_at: "2026-06-11T12:00:00.000Z",
         review_note: "הערה ישנה שאסור להציג כהחלטה",
         reviewer: { full_name: "בודק/ת", profession: "מקצוע" },
         canEdit: status === "draft",
@@ -178,8 +181,12 @@ describe("private shared plan setting gates", () => {
 
     expect((await screen.findByTestId("text-plan-reviewer-approved-plan")).textContent)
       .toContain("ד״ר נועה כהן · פסיכולוגית");
+    expect(screen.getByTestId("text-plan-review-date-approved-plan").textContent)
+      .toContain("09/06/2026");
     expect(screen.getByTestId("text-plan-reviewer-returned-plan").textContent)
       .toContain("מר יואב לוי · קלינאי תקשורת");
+    expect(screen.getByTestId("text-plan-review-date-returned-plan").textContent)
+      .toContain("10/06/2026");
     expect(screen.getByTestId("text-plan-review-note-returned-plan").textContent)
       .toContain("יש להוסיף מקור תיעוד.");
     expect(screen.getByTestId("private-plan-review-history-returned-plan").textContent)
@@ -195,8 +202,10 @@ describe("private shared plan setting gates", () => {
     expect(screen.queryByTestId("text-plan-reviewer-locked-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-review-note-locked-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-reviewer-draft-plan")).toBeNull();
+    expect(screen.queryByTestId("text-plan-review-date-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-review-note-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-reviewer-submitted-plan")).toBeNull();
+    expect(screen.queryByTestId("text-plan-review-date-submitted-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-review-note-submitted-plan")).toBeNull();
   });
 });
