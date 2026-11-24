@@ -2096,6 +2096,48 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(mocks.logPayloads)).not.toContain("b@clinic.org");
   });
 
+  it("rejects changed campaign content or recipients before provider delivery", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      marketing_confirmed: true,
+      recipient_ids: [PROFILE_IDS.therapistA, PROFILE_IDS.therapistB],
+      subject: "עדכון חשוב",
+      content: "תוכן הודעת בדיקה",
+    };
+    const send = (requestBody: typeof body) =>
+      fetch(route.url, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(requestBody),
+      });
+
+    const firstResponse = await send(body);
+    expect(firstResponse.status).toBe(200);
+    expect(mocks.providerAcceptedMessages).toHaveLength(2);
+
+    const changedRequests = [
+      { ...body, subject: "נושא שונה" },
+      { ...body, content: "תוכן שונה" },
+      { ...body, recipient_ids: [PROFILE_IDS.therapistA] },
+    ];
+    for (const changedBody of changedRequests) {
+      const response = await send(changedBody);
+      const json = await response.json();
+
+      expect(response.status).toBe(409);
+      expect(json.code).toBe("campaign_conflict");
+      expect(mocks.providerAcceptedMessages).toHaveLength(2);
+      expect(mocks.providerRequests).toHaveLength(2);
+    }
+  });
+
   it("keeps one provider idempotency key when retrying a failed recipient", async () => {
     mocks.providerResponses.push(
       { ok: false, status: 429, json: async () => ({ name: "rate_limit_exceeded" }) },
