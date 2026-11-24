@@ -10,6 +10,8 @@ const { testState, getUser, from, invokeApi, showSuccess, showError } = vi.hoist
     failNextInsertAfterCommit: false,
     failNextReconciliationLookup: false,
     updatedEvents: [] as Array<Record<string, unknown>>,
+    storedEvent: null as Record<string, unknown> | null,
+    updateFailureMode: "none" as "none" | "after_commit" | "before_commit",
     deletedIds: [] as string[],
     denyNextOrganizationInsert: false,
     denyOrganizationAccessCheck: false,
@@ -51,6 +53,8 @@ beforeEach(() => {
   testState.failNextInsertAfterCommit = false;
   testState.failNextReconciliationLookup = false;
   testState.updatedEvents = [];
+  testState.storedEvent = null;
+  testState.updateFailureMode = "none";
   testState.deletedIds = [];
   testState.denyNextOrganizationInsert = false;
   testState.denyOrganizationAccessCheck = false;
@@ -85,7 +89,12 @@ beforeEach(() => {
                         return {
                           data: testState.insertedEvents.find((row) =>
                             row.id === requestedId && row.therapist_id === requestedTherapistId,
-                          ) || null,
+                          ) || (
+                            testState.storedEvent?.id === requestedId &&
+                            testState.storedEvent.therapist_id === requestedTherapistId
+                              ? testState.storedEvent
+                              : null
+                          ),
                           error: null,
                         };
                       }),
@@ -136,13 +145,37 @@ beforeEach(() => {
         update: vi.fn((payload: Record<string, unknown>) => {
           testState.updatedEvents.push(payload);
           return {
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                select: vi.fn(() => ({
-                  maybeSingle: vi.fn(async () => ({ data: { id: "event-1" }, error: null })),
-                })),
-              })),
-            })),
+            eq: vi.fn((column: string, value: string) => {
+              let requestedId = column === "id" ? value : "";
+              let requestedTherapistId = column === "therapist_id" ? value : "";
+              return {
+                eq: vi.fn((nextColumn: string, nextValue: string) => {
+                  if (nextColumn === "id") requestedId = nextValue;
+                  if (nextColumn === "therapist_id") requestedTherapistId = nextValue;
+                  return {
+                    select: vi.fn(() => ({
+                      maybeSingle: vi.fn(async () => {
+                        const failureMode = testState.updateFailureMode;
+                        testState.updateFailureMode = "none";
+                        if (failureMode === "before_commit") {
+                          return { data: null, error: { message: "network response was lost" } };
+                        }
+                        if (
+                          testState.storedEvent?.id === requestedId &&
+                          testState.storedEvent.therapist_id === requestedTherapistId
+                        ) {
+                          testState.storedEvent = { ...testState.storedEvent, ...payload };
+                        }
+                        if (failureMode === "after_commit") {
+                          return { data: null, error: { message: "network response was lost" } };
+                        }
+                        return { data: { id: requestedId || "event-1" }, error: null };
+                      }),
+                    })),
+                  };
+                }),
+              };
+            }),
           };
         }),
         delete: vi.fn(() => ({
@@ -575,5 +608,76 @@ describe("AddEventDialog conflict confirmation", () => {
     fireEvent.click(within(deleteConfirmation).getByRole("button", { name: "מחק אירוע" }));
     await waitFor(() => expect(testState.deletedIds).toContain("event-1"));
     expect(onSuccess).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports success when an event update committed but its network response was lost", async () => {
+    const event = {
+      id: "event-1",
+      therapist_id: "therapist-1",
+      title: "שיחת צוות",
+      type: "staff",
+      date: "2026-11-23T10:00:00.000Z",
+      description: null,
+    };
+    testState.storedEvent = { ...event };
+    testState.updateFailureMode = "after_commit";
+    const onSuccess = vi.fn();
+    render(
+      <AddEventDialog
+        onSuccess={onSuccess}
+        event={event}
+        trigger={<button type="button">עריכת אירוע</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "עריכת אירוע" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "שיחת צוות מעודכנת" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(testState.storedEvent?.title).toBe("שיחת צוות מעודכנת");
+    expect(showSuccess).toHaveBeenCalledWith("האירוע עודכן");
+    expect(showError).not.toHaveBeenCalled();
+  });
+
+  it("keeps an update editable and retryable when saved values cannot be confirmed", async () => {
+    const event = {
+      id: "event-1",
+      therapist_id: "therapist-1",
+      title: "שיחת צוות",
+      type: "staff",
+      date: "2026-11-23T10:00:00.000Z",
+      description: null,
+    };
+    testState.storedEvent = { ...event };
+    testState.updateFailureMode = "before_commit";
+    const onSuccess = vi.fn();
+    render(
+      <AddEventDialog
+        onSuccess={onSuccess}
+        event={event}
+        trigger={<button type="button">עריכת אירוע</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "עריכת אירוע" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "שיחת צוות מעודכנת" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      "לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.",
+    ));
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect((screen.getByTestId("input-calendar-event-title") as HTMLInputElement).value).toBe(
+      "שיחת צוות מעודכנת",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "שמור שינויים" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(testState.storedEvent?.title).toBe("שיחת צוות מעודכנת");
+    expect(showSuccess).toHaveBeenCalledWith("האירוע עודכן");
   });
 });

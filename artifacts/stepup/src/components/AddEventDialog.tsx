@@ -191,6 +191,44 @@ const AddEventDialog = ({
       /row.level security|permission denied|not authorized|forbidden/i.test(message);
   };
 
+  const isAmbiguousNetworkError = (error: unknown) => {
+    if (!error || typeof error !== "object") return false;
+    const details = error as {
+      name?: unknown;
+      status?: unknown;
+      statusCode?: unknown;
+      message?: unknown;
+    };
+    const status = typeof details.status === "number"
+      ? details.status
+      : typeof details.statusCode === "number"
+        ? details.statusCode
+        : undefined;
+    const message = typeof details.message === "string" ? details.message : "";
+    return details.name === "AbortError" ||
+      status === 0 ||
+      (status !== undefined && status >= 500) ||
+      /network|fetch|timeout|timed out|connection|response was lost/i.test(message);
+  };
+
+  const eventMatchesPayload = (
+    savedEvent: Record<string, unknown> | null,
+    payload: Record<string, unknown>,
+    eventId: string,
+  ) => Boolean(
+    savedEvent &&
+    savedEvent.id === eventId &&
+    savedEvent.therapist_id === user?.id &&
+    Object.entries(payload).every(([key, value]) => {
+      if (key === "date") {
+        const savedTime = typeof savedEvent.date === "string" ? Date.parse(savedEvent.date) : NaN;
+        const requestedTime = typeof value === "string" ? Date.parse(value) : NaN;
+        return Number.isFinite(savedTime) && savedTime === requestedTime;
+      }
+      return savedEvent[key] === value;
+    }),
+  );
+
   const persistEvent = async (payload: Record<string, unknown>) => {
     if (!user) {
       showError("יש להתחבר מחדש כדי לשמור אירוע");
@@ -226,8 +264,18 @@ const AddEventDialog = ({
           .eq("therapist_id", user.id)
           .select("id")
           .maybeSingle();
-        if (error) throw error;
-        if (!data) throw new Error("Event is not owned by the current therapist");
+        if (error) {
+          if (!isAmbiguousNetworkError(error)) throw error;
+          const { data: savedEvent, error: lookupError } = await supabase
+            .from("calendar_events")
+            .select("id,therapist_id,title,date,type,description")
+            .eq("id", event.id)
+            .eq("therapist_id", user.id)
+            .maybeSingle();
+          if (lookupError || !eventMatchesPayload(savedEvent, payload, event.id)) throw error;
+        } else if (!data) {
+          throw new Error("Event is not owned by the current therapist");
+        }
         showSuccess("האירוע עודכן");
       } else {
         const { error } = await supabase.from("calendar_events").insert([payload]);
