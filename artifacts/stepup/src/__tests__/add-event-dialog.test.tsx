@@ -9,6 +9,7 @@ const { testState, getUser, from, showSuccess, showError } = vi.hoisted(() => ({
     insertedEvents: [] as Array<Record<string, string>>,
     updatedEvents: [] as Array<Record<string, unknown>>,
     deletedIds: [] as string[],
+    denyNextOrganizationInsert: false,
     user: { id: "therapist-1" },
   },
   getUser: vi.fn(),
@@ -44,6 +45,7 @@ beforeEach(() => {
   testState.insertedEvents = [];
   testState.updatedEvents = [];
   testState.deletedIds = [];
+  testState.denyNextOrganizationInsert = false;
   testState.user = { id: "therapist-1" };
   getUser.mockReset();
   from.mockReset();
@@ -61,6 +63,16 @@ beforeEach(() => {
           })),
         })),
         insert: vi.fn(async (rows: Array<Record<string, string>>) => {
+          const metadata = decodeCalendarEventMetadata(rows[0]?.description);
+          if (metadata.childType === "organization" && testState.denyNextOrganizationInsert) {
+            testState.denyNextOrganizationInsert = false;
+            return {
+              error: {
+                code: "42501",
+                message: "new row violates row-level security policy",
+              },
+            };
+          }
           testState.insertedEvents.push(...rows);
           return { error: null };
         }),
@@ -254,6 +266,78 @@ describe("AddEventDialog conflict confirmation", () => {
       childType: "organization",
       organizationId: "org-1",
     });
+  });
+
+  it("explains when organization access is revoked after opening and keeps the event editable", async () => {
+    const child = Object.assign(new Child({
+      id: "org-child-1",
+      name: "ת.מ.",
+      therapist_id: "",
+      organization_id: "org-1",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן שקד",
+    });
+    const onSuccess = vi.fn();
+    const onOrganizationAccessDenied = vi.fn();
+    const { rerender } = render(
+      <AddEventDialog
+        onSuccess={onSuccess}
+        onOrganizationAccessDenied={onOrganizationAccessDenied}
+        children={[child]}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "פגישת צוות" },
+    });
+    fireEvent.change(screen.getByTestId("textarea-calendar-event-note"), {
+      target: { value: "לבדוק את התוכנית" },
+    });
+    fireEvent.change(screen.getByTestId("select-calendar-event-child"), {
+      target: { value: "organization:org-1:org-child-1" },
+    });
+    testState.denyNextOrganizationInsert = true;
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => {
+      expect(showError).toHaveBeenCalledWith(
+        expect.stringContaining("אין לך עוד הרשאה לשייך אירוע זה לתיק הארגוני"),
+      );
+    });
+    expect(onOrganizationAccessDenied).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(showSuccess).not.toHaveBeenCalled();
+    expect(testState.insertedEvents).toHaveLength(0);
+    expect((screen.getByTestId("input-calendar-event-title") as HTMLInputElement).value).toBe("פגישת צוות");
+    expect((screen.getByTestId("textarea-calendar-event-note") as HTMLTextAreaElement).value).toBe(
+      "לבדוק את התוכנית",
+    );
+
+    rerender(
+      <AddEventDialog
+        onSuccess={onSuccess}
+        onOrganizationAccessDenied={onOrganizationAccessDenied}
+        children={[]}
+      />,
+    );
+    expect(screen.getByRole("status").textContent).toContain("השיוך השמור אינו זמין");
+    fireEvent.change(screen.getByTestId("select-calendar-event-child"), {
+      target: { value: "" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(testState.insertedEvents).toHaveLength(1));
+    expect(testState.insertedEvents[0].title).toBe("פגישת צוות");
+    expect(decodeCalendarEventMetadata(testState.insertedEvents[0].description)).toMatchObject({
+      childId: null,
+      childType: null,
+      note: "לבדוק את התוכנית",
+    });
+    expect(onSuccess).toHaveBeenCalledTimes(1);
   });
 
   it("prefills a child and saves an all-day date without a time field", async () => {

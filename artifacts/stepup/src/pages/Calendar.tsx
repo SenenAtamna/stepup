@@ -565,6 +565,7 @@ const CalendarPage = () => {
               <AddEventDialog
                 children={children}
                 onSuccess={() => void refetchEvents()}
+                onOrganizationAccessDenied={() => void refetchChildren()}
                 open={calendarEventOpen}
                 onOpenChange={(nextOpen) => {
                   setCalendarEventOpen(nextOpen);

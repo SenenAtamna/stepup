@@ -63,6 +63,7 @@ type Props = {
   initialOrganizationId?: string;
   initialDate?: string;
   initialMode?: CalendarEventMode;
+  onOrganizationAccessDenied?: () => void;
 };
 
 function emptyForm(): EventForm {
@@ -92,6 +93,7 @@ const AddEventDialog = ({
   initialOrganizationId,
   initialDate,
   initialMode = "meeting",
+  onOrganizationAccessDenied,
 }: Props) => {
   const { user } = useAuth();
   const [internalOpen, setInternalOpen] = useState(false);
@@ -170,6 +172,22 @@ const AddEventDialog = ({
     onSuccess();
   };
 
+  const isOrganizationPermissionDenied = (error: unknown, payload: Record<string, unknown>) => {
+    const metadata = decodeCalendarEventMetadata(
+      typeof payload.description === "string" ? payload.description : null,
+    );
+    if (metadata.childType !== "organization") return false;
+
+    const details = error && typeof error === "object"
+      ? error as { code?: unknown; status?: unknown; statusCode?: unknown; message?: unknown }
+      : {};
+    const message = typeof details.message === "string" ? details.message : "";
+    return details.code === "42501" ||
+      details.status === 403 ||
+      details.statusCode === 403 ||
+      /row.level security|permission denied|not authorized|forbidden/i.test(message);
+  };
+
   const persistEvent = async (payload: Record<string, unknown>) => {
     if (!user) {
       showError("יש להתחבר מחדש כדי לשמור אירוע");
@@ -196,7 +214,14 @@ const AddEventDialog = ({
       completeMutation();
     } catch (error) {
       console.error("[Calendar] one-off event save failed", error);
-      showError("לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.");
+      if (isOrganizationPermissionDenied(error, payload)) {
+        showError(
+          "אין לך עוד הרשאה לשייך אירוע זה לתיק הארגוני. פרטי האירוע נשארו בטופס; אפשר להסיר את השיוך או לבחור תיק מורשה ולנסות שוב.",
+        );
+        onOrganizationAccessDenied?.();
+      } else {
+        showError("לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.");
+      }
     } finally {
       setLoading(false);
     }
