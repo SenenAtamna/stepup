@@ -7,6 +7,7 @@ const {
   mockChildrenUpdate,
   mockFrom,
   mockSessionInsert,
+  mockSavedSession,
   mockInvokeSmartContent,
   mockShowError,
   mockShowSuccess,
@@ -15,6 +16,7 @@ const {
   mockChildrenUpdate: vi.fn(),
   mockFrom: vi.fn(),
   mockSessionInsert: vi.fn(),
+  mockSavedSession: { current: null as any },
   mockInvokeSmartContent: vi.fn(),
   mockShowError: vi.fn(),
   mockShowSuccess: vi.fn(),
@@ -98,6 +100,7 @@ async function submitSession() {
 describe("session and template save error boundaries", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSavedSession.current = null;
     mockSessionInsert.mockResolvedValue({ data: null, error: null });
     mockInvokeSmartContent.mockResolvedValue({
       data: { data: { note: "תיעוד מקצועי מסודר" } },
@@ -115,6 +118,7 @@ describe("session and template save error boundaries", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllEnvs();
   });
 
   it.each(["PGRST116", "Success. No rows returned"])(
@@ -242,6 +246,61 @@ describe("session and template save error boundaries", () => {
     });
     expect(screen.getByText("התיעוד נשמר.")).toBeTruthy();
     expect(mockShowSuccess).toHaveBeenCalledWith("המפגש תועד בהצלחה");
+  });
+
+  it("reopens a saved session with its selected local time across the spring DST change", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    mockSessionInsert.mockImplementation(async ([session]: [{ id: string; date: string; observations: string }]) => {
+      mockSavedSession.current = { ...session };
+      return { data: null, error: null };
+    });
+
+    const firstRender = render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        defaultDate="2026-03-08"
+        defaultTime="03:30"
+        agreedGoals={[]}
+        onSuccess={mockOnSuccess}
+        trigger={<button type="button">פתח תיעוד בדיקה</button>}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    const notes = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(notes, { target: { value: "מפגש שנבחר לאחר המעבר לשעון קיץ." } });
+    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+    fireEvent.change(notes, { target: { value: "מפגש שנבחר לאחר המעבר לשעון קיץ." } });
+    for (const metric of ["cooperation", "focus", "progress"]) {
+      fireEvent.click(screen.getByTestId(`button-session-metric-${metric}-3`));
+    }
+    fireEvent.click(await screen.findByRole("button", { name: "שמור תיעוד מפגש" }));
+
+    await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+    expect(mockSavedSession.current).not.toBeNull();
+    expect(mockSavedSession.current.date).toBe("2026-03-08T10:30:00.000Z");
+    firstRender.unmount();
+
+    render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        session={mockSavedSession.current}
+        agreedGoals={[]}
+        onSuccess={mockOnSuccess}
+        open
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    const reopenedDialog = await screen.findByRole("dialog");
+    expect((reopenedDialog.querySelector("#session-date") as HTMLInputElement).value)
+      .toBe("2026-03-08");
+    expect((reopenedDialog.querySelector("#session-time") as HTMLInputElement).value)
+      .toBe("03:30");
   });
 
   it("sends the free-text note to AI before saving and allows review", async () => {
