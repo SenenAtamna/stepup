@@ -97,6 +97,15 @@ describe("private shared plan setting gates", () => {
         version: 3,
         review_note: "יש להוסיף מקור תיעוד.",
         reviewer: { full_name: "מר יואב לוי", profession: "קלינאי תקשורת" },
+        reviewHistory: [{
+          id: "review-returned-1",
+          decision: "return",
+          reviewer_id: "reviewer-1",
+          reviewer_name: "מר יואב לוי",
+          reviewer_profession: "קלינאי תקשורת",
+          note: "יש להוסיף מקור תיעוד.",
+          reviewed_at: "2026-11-20T10:30:00.000Z",
+        }],
         canEdit: true,
         canManage: true,
         contributors: [],
@@ -125,6 +134,10 @@ describe("private shared plan setting gates", () => {
       .toContain("מר יואב לוי · קלינאי תקשורת");
     expect(screen.getByTestId("text-plan-review-note-returned-plan").textContent)
       .toContain("יש להוסיף מקור תיעוד.");
+    expect(screen.getByTestId("private-plan-review-history-returned-plan").textContent)
+      .toContain("מר יואב לוי · קלינאי תקשורת");
+    expect(screen.getByTestId("private-plan-review-history-returned-plan").textContent)
+      .toContain("הערה: יש להוסיף מקור תיעוד.");
     expect(screen.queryByTestId("text-plan-reviewer-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-review-note-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-reviewer-submitted-plan")).toBeNull();

@@ -312,7 +312,14 @@ router.get("/private-plans", async (req, res) => {
       ? await auth.admin.from("private_shared_plan_contributions")
           .select("plan_id, contributor_id, plan_version, updated_at").in("plan_id", planIds)
       : { data: [], error: null };
-    if (contributionsError) throw contributionsError;
+    const { data: reviewHistoryRows, error: reviewHistoryError } = planIds.length
+      ? await auth.admin.from("private_shared_plan_review_history")
+          .select("id, plan_id, decision, reviewer_id, reviewer_name, reviewer_profession, note, reviewed_at")
+          .in("plan_id", planIds)
+          .order("reviewed_at", { ascending: false })
+          .order("id", { ascending: false })
+      : { data: [], error: null };
+    if (contributionsError || reviewHistoryError) throw contributionsError ?? reviewHistoryError;
     const contributors = [...new Set((contributionRows ?? []).map((row: any) => row.contributor_id))];
     const { data: acceptedTeam, error: teamError } = await auth.admin.from("private_child_plan_access")
       .select("collaborator_id").eq("child_id", childId).eq("status", "accepted").eq("permission", "contributor");
@@ -349,6 +356,16 @@ router.get("/private-plans", async (req, res) => {
         reviewer: ["approved", "returned"].includes(plan.status) && plan.reviewed_by
           ? byId.get(plan.reviewed_by) ?? null
           : null,
+        reviewHistory: (reviewHistoryRows ?? [])
+          .filter((row: any) => row.plan_id === plan.id)
+          .map((row: any) => ({
+            ...row,
+            reviewer: {
+              id: row.reviewer_id,
+              full_name: row.reviewer_name,
+              profession: row.reviewer_profession,
+            },
+          })),
         contributors: (contributionRows ?? [])
           .filter((row: any) => row.plan_id === plan.id)
           .map((row: any) => ({ ...row, profile: byId.get(row.contributor_id) ?? null })),

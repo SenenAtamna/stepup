@@ -26,6 +26,15 @@ import {
 type PlanType = "shared_tahi" | "shared_tala";
 type Period = "beginning" | "mid" | "end";
 type SettingRow = { school_year: string; setting_type: EducationalSettingType; updated_at: string };
+type PlanReview = {
+  id: string;
+  decision: "approve" | "return";
+  reviewer_id: string;
+  reviewer_name: string;
+  reviewer_profession: string;
+  note: string | null;
+  reviewed_at: string;
+};
 type PlanRow = {
   id: string;
   school_year: string;
@@ -37,6 +46,7 @@ type PlanRow = {
   version: number;
   review_note?: string | null;
   reviewer?: { full_name?: string | null; profession?: string | null } | null;
+  reviewHistory?: PlanReview[];
   canEdit: boolean;
   canManage: boolean;
   contributors: Array<{ contributor_id: string; profile: { full_name?: string; profession?: string } | null }>;
@@ -69,6 +79,23 @@ const PERIODS: Array<{ value: Period; label: string }> = [
   { value: "end", label: "סוף שנה" },
 ];
 const DEFAULT_SETTING = "unspecified";
+
+function ReviewHistory({ planId, history = [] }: { planId: string; history?: PlanReview[] }) {
+  if (history.length === 0) return null;
+  return <details className="mt-2 rounded-lg border bg-white p-2 text-xs" data-testid={`private-plan-review-history-${planId}`}>
+    <summary className="cursor-pointer font-semibold">היסטוריית בדיקות ({history.length})</summary>
+    <ol className="mt-2 space-y-2">
+      {history.map((review) => <li key={review.id} className="border-t pt-2 first:border-0 first:pt-0">
+        <strong>{review.decision === "approve" ? "אושרה" : "הוחזרה לתיקון"}</strong>
+        <p className="mt-1 text-slate-600">
+          {review.reviewer_name} · {review.reviewer_profession} ·{" "}
+          <time dateTime={review.reviewed_at}>{new Date(review.reviewed_at).toLocaleString("he-IL")}</time>
+        </p>
+        {review.note && <p className="mt-1 text-slate-700">הערה: {review.note}</p>}
+      </li>)}
+    </ol>
+  </details>;
+}
 
 function defaultSchoolYear() {
   const now = new Date();
@@ -608,7 +635,10 @@ export function PrivateSharedPlansPanel({
       <h3 className="font-bold">תוכניות קיימות ממסגרת או הגדרה קודמת</h3>
       <p className="text-xs text-slate-500">שינוי המסגרת לא משנה מסמכים קיימים. מסמכים אלה זמינים לקריאה ולייצוא, אך לא לעריכה תחת מסגרת אחרת.</p>
       {historicalPlans.map((plan) => <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3">
-        <span>{plan.plan_type === "shared_tahi" ? "תח״י משותפת" : "תל״א משותפת"} · {getEducationalSetting(plan.setting_type)?.label ?? "מסגרת קודמת"} · {plan.school_year} · גרסה {plan.version}</span>
+        <div className="min-w-0 flex-1">
+          <span>{plan.plan_type === "shared_tahi" ? "תח״י משותפת" : "תל״א משותפת"} · {getEducationalSetting(plan.setting_type)?.label ?? "מסגרת קודמת"} · {plan.school_year} · גרסה {plan.version}</span>
+          <ReviewHistory planId={plan.id} history={plan.reviewHistory} />
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedId(plan.id); setCreating(false); setConflictDraft(null); setPlanType(plan.plan_type); }}>פתיחה לקריאה</Button>
           <Button type="button" variant="outline" size="sm" onClick={() => void download(plan)}><Download className="ml-1 h-4 w-4" />הורדת Word</Button>
@@ -652,6 +682,7 @@ export function PrivateSharedPlansPanel({
               >
                 הערת בדיקה: {plan.review_note}
               </p>}
+              <ReviewHistory planId={plan.id} history={plan.reviewHistory} />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedId(plan.id); setCreating(false); setConflictDraft(null); setPlanType(plan.plan_type); }}>

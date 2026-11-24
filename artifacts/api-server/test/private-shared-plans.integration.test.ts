@@ -413,6 +413,10 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
       headers: authHeaders(viewer),
     });
     expect([401, 403]).toContain(tableProbe.status);
+    const historyTableProbe = await fetch(`${URL}/rest/v1/private_shared_plan_review_history?select=id`, {
+      headers: authHeaders(viewer),
+    });
+    expect([401, 403]).toContain(historyTableProbe.status);
 
     const initialDraft = await savePlan(teacher, {
       childId: child.id,
@@ -533,10 +537,26 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
       "GET",
     );
     expect(returnedList.response.status).toBe(200);
+    expect(returnedList.payload.plans[0].reviewHistory).toHaveLength(1);
+    expect(returnedList.payload.plans[0].reviewHistory[0]).toMatchObject({
+      decision: "return",
+      reviewer_id: reviewer.id,
+      reviewer_name: "משתמש בדיקה reviewer",
+      reviewer_profession: reviewer.profession,
+      note: "יש להוסיף מקור תיעוד ליעד.",
+    });
+    expect(returnedList.payload.plans[0].reviewHistory[0].reviewed_at).toBeTruthy();
     expect(returnedList.payload.plans[0].reviewer).toMatchObject({
       full_name: "משתמש בדיקה reviewer",
       profession: reviewer.profession,
     });
+    const unauthorizedHistory = await apiJson(
+      pending,
+      `/private-plans?childId=${child.id}&schoolYear=2025-2026`,
+      undefined,
+      "GET",
+    );
+    expect(unauthorizedHistory.response.status).toBe(404);
     const returnedExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
     expect(returnedExport.status).toBe(200);
     const returnedXml = extractDocxDocumentXml(Buffer.from(await returnedExport.arrayBuffer()));
@@ -579,6 +599,13 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(list.payload.plans[0].reviewer).toMatchObject({
       full_name: "משתמש בדיקה reviewer",
       profession: reviewer.profession,
+    });
+    expect(list.payload.plans[0].reviewHistory).toHaveLength(2);
+    expect(list.payload.plans[0].reviewHistory.map((row: any) => row.decision)).toEqual(["approve", "return"]);
+    expect(list.payload.plans[0].reviewHistory[1]).toMatchObject({
+      reviewer_id: reviewer.id,
+      reviewer_profession: reviewer.profession,
+      note: "יש להוסיף מקור תיעוד ליעד.",
     });
     const exported = await apiRequest(viewer, `/private-plans/${planId}/docx`);
     expect(exported.status).toBe(200);
