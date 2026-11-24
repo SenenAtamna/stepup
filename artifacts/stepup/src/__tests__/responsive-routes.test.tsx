@@ -584,6 +584,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
 });
 
 describe("authenticated therapist routes at responsive viewports", () => {
@@ -754,6 +755,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
   it("opens a linked organization meeting's session form route with the meeting time", async () => {
     setViewport(390);
+    vi.stubEnv("TZ", "America/Los_Angeles");
     const organizationChild = Object.assign(new Child({
       id: "calendar-meeting-child",
       name: "ילד/ה לפגישת צוות",
@@ -767,8 +769,9 @@ describe("authenticated therapist routes at responsive viewports", () => {
       isOrganizationChild: true,
       organizationName: "גן בדיקה",
     });
-    const eventDate = new Date();
-    const eventTime = `${String(eventDate.getHours()).padStart(2, "0")}:${String(eventDate.getMinutes()).padStart(2, "0")}`;
+    // 23:59 on the local day before the 2026 spring-forward transition.
+    const eventDate = new Date("2026-03-08T07:59:00.000Z");
+    const eventTime = "23:59";
     calendarFixture.organizationChildren = [organizationChild];
     calendarFixture.events = [{
       id: "organization-meeting",
@@ -786,7 +789,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={["/calendar"]}>
+        <MemoryRouter initialEntries={["/calendar?calendarDate=2026-03-07"]}>
           <Routes>
             <Route path="/calendar" element={<CalendarPage />} />
             <Route path="/organization/:organizationId/child/:childId" element={<LocationProbe />} />
@@ -799,7 +802,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
     const currentLocation = screen.getByTestId("current-location").textContent || "";
     expect(currentLocation).toContain(`/organization/${organizationChild.organizationId}/child/${organizationChild.id}`);
     expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionAction")).toBe("add");
-    expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionDate")).toBe(localDateInput(eventDate));
+    expect(localDateInput(eventDate)).toBe("2026-03-07");
+    expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionDate")).toBe("2026-03-07");
     expect(new URLSearchParams(currentLocation.split("?")[1]).get("sessionTime")).toBe(eventTime);
   });
 
@@ -999,15 +1003,17 @@ describe("authenticated therapist routes at responsive viewports", () => {
   });
 
   it("opens a private session form with the scheduled meeting date and time", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
     renderRoute(
-      `/child/${child.id}?sessionAction=add&sessionDate=2026-12-10&sessionTime=09%3A45`,
+      `/child/${child.id}?sessionAction=add&sessionDate=2026-03-08&sessionTime=03%3A30`,
       "/child/:id",
       <ChildProfile />,
     );
 
     const dialog = await screen.findByRole("dialog");
-    expect((dialog.querySelector("#session-date") as HTMLInputElement).value).toBe("2026-12-10");
-    expect((dialog.querySelector("#session-time") as HTMLInputElement).value).toBe("09:45");
+    // 03:30 is the first hour after the spring-forward gap in Los Angeles.
+    expect((dialog.querySelector("#session-date") as HTMLInputElement).value).toBe("2026-03-08");
+    expect((dialog.querySelector("#session-time") as HTMLInputElement).value).toBe("03:30");
   });
 
   it("does not open a private session form when the child is not owned by the therapist", async () => {

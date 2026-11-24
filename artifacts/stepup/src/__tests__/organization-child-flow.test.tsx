@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { invokeApi, refetch, showError, showSuccess } = vi.hoisted(() => ({
@@ -236,6 +236,11 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
 describe("assigned organization patient browser flow", () => {
   it("explains missing organization database setup and lets the user retry after it is applied", async () => {
     invokeApi.mockImplementation(async () => ({
@@ -284,9 +289,10 @@ describe("assigned organization patient browser flow", () => {
   });
 
   it("prefills the session form from a linked meeting without saving automatically", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
     render(
       <MemoryRouter initialEntries={[
-        `/organization/${organization.id}/child/${patient.id}?sessionAction=add&sessionDate=2026-12-10&sessionTime=09%3A45`,
+        `/organization/${organization.id}/child/${patient.id}?sessionAction=add&sessionDate=2026-03-07&sessionTime=23%3A59`,
       ]}>
         <Routes>
           <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
@@ -295,8 +301,8 @@ describe("assigned organization patient browser flow", () => {
     );
 
     await screen.findByRole("dialog", { name: "תיעוד מפגש חדש" });
-    expect((screen.getByTestId("input-organization-session-date") as HTMLInputElement).value).toBe("2026-12-10");
-    expect((screen.getByTestId("input-organization-session-time") as HTMLInputElement).value).toBe("09:45");
+    expect((screen.getByTestId("input-organization-session-date") as HTMLInputElement).value).toBe("2026-03-07");
+    expect((screen.getByTestId("input-organization-session-time") as HTMLInputElement).value).toBe("23:59");
     expect(
       invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
     ).toBe(false);
