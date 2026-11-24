@@ -107,7 +107,9 @@ const ChildProfile = () => {
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
   const requestedSection = searchParams.get("section");
-  const initialSection = requestedSection === "iep_summaries" || requestedSection === "profile"
+  const initialSection = searchParams.get("sessionId")
+    ? "sessions"
+    : requestedSection === "iep_summaries" || requestedSection === "profile"
     ? requestedSection
     : "sessions";
   const [activeTab, setActiveTab] = useState(searchParams.get("report") ? "iep_summaries" : initialSection);
@@ -197,10 +199,38 @@ const ChildProfile = () => {
   useEffect(() => {
     if (searchParams.get("report") || searchParams.get("section") === "iep_summaries") {
       setActiveTab("iep_summaries");
+    } else if (searchParams.get("sessionId")) {
+      setActiveTab("sessions");
     } else if (searchParams.get("section") === "profile" || searchParams.get("section") === "sessions") {
       setActiveTab(searchParams.get("section") as "profile" | "sessions");
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const requestedSessionId = searchParams.get("sessionId");
+    if (!requestedSessionId || authLoading || childLoading || sessionsLoading || !child) return;
+
+    const linkedSession = sessions.find((session) => session.id === requestedSessionId);
+    if (!linkedSession) {
+      showError("התיעוד המקושר אינו זמין בתיק הזה או בהרשאות הנוכחיות.");
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("sessionId");
+      setSearchParams(nextParams, { replace: true });
+      return;
+    }
+
+    if (searchTerm) {
+      setSearchTerm("");
+      return;
+    }
+
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`private-session-${linkedSession.id}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [authLoading, child, childLoading, searchParams, searchTerm, sessions, sessionsLoading, setSearchParams]);
 
   useEffect(() => {
     if (searchParams.get("sessionAction") !== "add") {
@@ -435,6 +465,13 @@ const ChildProfile = () => {
     setCopiedSessionId(session.id);
     showSuccess("התיעוד הועתק ללוח");
     setTimeout(() => setCopiedSessionId(null), 2000);
+  };
+
+  const closeLinkedSession = (open: boolean) => {
+    if (open) return;
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("sessionId");
+    setSearchParams(nextParams, { replace: true });
   };
 
   if (loading) {
@@ -815,7 +852,13 @@ const ChildProfile = () => {
               ) : filteredSessions.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4">
                   {filteredSessions.map((s) => (
-                    <Card key={s.id} className="border-none shadow-sm group hover:shadow-md transition-all">
+                    <Card
+                      key={s.id}
+                      id={`private-session-${s.id}`}
+                      tabIndex={-1}
+                      className="border-none shadow-sm group hover:shadow-md transition-all"
+                      data-testid={`private-session-${s.id}`}
+                    >
                       <CardContent className="p-3 md:p-4">
                         <div className="flex justify-between items-start mb-2">
                           <div className="flex items-center gap-2">
@@ -845,7 +888,20 @@ const ChildProfile = () => {
                             </Button>
                             {!s.is_locked && (
                               <>
-                                <SessionDialog session={s} childId={child.id} childName={child.name} profession={therapist?.profession} agreedGoals={agreedGoals} onSuccess={invalidateSessions} />
+                                {searchParams.get("sessionId") === s.id ? (
+                                  <SessionDialog
+                                    session={s}
+                                    childId={child.id}
+                                    childName={child.name}
+                                    profession={therapist?.profession}
+                                    agreedGoals={agreedGoals}
+                                    onSuccess={invalidateSessions}
+                                    open
+                                    onOpenChange={closeLinkedSession}
+                                  />
+                                ) : (
+                                  <SessionDialog session={s} childId={child.id} childName={child.name} profession={therapist?.profession} agreedGoals={agreedGoals} onSuccess={invalidateSessions} />
+                                )}
                                 <Button
                                   variant="ghost"
                                   size="icon"

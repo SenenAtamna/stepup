@@ -328,6 +328,41 @@ describe("assigned organization patient browser flow", () => {
     ).toBe(false);
   });
 
+  it("opens the exact organization session linked from a meeting", async () => {
+    render(
+      <MemoryRouter initialEntries={[
+        `/organization/${organization.id}/child/${patient.id}?section=sessions&sessionId=${existingSession.id}`,
+      ]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const linkedSession = await screen.findByTestId(`organization-session-${existingSession.id}`);
+    expect(linkedSession.textContent).toContain(existingSession.note);
+    expect(linkedSession.className).toContain("ring-2");
+    await waitFor(() => expect(document.activeElement).toBe(linkedSession));
+  });
+
+  it("does not select an organization session that is absent from the authorized workspace", async () => {
+    render(
+      <MemoryRouter initialEntries={[
+        `/organization/${organization.id}/child/${patient.id}?section=sessions&sessionId=hidden-session`,
+      ]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId(`organization-session-${existingSession.id}`);
+    await waitFor(() => {
+      expect(showError).toHaveBeenCalledWith("התיעוד המקושר אינו זמין בתיק הזה או בהרשאות הנוכחיות.");
+    });
+    expect(screen.queryByTestId("organization-session-hidden-session")).toBeNull();
+  });
+
   it("opens the assigned organization file and shows a saved session without using private patient routes", async () => {
     render(
       <MemoryRouter initialEntries={["/organization"]}>

@@ -43,6 +43,7 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
     linkedCalendarEventIds: [] as string[],
     events: [] as any[],
     sessions: [] as any[],
+    childSessions: [] as any[],
   },
 }));
 
@@ -173,7 +174,7 @@ vi.mock("@/hooks/use-calendar-children", () => ({
 vi.mock("@/hooks/use-sessions", () => ({
   useRecentSessions: () => ({ data: [] }),
   useTherapistSessions: () => ({ data: calendarFixture.sessions }),
-  useChildSessions: () => ({ data: [] }),
+  useChildSessions: () => ({ data: calendarFixture.childSessions, isLoading: false }),
 }));
 
 vi.mock("@/hooks/use-ai-reports", () => ({
@@ -580,6 +581,7 @@ beforeEach(() => {
   calendarFixture.linkedCalendarEventIds = [];
   calendarFixture.events = [];
   calendarFixture.sessions = [];
+  calendarFixture.childSessions = [];
   child.therapistId = therapist.id;
   child.yearlyGoals = [];
   setViewport(390);
@@ -620,6 +622,101 @@ describe("authenticated therapist routes at responsive viewports", () => {
       .toContain("תיעוד המפגש נשמר בתיק");
     expect(screen.getByTestId(`button-calendar-open-meeting-session-${eventId}`)).toBeTruthy();
     expect(screen.queryByTestId(`button-calendar-record-session-${eventId}`)).toBeNull();
+  });
+
+  it("opens the exact linked private session from its meeting", async () => {
+    const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const sessionId = "private-meeting-session";
+    calendarFixture.events = [{
+      id: eventId,
+      therapist_id: therapist.id,
+      title: "פגישת מעקב",
+      type: "family",
+      date: new Date().toISOString(),
+      description: encodeCalendarEventMetadata({ childId: child.id, childType: "private" }),
+    }];
+    calendarFixture.sessions = [{
+      id: sessionId,
+      child_id: child.id,
+      date: new Date().toISOString(),
+      observations: "תיעוד פרטי שמור",
+      is_locked: false,
+      created_at: new Date().toISOString(),
+      calendar_event_id: eventId,
+    }];
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/calendar"]}>
+          <CalendarPage />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByTestId(`button-calendar-open-meeting-session-${eventId}`));
+    await waitFor(() => {
+      const location = screen.getByTestId("current-location").textContent || "";
+      expect(location).toBe(`/child/${child.id}?section=sessions&sessionId=${sessionId}`);
+    });
+  });
+
+  it("opens the exact linked organization session from its meeting", async () => {
+    const organizationId = "responsive-fixture-organization";
+    const organizationChild = Object.assign(new Child({
+      id: "responsive-org-child",
+      name: "ילד ארגוני",
+      age: 6,
+      therapist_id: "",
+      organization_id: organizationId,
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationId,
+      organizationName: "קליניקת בדיקה",
+    });
+    const eventId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const sessionId = "organization-meeting-session";
+    calendarFixture.organizationChildren = [organizationChild];
+    calendarFixture.events = [{
+      id: eventId,
+      therapist_id: therapist.id,
+      title: "ישיבת צוות",
+      type: "staff",
+      date: new Date().toISOString(),
+      description: encodeCalendarEventMetadata({
+        childId: organizationChild.id,
+        childType: "organization",
+        organizationId,
+      }),
+    }];
+    calendarFixture.sessions = [{
+      id: sessionId,
+      child_id: organizationChild.id,
+      date: new Date().toISOString(),
+      observations: "תיעוד ארגוני שמור",
+      is_locked: false,
+      created_at: new Date().toISOString(),
+      calendar_event_id: eventId,
+    }];
+
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={["/calendar"]}>
+          <CalendarPage />
+          <LocationProbe />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(await screen.findByTestId(`button-calendar-open-meeting-session-${eventId}`));
+    await waitFor(() => {
+      expect(screen.getByTestId("current-location").textContent).toBe(
+        `/organization/${organizationId}/child/${organizationChild.id}?section=sessions&sessionId=${sessionId}`,
+      );
+    });
   });
 
   it("shows an organization-child badge and filters its linked calendar event distinctly", () => {
@@ -1087,6 +1184,29 @@ describe("authenticated therapist routes at responsive viewports", () => {
     // 03:30 is the first hour after the spring-forward gap in Los Angeles.
     expect((dialog.querySelector("#session-date") as HTMLInputElement).value).toBe("2026-03-08");
     expect((dialog.querySelector("#session-time") as HTMLInputElement).value).toBe("03:30");
+  });
+
+  it("opens the exact saved private session from a session link", async () => {
+    const sessionId = "private-meeting-session";
+    calendarFixture.childSessions = [{
+      id: sessionId,
+      child_id: child.id,
+      therapist_id: therapist.id,
+      date: new Date().toISOString(),
+      observations: "תיעוד המפגש המקושר",
+      is_locked: false,
+      worksheet_name: "",
+    }];
+    renderRoute(
+      `/child/${child.id}?section=sessions&sessionId=${sessionId}`,
+      "/child/:id",
+      <ChildProfile />,
+    );
+
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: `תיעוד מפגש יומי - ריפוי בעיסוק: ${child.name}` })).toBeTruthy();
+    expect(screen.getByDisplayValue("תיעוד המפגש המקושר")).toBeTruthy();
+    expect(screen.getByTestId(`private-session-${sessionId}`)).toBeTruthy();
   });
 
   it("does not open a private session form when the child is not owned by the therapist", async () => {

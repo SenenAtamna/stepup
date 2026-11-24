@@ -871,13 +871,15 @@ const CalendarPage = () => {
                                     variant="outline"
                                     className="min-h-11 bg-white/80 px-2 text-xs"
                                     onClick={() => navigate(
-                                      event.child.isOrganizationChild && event.child.organizationId
+                                      `${event.child.isOrganizationChild && event.child.organizationId
                                         ? `${organizationChildPath(event.child.organizationId, event.child.id)}?section=sessions`
-                                        : `/child/${event.child.id}?section=sessions`,
+                                        : `/child/${event.child.id}?section=sessions`}${event.linkedSession
+                                          ? `&sessionId=${encodeURIComponent(event.linkedSession.id)}`
+                                          : ""}`,
                                     )}
                                     data-testid={`button-calendar-open-meeting-session-${event.eventId}`}
                                   >
-                                    פתיחת התיק
+                                    {event.linkedSession ? "פתיחת התיעוד" : "פתיחת התיק"}
                                   </Button>
                                 </div>
                               )}

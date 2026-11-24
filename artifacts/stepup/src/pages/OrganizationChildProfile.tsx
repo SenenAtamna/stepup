@@ -217,6 +217,7 @@ function OrganizationChildRecord() {
   } | null>(null);
   const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
   const sessionLaunchHandledRef = useRef(false);
+  const handledSessionNavigation = useRef<string | null>(null);
   const initializedTabContext = useRef<string | null>(null);
   const requestGeneration = useRef(0);
   const workspaceLoaded = useRef(false);
@@ -329,6 +330,32 @@ function OrganizationChildRecord() {
 
   const child = useMemo(() => workspace?.children?.find((item) => item.id === id) || null, [workspace, id]);
   const sessions = useMemo(() => (workspace?.sessions || []).filter((session) => session.childId === id), [workspace, id]);
+  useEffect(() => {
+    const requestedSessionId = searchParams.get("sessionId");
+    if (!requestedSessionId) {
+      handledSessionNavigation.current = null;
+      return;
+    }
+    if (loading || !workspace || handledSessionNavigation.current === requestedSessionId) return;
+
+    const linkedSession = sessions.find((session) => session.id === requestedSessionId);
+    handledSessionNavigation.current = requestedSessionId;
+    if (!linkedSession) {
+      showError("התיעוד המקושר אינו זמין בתיק הזה או בהרשאות הנוכחיות.");
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("sessionId");
+      setSearchParams(nextParams, { replace: true });
+      return;
+    }
+
+    setActiveTab("sessions");
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(`organization-session-${linkedSession.id}`);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading, searchParams, sessions, setSearchParams, workspace]);
   const childGoals = useMemo(() => (workspace?.goals || []).filter((goal) => goal.childId === id), [workspace, id]);
   const teamNotes = useMemo(() => (workspace?.notes || []).filter((note) => note.childId === id), [workspace, id]);
   const careTeam = useMemo(() => (child?.assignments || []).filter((assignment) => assignment.status === "פעילה"), [child]);
@@ -669,7 +696,13 @@ function OrganizationChildRecord() {
                     {sessions.map((session) => {
                       const questionnaire = sessionQuestionnaire(session.formData);
                       return (
-                        <div key={session.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4" data-testid={`organization-session-${session.id}`}>
+                        <div
+                          key={session.id}
+                          id={`organization-session-${session.id}`}
+                          tabIndex={-1}
+                          className={`rounded-xl border border-slate-100 bg-slate-50 p-4 ${searchParams.get("sessionId") === session.id ? "ring-2 ring-primary ring-offset-2" : ""}`}
+                          data-testid={`organization-session-${session.id}`}
+                        >
                           <div className="flex items-center justify-between gap-3">
                             <p className="font-semibold text-slate-900">{session.type}</p>
                             <span className="flex items-center gap-1 text-xs text-slate-500"><CalendarDays className="h-3.5 w-3.5" />{session.date}</span>
