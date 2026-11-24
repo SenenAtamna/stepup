@@ -378,6 +378,51 @@ async function navigateDocument(client, baseUrl, pathname, label) {
   await new Promise((resolve) => setTimeout(resolve, 350));
 }
 
+async function submitSuccessfulSignup(client, label) {
+  await navigateSpa(client, "/join", `${label} signup page`);
+  await waitForExpression(
+    client,
+    'Boolean(document.querySelector("#join-full-name") && document.querySelector("#join-email") && document.querySelector("#join-password"))',
+    `${label} signup form`,
+  );
+  await client.evaluate(`(() => {
+    const setValue = (selector, value) => {
+      const input = document.querySelector(selector);
+      if (!input) throw new Error("Signup input was not found: " + selector);
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setter.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    setValue("#join-full-name", "Browser Smoke");
+    setValue("#join-email", "ads-signup-smoke@example.invalid");
+    setValue("#join-password", "browser-smoke-not-a-real-password");
+    document.querySelector('[data-testid="select-profession"]')?.click();
+  })()`);
+  await waitForExpression(
+    client,
+    'Boolean(document.querySelector(\'[role="listbox"][data-state="open"] [role="option"]\'))',
+    `${label} profession options`,
+  );
+  await client.evaluate(`(() => {
+    const option = [...document.querySelectorAll('[role="listbox"][data-state="open"] [role="option"]')]
+      .find((node) => node.textContent?.trim() === "קלינאות תקשורת");
+    if (!option) throw new Error("Signup profession option was not found");
+    option.click();
+  })()`);
+  await waitForExpression(
+    client,
+    'document.querySelector(\'[data-testid="select-profession"]\')?.textContent?.includes("קלינאות תקשורת")',
+    `${label} selected profession`,
+  );
+  await client.evaluate('document.querySelector(\'[data-testid="button-submit"]\')?.click()');
+  await waitForExpression(
+    client,
+    'document.body.innerText.includes("בדקו את תיבת הדואר")',
+    `${label} signup success`,
+  );
+}
+
 async function getAdsCalls(client) {
   return client.evaluate(`(() => ({
     url: location.href,
@@ -412,6 +457,23 @@ async function run() {
     browser = await launchChromium(join(workDirectory, "chromium-profile"));
 
     const baseUrl = `https://stepupapp.co:${httpsPort}`;
+    await browser.client.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        window.__googleAdsSignupRequestCount = 0;
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = async (input, init = {}) => {
+          const url = typeof input === "string" ? input : input?.url || "";
+          if (new URL(url, location.href).pathname.endsWith("/api/join-request")) {
+            window.__googleAdsSignupRequestCount += 1;
+            return new Response(JSON.stringify({ emailConfirmationRequired: true }), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            });
+          }
+          return originalFetch(input, init);
+        };
+      })();`,
+    });
     await browser.client.send("Page.navigate", {
       url: `${baseUrl}/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe`,
     });
@@ -644,6 +706,20 @@ async function run() {
         `A public route restarted Google Ads measurement without renewed consent: ${JSON.stringify(eventsAfterRevocation)}`,
       );
 
+      await submitSuccessfulSignup(browser.client, "revoked-consent");
+      const signupAfterRevocation = await getAdsCalls(browser.client);
+      const conversionsAfterRevocation = signupAfterRevocation.calls.filter(
+        (call) => call[0] === "event" && call[1] === "conversion",
+      );
+      assert(
+        conversionsAfterRevocation.length === 0,
+        `A successful signup queued a Google Ads conversion after cross-tab revocation: ${JSON.stringify(conversionsAfterRevocation)}`,
+      );
+      assert(
+        await browser.client.evaluate("window.__googleAdsSignupRequestCount") === 1,
+        "The signup after revocation did not reach the local success response",
+      );
+
       await secondTab.evaluate(`(() => {
         const button = document.querySelector('button[aria-label="לאפשר Google Ads"]');
         if (!button) throw new Error("Google Ads accept button was not found in the second tab");
@@ -662,12 +738,31 @@ async function run() {
           && restoredEvents[2]?.[2]?.page_location === "https://stepupapp.co/join",
         `The original tab did not resume with only the sanitized public page view after renewed consent: ${JSON.stringify(restoredEvents)}`,
       );
+
+      await navigateSpa(browser.client, "/pricing", "leave the completed signup page");
+      await submitSuccessfulSignup(browser.client, "renewed-consent");
+      const signupAfterRenewal = await getAdsCalls(browser.client);
+      const conversionsAfterRenewal = signupAfterRenewal.calls.filter(
+        (call) => call[0] === "event" && call[1] === "conversion",
+      );
+      assert(
+        JSON.stringify(conversionsAfterRenewal) === JSON.stringify([
+          ["event", "conversion", {
+            send_to: "AW-17767558143/T2RiCIjg_c4bEP_XnZhC",
+          }],
+        ]),
+        `Renewed consent did not allow only the configured signup conversion: ${JSON.stringify(conversionsAfterRenewal)}`,
+      );
+      assert(
+        await browser.client.evaluate("window.__googleAdsSignupRequestCount") === 2,
+        "The signup after renewed consent did not reach the local success response",
+      );
     } finally {
       secondTab.close();
     }
 
     console.log(
-      "[google-ads-route-browser-smoke] PASS build=production consent=declined_no_tracking,accepted cross_tab_revoke=paused cross_tab_reaccept=resumed public_views=3 private_routes=3 google_ads_events=3 private_url_leak=false",
+      `[google-ads-route-browser-smoke] PASS build=production consent=declined_no_tracking,accepted cross_tab_revoke=blocked_signup_conversion cross_tab_reaccept=one_signup_conversion private_routes=3 private_url_leak=false`,
     );
   } finally {
     browser?.close && await browser.close();
