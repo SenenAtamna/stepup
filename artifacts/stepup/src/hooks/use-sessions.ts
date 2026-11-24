@@ -79,5 +79,6 @@ export function useTherapistSessions(
     },
     enabled: !!user && !authLoading,
     staleTime: 15_000,
+    refetchOnWindowFocus: "always",
   });
 }
