@@ -339,7 +339,7 @@ describe("AddEventDialog conflict confirmation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
     await waitFor(() => expect(showError).toHaveBeenCalledWith(
-      "לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.",
+      "לא התקבל אישור לשמירה. ייתכן שהאירוע כבר נוסף ליומן. בדקו את היומן לפני שמירת פרטים אחרים.",
     ));
     expect(testState.insertedEvents).toHaveLength(1);
     const savedId = testState.insertedEvents[0].id;
@@ -367,7 +367,7 @@ describe("AddEventDialog conflict confirmation", () => {
     fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
 
     await waitFor(() => expect(showError).toHaveBeenCalledWith(
-      "לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.",
+      "לא התקבל אישור לשמירה. ייתכן שהאירוע כבר נוסף ליומן. בדקו את היומן לפני שמירת פרטים אחרים.",
     ));
     expect(testState.insertedEvents).toHaveLength(1);
     const savedEvent = testState.insertedEvents[0];
@@ -384,6 +384,51 @@ describe("AddEventDialog conflict confirmation", () => {
       durationMinutes: 5,
     });
     expect(showSuccess).toHaveBeenCalledWith("האירוע נוסף ליומן");
+  });
+
+  it("asks before saving edited all-day details after an unconfirmed committed insert", async () => {
+    const onSuccess = vi.fn();
+    testState.failNextInsertAfterCommit = true;
+    testState.failNextReconciliationLookup = true;
+    render(<AddEventDialog onSuccess={onSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.click(screen.getByTestId("button-calendar-event-mode-date"));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "ועדת מעקב מקורית" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      "לא התקבל אישור לשמירה. ייתכן שהאירוע כבר נוסף ליומן. בדקו את היומן לפני שמירת פרטים אחרים.",
+    ));
+    expect(testState.insertedEvents).toHaveLength(1);
+    const originalEvent = testState.insertedEvents[0];
+
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "ועדת מעקב מעודכנת" },
+    });
+    fireEvent.change(screen.getByTestId("input-calendar-event-date"), {
+      target: { value: "2026-12-17" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    const confirmation = await screen.findByRole("alertdialog");
+    expect(within(confirmation).getByText("ייתכן שהמועד הקודם כבר נשמר")).toBeTruthy();
+    expect(within(confirmation).getByText(/הפרטים הנוכחיים שונים ולא נשמרו/)).toBeTruthy();
+    expect(within(confirmation).getByRole("button", { name: "צור מועד נוסף" })).toBeTruthy();
+    expect(testState.insertedEvents).toHaveLength(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+
+    fireEvent.click(within(confirmation).getByRole("button", { name: "צור מועד נוסף" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(testState.insertedEvents).toHaveLength(2);
+    expect(testState.insertedEvents[0]).toBe(originalEvent);
+    expect(testState.insertedEvents[1]).toMatchObject({
+      title: "ועדת מעקב מעודכנת",
+      date: new Date("2026-12-17T00:00").toISOString(),
+    });
+    expect(testState.insertedEvents[1].id).not.toBe(originalEvent.id);
   });
 
   it("allows associating an organization child returned by the authorized workspace", async () => {

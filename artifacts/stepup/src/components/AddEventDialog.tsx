@@ -107,8 +107,9 @@ const AddEventDialog = ({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingConflict, setPendingConflict] = useState<string | null>(null);
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
+  const [pendingChangedInsert, setPendingChangedInsert] = useState<Record<string, unknown> | null>(null);
   const [formData, setFormData] = useState<EventForm>(emptyForm);
-  const pendingInsert = useRef<{ signature: string; id: string } | null>(null);
+  const pendingInsert = useRef<{ signature: string; id: string; uncertain: boolean } | null>(null);
   const editing = Boolean(event);
 
   const selectableChildren = useMemo(
@@ -289,7 +290,13 @@ const AddEventDialog = ({
           const alreadySaved = !lookupError && savedEvent && Object.entries(payload).every(
             ([key, value]) => savedEvent[key as keyof typeof savedEvent] === value,
           );
-          if (!alreadySaved) throw error;
+          if (!alreadySaved) {
+            const pending = pendingInsert.current;
+            if (pending && isAmbiguousNetworkError(error) && pending.id === payload.id) {
+              pending.uncertain = true;
+            }
+            throw error;
+          }
         }
         showSuccess("האירוע נוסף ליומן");
       }
@@ -301,6 +308,14 @@ const AddEventDialog = ({
           "אין לך עוד הרשאה לשייך אירוע זה לתיק הארגוני. פרטי האירוע נשארו בטופס; אפשר להסיר את השיוך או לבחור תיק מורשה ולנסות שוב.",
         );
         onOrganizationAccessDenied?.();
+      } else if (
+        !event &&
+        pendingInsert.current?.uncertain &&
+        pendingInsert.current.id === payload.id
+      ) {
+        showError(
+          "לא התקבל אישור לשמירה. ייתכן שהאירוע כבר נוסף ליומן. בדקו את היומן לפני שמירת פרטים אחרים.",
+        );
       } else {
         showError("לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.");
       }
@@ -367,8 +382,15 @@ const AddEventDialog = ({
     }
     if (!event) {
       const signature = JSON.stringify(payload);
+      if (
+        pendingInsert.current?.uncertain &&
+        pendingInsert.current.signature !== signature
+      ) {
+        setPendingChangedInsert(payload);
+        return;
+      }
       if (!pendingInsert.current || pendingInsert.current.signature !== signature) {
-        pendingInsert.current = { signature, id: crypto.randomUUID() };
+        pendingInsert.current = { signature, id: crypto.randomUUID(), uncertain: false };
       }
       payload.id = pendingInsert.current.id;
     }
@@ -718,6 +740,24 @@ const AddEventDialog = ({
         busyLabel="שומר..."
         onConfirm={async () => {
           if (pendingPayload) await persistEvent(pendingPayload);
+        }}
+      />
+      <ConfirmDeleteDialog
+        open={Boolean(pendingChangedInsert)}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) setPendingChangedInsert(null);
+        }}
+        title="ייתכן שהמועד הקודם כבר נשמר"
+        description="הניסיון הקודם לא קיבל אישור, והפרטים הנוכחיים שונים ולא נשמרו. ייתכן שהמועד המקורי כבר נוסף ליומן. אם תמשיכו, ייווצר מועד נוסף עם הפרטים המעודכנים."
+        confirmLabel="צור מועד נוסף"
+        busyLabel="שומר..."
+        onConfirm={async () => {
+          if (!pendingChangedInsert) return;
+          const signature = JSON.stringify(pendingChangedInsert);
+          const payload = { ...pendingChangedInsert, id: crypto.randomUUID() };
+          pendingInsert.current = { signature, id: payload.id as string, uncertain: false };
+          setPendingChangedInsert(null);
+          await persistEvent(payload);
         }}
       />
     </>

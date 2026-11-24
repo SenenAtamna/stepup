@@ -7,4 +7,4 @@ When a Supabase insert fails with a transient network error, the database may al
 
 **Why:** a lost response makes write completion ambiguous; generating a new ID for a retry can create duplicate clinical documents.
 
-**How to apply:** use this pattern for retryable document/report inserts, keep the idempotency key stable across attempts, and never treat a duplicate-key error as proof the first insert failed.
+**How to apply:** use this pattern for retryable inserts, keep the idempotency key stable when the outcome is genuinely ambiguous, and never treat a duplicate-key error as proof the first insert failed. Distinguish lost/network responses from definitive rejections such as permission errors; only warn or block changed details while the earlier write is uncertain.
