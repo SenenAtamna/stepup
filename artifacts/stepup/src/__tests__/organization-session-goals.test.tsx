@@ -68,6 +68,31 @@ describe("organization session agreed goals", () => {
     expect(screen.getByTestId("button-copy-organization-team-summary")).toBeTruthy();
   });
 
+  it("sends the originating calendar meeting ID only with the saved session", async () => {
+    const onSaved = vi.fn();
+    render(
+      <OrganizationSessionForm
+        childId="child-1"
+        childName="נועה"
+        organizationId="organization-1"
+        defaultProfession="ריפוי בעיסוק"
+        iepGoals={[]}
+        canRecord
+        calendarEventId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
+      target: { value: "סיכום המפגש" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-session"));
+
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledTimes(1));
+    expect(invokeApi.mock.calls[0][1].calendarEventId)
+      .toBe("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
   it("lets a kindergarten teacher set a goal status and shows editable updates after saving", async () => {
     render(
       <OrganizationSessionForm

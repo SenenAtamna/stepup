@@ -4,6 +4,7 @@ const fixture = vi.hoisted(() => ({
   createClient: vi.fn(),
   insertedSession: null as Record<string, unknown> | null,
   updatedGoals: [] as Array<Record<string, unknown>>,
+  calendarEventTherapistId: "therapist-1",
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: fixture.createClient }));
@@ -15,6 +16,7 @@ const childId = "20000000-0000-4000-8000-000000000001";
 const planId = "30000000-0000-4000-8000-000000000001";
 const annualGoalId = "annual-goal-1";
 const poolGoalId = "40000000-0000-4000-8000-000000000001";
+const calendarEventId = "50000000-0000-4000-8000-000000000001";
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let url: string;
 
@@ -24,6 +26,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-key");
   fixture.insertedSession = null;
   fixture.updatedGoals = [];
+  fixture.calendarEventTherapistId = "therapist-1";
   fixture.createClient.mockImplementation((_url: string, key: string) => {
     if (key === "anon-key") {
       return {
@@ -52,6 +55,16 @@ beforeEach(() => {
               status: "approved",
             }],
             organizations: [{ id: organizationId, name: "גן שקד", type: "school" }],
+            calendar_events: [{
+              id: calendarEventId,
+              therapist_id: fixture.calendarEventTherapistId,
+              description: `__STEPUP_CALENDAR_EVENT_V1__:${JSON.stringify({
+                eventMode: "meeting",
+                childType: "organization",
+                childId,
+                organizationId,
+              })}`,
+            }],
             organization_ecological_teacher_permissions: [],
             school_clinic_children: [{ id: childId, organization_id: organizationId, active_track: "tachi" }],
             school_clinic_child_assignments: [{
@@ -225,6 +238,47 @@ describe("active goal pool session linkage", () => {
     });
 
     expect(response.status).toBe(400);
+    expect(fixture.insertedSession).toBeNull();
+  });
+
+  it("saves a validated calendar meeting ID with the organization session", async () => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer fixture",
+        "X-Organization-Id": organizationId,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "קלינאות תקשורת",
+        date: "2026-11-19",
+        note: "תיעוד הפגישה עם הצוות.",
+        calendarEventId,
+      }),
+    });
+
+    expect(response.status).toBe(201);
+    expect(fixture.insertedSession?.calendar_event_id).toBe(calendarEventId);
+  });
+
+  it("rejects linking a meeting owned by another therapist", async () => {
+    fixture.calendarEventTherapistId = "someone-else";
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer fixture",
+        "X-Organization-Id": organizationId,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        type: "קלינאות תקשורת",
+        date: "2026-11-19",
+        note: "תיעוד הפגישה עם הצוות.",
+        calendarEventId,
+      }),
+    });
+
+    expect(response.status).toBe(403);
     expect(fixture.insertedSession).toBeNull();
   });
 });

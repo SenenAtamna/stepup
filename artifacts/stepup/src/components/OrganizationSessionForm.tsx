@@ -50,6 +50,7 @@ type Props = {
   lastSessionContext?: LastSessionGoalContext | null;
   initialDate?: string;
   initialTime?: string;
+  calendarEventId?: string;
 };
 
 type Answer = string | string[];
@@ -70,6 +71,7 @@ export function OrganizationSessionForm({
   lastSessionContext,
   initialDate,
   initialTime,
+  calendarEventId,
 }: Props) {
   const type = getProfessionSessionForm(defaultProfession)?.profession
     || getProfessionSessionForm(defaultType)?.profession
@@ -173,7 +175,13 @@ export function OrganizationSessionForm({
       }));
     const result = await invokeApi(
       `school-clinic/children/${childId}/sessions`,
-      { type, date, note: note.trim(), ...(formData ? { formData } : {}) },
+      {
+        type,
+        date,
+        note: note.trim(),
+        ...(formData ? { formData } : {}),
+        ...(calendarEventId ? { calendarEventId } : {}),
+      },
       { organizationId },
     );
     if (result.error || result.data?.error) {

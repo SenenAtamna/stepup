@@ -103,21 +103,23 @@ const CalendarPage = () => {
   const { therapist } = useTherapist();
   const {
     children = [],
+    linkedCalendarEventIds = [],
     isLoading: childrenLoading,
     isError: childrenError,
     refetch: refetchChildren,
   } = useCalendarChildren(requestedOrganizationId);
   const {
-    data: sessions = [],
-    isLoading: sessionsLoading,
-    isError: sessionsError,
-    refetch: refetchSessions,
-  } = useTherapistSessions(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
-  const {
     data: generalEvents = [],
     isError: eventsError,
     refetch: refetchEvents,
   } = useCalendarEvents(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
+  const calendarEventIds = generalEvents.map((event) => event.id);
+  const {
+    data: sessions = [],
+    isLoading: sessionsLoading,
+    isError: sessionsError,
+    refetch: refetchSessions,
+  } = useTherapistSessions(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd), calendarEventIds);
   const {
     data: occurrences = [],
     isLoading: occurrencesLoading,
@@ -297,7 +299,7 @@ const CalendarPage = () => {
     // deliberately not used to infer a relationship to a scheduled slot.
     sessions.forEach(session => {
       const sessionDate = new Date(session.date);
-      if (!session.calendar_occurrence_id && isSameDay(sessionDate, date)) {
+      if (!session.calendar_occurrence_id && !session.calendar_event_id && isSameDay(sessionDate, date)) {
         events.push({
           type: 'recorded',
           time: format(sessionDate, 'HH:mm'),
@@ -338,6 +340,8 @@ const CalendarPage = () => {
           ? metadata.eventCategory || "general"
           : event.type;
         const config = typeConfig[category] || typeConfig.general;
+        const linkedSession = sessions.find((session) => session.calendar_event_id === event.id);
+        const hasLinkedOrganizationSession = linkedCalendarEventIds.includes(event.id);
         
         events.push({
           type: 'general',
@@ -354,6 +358,8 @@ const CalendarPage = () => {
           eventCategory: category,
           eventRecord: event,
           eventId: event.id,
+          linkedSession,
+          hasLinkedSession: Boolean(linkedSession || hasLinkedOrganizationSession),
           color: config.color,
           icon: config.icon
         });
@@ -380,7 +386,9 @@ const CalendarPage = () => {
         event.time,
       );
     }
-    if (selectedStatus === "recorded") return Boolean(event.type === "recorded" || event.linkedSession);
+    if (selectedStatus === "recorded") {
+      return Boolean(event.type === "recorded" || event.linkedSession || event.hasLinkedSession);
+    }
     if (selectedStatus === "general") return event.type === "general";
     return event.type === "scheduled" && event.attendanceStatus === selectedStatus;
   });
@@ -504,6 +512,7 @@ const CalendarPage = () => {
       sessionAction: "add",
       sessionDate: occurrenceDateKey(date),
       sessionTime: event.time,
+      calendarEventId: event.eventId,
     });
     const target = child.isOrganizationChild && child.organizationId
       ? organizationChildPath(child.organizationId, child.id)
@@ -840,7 +849,7 @@ const CalendarPage = () => {
                                   )}
                                 </div>
                               )}
-                              {event.child && event.eventMode !== "date" && (
+                              {event.child && event.eventMode !== "date" && !event.hasLinkedSession && (
                                 <Button
                                   type="button"
                                   variant="outline"
@@ -853,6 +862,24 @@ const CalendarPage = () => {
                                 >
                                   <CalendarPlus className="h-4 w-4" /> תיעוד מפגש
                                 </Button>
+                              )}
+                              {event.hasLinkedSession && event.child && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-green-200 bg-green-50 px-2 py-2 text-xs text-green-800" data-testid={`status-calendar-meeting-session-${event.eventId}`}>
+                                  <span className="font-semibold">תיעוד המפגש נשמר בתיק</span>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="min-h-11 bg-white/80 px-2 text-xs"
+                                    onClick={() => navigate(
+                                      event.child.isOrganizationChild && event.child.organizationId
+                                        ? `${organizationChildPath(event.child.organizationId, event.child.id)}?section=sessions`
+                                        : `/child/${event.child.id}?section=sessions`,
+                                    )}
+                                    data-testid={`button-calendar-open-meeting-session-${event.eventId}`}
+                                  >
+                                    פתיחת התיק
+                                  </Button>
+                                </div>
                               )}
                               {event.childAssociationUnavailable && (
                                 <p

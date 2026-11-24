@@ -325,6 +325,7 @@ export interface Session {
   is_locked: boolean;
   created_at: string;
   calendar_occurrence_id?: string | null;
+  calendar_event_id?: string | null;
   worksheet_name?: string | null;
   children?: {
     name: string;

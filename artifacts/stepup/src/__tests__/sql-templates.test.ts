@@ -112,6 +112,15 @@ describe("SQL setup entitlement definitions", () => {
     );
   });
 
+  it("stores one-off meeting links without coupling either record's lifetime", () => {
+    expect(SQL_SETUP_SCRIPT).toContain("ADD COLUMN IF NOT EXISTS calendar_event_id uuid");
+    expect(SQL_SETUP_SCRIPT).toContain("REFERENCES public.calendar_events(id) ON DELETE SET NULL");
+    expect(SQL_SETUP_SCRIPT).toContain("sessions_calendar_event_unique");
+    expect(SQL_SETUP_SCRIPT).toContain("school_clinic_sessions_calendar_event_unique");
+    expect(SQL_SETUP_SCRIPT).toContain("guard_session_calendar_event_link");
+    expect(SQL_SETUP_SCRIPT).toContain("guard_school_clinic_session_calendar_event_link");
+  });
+
   it("declares the dedicated parent conversation columns and stable methods", () => {
     expect(SQL_SETUP_SCRIPT).toContain("parent_conversation_date DATE");
     expect(SQL_SETUP_SCRIPT).toContain("parent_conversation_method TEXT");

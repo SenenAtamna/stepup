@@ -266,4 +266,111 @@ describeIf("calendar treatment occurrence database safeguards", () => {
     );
     expect((await preservedAttendance.json())[0]?.attendance_status).toBe("held");
   });
+
+  it("links saved notes to one-off meetings without deleting the other record", async () => {
+    if (!therapist || !therapistChildId) {
+      throw new Error("Calendar test fixtures were not initialized");
+    }
+    const metadata = (childId: string, note = "") =>
+      `__STEPUP_CALENDAR_EVENT_V1__:${JSON.stringify({
+        durationMinutes: 45,
+        eventMode: "meeting",
+        eventCategory: null,
+        childId,
+        childType: "private",
+        organizationId: null,
+        participants: [],
+        note,
+      })}`;
+    const createMeeting = async () => {
+      const response = await fetch(`${TEST_URL}/rest/v1/calendar_events`, {
+        method: "POST",
+        headers: { ...headersForUser(therapist!.token), Prefer: "return=representation" },
+        body: JSON.stringify({
+          therapist_id: therapist!.id,
+          title: `פגישת בדיקה ${RUN_TAG}`,
+          type: "family",
+          date: "2026-10-19T09:00:00+03:00",
+          description: metadata(therapistChildId!),
+        }),
+      });
+      expect(response.ok).toBe(true);
+      return (await response.json())[0].id as string;
+    };
+    const createLinkedSession = async (eventId: string) => {
+      const response = await fetch(`${TEST_URL}/rest/v1/sessions`, {
+        method: "POST",
+        headers: { ...headersForUser(therapist!.token), Prefer: "return=representation" },
+        body: JSON.stringify({
+          child_id: therapistChildId,
+          therapist_id: therapist!.id,
+          date: "2026-10-19T09:00:00+03:00",
+          observations: `תיעוד ${RUN_TAG}`,
+          is_locked: false,
+          calendar_event_id: eventId,
+        }),
+      });
+      expect(response.ok).toBe(true);
+      return (await response.json())[0].id as string;
+    };
+
+    const meetingKept = await createMeeting();
+    const sessionDeletedId = await createLinkedSession(meetingKept);
+    const independentMeetingEdit = await fetch(
+      `${TEST_URL}/rest/v1/calendar_events?id=eq.${meetingKept}`,
+      {
+        method: "PATCH",
+        headers: { ...headersForUser(therapist.token), Prefer: "return=representation" },
+        body: JSON.stringify({
+          title: `פגישת בדיקה מעודכנת ${RUN_TAG}`,
+          date: "2026-10-19T10:00:00+03:00",
+          description: metadata(therapistChildId, "הערת אירוע מעודכנת"),
+        }),
+      },
+    );
+    expect(independentMeetingEdit.ok).toBe(true);
+    const reassignmentAttempt = await fetch(
+      `${TEST_URL}/rest/v1/calendar_events?id=eq.${meetingKept}`,
+      {
+        method: "PATCH",
+        headers: { ...headersForUser(therapist.token), Prefer: "return=representation" },
+        body: JSON.stringify({ description: metadata(otherChildId) }),
+      },
+    );
+    expect(reassignmentAttempt.ok).toBe(false);
+    const linkedSessionAfterEdit = await fetch(
+      `${TEST_URL}/rest/v1/sessions?id=eq.${sessionDeletedId}&select=id,calendar_event_id,observations`,
+      { headers: headersForUser(therapist.token) },
+    );
+    const linkedSessionRows = await linkedSessionAfterEdit.json();
+    expect(linkedSessionRows).toEqual([{
+      id: sessionDeletedId,
+      calendar_event_id: meetingKept,
+      observations: `תיעוד ${RUN_TAG}`,
+    }]);
+    const deleteSession = await fetch(
+      `${TEST_URL}/rest/v1/sessions?id=eq.${sessionDeletedId}`,
+      { method: "DELETE", headers: headersForUser(therapist.token) },
+    );
+    expect(deleteSession.ok).toBe(true);
+    const meetingAfterSessionDelete = await fetch(
+      `${TEST_URL}/rest/v1/calendar_events?id=eq.${meetingKept}&select=id`,
+      { headers: headersForUser(therapist.token) },
+    );
+    expect((await meetingAfterSessionDelete.json())[0]?.id).toBe(meetingKept);
+
+    const meetingDeleted = await createMeeting();
+    const survivingSessionId = await createLinkedSession(meetingDeleted);
+    const deleteMeeting = await fetch(
+      `${TEST_URL}/rest/v1/calendar_events?id=eq.${meetingDeleted}`,
+      { method: "DELETE", headers: headersForUser(therapist.token) },
+    );
+    expect(deleteMeeting.ok).toBe(true);
+    const survivingSession = await fetch(
+      `${TEST_URL}/rest/v1/sessions?id=eq.${survivingSessionId}&select=id,calendar_event_id`,
+      { headers: headersForUser(therapist.token) },
+    );
+    const survivingRows = await survivingSession.json();
+    expect(survivingRows).toEqual([{ id: survivingSessionId, calendar_event_id: null }]);
+  });
 });

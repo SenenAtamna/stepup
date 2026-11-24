@@ -44,11 +44,18 @@ export function useRecentSessions(limit = 5) {
 }
 
 /** Sessions for the therapist's children with child names; calendar can request only its visible date range. */
-export function useTherapistSessions(startDate?: string, endDate?: string) {
+export function useTherapistSessions(
+  startDate?: string,
+  endDate?: string,
+  calendarEventIds: string[] = [],
+) {
   const { user, loading: authLoading } = useAuth();
+  const linkedEventIds = [...new Set(calendarEventIds)]
+    .filter((eventId) => /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(eventId))
+    .sort();
 
   return useQuery<Session[]>({
-    queryKey: ["sessions", "therapist", user?.id, startDate, endDate],
+    queryKey: ["sessions", "therapist", user?.id, startDate, endDate, linkedEventIds],
     queryFn: async () => {
       if (!user) return [];
       let request = supabase
@@ -58,7 +65,13 @@ export function useTherapistSessions(startDate?: string, endDate?: string) {
         const start = new Date(`${startDate}T00:00:00`);
         const end = new Date(`${endDate}T00:00:00`);
         end.setDate(end.getDate() + 1);
-        request = request.gte("date", start.toISOString()).lt("date", end.toISOString());
+        if (linkedEventIds.length) {
+          request = request.or(
+            `and(date.gte.${start.toISOString()},date.lt.${end.toISOString()}),calendar_event_id.in.(${linkedEventIds.join(",")})`,
+          );
+        } else {
+          request = request.gte("date", start.toISOString()).lt("date", end.toISOString());
+        }
       }
       const { data, error } = await request.order("date", { ascending: false });
       if (error) throw error;

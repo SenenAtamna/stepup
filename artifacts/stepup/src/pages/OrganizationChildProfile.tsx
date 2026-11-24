@@ -210,7 +210,11 @@ function OrganizationChildRecord() {
     moreSection?: string;
   } | null>(null);
   const [sessionFormOpen, setSessionFormOpen] = useState(false);
-  const [sessionPrefill, setSessionPrefill] = useState<{ date?: string; time?: string } | null>(null);
+  const [sessionPrefill, setSessionPrefill] = useState<{
+    date?: string;
+    time?: string;
+    calendarEventId?: string;
+  } | null>(null);
   const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
   const sessionLaunchHandledRef = useRef(false);
   const initializedTabContext = useRef<string | null>(null);
@@ -401,7 +405,7 @@ function OrganizationChildRecord() {
 
     sessionLaunchHandledRef.current = true;
     const nextParams = new URLSearchParams(searchParams);
-    ["sessionAction", "sessionDate", "sessionTime"].forEach((key) => nextParams.delete(key));
+    ["sessionAction", "sessionDate", "sessionTime", "calendarEventId"].forEach((key) => nextParams.delete(key));
     setSearchParams(nextParams, { replace: true });
 
     if (!canRecordSession) {
@@ -411,9 +415,13 @@ function OrganizationChildRecord() {
 
     const requestedDate = searchParams.get("sessionDate") || "";
     const requestedTime = searchParams.get("sessionTime") || "";
+    const requestedCalendarEventId = searchParams.get("calendarEventId") || "";
     const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : undefined;
     const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(requestedTime) ? requestedTime : undefined;
-    setSessionPrefill({ date, time });
+    const calendarEventId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedCalendarEventId)
+      ? requestedCalendarEventId
+      : undefined;
+    setSessionPrefill({ date, time, calendarEventId });
     setQuickSessionGoal(null);
     setActiveTab("sessions");
     setSessionFormOpen(true);
@@ -842,6 +850,7 @@ function OrganizationChildRecord() {
             canRecord={canRecordSession}
             initialDate={sessionPrefill?.date}
             initialTime={sessionPrefill?.time}
+            calendarEventId={sessionPrefill?.calendarEventId}
             initialSelectedGoalId={quickSessionGoal?.id}
             initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
             lastSessionContext={lastSessionContext}

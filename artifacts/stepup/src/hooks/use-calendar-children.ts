@@ -46,10 +46,13 @@ export function useCalendarChildren(organizationIdOverride?: string) {
   const privateChildren = useChildren();
   const organizationId = organizationIdOverride || therapist?.organizationId || "";
 
-  const organizationChildren = useQuery<CalendarChild[]>({
+  const organizationChildren = useQuery<{
+    children: CalendarChild[];
+    linkedCalendarEventIds: string[];
+  }>({
     queryKey: ["calendar-organization-children", user?.id, organizationId],
     queryFn: async () => {
-      if (!organizationId) return [];
+      if (!organizationId) return { children: [], linkedCalendarEventIds: [] };
       const result = await invokeApi("school-clinic/calendar-children", {}, {
         method: "GET",
         cache: "no-store",
@@ -61,7 +64,12 @@ export function useCalendarChildren(organizationIdOverride?: string) {
           result.data?.error || result.error?.message || "לא ניתן לטעון ילדים מהארגון",
         );
       }
-      return mapOrganizationCalendarChildren(result.data?.children, result.data?.organization);
+      return {
+        children: mapOrganizationCalendarChildren(result.data?.children, result.data?.organization),
+        linkedCalendarEventIds: Array.isArray(result.data?.linkedCalendarEventIds)
+          ? result.data.linkedCalendarEventIds.filter((eventId: unknown): eventId is string => typeof eventId === "string")
+          : [],
+      };
     },
     enabled: !!user && !authLoading && !therapistLoading && !!organizationId,
     staleTime: 0,
@@ -71,14 +79,16 @@ export function useCalendarChildren(organizationIdOverride?: string) {
     refetchInterval: 60_000,
     retry: false,
   });
+  const linkedCalendarEventIds = organizationChildren.data?.linkedCalendarEventIds ?? [];
 
   const children = [
     ...(privateChildren.data || []),
-    ...(organizationChildren.isError ? [] : organizationChildren.data || []),
+    ...(organizationChildren.isError ? [] : organizationChildren.data?.children || []),
   ];
 
   return {
     children,
+    linkedCalendarEventIds,
     isLoading:
       authLoading ||
       therapistLoading ||

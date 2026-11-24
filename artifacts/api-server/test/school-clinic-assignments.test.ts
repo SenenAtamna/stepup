@@ -83,6 +83,9 @@ function queryFor(table: string) {
       inFilters.push([key, values]);
       return builder;
     },
+    not() {
+      return builder;
+    },
     order() {
       return builder;
     },

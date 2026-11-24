@@ -68,6 +68,7 @@ interface SessionDialogProps {
   defaultTime?: string;
   profession?: string | null;
   calendarOccurrenceId?: string;
+  calendarEventId?: string;
   agreedGoals?: readonly AgreedGoal[];
   initialSelectedGoalId?: string | null;
   initialGoalStatus?: GoalStatus;
@@ -120,6 +121,7 @@ const SessionDialog = ({
   defaultTime,
   profession,
   calendarOccurrenceId,
+  calendarEventId,
   agreedGoals: suppliedAgreedGoals,
   initialSelectedGoalId,
   initialGoalStatus,
@@ -1240,6 +1242,7 @@ const SessionDialog = ({
             worksheet_name: worksheet,
             date: combinedDateTime,
             ...(calendarOccurrenceId ? { calendar_occurrence_id: calendarOccurrenceId } : {}),
+            ...(calendarEventId ? { calendar_event_id: calendarEventId } : {}),
           }]);
         // A successful insert may legitimately return no row data, but an
         // error is never a successful save (including PostgREST's empty

@@ -1340,6 +1340,7 @@ async function workspace(
       type: session.session_type,
       note: session.note,
       formData: session.form_data ?? {},
+      calendarEventId: session.calendar_event_id ?? null,
     })),
     notes: notes.map((note: any) => ({
       id: note.id,
@@ -1710,9 +1711,36 @@ router.get("/school-clinic/calendar-children", async (req, res): Promise<void> =
       visibleChildren = visibleChildren.filter((child) => assignedChildIds.has(child.id));
     }
 
+    const visibleChildIds = visibleChildren.map((child) => child.id);
+    let linkedCalendarEventIds: string[] = [];
+    if (visibleChildIds.length > 0) {
+      let sessionsQuery = admin.from("school_clinic_sessions")
+        .select("calendar_event_id")
+        .eq("organization_id", organizationId)
+        .in("child_id", visibleChildIds)
+        .not("calendar_event_id", "is", null);
+      if (!isManager) sessionsQuery = sessionsQuery.eq("therapist_id", user.id);
+      const { data: linkedSessions, error: linkedSessionsError } = await sessionsQuery;
+      if (linkedSessionsError) throw linkedSessionsError;
+      const candidateIds = [...new Set(asArray<any>(linkedSessions)
+        .map((session: any) => stringValue(session.calendar_event_id, 80))
+        .filter(Boolean))];
+      if (candidateIds.length > 0) {
+        const { data: ownedEvents, error: ownedEventsError } = await admin.from("calendar_events")
+          .select("id")
+          .eq("therapist_id", user.id)
+          .in("id", candidateIds);
+        if (ownedEventsError) throw ownedEventsError;
+        linkedCalendarEventIds = asArray<any>(ownedEvents)
+          .map((event: any) => stringValue(event.id, 80))
+          .filter(Boolean);
+      }
+    }
+
     res.json({
       organization: { id: organization.id, name: organization.name },
       children: visibleChildren,
+      linkedCalendarEventIds,
     });
   } catch (error: any) {
     if (isDbConnectionError(error)) {
@@ -4049,6 +4077,24 @@ router.get("/school-clinic/children/:childId/dossier.docx", async (req, res): Pr
   }
 });
 
+function isLinkedOrganizationMeeting(
+  description: unknown,
+  organizationId: string,
+  childId: string,
+): boolean {
+  const prefix = "__STEPUP_CALENDAR_EVENT_V1__:";
+  if (typeof description !== "string" || !description.startsWith(prefix)) return false;
+  try {
+    const metadata = JSON.parse(description.slice(prefix.length));
+    return metadata?.eventMode === "meeting"
+      && metadata?.childType === "organization"
+      && metadata?.childId === childId
+      && metadata?.organizationId === organizationId;
+  } catch {
+    return false;
+  }
+}
+
 router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
@@ -4084,6 +4130,30 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     if (!note) return res.status(400).json({ error: "יש להזין סיכום מפגש" });
     const submittedDate = typeof req.body?.date === "string" ? req.body.date.trim() : "";
     const sessionDate = /^\d{4}-\d{2}-\d{2}$/.test(submittedDate) ? submittedDate : today();
+    const rawCalendarEventId = typeof req.body?.calendarEventId === "string"
+      ? req.body.calendarEventId.trim()
+      : "";
+    if (rawCalendarEventId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawCalendarEventId)) {
+      return res.status(400).json({ error: "מזהה האירוע ביומן אינו תקין" });
+    }
+    let calendarEventId: string | null = null;
+    if (rawCalendarEventId) {
+      const { data: calendarEvent, error: calendarEventError } = await auth.admin
+        .from("calendar_events")
+        .select("id, description")
+        .eq("id", rawCalendarEventId)
+        .eq("therapist_id", auth.user.id)
+        .maybeSingle();
+      if (calendarEventError) throw calendarEventError;
+      if (!calendarEvent || !isLinkedOrganizationMeeting(
+        calendarEvent.description,
+        auth.organizationId,
+        req.params.childId,
+      )) {
+        return res.status(403).json({ error: "לא ניתן לקשר את המפגש לאירוע זה ביומן" });
+      }
+      calendarEventId = calendarEvent.id;
+    }
     const formData = safeOrganizationSessionFormData(rawFormData);
     const { data: childTrack, error: childTrackError } = await auth.admin
       .from("school_clinic_children")
@@ -4148,7 +4218,7 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     const { data, error } = await auth.admin.from("school_clinic_sessions").insert({
       organization_id: auth.organizationId, child_id: req.params.childId,
       therapist_id: auth.user.id, session_date: sessionDate,
-      session_type: therapistProfession,
+      session_type: therapistProfession, calendar_event_id: calendarEventId,
       note, form_data: formData,
     }).select("*").single();
     if (error) throw error;

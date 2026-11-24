@@ -98,7 +98,11 @@ const ChildProfile = () => {
   const [copiedSessionId, setCopiedSessionId] = useState<string | null>(null);
   const [quickSessionOpen, setQuickSessionOpen] = useState(false);
   const [quickSessionGoal, setQuickSessionGoal] = useState<AgreedGoal | null>(null);
-  const [sessionPrefill, setSessionPrefill] = useState<{ date?: string; time?: string } | null>(null);
+  const [sessionPrefill, setSessionPrefill] = useState<{
+    date?: string;
+    time?: string;
+    calendarEventId?: string;
+  } | null>(null);
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
   const quickAction = searchParams.get('action');
@@ -207,7 +211,7 @@ const ChildProfile = () => {
 
     sessionLaunchHandledRef.current = true;
     const nextParams = new URLSearchParams(searchParams);
-    ["sessionAction", "sessionDate", "sessionTime"].forEach((key) => nextParams.delete(key));
+    ["sessionAction", "sessionDate", "sessionTime", "calendarEventId"].forEach((key) => nextParams.delete(key));
     setSearchParams(nextParams, { replace: true });
 
     if (!user || !child || child.therapistId !== user.id) {
@@ -217,9 +221,13 @@ const ChildProfile = () => {
 
     const requestedDate = searchParams.get("sessionDate") || "";
     const requestedTime = searchParams.get("sessionTime") || "";
+    const requestedCalendarEventId = searchParams.get("calendarEventId") || "";
     const date = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : undefined;
     const time = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(requestedTime) ? requestedTime : undefined;
-    setSessionPrefill({ date, time });
+    const calendarEventId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedCalendarEventId)
+      ? requestedCalendarEventId
+      : undefined;
+    setSessionPrefill({ date, time, calendarEventId });
     setActiveTab("sessions");
     setQuickSessionOpen(true);
   }, [authLoading, child, childLoading, searchParams, setSearchParams, user]);
@@ -1154,6 +1162,7 @@ const ChildProfile = () => {
           }}
           defaultDate={sessionPrefill?.date}
           defaultTime={sessionPrefill?.time}
+          calendarEventId={sessionPrefill?.calendarEventId}
           initialSelectedGoalId={quickSessionGoal?.id}
           initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
           lastSessionContext={lastSessionContext}

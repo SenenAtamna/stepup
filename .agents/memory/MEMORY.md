@@ -80,3 +80,4 @@
 - [Ecological contribution saving](ecological-contribution-saving.md) — keep observation contributions manually saved because each save creates a new version.
 - [RTL comparison keyboard scrolling](rtl-comparison-keyboard-scrolling.md) — a focusable RTL overflow region may still ignore arrow keys; verify real horizontal movement in Chromium.
 - [Child track API compatibility](child-track-api-compatibility.md) — keep track fields optional for older child clients; default only on create and preserve the saved track on updates.
+- [One-off meeting session links](calendar-event-session-links.md) — link notes by an explicit event ID; keep meeting edits independent, but preserve the child identity while a note is linked.
