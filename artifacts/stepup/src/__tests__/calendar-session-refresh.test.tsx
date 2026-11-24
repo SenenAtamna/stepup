@@ -8,7 +8,7 @@ import type { Session } from "@/lib/models";
 const { state } = vi.hoisted(() => ({
   state: {
     sessions: [] as Session[],
-    organizationEventIds: [] as string[],
+    organizationSessions: [] as { id: string; calendar_event_id: string | null }[],
   },
 }));
 
@@ -38,7 +38,9 @@ vi.mock("@/lib/apiClient", () => ({
     data: {
       organization: { id: "org-1", name: "גן שקד" },
       children: [{ id: "org-child-1", name: "ילד מהארגון", age: 5 }],
-      linkedCalendarEventIds: [...state.organizationEventIds],
+      linkedCalendarEventIds: state.organizationSessions
+        .map((session) => session.calendar_event_id)
+        .filter((eventId): eventId is string => Boolean(eventId)),
     },
     error: null,
   })),
@@ -99,7 +101,7 @@ function createWrapper() {
 
 beforeEach(() => {
   state.sessions = [];
-  state.organizationEventIds = [];
+  state.organizationSessions = [];
 });
 
 afterEach(() => {
@@ -107,9 +109,13 @@ afterEach(() => {
 });
 
 describe("calendar meeting-link freshness", () => {
-  it("refreshes private and organization links in two open calendars without linking same-day history", async () => {
+  it("refreshes private and organization meeting links both ways without reattaching history", async () => {
     const useCalendarData = () => ({
-      sessions: useTherapistSessions("2026-11-23", "2026-11-29", [MEETING_ID]),
+      sessions: useTherapistSessions("2026-11-23", "2026-11-29", [
+        MEETING_ID,
+        OTHER_MEETING_ID,
+        UNLINKED_MEETING_ID,
+      ]),
       organization: useCalendarChildren(),
     });
 
@@ -128,11 +134,10 @@ describe("calendar meeting-link freshness", () => {
     // reports the meeting link, while a private meeting gets its own session.
     // Returning to the open calendars triggers focus.
     state.sessions = [
-      makeSession("session-linked", MEETING_ID),
       makeSession("session-private", OTHER_MEETING_ID, "private-child-1"),
       makeSession("session-unlinked", null),
     ];
-    state.organizationEventIds = [MEETING_ID];
+    state.organizationSessions = [{ id: "organization-session", calendar_event_id: MEETING_ID }];
     act(() => {
       window.dispatchEvent(new Event("visibilitychange"));
     });
@@ -141,15 +146,10 @@ describe("calendar meeting-link freshness", () => {
       for (const calendar of [firstCalendar, secondCalendar]) {
         expect(
           calendar.result.current.sessions.data?.find(
-            (session) => session.calendar_event_id === MEETING_ID,
-          )?.id,
-        ).toBe("session-linked");
-        expect(calendar.result.current.organization.linkedCalendarEventIds).toContain(MEETING_ID);
-        expect(
-          calendar.result.current.sessions.data?.find(
             (session) => session.calendar_event_id === OTHER_MEETING_ID,
           )?.id,
         ).toBe("session-private");
+        expect(calendar.result.current.organization.linkedCalendarEventIds).toContain(MEETING_ID);
 
         const sameDayHistory = calendar.result.current.sessions.data?.find(
           (session) => session.id === "session-unlinked",
@@ -161,6 +161,51 @@ describe("calendar meeting-link freshness", () => {
             (session) => session.calendar_event_id === UNLINKED_MEETING_ID,
           ),
         ).toBeUndefined();
+      }
+    });
+
+    // Another tab removes both meeting links without deleting either saved
+    // session. The open calendars should clear the associations after focus.
+    state.sessions = state.sessions.map((session) =>
+      session.id === "session-private"
+        ? { ...session, calendar_event_id: null }
+        : session,
+    );
+    state.organizationSessions = state.organizationSessions.map((session) => ({
+      ...session,
+      calendar_event_id: null,
+    }));
+    act(() => {
+      window.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    await waitFor(() => {
+      for (const calendar of [firstCalendar, secondCalendar]) {
+        const savedPrivateSession = calendar.result.current.sessions.data?.find(
+          (session) => session.id === "session-private",
+        );
+        expect(savedPrivateSession).toBeDefined();
+        expect(savedPrivateSession?.calendar_event_id).toBeNull();
+        expect(savedPrivateSession?.calendar_occurrence_id).toBeFalsy();
+        expect(state.organizationSessions).toEqual([
+          { id: "organization-session", calendar_event_id: null },
+        ]);
+        expect(calendar.result.current.organization.linkedCalendarEventIds).not.toContain(MEETING_ID);
+
+        // Neither the unlinked session nor same-day history is reassigned to
+        // another meeting simply because the date and child still match.
+        for (const eventId of [MEETING_ID, OTHER_MEETING_ID, UNLINKED_MEETING_ID]) {
+          expect(
+            calendar.result.current.sessions.data?.find(
+              (session) => session.calendar_event_id === eventId,
+            ),
+          ).toBeUndefined();
+        }
+        expect(
+          calendar.result.current.sessions.data?.find(
+            (session) => session.id === "session-unlinked",
+          ),
+        ).toBeDefined();
       }
     });
   });
