@@ -50,6 +50,7 @@ let organizationDocumentWorkCount = 0;
 let organizationDeletionInProgress = false;
 let calendarChildrenFixtureEnabled = false;
 let calendarMembershipRevoked = false;
+let calendarManagerMembershipRevoked = false;
 let actorProfession = "ריפוי בעיסוק";
 
 function nextId(_prefix: string) {
@@ -145,7 +146,7 @@ function queryFor(table: string) {
         { organization_id: organizationId, user_id: "tm-3", organization_role: "therapist", status: "approved" },
         ...(calendarChildrenFixtureEnabled
           ? [
-              { organization_id: calendarOrganizationId, user_id: "tm-1", organization_role: "manager", status: "approved" },
+              { organization_id: calendarOrganizationId, user_id: "tm-1", organization_role: "manager", status: calendarManagerMembershipRevoked ? "revoked" : "approved" },
               { organization_id: calendarOrganizationId, user_id: "tm-2", organization_role: "therapist", status: calendarMembershipRevoked ? "revoked" : "approved" },
             ]
           : []),
@@ -234,6 +235,7 @@ function resetDatabase() {
   organizationDeletionInProgress = false;
   calendarChildrenFixtureEnabled = false;
   calendarMembershipRevoked = false;
+  calendarManagerMembershipRevoked = false;
   actorProfession = "ריפוי בעיסוק";
   mocks.userId = "tm-1";
   mocks.callOpenAIWithRetry.mockReset();
@@ -497,6 +499,44 @@ describe("school/clinic care-team regression coverage", () => {
       assignment.status = "פעילה";
       const afterMembershipRevoked = await checkAccess();
       expect(afterMembershipRevoked.status).toBe(403);
+    });
+  });
+
+  it("allows an approved manager to link an unassigned child event but denies removed access", async () => {
+    calendarChildrenFixtureEnabled = true;
+    const childId = "22222222-2222-4222-8222-222222222222";
+    children.push({
+      id: childId,
+      organization_id: calendarOrganizationId,
+      name: "תלמיד ללא שיוך אישי",
+      age: 7,
+    });
+
+    await withServer(async (baseUrl) => {
+      const checkAccess = () => request(baseUrl, "/school-clinic/calendar-child-access", {
+        method: "POST",
+        body: JSON.stringify({
+          organization_id: calendarOrganizationId,
+          child_id: childId,
+        }),
+      });
+
+      // Managers can schedule organization-wide events without a child assignment.
+      const managerAccess = await checkAccess();
+      expect(managerAccess.status).toBe(200);
+      expect(await managerAccess.json()).toEqual({ allowed: true });
+      expect(assignments).toHaveLength(0);
+
+      // An approved therapist still needs an active assignment to this child.
+      mocks.userId = "tm-2";
+      const unassignedTherapistAccess = await checkAccess();
+      expect(unassignedTherapistAccess.status).toBe(403);
+
+      // A manager whose organization membership was revoked can no longer link events.
+      mocks.userId = "tm-1";
+      calendarManagerMembershipRevoked = true;
+      const removedManagerAccess = await checkAccess();
+      expect(removedManagerAccess.status).toBe(403);
     });
   });
 
