@@ -381,6 +381,7 @@ async function navigateDocument(client, baseUrl, pathname, label) {
 async function getAdsCalls(client) {
   return client.evaluate(`(() => ({
     url: location.href,
+    consent: localStorage.getItem("stepup_google_ads_consent_v1"),
     hasTagScript: Boolean(document.getElementById("stepup-google-ads-script")),
     calls: window.dataLayer || [],
   }))()`);
@@ -418,6 +419,56 @@ async function run() {
       browser.client,
       'Boolean(document.querySelector(\'aside[aria-labelledby="google-ads-consent-heading"] button\'))',
       "Google Ads consent on the public homepage",
+    );
+
+    const initialDeclinedHomepage = await getAdsCalls(browser.client);
+    assert(
+      !initialDeclinedHomepage.hasTagScript,
+      "The Google Ads tag script loaded before consent was chosen",
+    );
+    assert(
+      initialDeclinedHomepage.calls.length === 0,
+      `Google Ads calls were queued before consent was chosen: ${JSON.stringify(initialDeclinedHomepage.calls)}`,
+    );
+    assert(
+      !browser.client.requestUrls.some(isGoogleMeasurementRequest),
+      "A Google Ads endpoint was requested before consent was chosen",
+    );
+
+    await browser.client.evaluate(`(() => {
+      const button = [...document.querySelectorAll("button")]
+        .find((candidate) => candidate.textContent?.includes("לדחות Google Ads"));
+      if (!button) throw new Error("Google Ads decline button was not found");
+      button.click();
+    })()`);
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    const declinedHomepage = await getAdsCalls(browser.client);
+    assert(
+      declinedHomepage.consent === "rejected",
+      "Declining Google Ads did not persist the rejected choice",
+    );
+    assert(
+      !declinedHomepage.hasTagScript,
+      "The Google Ads tag script loaded after consent was declined",
+    );
+    assert(
+      declinedHomepage.calls.length === 0,
+      `Google Ads calls were queued after consent was declined: ${JSON.stringify(declinedHomepage.calls)}`,
+    );
+    assert(
+      !browser.client.requestUrls.some(isGoogleMeasurementRequest),
+      "A Google Ads endpoint was requested after consent was declined",
+    );
+
+    await browser.close();
+    browser = await launchChromium(join(workDirectory, "chromium-accepted-profile"));
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe`,
+    });
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'aside[aria-labelledby="google-ads-consent-heading"] button\'))',
+      "Google Ads consent in a fresh accepted-consent browser profile",
     );
 
     await browser.client.evaluate(`(() => {
@@ -616,7 +667,7 @@ async function run() {
     }
 
     console.log(
-      "[google-ads-route-browser-smoke] PASS build=production consent=accepted cross_tab_revoke=paused cross_tab_reaccept=resumed public_views=3 private_routes=3 google_ads_events=3 private_url_leak=false",
+      "[google-ads-route-browser-smoke] PASS build=production consent=declined_no_tracking,accepted cross_tab_revoke=paused cross_tab_reaccept=resumed public_views=3 private_routes=3 google_ads_events=3 private_url_leak=false",
     );
   } finally {
     browser?.close && await browser.close();

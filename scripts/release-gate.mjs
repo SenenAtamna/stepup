@@ -349,10 +349,11 @@ if (blockers.length === 0) {
       "Authenticated organization patient browser smoke",
       "pnpm",
       ["run", "organization:browser-smoke"],
-      // The combined multi-profession flow includes retries, reloads, fresh
-      // browser sessions and remote fixture teardown. Leave time for cleanup
-      // after its assertions pass; retain a finite overall deadline.
-      { timeout: 10 * 60 * 1000, env: testSupabaseEnv() },
+      // The combined multi-profession flow can take longer than ten minutes
+      // while it retries routes, reloads browser sessions and cleans remote
+      // fixtures. Match the runner's normal deadline so timeout cannot leave
+      // a detached browser smoke overlapping the next database-writing check.
+      { timeout: 20 * 60 * 1000, env: testSupabaseEnv() },
     );
     runCommand(
       "Age-three ecological TALA save and reopen browser smoke",

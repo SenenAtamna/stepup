@@ -15,8 +15,8 @@ For a root recursive build, run artifact builds with workspace concurrency set t
 
 **How to apply:** Use `pnpm -r --workspace-concurrency=1 --if-present run build` for the root build; keep Metro's separate configurable port as well.
 
-The authenticated organization browser smoke can exceed the release gate's five-minute subprocess timeout. The wrapper may report `spawnSync pnpm ETIMEDOUT` while the detached smoke process continues running.
+The authenticated organization browser smoke can exceed ten minutes while running its full multi-profession flow. The `spawnSync` wrapper may report `pnpm ETIMEDOUT` while the detached smoke process continues running.
 
-**Why:** The smoke starts API, Vite, and Chromium processes and runs a long authenticated workflow; timing out the wrapper does not guarantee the detached browser test or its fixture cleanup stopped.
+**Why:** The smoke starts API, Vite, and Chromium processes and runs a long authenticated workflow. Timing out the wrapper does not guarantee that the detached browser test or its fixture cleanup stopped; a later database-writing smoke can then overlap the orphaned run and fail misleadingly.
 
-**How to apply:** After this timeout, check for orphaned smoke/browser processes before rerunning. Prefer running the smoke directly with a suitable timeout or correcting the wrapper timeout; verify disposable fixture cleanup.
+**How to apply:** Allow at least twenty minutes in the release gate for the full organization smoke. After any timeout, check for orphaned smoke/browser processes and verify disposable fixture cleanup before starting another database-writing browser test.
