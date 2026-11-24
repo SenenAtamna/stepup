@@ -21,6 +21,7 @@
     "ecological:age-three-browser-smoke": "ORGANIZATION_BROWSER_SMOKE_SCOPE=ecological-age-three node scripts/organization-browser-smoke.mjs",
     "organization:teacher-ecological-regression": "node scripts/kindergarten-teacher-ecological-regression.mjs",
     "join:browser-smoke": "node scripts/join-signup-browser-smoke.mjs",
+    "google-ads:browser-smoke": "node scripts/google-ads-route-browser-smoke.mjs",
     "calendar:browser-smoke": "node scripts/calendar-browser-smoke.mjs",
     "phone-reminder:browser-smoke": "node scripts/therapist-contact-reminder-browser-smoke.mjs",
     "test:organization-browser-cleanup": "node --test scripts/organization-browser-smoke-cleanup.test.mjs",

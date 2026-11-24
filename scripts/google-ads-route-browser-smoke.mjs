@@ -1,0 +1,503 @@
+import { request as httpRequest } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
+import { get as httpsGet } from "node:https";
+import { createServer as createNetServer } from "node:net";
+import { execFileSync, spawn } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import process from "node:process";
+
+const root = process.cwd();
+const timeoutMs = 45_000;
+
+function createPort() {
+  return new Promise((resolve, reject) => {
+    const server = createNetServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close((error) => (error ? reject(error) : resolve(port)));
+    });
+  });
+}
+
+function startDevServer(port) {
+  const env = {
+    ...process.env,
+    PORT: String(port),
+    BASE_PATH: "/",
+    VITE_SUPABASE_URL: "https://browser-smoke.invalid",
+    VITE_SUPABASE_ANON_KEY: "browser-smoke-placeholder",
+  };
+  delete env.REPL_ID;
+  const child = spawn(
+    "pnpm",
+    ["exec", "vite", "--config", "vite.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+    {
+      cwd: `${root}/artifacts/stepup`,
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      detached: true,
+    },
+  );
+  const output = [];
+  const collect = (chunk) => {
+    output.push(String(chunk));
+    if (output.length > 80) output.shift();
+  };
+  child.stdout.on("data", collect);
+  child.stderr.on("data", collect);
+  child.logs = () => output.join("").slice(-6_000);
+  return child;
+}
+
+async function stopProcessGroup(child) {
+  if (!child || child.exitCode !== null) return;
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    child.kill("SIGTERM");
+  }
+  await new Promise((resolve) => {
+    const timer = setTimeout(resolve, 2_000);
+    child.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+  if (child.exitCode === null) {
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      child.kill("SIGKILL");
+    }
+  }
+}
+
+async function waitForHttp(url, child, label) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    if (child.exitCode !== null) {
+      throw new Error(`${label} exited before becoming ready:\n${child.logs()}`);
+    }
+    try {
+      const response = await fetch(url);
+      if (response.ok) return;
+    } catch {
+      // The development server is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 150));
+  }
+  throw new Error(`Timed out waiting for ${label} at ${url}\n${child.logs()}`);
+}
+
+function startHttpsProxy(port, vitePort, certificate, key) {
+  const server = createHttpsServer({ cert: certificate, key }, (request, response) => {
+    const upstream = httpRequest({
+      hostname: "127.0.0.1",
+      port: vitePort,
+      path: request.url,
+      method: request.method,
+      headers: { ...request.headers, host: `127.0.0.1:${vitePort}` },
+    }, (upstreamResponse) => {
+      response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
+      upstreamResponse.pipe(response);
+    });
+    upstream.on("error", (error) => {
+      response.writeHead(502, { "content-type": "text/plain" });
+      response.end(`Local Vite proxy error: ${error.message}`);
+    });
+    request.pipe(upstream);
+  });
+  server.listen(port, "127.0.0.1");
+  return server;
+}
+
+async function waitForHttps(port, server) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    if (server.exitCode !== null) {
+      throw new Error(`StepUp Vite server exited:\n${server.logs()}`);
+    }
+    try {
+      await new Promise((resolve, reject) => {
+        const request = httpsGet({
+          hostname: "127.0.0.1",
+          servername: "stepupapp.co",
+          port,
+          path: "/",
+          rejectUnauthorized: false,
+        }, (response) => {
+          response.resume();
+          response.once("end", resolve);
+        });
+        request.once("error", reject);
+      });
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+  }
+  throw new Error(`Timed out waiting for local HTTPS app\n${server.logs()}`);
+}
+
+class CdpClient {
+  #socket;
+  #nextId = 1;
+  #pending = new Map();
+  requestUrls = [];
+
+  constructor(url) {
+    this.#socket = new WebSocket(url);
+    this.#socket.addEventListener("message", (event) => {
+      const message = JSON.parse(event.data);
+      if (!message.id) {
+        if (message.method === "Network.requestWillBeSent") {
+          this.requestUrls.push(message.params.request.url);
+        }
+        return;
+      }
+      const pending = this.#pending.get(message.id);
+      if (!pending) return;
+      this.#pending.delete(message.id);
+      if (message.error) pending.reject(new Error(message.error.message));
+      else pending.resolve(message.result);
+    });
+  }
+
+  async connect() {
+    if (this.#socket.readyState === WebSocket.OPEN) return;
+    await new Promise((resolve, reject) => {
+      const onOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const onError = (event) => {
+        cleanup();
+        reject(new Error(`Could not connect to Chromium: ${event.message || "unknown error"}`));
+      };
+      const cleanup = () => {
+        this.#socket.removeEventListener("open", onOpen);
+        this.#socket.removeEventListener("error", onError);
+      };
+      this.#socket.addEventListener("open", onOpen);
+      this.#socket.addEventListener("error", onError);
+    });
+  }
+
+  send(method, params = {}) {
+    const id = this.#nextId++;
+    return new Promise((resolve, reject) => {
+      this.#pending.set(id, { resolve, reject });
+      this.#socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async evaluate(expression) {
+    const result = await this.send("Runtime.evaluate", {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+      userGesture: true,
+    });
+    if (result.exceptionDetails) {
+      throw new Error(
+        result.result?.description
+          || result.exceptionDetails.exception?.description
+          || result.exceptionDetails.text
+          || "Browser evaluation failed",
+      );
+    }
+    return result.result?.value;
+  }
+
+  close() {
+    this.#socket.close();
+  }
+}
+
+async function launchChromium(userDataDir) {
+  const port = await createPort();
+  const browser = spawn("/repl/tools/bin/chromium", [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--ignore-certificate-errors",
+    "--host-resolver-rules=MAP stepupapp.co 127.0.0.1",
+    `--user-data-dir=${userDataDir}`,
+    `--remote-debugging-port=${port}`,
+    "about:blank",
+  ], { stdio: ["ignore", "ignore", "pipe"], detached: true });
+  const browserLogs = [];
+  browser.stderr.on("data", (chunk) => {
+    browserLogs.push(String(chunk));
+    if (browserLogs.length > 30) browserLogs.shift();
+  });
+
+  const startedAt = Date.now();
+  let pageTarget;
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      pageTarget = targets.find((target) => target.type === "page");
+      if (pageTarget?.webSocketDebuggerUrl) break;
+    } catch {
+      // Chromium is still starting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (!pageTarget?.webSocketDebuggerUrl) {
+    await stopProcessGroup(browser);
+    throw new Error(`Chromium did not expose a page target:\n${browserLogs.join("").slice(-2_000)}`);
+  }
+  const client = new CdpClient(pageTarget.webSocketDebuggerUrl);
+  await client.connect();
+  await client.send("Page.enable");
+  await client.send("Runtime.enable");
+  await client.send("Network.enable");
+  // The smoke test inspects the app's queued Google tag events without
+  // contacting Google's tag, analytics, or advertising endpoints.
+  await client.send("Network.setBlockedURLs", {
+    urls: [
+      "*googletagmanager.com/*",
+      "*google-analytics.com/*",
+      "*google.com/*",
+      "*googleadservices.com/*",
+      "*doubleclick.net/*",
+    ],
+  });
+  return {
+    client,
+    close: async () => {
+      client.close();
+      await stopProcessGroup(browser);
+    },
+  };
+}
+
+async function waitForExpression(client, expression, label) {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < timeoutMs) {
+    try {
+      if (await client.evaluate(expression)) return;
+    } catch {
+      // The page may be between navigation and React mounting.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  const diagnostics = await client.evaluate(
+    "JSON.stringify({ url: location.href, text: document.body?.innerText?.slice(0, 800) || '' })",
+  ).catch(() => "{}");
+  throw new Error(`Timed out waiting for ${label}; browser=${diagnostics}`);
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function isGoogleMeasurementRequest(requestUrl) {
+  try {
+    const hostname = new URL(requestUrl).hostname.toLowerCase();
+    return [
+      "google.com",
+      "google-analytics.com",
+      "googleadservices.com",
+      "doubleclick.net",
+      "googletagmanager.com",
+    ].some((domain) => hostname === domain || hostname.endsWith(`.${domain}`));
+  } catch {
+    return false;
+  }
+}
+
+function includesPrivateRouteData(requestUrl) {
+  let decoded = requestUrl;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      break;
+    }
+  }
+  return /private-google-ads-probe|clinical-google-ads-probe|\/dashboard|\/child\//i.test(decoded);
+}
+
+async function navigateSpa(client, pathname, label) {
+  await client.evaluate(`(() => {
+    history.pushState({}, "", ${JSON.stringify(pathname)});
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  })()`);
+  await waitForExpression(
+    client,
+    `location.pathname === ${JSON.stringify(new URL(pathname, "https://stepupapp.co").pathname)} || location.pathname === "/auth"`,
+    `${label} route`,
+  );
+  // Let route effects and auth redirects settle before inspecting tag calls.
+  await new Promise((resolve) => setTimeout(resolve, 250));
+}
+
+async function getAdsCalls(client) {
+  return client.evaluate(`(() => ({
+    url: location.href,
+    hasTagScript: Boolean(document.getElementById("stepup-google-ads-script")),
+    calls: window.dataLayer || [],
+  }))()`);
+}
+
+async function run() {
+  const workDirectory = await mkdtemp(join(tmpdir(), "stepup-google-ads-browser-"));
+  const certificatePath = join(workDirectory, "cert.pem");
+  const keyPath = join(workDirectory, "key.pem");
+  execFileSync("openssl", [
+    "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", keyPath,
+    "-out", certificatePath,
+    "-days", "1",
+    "-subj", "/CN=stepupapp.co",
+    "-addext", "subjectAltName=DNS:stepupapp.co",
+  ], { stdio: "ignore" });
+  const certificate = await readFile(certificatePath);
+  const key = await readFile(keyPath);
+  const vitePort = await createPort();
+  const httpsPort = await createPort();
+  const server = startDevServer(vitePort);
+  const proxy = startHttpsProxy(httpsPort, vitePort, certificate, key);
+  let browser;
+  try {
+    await waitForHttp(`http://127.0.0.1:${vitePort}/`, server, "StepUp Vite server");
+    await waitForHttps(httpsPort, server);
+    browser = await launchChromium(join(workDirectory, "chromium-profile"));
+
+    const baseUrl = `https://stepupapp.co:${httpsPort}`;
+    await browser.client.send("Page.navigate", {
+      url: `${baseUrl}/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe`,
+    });
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'aside[aria-labelledby="google-ads-consent-heading"] button\'))',
+      "Google Ads consent on the public homepage",
+    );
+
+    await browser.client.evaluate(`(() => {
+      const button = [...document.querySelectorAll("button")]
+        .find((candidate) => candidate.textContent?.includes("לאשר Google Ads"));
+      if (!button) throw new Error("Google Ads consent button was not found");
+      button.click();
+    })()`);
+    await waitForExpression(
+      browser.client,
+      '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 1',
+      "the sanitized public homepage page view",
+    );
+    const homepage = await getAdsCalls(browser.client);
+    const homepagePageViews = homepage.calls.filter(
+      (call) => call[0] === "event" && call[1] === "page_view",
+    );
+    assert(homepagePageViews.length === 1, "Consent should produce exactly one homepage page view");
+    assert(
+      JSON.stringify(homepagePageViews[0]) === JSON.stringify([
+        "event",
+        "page_view",
+        { page_location: "https://stepupapp.co/", page_path: "/" },
+      ]),
+      `Homepage page view was not sanitized: ${JSON.stringify(homepagePageViews[0])}`,
+    );
+    assert(
+      !JSON.stringify(homepage.calls).includes("private-google-ads-probe")
+        && !JSON.stringify(homepage.calls).includes("clinical-google-ads-probe"),
+      "The homepage query or fragment was included in Google Ads calls",
+    );
+
+    const privateRoutes = [
+      [
+        "/dashboard?therapist=private-google-ads-probe%40example.test#clinical-google-ads-probe",
+        "authenticated therapist dashboard",
+      ],
+      [
+        "/child/clinical-google-ads-probe?patient=private-google-ads-probe%40example.test#clinical-notes",
+        "clinical child record",
+      ],
+      [
+        "/auth?returnTo=%2Fdashboard%3Femail%3Dprivate-google-ads-probe%2540example.test",
+        "authentication page with a private return path",
+      ],
+    ];
+    for (const [pathname, label] of privateRoutes) {
+      await navigateSpa(browser.client, pathname, label);
+      const state = await getAdsCalls(browser.client);
+      const events = state.calls.filter((call) => call[0] === "event");
+      assert(
+        JSON.stringify(events) === JSON.stringify(homepagePageViews),
+        `Google Ads received an event while navigating to the ${label}: ${JSON.stringify(events)}`,
+      );
+      assert(
+        !JSON.stringify(state.calls).includes("private-google-ads-probe")
+          && !JSON.stringify(state.calls).includes("clinical-google-ads-probe")
+          && !JSON.stringify(state.calls).includes("/dashboard")
+          && !JSON.stringify(state.calls).includes("/child/"),
+        `A private route or its URL data was included in Google Ads calls on the ${label}`,
+      );
+    }
+
+    await navigateSpa(
+      browser.client,
+      "/pricing?email=private-google-ads-probe%40example.test&search=clinical-google-ads-probe#private",
+      "approved pricing page",
+    );
+    await waitForExpression(
+      browser.client,
+      '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 2',
+      "the sanitized pricing page view",
+    );
+    const finalState = await getAdsCalls(browser.client);
+    const finalEvents = finalState.calls.filter((call) => call[0] === "event");
+    const finalPageViews = finalEvents.filter((call) => call[1] === "page_view");
+    assert(
+      JSON.stringify(finalPageViews) === JSON.stringify([
+        ...homepagePageViews,
+        ["event", "page_view", {
+          page_location: "https://stepupapp.co/pricing",
+          page_path: "/pricing",
+        }],
+      ]),
+      `Google Ads events did not resume with only the sanitized pricing page: ${JSON.stringify(finalEvents)}`,
+    );
+    assert(
+      finalEvents.length === 2,
+      `Unexpected Google Ads event was queued: ${JSON.stringify(finalEvents)}`,
+    );
+    assert(
+      !JSON.stringify(finalState.calls).includes("private-google-ads-probe")
+        && !JSON.stringify(finalState.calls).includes("clinical-google-ads-probe")
+        && !JSON.stringify(finalState.calls).includes("/dashboard")
+        && !JSON.stringify(finalState.calls).includes("/child/"),
+      "A private URL or marker appeared in Google Ads calls after returning to a public page",
+    );
+    assert(
+      !browser.client.requestUrls.some((url) =>
+        isGoogleMeasurementRequest(url) && includesPrivateRouteData(url),
+      ),
+      "A browser request sent private route data to a Google Ads endpoint",
+    );
+
+    console.log(
+      "[google-ads-route-browser-smoke] PASS consent=accepted public_views=2 private_routes=3 google_ads_events=2 private_url_leak=false",
+    );
+  } finally {
+    browser?.close && await browser.close();
+    await new Promise((resolve) => proxy.close(resolve));
+    await stopProcessGroup(server);
+    await rm(workDirectory, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+run().catch((error) => {
+  console.error(`[google-ads-route-browser-smoke] FAIL ${error.stack || error}`);
+  process.exitCode = 1;
+});
