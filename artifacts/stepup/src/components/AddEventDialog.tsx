@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CalendarPlus, Users, Briefcase, MessageSquare, Clock, Calendar, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { invokeApi } from "@/lib/apiClient";
 import { useAuth } from "@/components/AuthProvider";
 import { showSuccess, showError } from "@/utils/toast";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
@@ -197,6 +198,26 @@ const AddEventDialog = ({
     }
     setLoading(true);
     try {
+      const metadata = decodeCalendarEventMetadata(
+        typeof payload.description === "string" ? payload.description : null,
+      );
+      if (metadata.childType === "organization") {
+        if (!metadata.childId || !metadata.organizationId) {
+          throw Object.assign(new Error("Organization calendar link is incomplete"), { status: 403 });
+        }
+        const access = await invokeApi("school-clinic/calendar-child-access", {
+          organization_id: metadata.organizationId,
+          child_id: metadata.childId,
+        }, {
+          method: "POST",
+          organizationId: metadata.organizationId,
+        });
+        if (access.error) throw access.error;
+        if (access.data?.allowed !== true) {
+          throw Object.assign(new Error("Organization calendar access denied"), { status: 403 });
+        }
+      }
+
       if (event) {
         const { data, error } = await supabase
           .from("calendar_events")

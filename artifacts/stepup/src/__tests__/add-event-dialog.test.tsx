@@ -3,7 +3,7 @@ import React from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { testState, getUser, from, showSuccess, showError } = vi.hoisted(() => ({
+const { testState, getUser, from, invokeApi, showSuccess, showError } = vi.hoisted(() => ({
   testState: {
     existingEvents: [] as Array<{ id: string; title: string; date: string; description?: string | null }>,
     insertedEvents: [] as Array<Record<string, string>>,
@@ -12,10 +12,12 @@ const { testState, getUser, from, showSuccess, showError } = vi.hoisted(() => ({
     updatedEvents: [] as Array<Record<string, unknown>>,
     deletedIds: [] as string[],
     denyNextOrganizationInsert: false,
+    denyOrganizationAccessCheck: false,
     user: { id: "therapist-1" },
   },
   getUser: vi.fn(),
   from: vi.fn(),
+  invokeApi: vi.fn(),
   showSuccess: vi.fn(),
   showError: vi.fn(),
 }));
@@ -31,6 +33,7 @@ vi.mock("@/lib/supabase", () => ({
   },
 }));
 
+vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showSuccess, showError }));
 
 import AddEventDialog from "@/components/AddEventDialog";
@@ -50,12 +53,16 @@ beforeEach(() => {
   testState.updatedEvents = [];
   testState.deletedIds = [];
   testState.denyNextOrganizationInsert = false;
+  testState.denyOrganizationAccessCheck = false;
   testState.user = { id: "therapist-1" };
   getUser.mockReset();
   from.mockReset();
   showSuccess.mockReset();
   showError.mockReset();
   getUser.mockResolvedValue({ data: { user: { id: "therapist-1" } } });
+  invokeApi.mockImplementation(async () => testState.denyOrganizationAccessCheck
+    ? { data: null, error: Object.assign(new Error("access revoked"), { status: 403 }) }
+    : { data: { allowed: true }, error: null });
   from.mockImplementation((table: string) => {
     if (table === "calendar_events") {
       return {
@@ -238,6 +245,7 @@ describe("AddEventDialog conflict confirmation", () => {
     expect(showSuccess).toHaveBeenCalledWith("האירוע נוסף ליומן");
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("heading", { name: "אירוע חופף" })).toBeNull();
+    expect(invokeApi).not.toHaveBeenCalled();
   });
 
   it("saves duration, child association, participants, and note using the existing description field", async () => {
@@ -283,6 +291,7 @@ describe("AddEventDialog conflict confirmation", () => {
       participants: ["מחנכת", "הורה"],
       note: "מעקב קצר",
     });
+    expect(invokeApi).not.toHaveBeenCalled();
   });
 
   it("retries an insert after a lost response without creating a duplicate", async () => {
@@ -341,6 +350,42 @@ describe("AddEventDialog conflict confirmation", () => {
       childType: "organization",
       organizationId: "org-1",
     });
+    expect(invokeApi).toHaveBeenCalledWith("school-clinic/calendar-child-access", {
+      organization_id: "org-1",
+      child_id: "org-child-1",
+    }, expect.objectContaining({ method: "POST", organizationId: "org-1" }));
+  });
+
+  it("blocks an organization event when the current access check denies it", async () => {
+    const child = Object.assign(new Child({
+      id: "org-child-1",
+      name: "ת.מ.",
+      therapist_id: "",
+      organization_id: "org-1",
+      created_at: new Date().toISOString(),
+      schedule: [],
+      yearly_goals: [],
+    }), {
+      isOrganizationChild: true,
+      organizationName: "גן שקד",
+    });
+    testState.denyOrganizationAccessCheck = true;
+    const onSuccess = vi.fn();
+    render(<AddEventDialog onSuccess={onSuccess} children={[child]} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "פגישת צוות" },
+    });
+    fireEvent.change(screen.getByTestId("select-calendar-event-child"), {
+      target: { value: "organization:org-1:org-child-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      expect.stringContaining("אין לך עוד הרשאה לשייך אירוע זה לתיק הארגוני"),
+    ));
+    expect(testState.insertedEvents).toHaveLength(0);
+    expect(onSuccess).not.toHaveBeenCalled();
   });
 
   it("explains when organization access is revoked and keeps the event editable", async () => {

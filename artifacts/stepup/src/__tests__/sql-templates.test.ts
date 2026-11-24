@@ -153,4 +153,20 @@ describe("SQL setup entitlement definitions", () => {
       "REVOKE ALL ON FUNCTION public.set_calendar_treatment_attendance(UUID, TEXT) FROM PUBLIC, anon, service_role",
     );
   });
+
+  it("guards organization calendar links using live membership and assignment state", () => {
+    const guard = SQL_SETUP_SCRIPT.indexOf(
+      "CREATE OR REPLACE FUNCTION public.guard_calendar_organization_event_access",
+    );
+    const guardSql = SQL_SETUP_SCRIPT.slice(guard);
+
+    expect(guard).toBeGreaterThanOrEqual(0);
+    expect(guardSql).toContain("BEFORE INSERT OR UPDATE ON public.calendar_events");
+    expect(guardSql).toContain("public.school_clinic_children");
+    expect(guardSql).toContain("membership.status = 'approved'");
+    expect(guardSql).toContain("assignment.status = 'פעילה'");
+    expect(guardSql).toContain("RAISE EXCEPTION 'organization calendar child is not assigned to this therapist'");
+    expect(guardSql).toContain("IF v_child_id IS NULL THEN");
+    expect(guardSql).toContain("RETURN NEW;");
+  });
 });

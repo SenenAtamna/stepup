@@ -49,6 +49,7 @@ let assignmentRpcTail: Promise<void> = Promise.resolve();
 let organizationDocumentWorkCount = 0;
 let organizationDeletionInProgress = false;
 let calendarChildrenFixtureEnabled = false;
+let calendarMembershipRevoked = false;
 let actorProfession = "ריפוי בעיסוק";
 
 function nextId(_prefix: string) {
@@ -145,7 +146,7 @@ function queryFor(table: string) {
         ...(calendarChildrenFixtureEnabled
           ? [
               { organization_id: calendarOrganizationId, user_id: "tm-1", organization_role: "manager", status: "approved" },
-              { organization_id: calendarOrganizationId, user_id: "tm-2", organization_role: "therapist", status: "approved" },
+              { organization_id: calendarOrganizationId, user_id: "tm-2", organization_role: "therapist", status: calendarMembershipRevoked ? "revoked" : "approved" },
             ]
           : []),
       ];
@@ -232,6 +233,7 @@ function resetDatabase() {
   organizationDocumentWorkCount = 0;
   organizationDeletionInProgress = false;
   calendarChildrenFixtureEnabled = false;
+  calendarMembershipRevoked = false;
   actorProfession = "ריפוי בעיסוק";
   mocks.userId = "tm-1";
   mocks.callOpenAIWithRetry.mockReset();
@@ -449,6 +451,52 @@ describe("school/clinic care-team regression coverage", () => {
       );
       expect(response.status).toBe(403);
       expect(await response.json()).not.toHaveProperty("children");
+    });
+  });
+
+  it("rechecks approved membership and active child assignment before saving an organization link", async () => {
+    mocks.userId = "tm-2";
+    calendarChildrenFixtureEnabled = true;
+    const assignedChildId = "22222222-2222-4222-8222-222222222222";
+    children.push({
+      id: assignedChildId,
+      organization_id: calendarOrganizationId,
+      name: "תלמידה משויכת",
+      age: 7,
+    });
+
+    await withServer(async (baseUrl) => {
+      const checkAccess = () => request(baseUrl, "/school-clinic/calendar-child-access", {
+        method: "POST",
+        body: JSON.stringify({
+          organization_id: calendarOrganizationId,
+          child_id: assignedChildId,
+        }),
+      });
+
+      const noAssignment = await checkAccess();
+      expect(noAssignment.status).toBe(403);
+
+      const assignment = {
+        organization_id: calendarOrganizationId,
+        child_id: assignedChildId,
+        therapist_id: "tm-2",
+        status: "פעילה",
+      };
+      assignments.push(assignment);
+      const activeAssignment = await checkAccess();
+      expect(activeAssignment.status).toBe(200);
+      expect(await activeAssignment.json()).toEqual({ allowed: true });
+
+      assignment.status = "לא פעילה";
+      const revokedAssignment = await checkAccess();
+      expect(revokedAssignment.status).toBe(403);
+
+      // Removing the approved membership must deny even when the assignment row remains active.
+      calendarMembershipRevoked = true;
+      assignment.status = "פעילה";
+      const afterMembershipRevoked = await checkAccess();
+      expect(afterMembershipRevoked.status).toBe(403);
     });
   });
 

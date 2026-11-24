@@ -1752,6 +1752,95 @@ router.get("/school-clinic/calendar-children", async (req, res): Promise<void> =
   }
 });
 
+router.post("/school-clinic/calendar-child-access", async (req, res): Promise<void> => {
+  try {
+    const organizationId = typeof req.body?.organization_id === "string"
+      ? req.body.organization_id.trim()
+      : "";
+    const childId = typeof req.body?.child_id === "string" ? req.body.child_id.trim() : "";
+    const isUuid = (value: string) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+    if (!isUuid(organizationId) || !isUuid(childId)) {
+      res.status(400).json({ error: "נדרש מזהה ארגון וילד תקינים" });
+      return;
+    }
+
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "יש להתחבר כדי לשמור אירוע" });
+      return;
+    }
+    const { caller, admin } = clients(authHeader);
+    const { data: { user }, error: userError } = await caller.auth.getUser();
+    if (userError || !user) {
+      res.status(401).json({ error: "ההתחברות אינה תקפה" });
+      return;
+    }
+
+    const [
+      { data: profile, error: profileError },
+      { data: child, error: childError },
+      { data: membership, error: membershipError },
+    ] = await Promise.all([
+      admin.from("profiles")
+        .select("is_admin, organization_id, organization_role")
+        .eq("id", user.id)
+        .maybeSingle(),
+      admin.from("school_clinic_children")
+        .select("id")
+        .eq("id", childId)
+        .eq("organization_id", organizationId)
+        .maybeSingle(),
+      admin.from("organization_memberships")
+        .select("organization_role,status")
+        .eq("user_id", user.id)
+        .eq("organization_id", organizationId)
+        .maybeSingle(),
+    ]);
+    if (profileError) throw profileError;
+    if (childError) throw childError;
+    if (membershipError) throw membershipError;
+    if (!profile || !child) {
+      res.status(403).json({ error: "אין לך עוד הרשאה לשייך אירוע לילד/ה זה/ו" });
+      return;
+    }
+
+    const isAdmin = profile.is_admin === true;
+    const isApprovedMember = membership?.status === "approved";
+    const isLegacyManager = !membership && profile.organization_id === organizationId &&
+      profile.organization_role === "manager";
+    const isManager = (isApprovedMember && membership?.organization_role === "manager") || isLegacyManager;
+    if (!isAdmin && !isApprovedMember && !isLegacyManager) {
+      res.status(403).json({ error: "אין לך עוד חברות פעילה בארגון" });
+      return;
+    }
+    if (!isAdmin && !isManager) {
+      const { data: assignment, error: assignmentError } = await admin
+        .from("school_clinic_child_assignments")
+        .select("child_id")
+        .eq("organization_id", organizationId)
+        .eq("child_id", childId)
+        .eq("therapist_id", user.id)
+        .eq("status", "פעילה")
+        .maybeSingle();
+      if (assignmentError) throw assignmentError;
+      if (!assignment) {
+        res.status(403).json({ error: "הילד/ה אינו/ה משויך/ת אליך עוד" });
+        return;
+      }
+    }
+
+    res.json({ allowed: true });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    req.log?.error({ err: error }, "calendar_child_access_check_failed");
+    res.status(500).json({ error: "לא ניתן לאמת הרשאה לשיוך האירוע" });
+  }
+});
+
 router.get("/school-clinic/workspace", async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
