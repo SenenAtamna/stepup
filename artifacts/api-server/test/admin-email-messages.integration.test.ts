@@ -1,7 +1,35 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { markEmailProviderMockedForTests } from "../src/lib/email-delivery";
+
+const providerMock = vi.hoisted(() => ({
+  responses: [] as Array<{ ok: boolean; status: number }>,
+  attempts: [] as Array<{ idempotencyKey: string | null; body: Record<string, unknown> }>,
+  accepted: [] as Array<{ idempotencyKey: string | null; body: Record<string, unknown> }>,
+}));
+
+vi.mock("@replit/connectors-sdk", () => ({
+  ReplitConnectors: class {
+    proxy(
+      _provider: string,
+      _path: string,
+      request: { headers: Record<string, string>; body: Record<string, unknown> },
+    ) {
+      const idempotencyKey = request.headers["Idempotency-Key"] ?? null;
+      providerMock.attempts.push({ idempotencyKey, body: request.body });
+      const response = providerMock.responses.shift() ?? { ok: true, status: 200 };
+      if (
+        response.ok &&
+        !providerMock.accepted.some((message) => message.idempotencyKey === idempotencyKey)
+      ) {
+        providerMock.accepted.push({ idempotencyKey, body: request.body });
+      }
+      return Promise.resolve(response);
+    }
+  },
+}));
 
 /**
  * End-to-end coverage for administrator email templates and campaign history.
@@ -57,9 +85,9 @@ interface TestUser {
   token: string;
 }
 
-async function createConfirmedTherapist(): Promise<TestUser> {
-  const email = `${RUN_TAG}@stepupapp.co`;
-  const password = `Pw_${RUN_TAG}!`;
+async function createConfirmedTherapist(label = "primary"): Promise<TestUser> {
+  const email = `${RUN_TAG}_${label}@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}_${label}!`;
   const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
     method: "POST",
     headers: serviceHeaders,
@@ -205,15 +233,52 @@ const describeIf = hasEnv ? describe : describe.skip;
 
 describeIf("admin email management end-to-end", () => {
   let server: Server | undefined;
+  let app: (typeof import("../src/app"))["default"] | undefined;
   let endpoint = "";
   let therapist: TestUser | undefined;
+  let campaignRecipient: TestUser | undefined;
   let admin: TestUser | undefined;
   let templateId = "";
   let campaignId = "";
+  const campaignIdsToCleanup: string[] = [];
   let preferencesEndpoint = "";
   let unsubscribeEndpoint = "";
+  const previousEmailDeliveryDisabled = process.env.EMAIL_DELIVERY_DISABLED;
+  const previousMailFrom = process.env.MAIL_FROM;
+
+  async function listenForApi(): Promise<void> {
+    if (!app) throw new Error("API application has not been loaded");
+    server = await new Promise<Server>((resolve) => {
+      const listeningServer = app!.listen(0, () => resolve(listeningServer));
+    });
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
+    endpoint = `${baseUrl}/admin/email-messages`;
+    preferencesEndpoint = `${baseUrl}/email-marketing-preferences`;
+    unsubscribeEndpoint = `${baseUrl}/email-marketing-unsubscribe`;
+  }
+
+  async function closeApi(): Promise<void> {
+    if (!server) return;
+    const currentServer = server;
+    server = undefined;
+    await new Promise<void>((resolve, reject) => {
+      currentServer.close((error) => (error ? reject(error) : resolve()));
+    });
+  }
+
+  async function restartApi(): Promise<void> {
+    await closeApi();
+    // Drop the old application module graph so a restart cannot reuse
+    // process-local route state; only the database and provider remain.
+    vi.resetModules();
+    app = (await import("../src/app")).default;
+    await listenForApi();
+  }
 
   beforeAll(async () => {
+    markEmailProviderMockedForTests();
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    process.env.MAIL_FROM ??= "test@stepupapp.co";
     therapist = await createConfirmedTherapist();
     const profileUpdate = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${therapist.id}`, {
       method: "PATCH",
@@ -223,20 +288,17 @@ describeIf("admin email management end-to-end", () => {
     if (!profileUpdate.ok) throw new Error("Could not configure test recipient email");
     admin = await createAdminSession();
 
-    const { default: app } = await import("../src/app");
-    server = await new Promise<Server>((resolve) => {
-      const listeningServer = app.listen(0, () => resolve(listeningServer));
-    });
-    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
-    endpoint = `${baseUrl}/admin/email-messages`;
-    preferencesEndpoint = `${baseUrl}/email-marketing-preferences`;
-    unsubscribeEndpoint = `${baseUrl}/email-marketing-unsubscribe`;
+    app = (await import("../src/app")).default;
+    await listenForApi();
   }, 60_000);
 
   afterAll(async () => {
-    if (campaignId) {
-      await deleteRows("admin_email_campaigns", `campaign_id=eq.${campaignId}`);
-    }
+    await Promise.all(
+      campaignIdsToCleanup.map((id) =>
+        deleteRows("admin_email_campaigns", `campaign_id=eq.${id}`),
+      ),
+    );
+    if (campaignRecipient) await deleteUser(campaignRecipient.id);
     if (templateId && admin) {
       await deleteRows(
         "admin_email_templates",
@@ -250,9 +312,14 @@ describeIf("admin email management end-to-end", () => {
       );
     }
     if (therapist) await deleteUser(therapist.id);
-    if (server) {
-      await new Promise<void>((resolve) => server?.close(() => resolve()));
+    await closeApi();
+    if (previousEmailDeliveryDisabled === undefined) {
+      delete process.env.EMAIL_DELIVERY_DISABLED;
+    } else {
+      process.env.EMAIL_DELIVERY_DISABLED = previousEmailDeliveryDisabled;
     }
+    if (previousMailFrom === undefined) delete process.env.MAIL_FROM;
+    else process.env.MAIL_FROM = previousMailFrom;
   });
 
   it("lets an authenticated administrator create, reload, update, and delete a template", async () => {
@@ -460,6 +527,7 @@ describeIf("admin email management end-to-end", () => {
 
   it("returns only grouped failure categories in campaign history", async () => {
     campaignId = randomUUID();
+    campaignIdsToCleanup.push(campaignId);
     const subject = `בדיקת סיכום כשל ${RUN_TAG}`;
     const campaignResponse = await fetch(
       `${SUPABASE_URL}/rest/v1/admin_email_campaigns`,
@@ -476,6 +544,7 @@ describeIf("admin email management end-to-end", () => {
           skipped_count: 0,
           failed_count: 3,
           subject,
+          created_at: new Date(Date.now() - 120_000).toISOString(),
         }),
       },
     );
@@ -524,5 +593,90 @@ describeIf("admin email management end-to-end", () => {
     expect(JSON.stringify(campaign)).not.toContain(campaignId);
     expect(JSON.stringify(campaign)).not.toContain("private_failure_detail");
     expect(JSON.stringify(campaign)).not.toContain("recipient_key");
+  });
+
+  it("resumes a partial campaign safely after the API server restarts", async () => {
+    providerMock.responses.length = 0;
+    providerMock.attempts.length = 0;
+    providerMock.accepted.length = 0;
+    campaignId = randomUUID();
+    campaignIdsToCleanup.push(campaignId);
+    campaignRecipient = await createConfirmedTherapist("restart-recipient");
+    const recipientProfileUpdate = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${campaignRecipient.id}`,
+      {
+        method: "PATCH",
+        headers: { ...serviceHeaders, Prefer: "return=minimal" },
+        body: JSON.stringify({ email: campaignRecipient.email, is_admin: false }),
+      },
+    );
+    expect(recipientProfileUpdate.ok).toBe(true);
+    expect(
+      (await callJson(preferencesEndpoint, "PUT", therapist!.token, { subscribed: true }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await callJson(preferencesEndpoint, "PUT", campaignRecipient.token, {
+          subscribed: true,
+        })
+      ).status,
+    ).toBe(200);
+
+    const body = {
+      action: "send",
+      campaign_type: "marketing",
+      campaign_id: campaignId,
+      marketing_confirmed: true,
+      recipient_ids: [therapist!.id, campaignRecipient.id],
+      subject: `עדכון בדיקת הפעלה מחדש ${RUN_TAG}`,
+      content: "תוכן בדיקה של שחזור קמפיין.",
+    };
+    const send = (requestBody: Record<string, unknown>) =>
+      callTemplates(endpoint, admin!.token, requestBody);
+
+    providerMock.responses.push(
+      { ok: true, status: 200 },
+      { ok: false, status: 503 },
+    );
+    const firstAttempt = await send(body);
+    expect(firstAttempt.status).toBe(200);
+    expect(firstAttempt.json).toMatchObject({ sent: 1, failed: 1 });
+    expect(providerMock.attempts).toHaveLength(2);
+    expect(providerMock.accepted).toHaveLength(1);
+
+    const campaignBeforeRestart = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaigns?campaign_id=eq.${campaignId}&select=status,sent_count,failed_count`,
+      { headers: serviceHeaders },
+    );
+    expect(campaignBeforeRestart.ok).toBe(true);
+    expect(await campaignBeforeRestart.json()).toEqual([
+      expect.objectContaining({ status: "partial", sent_count: 1, failed_count: 1 }),
+    ]);
+
+    await restartApi();
+
+    const resumedAttempt = await send(body);
+    expect(resumedAttempt.status).toBe(200);
+    expect(resumedAttempt.json).toMatchObject({ sent: 2, failed: 0 });
+    expect(providerMock.attempts).toHaveLength(3);
+    expect(providerMock.accepted).toHaveLength(2);
+    const acceptedKeys = providerMock.accepted.map((message) => message.idempotencyKey);
+    expect(new Set(acceptedKeys).size).toBe(2);
+    acceptedKeys.forEach((key) =>
+      expect(key).toMatch(new RegExp(`^admin-email/${campaignId}/[a-f0-9]{64}$`)),
+    );
+
+    const changedContent = await send({ ...body, content: "תוכן שונה לאחר הפעלה מחדש." });
+    const changedRecipients = await send({
+      ...body,
+      recipient_ids: [campaignRecipient.id],
+    });
+    expect(changedContent.status).toBe(409);
+    expect(changedContent.json.code).toBe("campaign_conflict");
+    expect(changedRecipients.status).toBe(409);
+    expect(changedRecipients.json.code).toBe("campaign_conflict");
+    expect(providerMock.attempts).toHaveLength(3);
+    expect(providerMock.accepted).toHaveLength(2);
   });
 });
