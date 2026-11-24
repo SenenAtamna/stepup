@@ -767,6 +767,21 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(talaApproved.payload.plan?.status).toBe("approved");
     const locked = await apiJson(owner, `/private-plans/${talaId}/lock`, {});
     expect(locked.response.status).toBe(200);
+    const lockedList = await apiJson<{ plans: Array<Record<string, any>> }>(
+      owner,
+      `/private-plans?childId=${child.id}&schoolYear=2026-2027`,
+      undefined,
+      "GET",
+    );
+    expect(lockedList.response.status).toBe(200);
+    expect(lockedList.payload.plans.find((plan) => plan.id === talaId)).toMatchObject({
+      status: "locked",
+      reviewStatus: "approved",
+      reviewer: {
+        full_name: "משתמש בדיקה reviewer",
+        profession: reviewer.profession,
+      },
+    });
     const deleted = await apiJson(owner, `/private-plans/${talaId}`, undefined, "DELETE");
     expect(deleted.response.status).toBe(200);
   }, 300_000);

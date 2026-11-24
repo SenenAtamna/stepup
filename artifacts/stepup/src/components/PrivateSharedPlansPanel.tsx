@@ -45,6 +45,7 @@ type PlanRow = {
   content: PlanDocumentContent;
   version: number;
   review_note?: string | null;
+  reviewStatus?: "approved" | "returned" | null;
   reviewer?: { full_name?: string | null; profession?: string | null } | null;
   reviewHistory?: PlanReview[];
   canEdit: boolean;
@@ -670,13 +671,15 @@ export function PrivateSharedPlansPanel({
               <p className="mt-1 text-xs text-slate-500">
                 תורמים: {plan.contributors.map((item) => item.profile?.full_name || "איש/אשת צוות").join(" · ") || "טרם נשמרו תרומות"}
               </p>
-              {(plan.status === "approved" || plan.status === "returned") && plan.reviewer && <p
+              {(plan.status === "approved" || plan.status === "returned"
+                || (plan.status === "locked" && plan.reviewStatus)) && plan.reviewer && <p
                 className="mt-1 text-xs text-slate-600"
                 data-testid={`text-plan-reviewer-${plan.id}`}
               >
                 נבדקה על ידי: {plan.reviewer.full_name || "איש/אשת צוות"} · {plan.reviewer.profession || "מקצוע לא צוין"}
               </p>}
-              {plan.status === "returned" && plan.review_note && <p
+              {(plan.status === "returned" || (plan.status === "locked" && plan.reviewStatus === "returned"))
+                && plan.review_note && <p
                 className="mt-1 text-xs text-amber-800"
                 data-testid={`text-plan-review-note-${plan.id}`}
               >

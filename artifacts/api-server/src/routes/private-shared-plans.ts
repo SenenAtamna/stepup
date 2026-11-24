@@ -308,6 +308,23 @@ router.get("/private-plans", async (req, res) => {
     ]);
     if (settingsError || plansError) throw settingsError ?? plansError;
     const planIds = (plans ?? []).map((plan: any) => plan.id);
+    const lockedPlanIds = (plans ?? [])
+      .filter((plan: any) => plan.status === "locked")
+      .map((plan: any) => plan.id);
+    const { data: lockSnapshots, error: lockSnapshotsError } = lockedPlanIds.length
+      ? await auth.admin.from("private_shared_plan_versions")
+          .select("plan_id, version, status").in("plan_id", lockedPlanIds)
+      : { data: [], error: null };
+    if (lockSnapshotsError) throw lockSnapshotsError;
+    const previousStatusByVersion = new Map(
+      (lockSnapshots ?? []).map((snapshot: any) => [`${snapshot.plan_id}:${snapshot.version}`, snapshot.status]),
+    );
+    const reviewStatusByPlanId = new Map((plans ?? []).map((plan: any) => {
+      const status = plan.status === "locked"
+        ? previousStatusByVersion.get(`${plan.id}:${plan.version - 1}`)
+        : plan.status;
+      return [plan.id, ["approved", "returned"].includes(status) ? status : null];
+    }));
     const { data: contributionRows, error: contributionsError } = planIds.length
       ? await auth.admin.from("private_shared_plan_contributions")
           .select("plan_id, contributor_id, plan_version, updated_at").in("plan_id", planIds)
@@ -329,7 +346,7 @@ router.get("/private-plans", async (req, res) => {
       ...(acceptedTeam ?? []).map((row: any) => row.collaborator_id),
     ])];
     const reviewerIds = (plans ?? [])
-      .filter((plan: any) => ["approved", "returned"].includes(plan.status) && plan.reviewed_by)
+      .filter((plan: any) => reviewStatusByPlanId.get(plan.id) && plan.reviewed_by)
       .map((plan: any) => plan.reviewed_by);
     const profileIds = [...new Set([...contributors, ...teamIds, ...reviewerIds])];
     const { data: profiles, error: profilesError } = profileIds.length
@@ -353,7 +370,8 @@ router.get("/private-plans", async (req, res) => {
           && ["draft", "returned"].includes(plan.status)
           && plan.setting_type === settings?.setting_type,
         canManage: access.owner,
-        reviewer: ["approved", "returned"].includes(plan.status) && plan.reviewed_by
+        reviewStatus: reviewStatusByPlanId.get(plan.id) ?? null,
+        reviewer: reviewStatusByPlanId.get(plan.id) && plan.reviewed_by
           ? byId.get(plan.reviewed_by) ?? null
           : null,
         reviewHistory: (reviewHistoryRows ?? [])

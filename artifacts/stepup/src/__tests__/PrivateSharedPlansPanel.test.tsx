@@ -110,6 +110,54 @@ describe("private shared plan setting gates", () => {
         canManage: true,
         contributors: [],
       },
+      {
+        id: "locked-approved-plan",
+        school_year: "2026-2027",
+        setting_type: "mainstream_personal_eligibility",
+        period: "beginning",
+        plan_type: "shared_tahi",
+        status: "locked",
+        reviewStatus: "approved",
+        content: { values: {} },
+        version: 3,
+        review_note: null,
+        reviewer: { full_name: "ד״ר נועה כהן", profession: "פסיכולוגית" },
+        canEdit: false,
+        canManage: true,
+        contributors: [],
+      },
+      {
+        id: "locked-returned-plan",
+        school_year: "2026-2027",
+        setting_type: "mainstream_personal_eligibility",
+        period: "beginning",
+        plan_type: "shared_tahi",
+        status: "locked",
+        reviewStatus: "returned",
+        content: { values: {} },
+        version: 4,
+        review_note: "יש להוסיף מקור תיעוד.",
+        reviewer: { full_name: "מר יואב לוי", profession: "קלינאי תקשורת" },
+        canEdit: false,
+        canManage: true,
+        contributors: [],
+      },
+      {
+        id: "locked-draft-plan",
+        school_year: "2026-2027",
+        setting_type: "mainstream_personal_eligibility",
+        period: "beginning",
+        plan_type: "shared_tahi",
+        status: "locked",
+        reviewStatus: null,
+        content: { values: {} },
+        version: 1,
+        review_note: "הערה ישנה שאסור להציג כהחלטה",
+        reviewer: { full_name: "בודק/ת", profession: "מקצוע" },
+        canEdit: false,
+        canManage: true,
+        contributors: [],
+      },
       ...(["draft", "submitted"] as const).map((status) => ({
         id: `${status}-plan`,
         school_year: "2026-2027",
@@ -138,6 +186,14 @@ describe("private shared plan setting gates", () => {
       .toContain("מר יואב לוי · קלינאי תקשורת");
     expect(screen.getByTestId("private-plan-review-history-returned-plan").textContent)
       .toContain("הערה: יש להוסיף מקור תיעוד.");
+    expect(screen.getByTestId("text-plan-reviewer-locked-approved-plan").textContent)
+      .toContain("ד״ר נועה כהן · פסיכולוגית");
+    expect(screen.getByTestId("text-plan-reviewer-locked-returned-plan").textContent)
+      .toContain("מר יואב לוי · קלינאי תקשורת");
+    expect(screen.getByTestId("text-plan-review-note-locked-returned-plan").textContent)
+      .toContain("יש להוסיף מקור תיעוד.");
+    expect(screen.queryByTestId("text-plan-reviewer-locked-draft-plan")).toBeNull();
+    expect(screen.queryByTestId("text-plan-review-note-locked-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-reviewer-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-review-note-draft-plan")).toBeNull();
     expect(screen.queryByTestId("text-plan-reviewer-submitted-plan")).toBeNull();
