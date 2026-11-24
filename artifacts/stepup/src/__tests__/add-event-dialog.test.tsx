@@ -44,10 +44,12 @@ import { Child } from "@/lib/models";
 
 afterEach(async () => {
   cleanup();
+  vi.restoreAllMocks();
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 });
 
 beforeEach(() => {
+  window.localStorage.clear();
   testState.existingEvents = [];
   testState.insertedEvents = [];
   testState.failNextInsertAfterCommit = false;
@@ -429,6 +431,66 @@ describe("AddEventDialog conflict confirmation", () => {
       date: new Date("2026-12-17T00:00").toISOString(),
     });
     expect(testState.insertedEvents[1].id).not.toBe(originalEvent.id);
+  });
+
+  it("reuses an all-day date retry ID after a page reload", async () => {
+    testState.failNextInsertAfterCommit = true;
+    testState.failNextReconciliationLookup = true;
+    const { unmount } = render(<AddEventDialog onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.click(screen.getByTestId("button-calendar-event-mode-date"));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "ועדת מעקב אחרי רענון" },
+    });
+    fireEvent.change(screen.getByTestId("input-calendar-event-date"), {
+      target: { value: "2026-11-24" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      "לא התקבל אישור לשמירה. ייתכן שהאירוע כבר נוסף ליומן. בדקו את היומן לפני שמירת פרטים אחרים.",
+    ));
+    expect(testState.insertedEvents).toHaveLength(1);
+    const savedId = testState.insertedEvents[0].id;
+    expect(window.localStorage.length).toBe(1);
+
+    // A fresh component instance represents a page reload; browser storage survives it.
+    unmount();
+    const onSuccess = vi.fn();
+    render(<AddEventDialog onSuccess={onSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.click(screen.getByTestId("button-calendar-event-mode-date"));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "ועדת מעקב אחרי רענון" },
+    });
+    fireEvent.change(screen.getByTestId("input-calendar-event-date"), {
+      target: { value: "2026-11-24" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(testState.insertedEvents).toHaveLength(1);
+    expect(testState.insertedEvents[0].id).toBe(savedId);
+    expect(showSuccess).toHaveBeenCalledWith("האירוע נוסף ליומן");
+    expect(window.localStorage.length).toBe(0);
+  });
+
+  it("does not save a new event when persistent retry storage is unavailable", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("Storage is unavailable", "SecurityError");
+    });
+    render(<AddEventDialog onSuccess={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.click(screen.getByTestId("button-calendar-event-mode-date"));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "תאריך שלא נשמר ללא מפתח בטוח" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      "לא ניתן להכין שמירה בטוחה בדפדפן כרגע. בדקו שהאחסון בדפדפן זמין ונסו שוב.",
+    ));
+    expect(testState.insertedEvents).toHaveLength(0);
   });
 
   it("allows associating an organization child returned by the authorized workspace", async () => {

@@ -52,6 +52,8 @@ type EventForm = {
   note: string;
 };
 
+const PENDING_INSERT_STORAGE_PREFIX = "stepup:calendar-insert:v1:";
+
 type Props = {
   onSuccess: () => void;
   children?: CalendarChild[];
@@ -82,6 +84,40 @@ function emptyForm(): EventForm {
   };
 }
 
+async function getOrCreatePendingInsert(signature: string) {
+  const digest = await window.crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(signature),
+  );
+  const fingerprint = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  const storageKey = `${PENDING_INSERT_STORAGE_PREFIX}${fingerprint}`;
+  const stored = window.localStorage.getItem(storageKey);
+  if (stored) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stored);
+    } catch {
+      parsed = null;
+    }
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "id" in parsed &&
+      typeof parsed.id === "string" &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(parsed.id)
+    ) {
+      return { id: parsed.id, storageKey };
+    }
+    window.localStorage.removeItem(storageKey);
+  }
+
+  const id = window.crypto.randomUUID();
+  window.localStorage.setItem(storageKey, JSON.stringify({ id }));
+  return { id, storageKey };
+}
+
 const AddEventDialog = ({
   onSuccess,
   children = [],
@@ -109,7 +145,12 @@ const AddEventDialog = ({
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
   const [pendingChangedInsert, setPendingChangedInsert] = useState<Record<string, unknown> | null>(null);
   const [formData, setFormData] = useState<EventForm>(emptyForm);
-  const pendingInsert = useRef<{ signature: string; id: string; uncertain: boolean } | null>(null);
+  const pendingInsert = useRef<{
+    signature: string;
+    id: string;
+    uncertain: boolean;
+    storageKey?: string;
+  } | null>(null);
   const editing = Boolean(event);
 
   const selectableChildren = useMemo(
@@ -172,6 +213,13 @@ const AddEventDialog = ({
     setPendingPayload(null);
     setDialogOpen(false);
     setFormData(emptyForm());
+    if (pendingInsert.current?.storageKey) {
+      try {
+        window.localStorage.removeItem(pendingInsert.current.storageKey);
+      } catch {
+        // A stale retry key is harmless and can be reused only for this exact payload.
+      }
+    }
     pendingInsert.current = null;
     onSuccess();
   };
@@ -390,7 +438,15 @@ const AddEventDialog = ({
         return;
       }
       if (!pendingInsert.current || pendingInsert.current.signature !== signature) {
-        pendingInsert.current = { signature, id: crypto.randomUUID(), uncertain: false };
+        let pending: Awaited<ReturnType<typeof getOrCreatePendingInsert>>;
+        try {
+          pending = await getOrCreatePendingInsert(signature);
+        } catch (error) {
+          console.error("[Calendar] could not prepare a persistent retry key", error);
+          showError("לא ניתן להכין שמירה בטוחה בדפדפן כרגע. בדקו שהאחסון בדפדפן זמין ונסו שוב.");
+          return;
+        }
+        pendingInsert.current = { signature, ...pending, uncertain: false };
       }
       payload.id = pendingInsert.current.id;
     }
@@ -754,8 +810,16 @@ const AddEventDialog = ({
         onConfirm={async () => {
           if (!pendingChangedInsert) return;
           const signature = JSON.stringify(pendingChangedInsert);
-          const payload = { ...pendingChangedInsert, id: crypto.randomUUID() };
-          pendingInsert.current = { signature, id: payload.id as string, uncertain: false };
+          let pending: Awaited<ReturnType<typeof getOrCreatePendingInsert>>;
+          try {
+            pending = await getOrCreatePendingInsert(signature);
+          } catch (error) {
+            console.error("[Calendar] could not prepare a persistent retry key", error);
+            showError("לא ניתן להכין שמירה בטוחה בדפדפן כרגע. בדקו שהאחסון בדפדפן זמין ונסו שוב.");
+            return;
+          }
+          const payload = { ...pendingChangedInsert, id: pending.id };
+          pendingInsert.current = { signature, ...pending, uncertain: false };
           setPendingChangedInsert(null);
           await persistEvent(payload);
         }}
