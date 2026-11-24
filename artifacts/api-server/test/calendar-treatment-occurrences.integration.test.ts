@@ -91,6 +91,7 @@ describeIf("calendar treatment occurrence database safeguards", () => {
   let occurrenceId: string | undefined;
   let otherOccurrenceId: string | undefined;
   let sessionId: string | undefined;
+  let organizationId: string | undefined;
 
   beforeAll(async () => {
     const testRef = new URL(TEST_URL).hostname.split(".")[0];
@@ -127,6 +128,12 @@ describeIf("calendar treatment occurrence database safeguards", () => {
   });
 
   afterAll(async () => {
+    if (organizationId) {
+      await fetch(`${TEST_URL}/rest/v1/organizations?id=eq.${organizationId}`, {
+        method: "DELETE",
+        headers: headersForService(),
+      }).catch(() => undefined);
+    }
     if (therapist) await deleteUser(therapist.id);
     if (otherTherapist) await deleteUser(otherTherapist.id);
   });
@@ -372,5 +379,163 @@ describeIf("calendar treatment occurrence database safeguards", () => {
     );
     const survivingRows = await survivingSession.json();
     expect(survivingRows).toEqual([{ id: survivingSessionId, calendar_event_id: null }]);
+  });
+
+  it("blocks direct organization calendar writes after membership or assignment revocation", async () => {
+    if (!therapist || !therapistChildId) {
+      throw new Error("Calendar test fixtures were not initialized");
+    }
+
+    const organizationResponse = await fetch(`${TEST_URL}/rest/v1/organizations`, {
+      method: "POST",
+      headers: { ...headersForService(), Prefer: "return=representation" },
+      body: JSON.stringify({
+        name: `ארגון בדיקת יומן ${RUN_TAG}`,
+        type: "clinic",
+        join_code: `CAL${RUN_TAG.slice(-8).toUpperCase()}`,
+      }),
+    });
+    expect(organizationResponse.ok).toBe(true);
+    organizationId = (await organizationResponse.json())[0]?.id as string;
+    expect(organizationId).toBeTruthy();
+
+    const insertServiceRow = async (table: string, row: Record<string, unknown>) => {
+      const response = await fetch(`${TEST_URL}/rest/v1/${table}`, {
+        method: "POST",
+        headers: { ...headersForService(), Prefer: "return=minimal" },
+        body: JSON.stringify(row),
+      });
+      expect(response.ok).toBe(true);
+    };
+    const patchServiceRows = async (table: string, query: string, row: Record<string, unknown>) => {
+      const response = await fetch(`${TEST_URL}/rest/v1/${table}?${query}`, {
+        method: "PATCH",
+        headers: { ...headersForService(), Prefer: "return=minimal" },
+        body: JSON.stringify(row),
+      });
+      expect(response.ok).toBe(true);
+    };
+
+    const organizationChildResponse = await fetch(
+      `${TEST_URL}/rest/v1/school_clinic_children`,
+      {
+        method: "POST",
+        headers: { ...headersForService(), Prefer: "return=representation" },
+        body: JSON.stringify({
+          organization_id: organizationId,
+          name: `ילד בדיקת יומן ${RUN_TAG}`,
+          age: 8,
+          class_name: "כיתה א",
+          status: "פעיל",
+          created_by: therapist.id,
+        }),
+      },
+    );
+    expect(organizationChildResponse.ok).toBe(true);
+    const organizationChildId = (await organizationChildResponse.json())[0]?.id as string;
+    expect(organizationChildId).toBeTruthy();
+
+    await insertServiceRow("organization_memberships", {
+      user_id: therapist.id,
+      organization_id: organizationId,
+      organization_role: "therapist",
+      status: "approved",
+    });
+    const assignmentResponse = await fetch(
+      `${TEST_URL}/rest/v1/school_clinic_child_assignments`,
+      {
+        method: "POST",
+        headers: { ...headersForService(), Prefer: "return=representation" },
+        body: JSON.stringify({
+          organization_id: organizationId,
+          child_id: organizationChildId,
+          therapist_id: therapist.id,
+          role: "מטפלת נוספת",
+          status: "פעילה",
+          start_date: "2026-09-01",
+          created_by: therapist.id,
+        }),
+      },
+    );
+    expect(assignmentResponse.ok).toBe(true);
+    const assignmentId = (await assignmentResponse.json())[0]?.id as string;
+    expect(assignmentId).toBeTruthy();
+
+    const eventMetadata = (childId: string | null, childType: string | null, orgId: string | null) =>
+      `__STEPUP_CALENDAR_EVENT_V1__:${JSON.stringify({
+        durationMinutes: 45,
+        eventMode: "meeting",
+        eventCategory: null,
+        childId,
+        childType,
+        organizationId: orgId,
+        participants: [],
+        note: "",
+      })}`;
+    const createDirectEvent = async (description: string) =>
+      fetch(`${TEST_URL}/rest/v1/calendar_events`, {
+        method: "POST",
+        headers: { ...headersForUser(therapist!.token), Prefer: "return=representation" },
+        body: JSON.stringify({
+          therapist_id: therapist!.id,
+          title: `אירוע בדיקת יומן ${RUN_TAG}`,
+          type: "meeting",
+          date: "2026-10-19T09:00:00+03:00",
+          description,
+        }),
+      });
+    const updateDirectEvent = async (eventId: string) =>
+      fetch(`${TEST_URL}/rest/v1/calendar_events?id=eq.${eventId}`, {
+        method: "PATCH",
+        headers: { ...headersForUser(therapist!.token), Prefer: "return=representation" },
+        body: JSON.stringify({ title: `אירוע עודכן ${RUN_TAG}` }),
+      });
+    const expectTriggerDenial = async (response: Response) => {
+      expect(response.ok).toBe(false);
+      expect(response.status).toBe(403);
+      const error = await response.json();
+      expect(error.code).toBe("42501");
+      expect(error.message).toContain("organization calendar child is not assigned");
+    };
+
+    const validOrganizationEvent = await createDirectEvent(
+      eventMetadata(organizationChildId, "organization", organizationId),
+    );
+    expect(validOrganizationEvent.ok).toBe(true);
+    const organizationEventId = (await validOrganizationEvent.json())[0]?.id as string;
+    expect(organizationEventId).toBeTruthy();
+
+    await patchServiceRows(
+      "organization_memberships",
+      `user_id=eq.${therapist.id}&organization_id=eq.${organizationId}`,
+      { status: "revoked" },
+    );
+    await expectTriggerDenial(
+      await createDirectEvent(eventMetadata(organizationChildId, "organization", organizationId)),
+    );
+    await expectTriggerDenial(await updateDirectEvent(organizationEventId));
+
+    await patchServiceRows(
+      "organization_memberships",
+      `user_id=eq.${therapist.id}&organization_id=eq.${organizationId}`,
+      { status: "approved" },
+    );
+    await patchServiceRows(
+      "school_clinic_child_assignments",
+      `id=eq.${assignmentId}`,
+      { status: "לא פעילה" },
+    );
+    await expectTriggerDenial(
+      await createDirectEvent(eventMetadata(organizationChildId, "organization", organizationId)),
+    );
+    await expectTriggerDenial(await updateDirectEvent(organizationEventId));
+
+    const privateEvent = await createDirectEvent(eventMetadata(therapistChildId, "private", null));
+    expect(privateEvent.ok).toBe(true);
+    expect((await privateEvent.json())[0]?.id).toBeTruthy();
+
+    const unassignedEvent = await createDirectEvent(eventMetadata(null, null, null));
+    expect(unassignedEvent.ok).toBe(true);
+    expect((await unassignedEvent.json())[0]?.id).toBeTruthy();
   });
 });
