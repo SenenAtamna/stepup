@@ -36,6 +36,7 @@ type PlanRow = {
   content: PlanDocumentContent;
   version: number;
   review_note?: string | null;
+  reviewer?: { full_name?: string | null; profession?: string | null } | null;
   canEdit: boolean;
   canManage: boolean;
   contributors: Array<{ contributor_id: string; profile: { full_name?: string; profession?: string } | null }>;
@@ -639,7 +640,18 @@ export function PrivateSharedPlansPanel({
               <p className="mt-1 text-xs text-slate-500">
                 תורמים: {plan.contributors.map((item) => item.profile?.full_name || "איש/אשת צוות").join(" · ") || "טרם נשמרו תרומות"}
               </p>
-              {plan.review_note && <p className="mt-1 text-xs text-amber-800">הערת בדיקה: {plan.review_note}</p>}
+              {(plan.status === "approved" || plan.status === "returned") && plan.reviewer && <p
+                className="mt-1 text-xs text-slate-600"
+                data-testid={`text-plan-reviewer-${plan.id}`}
+              >
+                נבדקה על ידי: {plan.reviewer.full_name || "איש/אשת צוות"} · {plan.reviewer.profession || "מקצוע לא צוין"}
+              </p>}
+              {plan.status === "returned" && plan.review_note && <p
+                className="mt-1 text-xs text-amber-800"
+                data-testid={`text-plan-review-note-${plan.id}`}
+              >
+                הערת בדיקה: {plan.review_note}
+              </p>}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedId(plan.id); setCreating(false); setConflictDraft(null); setPlanType(plan.plan_type); }}>

@@ -321,7 +321,10 @@ router.get("/private-plans", async (req, res) => {
       access.child.therapist_id,
       ...(acceptedTeam ?? []).map((row: any) => row.collaborator_id),
     ])];
-    const profileIds = [...new Set([...contributors, ...teamIds])];
+    const reviewerIds = (plans ?? [])
+      .filter((plan: any) => ["approved", "returned"].includes(plan.status) && plan.reviewed_by)
+      .map((plan: any) => plan.reviewed_by);
+    const profileIds = [...new Set([...contributors, ...teamIds, ...reviewerIds])];
     const { data: profiles, error: profilesError } = profileIds.length
       ? await auth.admin.from("profiles").select("id, full_name, profession").in("id", profileIds)
       : { data: [], error: null };
@@ -343,6 +346,9 @@ router.get("/private-plans", async (req, res) => {
           && ["draft", "returned"].includes(plan.status)
           && plan.setting_type === settings?.setting_type,
         canManage: access.owner,
+        reviewer: ["approved", "returned"].includes(plan.status) && plan.reviewed_by
+          ? byId.get(plan.reviewed_by) ?? null
+          : null,
         contributors: (contributionRows ?? [])
           .filter((row: any) => row.plan_id === plan.id)
           .map((row: any) => ({ ...row, profile: byId.get(row.contributor_id) ?? null })),

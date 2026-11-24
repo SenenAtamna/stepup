@@ -498,6 +498,14 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     });
     expect(submittedTahi.response.status).toBe(200);
     expect(submittedTahi.payload.plan?.status).toBe("submitted");
+    const submittedList = await apiJson<{ plans: Array<Record<string, any>> }>(
+      viewer,
+      `/private-plans?childId=${child.id}&schoolYear=2025-2026`,
+      undefined,
+      "GET",
+    );
+    expect(submittedList.response.status).toBe(200);
+    expect(submittedList.payload.plans[0].reviewer).toBeNull();
     const submittedExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
     expect(submittedExport.status).toBe(200);
     const submittedXml = extractDocxDocumentXml(Buffer.from(await submittedExport.arrayBuffer()));
@@ -518,6 +526,17 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(returned.payload.plan?.status).toBe("returned");
     expect(returned.payload.plan?.review_note).toContain("מקור תיעוד");
     expect(returned.payload.plan?.reviewed_at).toBeTruthy();
+    const returnedList = await apiJson<{ plans: Array<Record<string, any>> }>(
+      viewer,
+      `/private-plans?childId=${child.id}&schoolYear=2025-2026`,
+      undefined,
+      "GET",
+    );
+    expect(returnedList.response.status).toBe(200);
+    expect(returnedList.payload.plans[0].reviewer).toMatchObject({
+      full_name: "משתמש בדיקה reviewer",
+      profession: reviewer.profession,
+    });
     const returnedExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
     expect(returnedExport.status).toBe(200);
     const returnedXml = extractDocxDocumentXml(Buffer.from(await returnedExport.arrayBuffer()));
@@ -557,6 +576,10 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(list.response.status).toBe(200);
     expect(list.payload.child).toEqual({ id: child.id, name: child.name });
     expect(list.payload.plans[0].canEdit).toBe(false);
+    expect(list.payload.plans[0].reviewer).toMatchObject({
+      full_name: "משתמש בדיקה reviewer",
+      profession: reviewer.profession,
+    });
     const exported = await apiRequest(viewer, `/private-plans/${planId}/docx`);
     expect(exported.status).toBe(200);
     expect(exported.headers.get("content-type")).toContain("wordprocessingml.document");
