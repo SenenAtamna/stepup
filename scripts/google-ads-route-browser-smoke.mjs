@@ -5,10 +5,11 @@ import { createServer as createNetServer } from "node:net";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import process from "node:process";
 
-const root = process.cwd();
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const timeoutMs = 45_000;
 
 function createPort() {
@@ -22,18 +23,17 @@ function createPort() {
   });
 }
 
-function startDevServer(port) {
+function startProductionPreview(port) {
   const env = {
     ...process.env,
     PORT: String(port),
     BASE_PATH: "/",
-    VITE_SUPABASE_URL: "https://browser-smoke.invalid",
-    VITE_SUPABASE_ANON_KEY: "browser-smoke-placeholder",
+    NODE_ENV: "production",
   };
   delete env.REPL_ID;
   const child = spawn(
-    "pnpm",
-    ["exec", "vite", "--config", "vite.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
+    `${root}/artifacts/stepup/node_modules/.bin/vite`,
+    ["preview", "--config", "vite.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"],
     {
       cwd: `${root}/artifacts/stepup`,
       env,
@@ -85,7 +85,7 @@ async function waitForHttp(url, child, label) {
       const response = await fetch(url);
       if (response.ok) return;
     } catch {
-      // The development server is still starting.
+      // The production preview server is still starting.
     }
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
@@ -342,6 +342,17 @@ async function navigateSpa(client, pathname, label) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
+async function navigateDocument(client, baseUrl, pathname, label) {
+  await client.send("Page.navigate", { url: `${baseUrl}${pathname}` });
+  const expectedPath = new URL(pathname, baseUrl).pathname;
+  await waitForExpression(
+    client,
+    `location.pathname === ${JSON.stringify(expectedPath)} || location.pathname === "/auth"`,
+    `${label} production document route`,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 350));
+}
+
 async function getAdsCalls(client) {
   return client.evaluate(`(() => ({
     url: location.href,
@@ -366,11 +377,11 @@ async function run() {
   const key = await readFile(keyPath);
   const vitePort = await createPort();
   const httpsPort = await createPort();
-  const server = startDevServer(vitePort);
+  const server = startProductionPreview(vitePort);
   const proxy = startHttpsProxy(httpsPort, vitePort, certificate, key);
   let browser;
   try {
-    await waitForHttp(`http://127.0.0.1:${vitePort}/`, server, "StepUp Vite server");
+    await waitForHttp(`http://127.0.0.1:${vitePort}/`, server, "StepUp production preview");
     await waitForHttps(httpsPort, server);
     browser = await launchChromium(join(workDirectory, "chromium-profile"));
 
@@ -395,22 +406,22 @@ async function run() {
       '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 1',
       "the sanitized public homepage page view",
     );
-    const homepage = await getAdsCalls(browser.client);
-    const homepagePageViews = homepage.calls.filter(
+    const initialHomepage = await getAdsCalls(browser.client);
+    const initialHomepagePageViews = initialHomepage.calls.filter(
       (call) => call[0] === "event" && call[1] === "page_view",
     );
-    assert(homepagePageViews.length === 1, "Consent should produce exactly one homepage page view");
+    assert(initialHomepagePageViews.length === 1, "Consent should produce exactly one homepage page view");
     assert(
-      JSON.stringify(homepagePageViews[0]) === JSON.stringify([
+      JSON.stringify(initialHomepagePageViews[0]) === JSON.stringify([
         "event",
         "page_view",
         { page_location: "https://stepupapp.co/", page_path: "/" },
       ]),
-      `Homepage page view was not sanitized: ${JSON.stringify(homepagePageViews[0])}`,
+      `Homepage page view was not sanitized: ${JSON.stringify(initialHomepagePageViews[0])}`,
     );
     assert(
-      !JSON.stringify(homepage.calls).includes("private-google-ads-probe")
-        && !JSON.stringify(homepage.calls).includes("clinical-google-ads-probe"),
+      !JSON.stringify(initialHomepage.calls).includes("private-google-ads-probe")
+        && !JSON.stringify(initialHomepage.calls).includes("clinical-google-ads-probe"),
       "The homepage query or fragment was included in Google Ads calls",
     );
 
@@ -428,6 +439,43 @@ async function run() {
         "authentication page with a private return path",
       ],
     ];
+    for (const [pathname, label] of privateRoutes) {
+      await navigateDocument(browser.client, baseUrl, pathname, label);
+      const state = await getAdsCalls(browser.client);
+      const events = state.calls.filter((call) => call[0] === "event");
+      assert(
+        events.length === 0,
+        `Google Ads received an event after loading the ${label} directly from the production server: ${JSON.stringify(events)}`,
+      );
+      assert(
+        !JSON.stringify(state.calls).includes("private-google-ads-probe")
+          && !JSON.stringify(state.calls).includes("clinical-google-ads-probe")
+          && !JSON.stringify(state.calls).includes("/dashboard")
+          && !JSON.stringify(state.calls).includes("/child/"),
+        `A private route or its URL data was included in Google Ads calls after loading the ${label} directly`,
+      );
+    }
+
+    await navigateDocument(
+      browser.client,
+      baseUrl,
+      "/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe",
+      "public homepage after private production routes",
+    );
+    await waitForExpression(
+      browser.client,
+      '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 1',
+      "the sanitized homepage page view after direct route loads",
+    );
+    const homepage = await getAdsCalls(browser.client);
+    const homepagePageViews = homepage.calls.filter(
+      (call) => call[0] === "event" && call[1] === "page_view",
+    );
+    assert(
+      JSON.stringify(homepagePageViews) === JSON.stringify(initialHomepagePageViews),
+      `The homepage page view changed after direct production route loads: ${JSON.stringify(homepagePageViews)}`,
+    );
+
     for (const [pathname, label] of privateRoutes) {
       await navigateSpa(browser.client, pathname, label);
       const state = await getAdsCalls(browser.client);
@@ -487,7 +535,7 @@ async function run() {
     );
 
     console.log(
-      "[google-ads-route-browser-smoke] PASS consent=accepted public_views=2 private_routes=3 google_ads_events=2 private_url_leak=false",
+      "[google-ads-route-browser-smoke] PASS build=production consent=accepted public_views=2 private_routes=3 google_ads_events=2 private_url_leak=false",
     );
   } finally {
     browser?.close && await browser.close();

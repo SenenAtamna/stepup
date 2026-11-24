@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node ../api-server/scripts/generate-library.mjs --check && node --test scripts/production-server-routes.test.mjs && vitest run --testTimeout=15000",
     "library:check": "node ../api-server/scripts/generate-library.mjs --check",
-    "test:public": "pnpm run build && node --test scripts/production-server-routes.test.mjs scripts/public-content.test.mjs && vitest run src/__tests__/pricing-upgrade-request.test.tsx src/__tests__/public-homepage.test.tsx"
+    "test:public": "pnpm run build && node --test scripts/production-server-routes.test.mjs scripts/public-content.test.mjs && vitest run src/__tests__/pricing-upgrade-request.test.tsx src/__tests__/public-homepage.test.tsx",
+    "test:google-ads:browser": "PORT=4173 BASE_PATH=/ VITE_SUPABASE_URL=https://browser-smoke.invalid VITE_SUPABASE_ANON_KEY=browser-smoke-placeholder pnpm run build && node ../../scripts/google-ads-route-browser-smoke.mjs"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",
