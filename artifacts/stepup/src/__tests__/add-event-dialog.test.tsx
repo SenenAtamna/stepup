@@ -7,6 +7,8 @@ const { testState, getUser, from, showSuccess, showError } = vi.hoisted(() => ({
   testState: {
     existingEvents: [] as Array<{ id: string; title: string; date: string; description?: string | null }>,
     insertedEvents: [] as Array<Record<string, string>>,
+    failNextInsertAfterCommit: false,
+    failNextReconciliationLookup: false,
     updatedEvents: [] as Array<Record<string, unknown>>,
     deletedIds: [] as string[],
     denyNextOrganizationInsert: false,
@@ -43,6 +45,8 @@ afterEach(async () => {
 beforeEach(() => {
   testState.existingEvents = [];
   testState.insertedEvents = [];
+  testState.failNextInsertAfterCommit = false;
+  testState.failNextReconciliationLookup = false;
   testState.updatedEvents = [];
   testState.deletedIds = [];
   testState.denyNextOrganizationInsert = false;
@@ -55,13 +59,53 @@ beforeEach(() => {
   from.mockImplementation((table: string) => {
     if (table === "calendar_events") {
       return {
-        select: vi.fn(() => ({
-          eq: vi.fn(() => ({
-            gte: vi.fn(() => ({
-              lte: vi.fn(async () => ({ data: testState.existingEvents })),
+        select: vi.fn((columns: string) => {
+          if (columns.includes("therapist_id")) {
+            let requestedId = "";
+            let requestedTherapistId = "";
+            return {
+              eq: vi.fn((column: string, value: string) => {
+                if (column === "id") requestedId = value;
+                return {
+                  eq: vi.fn((nextColumn: string, nextValue: string) => {
+                    if (nextColumn === "therapist_id") requestedTherapistId = nextValue;
+                    return {
+                      maybeSingle: vi.fn(async () => {
+                        if (testState.failNextReconciliationLookup) {
+                          testState.failNextReconciliationLookup = false;
+                          return { data: null, error: { message: "network lookup failed" } };
+                        }
+                        return {
+                          data: testState.insertedEvents.find((row) =>
+                            row.id === requestedId && row.therapist_id === requestedTherapistId,
+                          ) || null,
+                          error: null,
+                        };
+                      }),
+                    };
+                  }),
+                };
+              }),
+            };
+          }
+          return {
+            eq: vi.fn(() => ({
+              gte: vi.fn(() => ({
+                lte: vi.fn(async () => ({
+                  data: [
+                    ...testState.existingEvents,
+                    ...testState.insertedEvents.map(({ id, title, date, description }) => ({
+                      id,
+                      title,
+                      date,
+                      description,
+                    })),
+                  ],
+                })),
+              })),
             })),
-          })),
-        })),
+          };
+        }),
         insert: vi.fn(async (rows: Array<Record<string, string>>) => {
           const metadata = decodeCalendarEventMetadata(rows[0]?.description);
           if (metadata.childType === "organization" && testState.denyNextOrganizationInsert) {
@@ -73,7 +117,13 @@ beforeEach(() => {
               },
             };
           }
+          const alreadyInserted = testState.insertedEvents.some((row) => row.id === rows[0].id);
+          if (alreadyInserted) return { error: { code: "23505", message: "duplicate key" } };
           testState.insertedEvents.push(...rows);
+          if (testState.failNextInsertAfterCommit) {
+            testState.failNextInsertAfterCommit = false;
+            return { error: { message: "network response was lost" } };
+          }
           return { error: null };
         }),
         update: vi.fn((payload: Record<string, unknown>) => {
@@ -235,6 +285,31 @@ describe("AddEventDialog conflict confirmation", () => {
     });
   });
 
+  it("retries an insert after a lost response without creating a duplicate", async () => {
+    const onSuccess = vi.fn();
+    testState.failNextInsertAfterCommit = true;
+    testState.failNextReconciliationLookup = true;
+    render(<AddEventDialog onSuccess={onSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "אירוע חדש" }));
+    fireEvent.change(screen.getByTestId("input-calendar-event-title"), {
+      target: { value: "אירוע עם תשובה שאבדה" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      "לא הצלחנו לשמור את האירוע. הנתונים הקיימים לא שונו.",
+    ));
+    expect(testState.insertedEvents).toHaveLength(1);
+    const savedId = testState.insertedEvents[0].id;
+
+    fireEvent.click(screen.getByRole("button", { name: "שמור אירוע" }));
+
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(testState.insertedEvents).toHaveLength(1);
+    expect(testState.insertedEvents[0].id).toBe(savedId);
+    expect(showSuccess).toHaveBeenCalledWith("האירוע נוסף ליומן");
+  });
+
   it("allows associating an organization child returned by the authorized workspace", async () => {
     const child = Object.assign(new Child({
       id: "org-child-1",
@@ -268,7 +343,7 @@ describe("AddEventDialog conflict confirmation", () => {
     });
   });
 
-  it("explains when organization access is revoked after opening and keeps the event editable", async () => {
+  it("explains when organization access is revoked and keeps the event editable", async () => {
     const child = Object.assign(new Child({
       id: "org-child-1",
       name: "ת.מ.",

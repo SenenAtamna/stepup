@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState, type ReactNode } from "react";
+import React, { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -107,6 +107,7 @@ const AddEventDialog = ({
   const [pendingConflict, setPendingConflict] = useState<string | null>(null);
   const [pendingPayload, setPendingPayload] = useState<Record<string, unknown> | null>(null);
   const [formData, setFormData] = useState<EventForm>(emptyForm);
+  const pendingInsert = useRef<{ signature: string; id: string } | null>(null);
   const editing = Boolean(event);
 
   const selectableChildren = useMemo(
@@ -169,6 +170,7 @@ const AddEventDialog = ({
     setPendingPayload(null);
     setDialogOpen(false);
     setFormData(emptyForm());
+    pendingInsert.current = null;
     onSuccess();
   };
 
@@ -208,7 +210,18 @@ const AddEventDialog = ({
         showSuccess("האירוע עודכן");
       } else {
         const { error } = await supabase.from("calendar_events").insert([payload]);
-        if (error) throw error;
+        if (error) {
+          const { data: savedEvent, error: lookupError } = await supabase
+            .from("calendar_events")
+            .select("id,therapist_id,title,date,type,description")
+            .eq("id", payload.id)
+            .eq("therapist_id", user.id)
+            .maybeSingle();
+          const alreadySaved = !lookupError && savedEvent && Object.entries(payload).every(
+            ([key, value]) => savedEvent[key as keyof typeof savedEvent] === value,
+          );
+          if (!alreadySaved) throw error;
+        }
         showSuccess("האירוע נוסף ליומן");
       }
       completeMutation();
@@ -263,7 +276,7 @@ const AddEventDialog = ({
       return;
     }
 
-    const payload = {
+    const payload: Record<string, unknown> = {
       therapist_id: user.id,
       title: formData.title.trim(),
       date: start.toISOString(),
@@ -282,6 +295,13 @@ const AddEventDialog = ({
     if (!payload.title) {
       showError("יש להזין כותרת לאירוע");
       return;
+    }
+    if (!event) {
+      const signature = JSON.stringify(payload);
+      if (!pendingInsert.current || pendingInsert.current.signature !== signature) {
+        pendingInsert.current = { signature, id: crypto.randomUUID() };
+      }
+      payload.id = pendingInsert.current.id;
     }
 
     setLoading(true);
@@ -303,7 +323,7 @@ const AddEventDialog = ({
       if (eventsError) throw eventsError;
 
       const conflict = (existingEvents || []).find((candidate) => {
-        if (candidate.id === event?.id) return false;
+        if (candidate.id === event?.id || candidate.id === payload.id) return false;
         const candidateStart = new Date(candidate.date);
         const candidateEnd = new Date(
           candidateStart.getTime() + decodeCalendarEventMetadata(candidate.description).durationMinutes * 60_000,
