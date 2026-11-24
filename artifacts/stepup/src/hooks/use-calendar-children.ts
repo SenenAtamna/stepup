@@ -76,6 +76,7 @@ export function useCalendarChildren(organizationIdOverride?: string) {
     gcTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: true,
+    refetchOnReconnect: "always",
     refetchInterval: 60_000,
     retry: false,
   });
