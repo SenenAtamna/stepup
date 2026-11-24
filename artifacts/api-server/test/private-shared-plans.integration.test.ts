@@ -254,6 +254,15 @@ function extractDocxDocumentXml(docx: Buffer): string {
   throw new Error("DOCX did not contain word/document.xml");
 }
 
+function formatReviewDate(value: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(value));
+}
+
 const describeIfIsolated = describeIsolated;
 
 describeIfIsolated("private shared plans: isolated permissions, versions, gates, and export", () => {
@@ -421,6 +430,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(draftExport.status).toBe(200);
     const draftXml = extractDocxDocumentXml(Buffer.from(await draftExport.arrayBuffer()));
     expect(draftXml).not.toContain("החלטת בדיקה");
+    expect(draftXml).not.toContain("תאריך הבדיקה");
     expect(draftXml).not.toContain("אושרה");
     expect(draftXml).not.toContain("משתמש בדיקה reviewer");
 
@@ -492,6 +502,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(submittedExport.status).toBe(200);
     const submittedXml = extractDocxDocumentXml(Buffer.from(await submittedExport.arrayBuffer()));
     expect(submittedXml).not.toContain("החלטת בדיקה");
+    expect(submittedXml).not.toContain("תאריך הבדיקה");
     expect(submittedXml).not.toContain("אושרה");
     expect(submittedXml).not.toContain("משתמש בדיקה reviewer");
 
@@ -506,10 +517,13 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(returned.response.status).toBe(200);
     expect(returned.payload.plan?.status).toBe("returned");
     expect(returned.payload.plan?.review_note).toContain("מקור תיעוד");
+    expect(returned.payload.plan?.reviewed_at).toBeTruthy();
     const returnedExport = await apiRequest(viewer, `/private-plans/${planId}/docx`);
     expect(returnedExport.status).toBe(200);
     const returnedXml = extractDocxDocumentXml(Buffer.from(await returnedExport.arrayBuffer()));
     expect(returnedXml).toContain("הוחזרה לתיקון");
+    expect(returnedXml).toContain("תאריך הבדיקה");
+    expect(returnedXml).toContain(formatReviewDate(returned.payload.plan!.reviewed_at));
     expect(returnedXml).toContain("משתמש בדיקה reviewer");
     expect(returnedXml).toContain("פסיכולוגיה");
     expect(returnedXml).toContain("הערה לתיקון");
@@ -532,6 +546,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     });
     expect(approved.response.status).toBe(200);
     expect(approved.payload.plan?.status).toBe("approved");
+    expect(approved.payload.plan?.reviewed_at).toBeTruthy();
 
     const list = await apiJson<{ child: Record<string, unknown>; plans: Array<Record<string, any>> }>(
       viewer,
@@ -552,6 +567,8 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(documentXml).toContain(getEducationalSetting("mainstream_personal_eligibility")!.label);
     expect(documentXml).toContain("משתמש בדיקה teacher");
     expect(documentXml).toContain("אושרה");
+    expect(documentXml).toContain("תאריך הבדיקה");
+    expect(documentXml).toContain(formatReviewDate(approved.payload.plan!.reviewed_at));
     expect(documentXml).toContain("משתמש בדיקה reviewer");
     expect(documentXml).toContain("פסיכולוגיה");
     expect(documentXml).not.toContain("מקור תיעוד");

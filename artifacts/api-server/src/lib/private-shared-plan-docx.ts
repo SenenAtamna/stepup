@@ -49,6 +49,18 @@ function isPlaceholderValue(value: string, fieldLabel: string): boolean {
     || /^תיעוד סינתטי(?: לבדיקה| להמחשה בלבד)?(?:\s*[—–-].*)?$/u.test(value);
 }
 
+function formatReviewDate(value: string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
 function paragraph(text: string, bold = false) {
   return new Paragraph({
     bidirectional: true,
@@ -103,6 +115,7 @@ export async function buildPrivateSharedPlanDocx(input: {
   contributors: Array<{ name: string; profession?: string | null }>;
   teamMembers: Array<{ id: string; name: string }>;
   reviewer?: { name: string; profession?: string | null } | null;
+  reviewedAt?: string | null;
   reviewNote?: string | null;
 }) {
   const schema = organizationPlanSchemas[TYPE_TO_SCHEMA[input.planType]];
@@ -135,10 +148,12 @@ export async function buildPrivateSharedPlanDocx(input: {
   if (input.status === "approved" || input.status === "returned") {
     const approved = input.status === "approved";
     children.push(paragraph("בדיקה", true));
+    const reviewDate = formatReviewDate(input.reviewedAt);
     children.push(grid([
       ["החלטת בדיקה", approved ? "אושרה" : "הוחזרה לתיקון"],
       ["שם הבודק/ת", safeText(input.reviewer?.name) || "לא צוין"],
       ["מקצוע הבודק/ת", safeText(input.reviewer?.profession) || "לא צוין"],
+      ...(reviewDate ? [["תאריך הבדיקה", reviewDate] as [string, string]] : []),
     ]));
     const reviewNote = safeText(input.reviewNote);
     if (reviewNote) {

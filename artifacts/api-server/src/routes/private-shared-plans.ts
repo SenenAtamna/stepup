@@ -476,6 +476,7 @@ router.get("/private-plans/:planId/docx", async (req, res) => {
         name: reviewer.full_name ?? "איש/אשת צוות",
         profession: reviewer.profession,
       } : null,
+      reviewedAt: shouldIncludeReview ? plan.reviewed_at : null,
       reviewNote: plan.review_note,
       teamMembers: teamIds.map((id) => {
         const profile: any = profileMap.get(id);

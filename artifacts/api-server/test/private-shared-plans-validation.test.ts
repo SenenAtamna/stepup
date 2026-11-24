@@ -127,6 +127,7 @@ describe("private shared-plan validation", () => {
       period: "beginning",
       status: "approved",
       version: 2,
+      reviewedAt: "2026-01-15T23:30:00.000Z",
       content: {
         values: {
           participating_roles: ["גננת מובילה", "מרפאה בעיסוק"],
@@ -165,6 +166,8 @@ describe("private shared-plan validation", () => {
     const pairs = documentTablePairs(xml);
 
     expect(text).toContain("תקופה: תחילת שנה · סטטוס: מאושרת · גרסה 2");
+    expect(text).toContain("תאריך הבדיקה");
+    expect(text).toContain("15/01/2026");
     expect(text).not.toContain("beginning");
     expect(text).not.toContain("approved");
     expect(text).toContain("הערת בדיקה: הוחזר לתיקון");
@@ -189,6 +192,7 @@ describe("private shared-plan validation", () => {
       period: "mid",
       status: "submitted",
       version: 1,
+      reviewedAt: "2026-01-15T23:30:00.000Z",
       content: {
         values: {
           evaluation_stage: "הערכת ביניים",
@@ -279,6 +283,8 @@ describe("private shared-plan validation", () => {
     const valueFor = (label: string) => pairs.find(([actual]) => actual === label)?.[1];
 
     expect(text).toContain("תקופה: הערכת ביניים · סטטוס: הוגשה לבדיקה · גרסה 1");
+    expect(text).not.toContain("תאריך הבדיקה");
+    expect(text).not.toContain("15/01/2026");
     expect(valueFor("חוזקות, תחומי עניין ומוקדי הצלחה במסגרת הרגילה"))
       .toBe("עידו מתעניין במכוניות, מזהה סמלים ומצליח במשחקי בנייה.");
     expect(valueFor("עמדת התלמיד/ה ובקשות ההורים — מידע שנשמר במבנה קודם"))
