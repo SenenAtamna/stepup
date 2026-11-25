@@ -12,6 +12,7 @@ const { fixture, apiCall } = vi.hoisted(() => ({
       | "awaiting_verification"
       | "unavailable",
     whatsappAllowed: false,
+    alertRequests: [] as Array<Record<string, unknown>>,
   },
   apiCall: vi.fn(),
 }));
@@ -104,6 +105,7 @@ describe("authenticated admin signup verification alert route", () => {
     fixture.isAdmin = true;
     fixture.verificationStatus = "awaiting_verification";
     fixture.whatsappAllowed = false;
+    fixture.alertRequests = [];
     apiCall.mockImplementation(async (name: string) => {
       if (name === "admin/signup-alerts/verification-whatsapp") {
         return {
@@ -118,18 +120,20 @@ describe("authenticated admin signup verification alert route", () => {
       if (name === "admin/signup-alerts") {
         return {
           data: {
-            requests: [
-              {
-                id: "new-signup",
-                user_id: "new-user",
-                full_name: "מטפלת חדשה",
-                profession: "ריפוי בעיסוק",
-                status: "approved",
-                created_at: new Date().toISOString(),
-                verification_status: fixture.verificationStatus,
-                whatsapp_allowed: fixture.whatsappAllowed,
-              },
-            ],
+            requests: fixture.alertRequests.length
+              ? fixture.alertRequests
+              : [
+                  {
+                    id: "new-signup",
+                    user_id: "new-user",
+                    full_name: "מטפלת חדשה",
+                    profession: "ריפוי בעיסוק",
+                    status: "approved",
+                    created_at: new Date().toISOString(),
+                    verification_status: fixture.verificationStatus,
+                    whatsapp_allowed: fixture.whatsappAllowed,
+                  },
+                ],
             summary: {
               total: 24,
               last30Days: 8,
@@ -175,6 +179,36 @@ describe("authenticated admin signup verification alert route", () => {
     expect(await screen.findByText("מצב האימות לא זמין")).toBeTruthy();
     expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
     expect(screen.queryByText("האימייל אומת")).toBeNull();
+  });
+
+  it("filters alerts by status and paginates in groups of twelve", async () => {
+    const now = new Date().toISOString();
+    fixture.alertRequests = Array.from({ length: 15 }, (_, index) => ({
+      id: `signup-${index + 1}`,
+      user_id: `user-${index + 1}`,
+      full_name: `מטפל ${index + 1}`,
+      profession: "ריפוי בעיסוק",
+      status: "approved",
+      created_at: now,
+      ...(index === 0 ? { alert_state: "reviewed" } : {}),
+      verification_status: "verified",
+      whatsapp_allowed: false,
+    }));
+
+    renderAdminAlerts();
+    expect(await screen.findByText("עמוד 1 מתוך 2")).toBeTruthy();
+    expect(screen.getAllByTestId(/^system-alert-new_user-/)).toHaveLength(12);
+
+    fireEvent.click(screen.getByRole("button", { name: "לעמוד הבא" }));
+    expect(screen.getByText("עמוד 2 מתוך 2")).toBeTruthy();
+    expect(screen.getAllByTestId(/^system-alert-new_user-/)).toHaveLength(3);
+
+    fireEvent.change(screen.getByLabelText("סינון לפי סטטוס"), {
+      target: { value: "reviewed" },
+    });
+    expect(screen.queryByText(/עמוד \d+ מתוך 2/)).toBeNull();
+    expect(screen.getByTestId("system-alert-new_user-new-user-signup-1")).toBeTruthy();
+    expect(screen.getAllByTestId(/^system-alert-new_user-/)).toHaveLength(1);
   });
 
   it("opens a friendly WhatsApp verification draft for an opted-in therapist", async () => {

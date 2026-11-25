@@ -28,6 +28,7 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
       email: "responsive-fixture@example.test",
     },
     joinRequests: [] as any[],
+    apiCalls: [] as string[],
   },
   organizationContext: {
     organization: null as { id: string; name: string; join_code: string } | null,
@@ -137,6 +138,7 @@ vi.mock("@/hooks/use-therapist", () => ({
 
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: vi.fn(async (name: string) => {
+    fixture.apiCalls.push(name);
     if (name === "organization-context") {
       if (organizationContext.error) {
         return { data: null, error: new Error(organizationContext.error) };
@@ -1382,6 +1384,23 @@ describe("authenticated administrator routes at responsive viewports", () => {
     },
   );
 
+  it("loads admin AI details and queues only when requested", async () => {
+    setViewport(390);
+    fixture.apiCalls = [];
+    renderRoute("/admin", "/admin", <AdminOverview />);
+
+    expect(fixture.apiCalls).not.toContain("admin/ai-usage");
+    expect(screen.queryByText("בקשות הצטרפות")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "הצג פירוט" }));
+    await waitFor(() => {
+      expect(fixture.apiCalls).toContain("admin/ai-usage");
+    });
+    expect(screen.getByRole("button", { name: "הסתר פירוט" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "הצג תורים" }));
+    expect(screen.getByText("בקשות הצטרפות")).toBeTruthy();
+  });
+
   it("shows linked-account verification states but no status for an unlinked request", () => {
     fixture.joinRequests = [
       {
@@ -1425,6 +1444,7 @@ describe("authenticated administrator routes at responsive viewports", () => {
     ];
     setViewport(1440);
     renderRoute("/admin", "/admin", <AdminOverview />);
+    fireEvent.click(screen.getByRole("button", { name: "הצג תורים" }));
 
     expect(screen.getByText("דוא״ל מאומת")).toBeTruthy();
     expect(screen.getByText("ממתין לאימות דוא״ל")).toBeTruthy();

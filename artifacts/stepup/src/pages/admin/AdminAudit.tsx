@@ -18,14 +18,28 @@ import { AdminDataError } from "@/components/AdminDataError";
 const AdminAudit = () => {
   const { entries, loading, error, refetch } = useAuditLog();
   const [search, setSearch] = useState("");
+  const [actionFilter, setActionFilter] = useState("all");
+  const [targetFilter, setTargetFilter] = useState("all");
+  const [page, setPage] = useState(1);
 
-  const filtered = entries.filter(
-    (e) =>
-      e.action?.includes(search) ||
-      e.admin_name?.includes(search) ||
-      e.target_type?.includes(search) ||
-      JSON.stringify(e.details).includes(search)
-  );
+  const normalizedSearch = search.trim().toLocaleLowerCase();
+  const filtered = entries.filter((entry) => {
+    const matchesSearch = !normalizedSearch || [
+      entry.action,
+      entry.admin_name,
+      entry.target_type,
+      entry.target_id,
+      JSON.stringify(entry.details),
+    ].some((value) => value?.toLocaleLowerCase().includes(normalizedSearch));
+    return matchesSearch &&
+      (actionFilter === "all" || entry.action === actionFilter) &&
+      (targetFilter === "all" || entry.target_type === targetFilter);
+  });
+  const rowsPerPage = 12;
+  const pageCount = Math.max(1, Math.ceil(filtered.length / rowsPerPage));
+  const pageEntries = filtered.slice((page - 1) * rowsPerPage, page * rowsPerPage);
+  const actions = [...new Set(entries.map((entry) => entry.action).filter(Boolean))].sort();
+  const targetTypes = [...new Set(entries.map((entry) => entry.target_type).filter(Boolean))].sort();
 
   const exportCSV = () => {
     const headers = ["תאריך", "מנהל", "פעולה", "סוג יעד", "פרטים"];
@@ -63,10 +77,48 @@ const AdminAudit = () => {
         <Input
           placeholder="חיפוש ביומן..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
           className="pr-10"
         />
       </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-sm font-medium text-slate-700">
+          פעולה
+          <select
+            aria-label="סינון לפי פעולה"
+            value={actionFilter}
+            onChange={(event) => {
+              setActionFilter(event.target.value);
+              setPage(1);
+            }}
+            className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
+          >
+            <option value="all">כל הפעולות</option>
+            {actions.map((action) => <option key={action} value={action}>{action}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-sm font-medium text-slate-700">
+          סוג יעד
+          <select
+            aria-label="סינון לפי סוג יעד"
+            value={targetFilter}
+            onChange={(event) => {
+              setTargetFilter(event.target.value);
+              setPage(1);
+            }}
+            className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
+          >
+            <option value="all">כל סוגי היעד</option>
+            {targetTypes.map((targetType) => <option key={targetType} value={targetType}>{targetType}</option>)}
+          </select>
+        </label>
+      </div>
+      <p className="text-xs text-slate-500" aria-live="polite">
+        מוצגות {pageEntries.length} מתוך {filtered.length} רשומות
+      </p>
 
       <Card className="border-none overflow-hidden">
         <CardContent className="p-0">
@@ -106,7 +158,7 @@ const AdminAudit = () => {
                     </TableCell>
                   </TableRow>
                 ) : (
-                  filtered.map((e) => (
+                  pageEntries.map((e) => (
                     <TableRow key={e.id}>
                       <TableCell>{e.created_at?.slice(0, 16).replace("T", " ") || "-"}</TableCell>
                       <TableCell className="font-medium">{e.admin_name || "-"}</TableCell>
@@ -125,6 +177,31 @@ const AdminAudit = () => {
           </div>
         </CardContent>
       </Card>
+      {pageCount > 1 ? (
+        <nav className="flex flex-wrap items-center justify-center gap-3" aria-label="דפדוף ביומן הפעולות">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="לעמוד הקודם"
+            disabled={page <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+          >
+            הקודם
+          </Button>
+          <span className="text-sm text-slate-600" aria-live="polite">
+            עמוד {page} מתוך {pageCount}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="לעמוד הבא"
+            disabled={page >= pageCount}
+            onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+          >
+            הבא
+          </Button>
+        </nav>
+      ) : null}
     </div>
   );
 };

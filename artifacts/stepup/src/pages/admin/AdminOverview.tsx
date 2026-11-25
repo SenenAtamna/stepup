@@ -113,6 +113,8 @@ const AdminOverview = () => {
     refetch: refetchTherapists,
   } = useAllTherapists();
   const { organizations } = useOrganizations();
+  const [aiUsageExpanded, setAiUsageExpanded] = useState(false);
+  const [queuesExpanded, setQueuesExpanded] = useState(false);
   const {
     summary: aiUsage,
     events: aiUsageEvents,
@@ -120,7 +122,7 @@ const AdminOverview = () => {
     error: aiUsageError,
     refetch: refetchAIUsage,
     fetchUsage: fetchAIUsage,
-  } = useAdminAIUsage();
+  } = useAdminAIUsage({ enabled: aiUsageExpanded });
   const navigate = useNavigate();
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [therapistFolder, setTherapistFolder] =
@@ -233,6 +235,11 @@ const AdminOverview = () => {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  const openQueue = (id: string) => {
+    setQueuesExpanded(true);
+    window.setTimeout(() => scrollTo(id), 0);
+  };
+
   return (
     <div className="min-w-0 space-y-6" dir="rtl">
       <div className="flex min-w-0 flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -260,7 +267,7 @@ const AdminOverview = () => {
           <Card
             key={card.id}
             className="cursor-pointer hover:shadow-md transition-all border-none"
-            onClick={() => scrollTo(card.id)}
+            onClick={() => openQueue(card.id)}
           >
             <CardContent className="min-w-0 p-3 sm:p-4">
               <div className="flex items-center justify-between">
@@ -335,11 +342,23 @@ const AdminOverview = () => {
               עלות משוערת לפי טוקנים שנשלחו והתקבלו
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => void refetchAIUsage()}>
-            רענון
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              aria-expanded={aiUsageExpanded}
+              onClick={() => setAiUsageExpanded((expanded) => !expanded)}
+            >
+              {aiUsageExpanded ? "הסתר פירוט" : "הצג פירוט"}
+            </Button>
+            {aiUsageExpanded ? (
+              <Button variant="outline" size="sm" onClick={() => void refetchAIUsage()}>
+                רענון
+              </Button>
+            ) : null}
+          </div>
         </CardHeader>
-        <CardContent>
+        {aiUsageExpanded ? <CardContent>
           {aiUsageLoading ? (
             <Skeleton className="h-24 w-full" />
           ) : aiUsageError ? (
@@ -568,9 +587,26 @@ const AdminOverview = () => {
               )}
             </>
           )}
-        </CardContent>
+        </CardContent> : null}
       </Card>
 
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">תורי טיפול</h2>
+            <p className="text-xs text-slate-500">בקשות הצטרפות, מנויים ותשלומים</p>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={queuesExpanded}
+            aria-controls="admin-queue-details"
+            onClick={() => setQueuesExpanded((expanded) => !expanded)}
+          >
+            {queuesExpanded ? "הסתר תורים" : "הצג תורים"}
+          </Button>
+        </div>
+        {queuesExpanded ? <div id="admin-queue-details" className="space-y-4">
       <Card className="border-none" id="queue-joins">
         <CardHeader>
           <CardTitle className="text-base font-bold flex items-center gap-2">
@@ -747,6 +783,8 @@ const AdminOverview = () => {
           </Card>
         </div>
       ) : null}
+        </div> : null}
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="border-none">

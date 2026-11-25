@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,6 +25,7 @@ const typeConfig: Record<string, { label: string; icon: LucideIcon; color: strin
   org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },
   new_user: { label: "משתמש חדש", icon: UserPlus, color: "bg-emerald-50 text-emerald-700" },
 };
+const ALERTS_PER_PAGE = 12;
 
 function formatAlertDate(value: string): string {
   if (!value.includes("T")) return value.slice(0, 10) || "-";
@@ -42,6 +43,9 @@ const AdminAlerts = () => {
   });
   const [savingAlertId, setSavingAlertId] = useState<string | null>(null);
   const [preparingWhatsAppAlertId, setPreparingWhatsAppAlertId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "reviewed">("all");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [page, setPage] = useState(1);
 
   const handleWhatsAppVerification = async (alert: (typeof alerts)[number]) => {
     const whatsappWindow = window.open("about:blank", "_blank");
@@ -109,6 +113,19 @@ const AdminAlerts = () => {
     { label: "נרשמו ב־30 הימים האחרונים", value: signupSummary?.last30Days },
     { label: "נרשמו ב־24 השעות האחרונות", value: signupSummary?.last24Hours },
   ];
+  const filteredAlerts = alerts.filter((alert) => {
+    const matchesStatus =
+      statusFilter === "all" ||
+      (statusFilter === "reviewed" ? alert.is_read : !alert.is_read);
+    return matchesStatus && (typeFilter === "all" || alert.type === typeFilter);
+  });
+  const pageCount = Math.max(1, Math.ceil(filteredAlerts.length / ALERTS_PER_PAGE));
+  const pageAlerts = filteredAlerts.slice((page - 1) * ALERTS_PER_PAGE, page * ALERTS_PER_PAGE);
+  const alertTypes = [...new Set(alerts.map((alert) => alert.type))];
+
+  useEffect(() => {
+    setPage((current) => Math.min(current, pageCount));
+  }, [pageCount]);
 
   return (
     <div className="space-y-4" dir="rtl">
@@ -144,6 +161,45 @@ const AdminAlerts = () => {
         הספירה מבוססת על בקשות הצטרפות שאושרו ונקשרו לחשבון, כולל חשבונות שממתינים לאימות אימייל. היא אינה ספירת המרות שמטא מייחסת למודעות.
       </p>
 
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="space-y-1 text-sm font-medium text-slate-700">
+          סטטוס
+          <select
+            aria-label="סינון לפי סטטוס"
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value as typeof statusFilter);
+              setPage(1);
+            }}
+            className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
+          >
+            <option value="all">כל הסטטוסים</option>
+            <option value="open">דורשות טיפול</option>
+            <option value="reviewed">טופלו</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-sm font-medium text-slate-700">
+          סוג התראה
+          <select
+            aria-label="סינון לפי סוג התראה"
+            value={typeFilter}
+            onChange={(event) => {
+              setTypeFilter(event.target.value);
+              setPage(1);
+            }}
+            className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm"
+          >
+            <option value="all">כל הסוגים</option>
+            {alertTypes.map((type) => (
+              <option key={type} value={type}>{typeConfig[type]?.label || type}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <p className="text-xs text-slate-500" aria-live="polite">
+        מוצגות {pageAlerts.length} מתוך {filteredAlerts.length} התראות
+      </p>
+
       <Card className="border-none overflow-hidden">
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -171,19 +227,23 @@ const AdminAlerts = () => {
                       <AdminDataError message={error} onRetry={refetch} />
                     </TableCell>
                   </TableRow>
-                ) : alerts.length === 0 ? (
+                ) : filteredAlerts.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-16">
                       <div className="flex flex-col items-center justify-center gap-3">
                         <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
                           <Bell className="w-6 h-6" />
                         </div>
-                        <p className="text-slate-400 text-sm">אין התראות כרגע במערכת.</p>
+                        <p className="text-slate-400 text-sm">
+                          {alerts.length === 0
+                            ? "אין התראות כרגע במערכת."
+                            : "אין התראות התואמות לסינון שנבחר."}
+                        </p>
                       </div>
                     </TableCell>
                   </TableRow>
                 ) : (
-                  alerts.map((alert) => {
+                  pageAlerts.map((alert) => {
                     const config = typeConfig[alert.type] || {
                       label: alert.type,
                       icon: AlertTriangle,
@@ -294,6 +354,31 @@ const AdminAlerts = () => {
           </div>
         </CardContent>
       </Card>
+      {pageCount > 1 ? (
+        <nav className="flex flex-wrap items-center justify-center gap-3" aria-label="דפדוף בהתראות">
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="לעמוד הקודם"
+            disabled={page <= 1}
+            onClick={() => setPage((current) => Math.max(1, current - 1))}
+          >
+            הקודם
+          </Button>
+          <span className="text-sm text-slate-600" aria-live="polite">
+            עמוד {page} מתוך {pageCount}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-label="לעמוד הבא"
+            disabled={page >= pageCount}
+            onClick={() => setPage((current) => Math.min(pageCount, current + 1))}
+          >
+            הבא
+          </Button>
+        </nav>
+      ) : null}
     </div>
   );
 };

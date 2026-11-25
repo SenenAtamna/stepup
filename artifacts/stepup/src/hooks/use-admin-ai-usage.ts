@@ -65,10 +65,10 @@ const emptySummary: AdminAIUsageSummary = {
   byTherapist: [],
 };
 
-export function useAdminAIUsage() {
+export function useAdminAIUsage({ enabled = true }: { enabled?: boolean } = {}) {
   const [summary, setSummary] = useState<AdminAIUsageSummary>(emptySummary);
   const [events, setEvents] = useState<AdminAIUsageEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [error, setError] = useState<string | null>(null);
 
   const fetchUsage = useCallback(async (therapistId?: string): Promise<AdminAIUsagePayload> => {
@@ -103,8 +103,9 @@ export function useAdminAIUsage() {
   }, [fetchUsage]);
 
   useEffect(() => {
+    if (!enabled) return;
     void refetch();
-  }, [refetch]);
+  }, [enabled, refetch]);
 
   return { summary, events, loading, error, refetch, fetchUsage };
 }
