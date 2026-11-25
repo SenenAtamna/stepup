@@ -49,6 +49,7 @@ let assignmentRpcTail: Promise<void> = Promise.resolve();
 let organizationDocumentWorkCount = 0;
 let organizationDeletionInProgress = false;
 let calendarChildrenFixtureEnabled = false;
+let calendarEventLinkColumnMissing = false;
 let calendarMembershipRevoked = false;
 let calendarManagerMembershipRevoked = false;
 let actorProfession = "ריפוי בעיסוק";
@@ -165,6 +166,20 @@ function queryFor(table: string) {
   }
 
   function resolve(single: boolean) {
+    if (
+      table === "school_clinic_sessions" &&
+      operation === "select" &&
+      calendarEventLinkColumnMissing &&
+      selectedColumns?.split(",").map((column) => column.trim()).includes("calendar_event_id")
+    ) {
+      return {
+        data: null,
+        error: {
+          code: "42703",
+          message: "column school_clinic_sessions.calendar_event_id does not exist",
+        },
+      };
+    }
     const rows = tableRows();
     if (operation === "insert") {
       const inserted = Array.isArray(payload) ? payload : [payload];
@@ -234,6 +249,7 @@ function resetDatabase() {
   organizationDocumentWorkCount = 0;
   organizationDeletionInProgress = false;
   calendarChildrenFixtureEnabled = false;
+  calendarEventLinkColumnMissing = false;
   calendarMembershipRevoked = false;
   calendarManagerMembershipRevoked = false;
   actorProfession = "ריפוי בעיסוק";
@@ -415,6 +431,38 @@ describe("school/clinic care-team regression coverage", () => {
 
     expect(children).toEqual(beforeChildren);
     expect(assignments).toEqual(beforeAssignments);
+  });
+
+  it("returns authorized calendar children when the optional session-event link column is absent", async () => {
+    mocks.userId = "tm-2";
+    calendarChildrenFixtureEnabled = true;
+    calendarEventLinkColumnMissing = true;
+    const assignedChildId = "22222222-2222-4222-8222-222222222222";
+    children.push({
+      id: assignedChildId,
+      organization_id: calendarOrganizationId,
+      name: "תלמידה משויכת",
+      age: 7,
+    });
+    assignments.push({
+      organization_id: calendarOrganizationId,
+      child_id: assignedChildId,
+      therapist_id: "tm-2",
+      status: "פעילה",
+    });
+
+    await withServer(async (baseUrl) => {
+      const response = await request(
+        baseUrl,
+        `/school-clinic/calendar-children?organization_id=${calendarOrganizationId}`,
+      );
+      expect(response.status).toBe(200);
+      const payload = await response.json();
+      expect(payload.children).toEqual([
+        { id: assignedChildId, name: "תלמידה משויכת", age: 7 },
+      ]);
+      expect(payload.linkedCalendarEventIds).toEqual([]);
+    });
   });
 
   it("lets an approved organization manager see the organization child list", async () => {

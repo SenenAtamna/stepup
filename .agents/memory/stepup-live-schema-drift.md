@@ -1,6 +1,6 @@
 ---
 name: StepUp live-schema drift (sessions, child_files)
-description: The live Supabase schema is MISSING columns the repo's sql-templates.ts documents; verify columns before insert/update, encode extras in text fields.
+description: Active Supabase schemas can lag documented columns; verify columns before writes and tolerate safe read-only optional-column gaps.
 ---
 
 The repo's `sql-templates.ts` documents an INTENDED schema that was never fully
@@ -13,6 +13,8 @@ applied to the live Supabase project (no DDL possible). Known live gaps:
   the observations text and regex-parses them back on edit-load.
 - `child_files` has NO therapist_id column — access is scoped via child_id →
   children RLS only.
+- `school_clinic_sessions` may lack `calendar_event_id`; organization calendar
+  child loading must still return authorized children and can omit linked event IDs.
 - Session-linked goal progress is stored in observations as validated marker
   lines, because adding a session progress column would require unavailable
   live DDL; the workflow guard migration validates those markers against the
@@ -24,6 +26,14 @@ assumes the template schema silently 500s in production.
 columns (service-role `select=*&limit=1` or a probe insert); when a column is
 missing, encode into an existing text/JSON field or scope through a related
 table instead of adding columns.
+
+For read-only calendar child loading, preserve membership and assignment checks,
+but return authorized children with an empty linked-event-ID list when the
+missing column is exactly `school_clinic_sessions.calendar_event_id`.
+
+**Why:** an optional session-to-calendar link must not make the child list or calendar unavailable in an older active schema.
+
+**How to apply:** suppress only this specific undefined-column error for the optional read; rethrow other query errors and do not add a migration as a workaround.
 
 The live Supabase schema can also lag behind source migrations: the historical
 share transition columns and RPC may be absent even while the migration exists

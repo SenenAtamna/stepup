@@ -1721,19 +1721,30 @@ router.get("/school-clinic/calendar-children", async (req, res): Promise<void> =
         .not("calendar_event_id", "is", null);
       if (!isManager) sessionsQuery = sessionsQuery.eq("therapist_id", user.id);
       const { data: linkedSessions, error: linkedSessionsError } = await sessionsQuery;
-      if (linkedSessionsError) throw linkedSessionsError;
-      const candidateIds = [...new Set(asArray<any>(linkedSessions)
-        .map((session: any) => stringValue(session.calendar_event_id, 80))
-        .filter(Boolean))];
-      if (candidateIds.length > 0) {
-        const { data: ownedEvents, error: ownedEventsError } = await admin.from("calendar_events")
-          .select("id")
-          .eq("therapist_id", user.id)
-          .in("id", candidateIds);
-        if (ownedEventsError) throw ownedEventsError;
-        linkedCalendarEventIds = asArray<any>(ownedEvents)
-          .map((event: any) => stringValue(event.id, 80))
-          .filter(Boolean);
+      const missingOptionalCalendarLinkColumn =
+        linkedSessionsError?.code === "42703" &&
+        typeof linkedSessionsError.message === "string" &&
+        linkedSessionsError.message.includes("school_clinic_sessions.calendar_event_id");
+      if (linkedSessionsError && !missingOptionalCalendarLinkColumn) throw linkedSessionsError;
+      if (missingOptionalCalendarLinkColumn) {
+        req.log?.warn(
+          { code: linkedSessionsError.code },
+          "Organization calendar event links are unavailable in this database schema",
+        );
+      } else {
+        const candidateIds = [...new Set(asArray<any>(linkedSessions)
+          .map((session: any) => stringValue(session.calendar_event_id, 80))
+          .filter(Boolean))];
+        if (candidateIds.length > 0) {
+          const { data: ownedEvents, error: ownedEventsError } = await admin.from("calendar_events")
+            .select("id")
+            .eq("therapist_id", user.id)
+            .in("id", candidateIds);
+          if (ownedEventsError) throw ownedEventsError;
+          linkedCalendarEventIds = asArray<any>(ownedEvents)
+            .map((event: any) => stringValue(event.id, 80))
+            .filter(Boolean);
+        }
       }
     }
 
