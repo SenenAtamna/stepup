@@ -163,6 +163,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       : undefined;
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
+      instructions: parsed.data.instructions,
       goalDescription,
       professionLabel: safeLabel(profile?.profession),
       interestLabel,

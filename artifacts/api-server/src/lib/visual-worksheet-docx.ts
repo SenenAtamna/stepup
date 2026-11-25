@@ -21,15 +21,25 @@ const ART_WIDTH_PX = 1650;
 const ART_HEIGHT_PX = 1060;
 const DOCX_ART_WIDTH = 545;
 const DOCX_ART_HEIGHT = Math.round(DOCX_ART_WIDTH * ART_HEIGHT_PX / ART_WIDTH_PX);
+const MAX_WORKSHEET_INSTRUCTIONS_LENGTH = 500;
 
 export type StandaloneWorksheetDocxData = {
   worksheet: SafeVisualWorksheet;
+  instructions?: string;
   goalDescription?: string;
   professionLabel?: string;
   interestLabel?: string;
   demonstration?: boolean;
   demonstrationPrompts?: string[];
 };
+
+export function sanitizeWorksheetInstructions(value: string): string {
+  return value
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069<>]/g, "")
+    .replace(/[\t ]+/g, " ")
+    .trim()
+    .slice(0, MAX_WORKSHEET_INSTRUCTIONS_LENGTH);
+}
 
 function svgRoot(content: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${ART_WIDTH_PX}" height="${ART_HEIGHT_PX}" viewBox="0 0 ${ART_WIDTH_PX} ${ART_HEIGHT_PX}"><rect width="100%" height="100%" fill="#fff"/><g fill="none" stroke="#172033" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${content}</g></svg>`;
@@ -244,6 +254,7 @@ export async function createStandaloneWorksheetDocx(
     background: "#ffffff",
   }).render().asPng();
   const profession = data.professionLabel?.trim().slice(0, 80);
+  const instructions = sanitizeWorksheetInstructions(data.instructions ?? template.instructions);
   const goalDescription = data.goalDescription?.trim().slice(0, 300);
   const interestLabel = data.interestLabel
     ?.replace(/[\u0000-\u001F\u007F]/g, " ")
@@ -267,7 +278,7 @@ export async function createStandaloneWorksheetDocx(
       color: "475569",
     }));
   }
-  children.push(paragraph(template.instructions, { size: 24 }));
+  if (instructions) children.push(paragraph(instructions, { size: 24 }));
   if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
   if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
   if (interestLabel) {

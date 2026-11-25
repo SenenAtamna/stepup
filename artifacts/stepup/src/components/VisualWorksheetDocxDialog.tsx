@@ -12,6 +12,7 @@ import {
 } from "@/lib/visual-worksheets";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,8 @@ import {
 } from "@/utils/visual-worksheet-docx";
 import { showSuccess } from "@/utils/toast";
 import type { StandaloneVisualWorksheetDocxInput } from "@workspace/api-client-react";
+
+const MAX_WORKSHEET_INSTRUCTIONS_LENGTH = 500;
 
 function templateFitsAge(age: number, ageRange: string): boolean {
   const match = ageRange.match(/^(\d+)[–-](\d+)$/);
@@ -74,6 +77,7 @@ export function VisualWorksheetDocxDialog({
   }, [initialGoalId, initiallySelectedGoal?.description, interestTopic, profession]);
   const [open, setOpen] = useState(false);
   const [templateId, setTemplateId] = useState("");
+  const [instructions, setInstructions] = useState(templates[0]?.instructions || "");
   const [difficulty, setDifficulty] = useState<WorksheetDifficulty>("easy");
   const [isDownloading, setIsDownloading] = useState(false);
   const [isEmailing, setIsEmailing] = useState(false);
@@ -86,6 +90,7 @@ export function VisualWorksheetDocxDialog({
       templates.find((template) => template.templateId === preferredTemplateId) ||
       templates[0];
     setTemplateId(initialTemplate?.templateId || "");
+    setInstructions(initialTemplate?.instructions || "");
     setDifficulty(initialTemplate?.difficulty || "easy");
   }, [preferredTemplateId, templates]);
 
@@ -115,6 +120,7 @@ export function VisualWorksheetDocxDialog({
         templateId: selectedTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
         difficulty,
         goalId: goalId || null,
+        instructions,
         ...(interestTopic ? { themeInterest: interestTopic } : {}),
       });
       showSuccess("קובץ ה-Word ירד למכשיר");
@@ -188,6 +194,7 @@ export function VisualWorksheetDocxDialog({
               onChange={(event) => {
                 const next = templates.find((template) => template.templateId === event.target.value);
                 setTemplateId(next?.templateId || "");
+                setInstructions(next?.instructions || "");
                 setDifficulty(next?.difficulty || "easy");
                 setEmailError("");
                 setEmailSent(false);
@@ -237,6 +244,26 @@ export function VisualWorksheetDocxDialog({
               ))}
             </select>
           </label>
+
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">
+            הנחיות בדף העבודה
+            <Textarea
+              value={instructions}
+              onChange={(event) => setInstructions(event.target.value.slice(0, MAX_WORKSHEET_INSTRUCTIONS_LENGTH))}
+              maxLength={MAX_WORKSHEET_INSTRUCTIONS_LENGTH}
+              rows={3}
+              className="mt-1 min-h-20 w-full"
+              data-testid="input-visual-worksheet-instructions"
+              disabled={!selectedTemplate}
+              aria-describedby="visual-worksheet-instructions-count"
+            />
+            <span
+              id="visual-worksheet-instructions-count"
+              className="mt-1 block text-xs font-normal text-slate-500"
+            >
+              עד {MAX_WORKSHEET_INSTRUCTIONS_LENGTH} תווים · {instructions.length}/{MAX_WORKSHEET_INSTRUCTIONS_LENGTH}
+            </span>
+          </label>
         </div>
 
         {profession && (
@@ -259,7 +286,7 @@ export function VisualWorksheetDocxDialog({
               <VisualWorksheetCanvas
                 visual={preview}
                 title={selectedTemplate.title}
-                instructions={selectedTemplate.instructions}
+                instructions={instructions}
               />
             </div>
           </section>

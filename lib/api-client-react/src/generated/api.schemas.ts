@@ -52,6 +52,8 @@ export interface StandaloneVisualWorksheetDocxInput {
      */
   goalId?: string | null;
   themeInterest?: StandaloneVisualWorksheetDocxInputThemeInterest;
+  /** @maxLength 500 */
+  instructions?: string;
 }
 
 export type StandaloneVisualWorksheetEmailInputTemplateId = typeof StandaloneVisualWorksheetEmailInputTemplateId[keyof typeof StandaloneVisualWorksheetEmailInputTemplateId];

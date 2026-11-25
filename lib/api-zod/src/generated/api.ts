@@ -1044,6 +1044,8 @@ export const CreateSessionPreparationTemplateFallbackResponse = zod.object({
  */
 export const downloadStandaloneVisualWorksheetDocxBodyGoalIdMax = 100;
 
+export const downloadStandaloneVisualWorksheetDocxBodyInstructionsMax = 500;
+
 
 
 export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
@@ -1051,7 +1053,8 @@ export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
   "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
   "difficulty": zod.enum(['easy', 'medium', 'challenge']),
   "goalId": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyGoalIdMax).nullish(),
-  "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional()
+  "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional(),
+  "instructions": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyInstructionsMax).optional()
 })
 
 export const DownloadStandaloneVisualWorksheetDocxResponse = zod.unknown()

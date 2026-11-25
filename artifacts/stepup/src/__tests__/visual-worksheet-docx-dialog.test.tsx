@@ -16,8 +16,11 @@ vi.mock("@/utils/visual-worksheet-docx", () => ({
 }));
 
 vi.mock("@/components/VisualWorksheetCanvas", () => ({
-  VisualWorksheetCanvas: ({ title }: { title: string }) => (
-    <div data-testid="worksheet-preview">{title}</div>
+  VisualWorksheetCanvas: ({ title, instructions }: { title: string; instructions: string }) => (
+    <div data-testid="worksheet-preview">
+      {title}
+      <p data-testid="worksheet-preview-instructions">{instructions}</p>
+    </div>
   ),
 }));
 
@@ -47,7 +50,7 @@ describe("standalone worksheet DOCX dialog", () => {
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByTestId("text-worksheet-profession").textContent).toContain("ריפוי בעיסוק");
-    expect(screen.getByTestId("worksheet-preview").textContent).toBe("בגינה שלי");
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("בגינה שלי");
     expect(screen.getByTestId("select-visual-worksheet-goal").textContent).not.toContain("מטרה שהושלמה");
 
     fireEvent.change(screen.getByTestId("select-visual-worksheet-template"), {
@@ -59,6 +62,10 @@ describe("standalone worksheet DOCX dialog", () => {
     fireEvent.change(screen.getByTestId("select-visual-worksheet-goal"), {
       target: { value: "goal-ot" },
     });
+    fireEvent.change(screen.getByTestId("input-visual-worksheet-instructions"), {
+      target: { value: "גזרו יחד, בקצב שמתאים לילד/ה." },
+    });
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent).toBe("גזרו יחד, בקצב שמתאים לילד/ה.");
     fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
 
     await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
@@ -66,6 +73,7 @@ describe("standalone worksheet DOCX dialog", () => {
       templateId: "cut-paste-shapes",
       difficulty: "challenge",
       goalId: "goal-ot",
+      instructions: "גזרו יחד, בקצב שמתאים לילד/ה.",
     }));
     expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
     expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("תרגול מוטוריקה עדינה");
@@ -84,6 +92,7 @@ describe("standalone worksheet DOCX dialog", () => {
       templateId: "coloring-garden",
       difficulty: "easy",
       goalId: null,
+      instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.",
     }));
   });
 
@@ -109,6 +118,7 @@ describe("standalone worksheet DOCX dialog", () => {
       difficulty: "easy",
       goalId: "goal-ot",
       themeInterest: "animals",
+      instructions: "גזרו לאורך הקווים המקווקווים והדביקו כל צורה במקום המתאים.",
     }));
   });
 
@@ -124,6 +134,9 @@ describe("standalone worksheet DOCX dialog", () => {
     fireEvent.change(screen.getByTestId("select-visual-worksheet-goal"), {
       target: { value: "goal-ot" },
     });
+    fireEvent.change(screen.getByTestId("input-visual-worksheet-instructions"), {
+      target: { value: "התאמה אישית שנשארת רק בהורדה" },
+    });
 
     fireEvent.click(screen.getByTestId("button-email-visual-worksheet-docx"));
     await waitFor(() => expect(emailMock).toHaveBeenCalledWith({
@@ -133,6 +146,7 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("child-safe-id");
     expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("goal-ot");
     expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("התאמה אישית שנשארת רק בהורדה");
     expect(await screen.findByTestId("success-email-visual-worksheet")).toBeTruthy();
   });
 
@@ -145,6 +159,19 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(await screen.findByTestId("error-email-visual-worksheet")).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByTestId("button-download-visual-worksheet-docx")).toBeTruthy();
+  });
+
+  it("limits edited instructions to 500 characters and resets them when the template changes", () => {
+    render(<VisualWorksheetDocxDialog child={makeChild()} />);
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    const instructions = screen.getByTestId("input-visual-worksheet-instructions") as HTMLTextAreaElement;
+    fireEvent.change(instructions, { target: { value: "x".repeat(520) } });
+    expect(instructions.value).toHaveLength(500);
+
+    fireEvent.change(screen.getByTestId("select-visual-worksheet-template"), {
+      target: { value: "matching-shapes" },
+    });
+    expect(instructions.value).toBe("מתחו קו בין כל צורה לצורה הזהה לה.");
   });
 
   it("shows an in-progress state and blocks duplicate clicks while sending", async () => {

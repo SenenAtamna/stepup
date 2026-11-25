@@ -7,7 +7,11 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
-import { createStandaloneWorksheetDocx, renderWorksheetArtworkSvg } from "../src/lib/visual-worksheet-docx";
+import {
+  createStandaloneWorksheetDocx,
+  renderWorksheetArtworkSvg,
+  sanitizeWorksheetInstructions,
+} from "../src/lib/visual-worksheet-docx";
 import { VISUAL_WORKSHEET_CATALOG } from "../src/lib/visual-worksheets";
 
 const fixtures = vi.hoisted(() => ({
@@ -160,6 +164,7 @@ describe("standalone printable worksheet DOCX", () => {
         difficulty,
         ageRange: template.ageRange,
       },
+      instructions: "הנחיה מותאמת <script>בדיקה</script>\u202E ושורה שנייה",
       goalDescription: "תרגול בדיקה",
       professionLabel: "ריפוי בעיסוק",
       demonstration: true,
@@ -183,7 +188,8 @@ describe("standalone printable worksheet DOCX", () => {
       const documentXml = execFileSync("unzip", ["-p", filePath, "word/document.xml"]);
       const documentXmlText = documentXml.toString("utf8");
       expect(documentXmlText).toContain(template.title);
-      expect(documentXmlText).toContain(template.instructions);
+      expect(documentXmlText).toContain("הנחיה מותאמת scriptבדיקה/script ושורה שנייה");
+      expect(documentXmlText).not.toContain("<script>");
       expect(documentXmlText).toContain("דוגמה סינתטית להמחשה בלבד");
       expect(documentXmlText).toContain("אתגר שפתי סינתטי לדוגמה");
       expect(documentXmlText).toContain("מטרה מקושרת");
@@ -323,6 +329,12 @@ describe("standalone printable worksheet DOCX", () => {
       }
     },
   );
+  it("removes control and direction-override characters and caps edited instructions", () => {
+    const sanitized = sanitizeWorksheetInstructions(`הנחיה\u0000\u202E <safe> ${"א".repeat(600)}`);
+    expect(sanitized).not.toMatch(/[\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069<>]/);
+    expect(sanitized).toHaveLength(500);
+    expect(sanitized.startsWith("הנחיה safe")).toBe(true);
+  });
 
   it("downloads an age-matched DOCX without saving a preparation or selecting child PII", async () => {
     const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
@@ -337,6 +349,7 @@ describe("standalone printable worksheet DOCX", () => {
         difficulty: "easy",
         goalId: "approved-goal-1",
         themeInterest: "dinosaurs",
+        instructions: "הנחיה מותאמת <script>מסוכנת</script>\u202E נשארת ברורה",
       }),
     });
     const buffer = Buffer.from(await response.arrayBuffer());
@@ -350,10 +363,30 @@ describe("standalone printable worksheet DOCX", () => {
     const archive = await JSZip.loadAsync(buffer);
     const documentXml = await archive.file("word/document.xml")?.async("string");
     expect(documentXml).toContain("אפשר לשלב בתרגול נושא עניין: דינוזאורים");
+    expect(documentXml).toContain("הנחיה מותאמת scriptמסוכנת/script נשארת ברורה");
+    expect(documentXml).not.toContain("<script>");
     expect(fixtures.selections).toContain("children:id, age, yearly_goals");
     expect(fixtures.selections).not.toContain("children:name, age, yearly_goals");
     expect(fixtures.writes).toBe(0);
     expect(fixtures.selections.some((selection) => selection.includes("session_preparations"))).toBe(false);
+  });
+
+  it("caps instructions in the generated DOCX and rejects oversized request bodies", async () => {
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+        instructions: "א".repeat(501),
+      }),
+    });
+    expect(response.status).toBe(400);
+    expect(fixtures.writes).toBe(0);
   });
 
   it("rejects an unavailable child, mismatched age, or a goal not on the active goal list", async () => {

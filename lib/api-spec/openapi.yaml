@@ -1004,6 +1004,7 @@ components:
         themeInterest:
           type: string
           enum: [vehicles, dinosaurs, animals, nature, music, building]
+        instructions: { type: string, maxLength: 500 }
     StandaloneVisualWorksheetEmailInput:
       type: object
       additionalProperties: false

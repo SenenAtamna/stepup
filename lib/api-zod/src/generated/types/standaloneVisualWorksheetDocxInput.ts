@@ -19,4 +19,6 @@ export interface StandaloneVisualWorksheetDocxInput {
      */
   goalId?: string | null;
   themeInterest?: StandaloneVisualWorksheetDocxInputThemeInterest;
+  /** @maxLength 500 */
+  instructions?: string;
 }
