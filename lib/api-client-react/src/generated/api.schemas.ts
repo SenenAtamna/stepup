@@ -41,6 +41,40 @@ export interface StandaloneVisualWorksheetDocxInput {
   goalId?: string | null;
 }
 
+export type StandaloneVisualWorksheetEmailInputTemplateId = typeof StandaloneVisualWorksheetEmailInputTemplateId[keyof typeof StandaloneVisualWorksheetEmailInputTemplateId];
+
+
+export const StandaloneVisualWorksheetEmailInputTemplateId = {
+  'coloring-garden': 'coloring-garden',
+  'coloring-weather': 'coloring-weather',
+  'cut-paste-shapes': 'cut-paste-shapes',
+  'cut-paste-pattern': 'cut-paste-pattern',
+  'maze-garden': 'maze-garden',
+  'maze-home': 'maze-home',
+  'matching-shapes': 'matching-shapes',
+  'matching-objects': 'matching-objects',
+  'tracing-curves': 'tracing-curves',
+  'tracing-paths': 'tracing-paths',
+} as const;
+
+export type StandaloneVisualWorksheetEmailInputDifficulty = typeof StandaloneVisualWorksheetEmailInputDifficulty[keyof typeof StandaloneVisualWorksheetEmailInputDifficulty];
+
+
+export const StandaloneVisualWorksheetEmailInputDifficulty = {
+  easy: 'easy',
+  medium: 'medium',
+  challenge: 'challenge',
+} as const;
+
+export interface StandaloneVisualWorksheetEmailInput {
+  templateId: StandaloneVisualWorksheetEmailInputTemplateId;
+  difficulty: StandaloneVisualWorksheetEmailInputDifficulty;
+}
+
+export interface StandaloneVisualWorksheetEmailResponse {
+  success: boolean;
+}
+
 export type SessionPreparationTemplateFallbackInputTemplateId = typeof SessionPreparationTemplateFallbackInputTemplateId[keyof typeof SessionPreparationTemplateFallbackInputTemplateId];
 
 

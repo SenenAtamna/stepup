@@ -946,6 +946,36 @@ paths:
           description: Child record is unavailable to this user
         "422":
           description: Selected template is not age-matched or goal is not active
+  /visual-worksheets/email:
+    post:
+      operationId: emailStandaloneVisualWorksheetDocx
+      summary: Email a generic printable visual worksheet to the authenticated therapist
+      description: Sends the selected generic worksheet DOCX to the authenticated account's verified email. The request cannot supply a recipient or child/goal data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StandaloneVisualWorksheetEmailInput"
+      responses:
+        "200":
+          description: Worksheet email accepted by the provider
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StandaloneVisualWorksheetEmailResponse"
+        "400":
+          description: Invalid worksheet selection
+        "401":
+          description: Missing or invalid session or unverified email
+        "403":
+          description: Subscription or access is not permitted
+        "500":
+          description: Could not generate or deliver the worksheet
+        "502":
+          description: Email provider rejected the worksheet message
+        "503":
+          description: Email delivery is unavailable
 components:
   schemas:
     StandaloneVisualWorksheetDocxInput:
@@ -971,6 +1001,33 @@ components:
           type: string
           enum: [easy, medium, challenge]
         goalId: { type: ["string", "null"], maxLength: 100 }
+    StandaloneVisualWorksheetEmailInput:
+      type: object
+      additionalProperties: false
+      required: [templateId, difficulty]
+      properties:
+        templateId:
+          type: string
+          enum:
+            - coloring-garden
+            - coloring-weather
+            - cut-paste-shapes
+            - cut-paste-pattern
+            - maze-garden
+            - maze-home
+            - matching-shapes
+            - matching-objects
+            - tracing-curves
+            - tracing-paths
+        difficulty:
+          type: string
+          enum: [easy, medium, challenge]
+    StandaloneVisualWorksheetEmailResponse:
+      type: object
+      additionalProperties: false
+      required: [success]
+      properties:
+        success: { type: boolean }
     SessionPreparationTemplateFallbackInput:
       type: object
       additionalProperties: false

@@ -5,10 +5,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import type { Child } from "@/lib/models";
 import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 
-const downloadMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const { downloadMock, emailMock } = vi.hoisted(() => ({
+  downloadMock: vi.fn().mockResolvedValue(undefined),
+  emailMock: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.mock("@/utils/visual-worksheet-docx", () => ({
   downloadVisualWorksheetDocx: downloadMock,
+  emailVisualWorksheetDocx: emailMock,
 }));
 
 vi.mock("@/components/VisualWorksheetCanvas", () => ({
@@ -20,6 +24,7 @@ vi.mock("@/components/VisualWorksheetCanvas", () => ({
 afterEach(() => {
   cleanup();
   downloadMock.mockClear();
+  emailMock.mockClear();
 });
 
 function makeChild(overrides: Record<string, unknown> = {}) {
@@ -80,5 +85,54 @@ describe("standalone worksheet DOCX dialog", () => {
       difficulty: "easy",
       goalId: null,
     }));
+  });
+
+  it("emails only the generic selected worksheet and confirms success", async () => {
+    render(<VisualWorksheetDocxDialog child={makeChild()} profession="ריפוי בעיסוק" />);
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    fireEvent.change(screen.getByTestId("select-visual-worksheet-template"), {
+      target: { value: "cut-paste-shapes" },
+    });
+    fireEvent.change(screen.getByTestId("select-visual-worksheet-difficulty"), {
+      target: { value: "challenge" },
+    });
+    fireEvent.change(screen.getByTestId("select-visual-worksheet-goal"), {
+      target: { value: "goal-ot" },
+    });
+
+    fireEvent.click(screen.getByTestId("button-email-visual-worksheet-docx"));
+    await waitFor(() => expect(emailMock).toHaveBeenCalledWith({
+      templateId: "cut-paste-shapes",
+      difficulty: "challenge",
+    }));
+    expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("child-safe-id");
+    expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("goal-ot");
+    expect(JSON.stringify(emailMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(await screen.findByTestId("success-email-visual-worksheet")).toBeTruthy();
+  });
+
+  it("shows an email error and leaves the dialog available for retry or download", async () => {
+    emailMock.mockRejectedValueOnce(new Error("שליחת דף העבודה נכשלה"));
+    render(<VisualWorksheetDocxDialog child={makeChild()} />);
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    fireEvent.click(screen.getByTestId("button-email-visual-worksheet-docx"));
+
+    expect(await screen.findByTestId("error-email-visual-worksheet")).toBeTruthy();
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByTestId("button-download-visual-worksheet-docx")).toBeTruthy();
+  });
+
+  it("shows an in-progress state and blocks duplicate clicks while sending", async () => {
+    emailMock.mockReturnValueOnce(new Promise<void>(() => {}));
+    render(<VisualWorksheetDocxDialog child={makeChild()} />);
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    const sendButton = screen.getByTestId("button-email-visual-worksheet-docx") as HTMLButtonElement;
+    fireEvent.click(sendButton);
+
+    await waitFor(() => {
+      expect(sendButton.disabled).toBe(true);
+      expect(sendButton.textContent).toContain("שולח למייל");
+    });
+    expect(emailMock).toHaveBeenCalledTimes(1);
   });
 });

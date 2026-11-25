@@ -1,6 +1,12 @@
 import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { DownloadStandaloneVisualWorksheetDocxBody } from "@workspace/api-zod";
+import {
+  DownloadStandaloneVisualWorksheetDocxBody,
+  EmailStandaloneVisualWorksheetDocxBody,
+} from "@workspace/api-zod";
+import { randomUUID } from "node:crypto";
+import { buildEmailBrandHeader, buildEmailDocument } from "../lib/email-brand";
+import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import {
   createStandaloneWorksheetDocx,
@@ -57,6 +63,22 @@ function safeLabel(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const label = value.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
   return label ? label.slice(0, 80) : undefined;
+}
+
+function emailHtml(templateTitle: string): string {
+  const safeTitle = templateTitle.replace(/[<>&"]/g, (character) => ({
+    "<": "&lt;",
+    ">": "&gt;",
+    "&": "&amp;",
+    "\"": "&quot;",
+  })[character] ?? character);
+  return buildEmailDocument(`
+    ${buildEmailBrandHeader()}
+    <h1 style="margin:0 0 16px;font-size:22px;line-height:1.4;color:#172033;">דף העבודה שלך מוכן להדפסה</h1>
+    <p style="margin:0 0 12px;">מצורף דף העבודה ״${safeTitle}״ בפורמט Word.</p>
+    <p style="margin:0;color:#475569;font-size:14px;">הקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.</p>
+    <p style="margin:24px 0 0;color:#475569;">בברכה,<br>צוות STEPUP</p>
+  `);
 }
 
 router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
@@ -152,6 +174,115 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
   } catch (error) {
     req.log?.error({ code: "worksheet_docx_generation_failed" }, "Standalone worksheet DOCX generation failed");
     res.status(500).json({ error: "לא ניתן ליצור את קובץ ה-Word כרגע. אפשר לנסות שוב." });
+  }
+});
+
+router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
+  const allowedInputKeys = new Set(["templateId", "difficulty"]);
+  if (
+    !req.body ||
+    typeof req.body !== "object" ||
+    Array.isArray(req.body) ||
+    Object.keys(req.body).some((key) => !allowedInputKeys.has(key))
+  ) {
+    res.status(400).json({ error: "ניתן לבחור תבנית ורמת קושי בלבד" });
+    return;
+  }
+
+  const parsed = EmailStandaloneVisualWorksheetDocxBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "בחירת דף העבודה אינה תקינה" });
+    return;
+  }
+
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    res.status(401).json({ error: "יש להתחבר כדי לשלוח דף עבודה למייל" });
+    return;
+  }
+
+  try {
+    const supabase = callerClient(authHeader);
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user) {
+      res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
+      return;
+    }
+
+    if (!(user.email_confirmed_at || user.confirmed_at) || !user.email) {
+      res.status(403).json({ error: "יש לאמת את כתובת המייל בחשבון לפני השליחה" });
+      return;
+    }
+
+    const subscription = await checkSubscriptionAccess(supabase, user.id);
+    if (!subscription.allowed) {
+      res.status(subscription.status).json(subscription.payload);
+      return;
+    }
+
+    if (isEmailDeliveryDisabled() || !process.env.MAIL_FROM) {
+      res.status(503).json({ error: "שליחת מייל אינה זמינה כרגע. אפשר להוריד את קובץ ה-Word." });
+      return;
+    }
+
+    const template = VISUAL_WORKSHEET_CATALOG[parsed.data.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
+    if (!template) {
+      res.status(400).json({ error: "התבנית שנבחרה אינה זמינה" });
+      return;
+    }
+    const worksheet: SafeVisualWorksheet = {
+      templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
+      activityType: template.activityType,
+      skill: template.skill,
+      difficulty: parsed.data.difficulty,
+      ageRange: template.ageRange,
+    };
+
+    // The email variant intentionally receives no child, goal, or profession
+    // data. It renders the exact selected standalone activity as a generic DOCX.
+    const docx = await createStandaloneWorksheetDocx({ worksheet });
+    const filename = `STEPUP-worksheet-${worksheet.templateId}.docx`;
+    const requestId =
+      typeof req.get("Idempotency-Key") === "string" &&
+      /^[A-Za-z0-9._:-]{8,120}$/.test(req.get("Idempotency-Key")!)
+        ? req.get("Idempotency-Key")!
+        : randomUUID();
+    const response = await sendEmailViaProvider({
+      method: "POST",
+      headers: { "Idempotency-Key": `visual-worksheet/${user.id}/${requestId}` },
+      body: {
+        from: process.env.MAIL_FROM,
+        to: [user.email],
+        subject: `דף עבודה להדפסה · STEPUP — ${template.title}`,
+        text: `שלום,\n\nמצורף דף העבודה ״${template.title}״ בפורמט Word.\nהקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.\n\nבברכה,\nצוות STEPUP`,
+        html: emailHtml(template.title),
+        attachments: [{
+          filename,
+          content: docx.toString("base64"),
+          content_type: DOCX_MIME,
+        }],
+      },
+    });
+
+    if (!response.ok) {
+      req.log?.warn(
+        { providerStatus: response.status },
+        "Standalone visual worksheet email was rejected by provider",
+      );
+      res.status(502).json({ error: "שליחת דף העבודה נכשלה. אפשר לנסות שוב או להוריד את הקובץ." });
+      return;
+    }
+
+    res.status(200).json({ success: true });
+  } catch {
+    req.log?.error(
+      { code: "worksheet_email_delivery_failed" },
+      "Standalone visual worksheet email failed",
+    );
+    res.status(500).json({ error: "לא ניתן לשלוח את דף העבודה כרגע. אפשר להוריד את הקובץ." });
   }
 });
 

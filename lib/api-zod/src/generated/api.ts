@@ -1056,3 +1056,17 @@ export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
 export const DownloadStandaloneVisualWorksheetDocxResponse = zod.unknown()
 
 
+/**
+ * Sends the selected generic worksheet DOCX to the authenticated account's verified email. The request cannot supply a recipient or child/goal data.
+ * @summary Email a generic printable visual worksheet to the authenticated therapist
+ */
+export const EmailStandaloneVisualWorksheetDocxBody = zod.object({
+  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
+  "difficulty": zod.enum(['easy', 'medium', 'challenge'])
+})
+
+export const EmailStandaloneVisualWorksheetDocxResponse = zod.object({
+  "success": zod.boolean()
+})
+
+

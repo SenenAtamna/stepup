@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Download, FileDown, Loader2 } from "lucide-react";
+import { Download, FileDown, Loader2, Mail } from "lucide-react";
 import type { Child } from "@/lib/models";
 import {
   ACTIVITY_TYPE_LABELS,
@@ -18,7 +18,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { downloadVisualWorksheetDocx } from "@/utils/visual-worksheet-docx";
+import {
+  downloadVisualWorksheetDocx,
+  emailVisualWorksheetDocx,
+} from "@/utils/visual-worksheet-docx";
 import { showSuccess } from "@/utils/toast";
 import type { StandaloneVisualWorksheetDocxInput } from "@workspace/api-client-react";
 
@@ -55,7 +58,10 @@ export function VisualWorksheetDocxDialog({
   const [difficulty, setDifficulty] = useState<WorksheetDifficulty>("easy");
   const [goalId, setGoalId] = useState("");
   const [isDownloading, setIsDownloading] = useState(false);
+  const [isEmailing, setIsEmailing] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const [emailError, setEmailError] = useState("");
+  const [emailSent, setEmailSent] = useState(false);
 
   useEffect(() => {
     const initialTemplate = templates[0];
@@ -93,12 +99,35 @@ export function VisualWorksheetDocxDialog({
     }
   };
 
+  const sendToMyEmail = async () => {
+    if (!selectedTemplate || isEmailing) return;
+    setIsEmailing(true);
+    setEmailError("");
+    setEmailSent(false);
+    try {
+      await emailVisualWorksheetDocx({
+        templateId: selectedTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
+        difficulty,
+      });
+      setEmailSent(true);
+      showSuccess("דף העבודה נשלח למייל המאומת של החשבון");
+    } catch (error) {
+      setEmailError(error instanceof Error ? error.message : "לא ניתן לשלוח את הקובץ למייל כרגע.");
+    } finally {
+      setIsEmailing(false);
+    }
+  };
+
   return (
     <Dialog
       open={open}
       onOpenChange={(nextOpen) => {
         setOpen(nextOpen);
-        if (nextOpen) setDownloadError("");
+        if (nextOpen) {
+          setDownloadError("");
+          setEmailError("");
+          setEmailSent(false);
+        }
       }}
     >
       <DialogTrigger asChild>
@@ -133,6 +162,8 @@ export function VisualWorksheetDocxDialog({
                 const next = templates.find((template) => template.templateId === event.target.value);
                 setTemplateId(next?.templateId || "");
                 setDifficulty(next?.difficulty || "easy");
+                setEmailError("");
+                setEmailSent(false);
               }}
               className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
               data-testid="select-visual-worksheet-template"
@@ -150,7 +181,11 @@ export function VisualWorksheetDocxDialog({
             רמת קושי
             <select
               value={difficulty}
-              onChange={(event) => setDifficulty(event.target.value as WorksheetDifficulty)}
+              onChange={(event) => {
+                setDifficulty(event.target.value as WorksheetDifficulty);
+                setEmailError("");
+                setEmailSent(false);
+              }}
               className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
               data-testid="select-visual-worksheet-difficulty"
               disabled={!selectedTemplate}
@@ -206,16 +241,42 @@ export function VisualWorksheetDocxDialog({
           </p>
         )}
 
+        <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+          שליחה למייל כוללת את דף העבודה הכללי בלבד — ללא שם הילד/ה, מטרה מהתיק או פרטים קליניים.
+        </p>
+
+        {emailError && (
+          <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" data-testid="error-email-visual-worksheet">
+            {emailError}
+          </p>
+        )}
+        {emailSent && (
+          <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="success-email-visual-worksheet">
+            דף העבודה נשלח לכתובת המייל המאומתת של החשבון.
+          </p>
+        )}
+
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-start">
           <Button
             type="button"
             onClick={() => void download()}
-            disabled={!selectedTemplate || isDownloading}
+            disabled={!selectedTemplate || isDownloading || isEmailing}
             className="min-h-11"
             data-testid="button-download-visual-worksheet-docx"
           >
             {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
             הורדת קובץ Word
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void sendToMyEmail()}
+            disabled={!selectedTemplate || isEmailing || isDownloading}
+            className="min-h-11"
+            data-testid="button-email-visual-worksheet-docx"
+          >
+            {isEmailing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+            {isEmailing ? "שולח למייל..." : "שליחה למייל שלי"}
           </Button>
           <Button
             type="button"

@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import JSZip from "jszip";
 import { createStandaloneWorksheetDocx, renderWorksheetArtworkSvg } from "../src/lib/visual-worksheet-docx";
 import { VISUAL_WORKSHEET_CATALOG } from "../src/lib/visual-worksheets";
 
@@ -15,14 +16,22 @@ const fixtures = vi.hoisted(() => ({
     age: 5,
     yearly_goals: [{ id: "approved-goal-1", description: "תרגול בדיקה", status: "in_progress" }],
   },
+  user: {
+    id: "therapist-1",
+    email: "verified.therapist@example.test",
+    email_confirmed_at: "2026-01-01T00:00:00.000Z",
+  },
   profile: { profession: "ריפוי בעיסוק" },
   selections: [] as string[],
   writes: 0,
 }));
+const emailMocks = vi.hoisted(() => ({
+  sendEmailViaProvider: vi.fn(),
+}));
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    auth: { getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }) },
+    auth: { getUser: async () => ({ data: { user: fixtures.user }, error: null }) },
     from: (table: string) => {
       let selected = "";
       let id = "";
@@ -70,6 +79,11 @@ vi.mock("../src/lib/subscription", () => ({
   checkSubscriptionAccess: async () => ({ allowed: true }),
 }));
 
+vi.mock("../src/lib/email-delivery", () => ({
+  isEmailDeliveryDisabled: () => process.env.EMAIL_DELIVERY_DISABLED === "1",
+  sendEmailViaProvider: emailMocks.sendEmailViaProvider,
+}));
+
 import visualWorksheetDocxRouter from "../src/routes/visual-worksheet-docx";
 
 describe("standalone printable worksheet DOCX", () => {
@@ -77,14 +91,27 @@ describe("standalone printable worksheet DOCX", () => {
   let baseUrl = "";
   let previousUrl: string | undefined;
   let previousAnonKey: string | undefined;
+  let previousMailFrom: string | undefined;
+  let previousEmailDisabled: string | undefined;
 
   beforeEach(async () => {
     fixtures.selections = [];
     fixtures.writes = 0;
+    fixtures.user.email_confirmed_at = "2026-01-01T00:00:00.000Z";
+    fixtures.user.email = "verified.therapist@example.test";
+    emailMocks.sendEmailViaProvider.mockReset().mockResolvedValue({
+      ok: true,
+      status: 202,
+      json: async () => ({ id: "mock-message-id" }),
+    });
     previousUrl = process.env.VITE_SUPABASE_URL;
     previousAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
+    previousMailFrom = process.env.MAIL_FROM;
+    previousEmailDisabled = process.env.EMAIL_DELIVERY_DISABLED;
     process.env.VITE_SUPABASE_URL = "https://isolated-test.invalid";
     process.env.VITE_SUPABASE_ANON_KEY = "synthetic-test-key";
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.test>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
     const app = express();
     app.use(express.json());
     app.use(visualWorksheetDocxRouter);
@@ -102,6 +129,10 @@ describe("standalone printable worksheet DOCX", () => {
     else process.env.VITE_SUPABASE_URL = previousUrl;
     if (previousAnonKey === undefined) delete process.env.VITE_SUPABASE_ANON_KEY;
     else process.env.VITE_SUPABASE_ANON_KEY = previousAnonKey;
+    if (previousMailFrom === undefined) delete process.env.MAIL_FROM;
+    else process.env.MAIL_FROM = previousMailFrom;
+    if (previousEmailDisabled === undefined) delete process.env.EMAIL_DELIVERY_DISABLED;
+    else process.env.EMAIL_DELIVERY_DISABLED = previousEmailDisabled;
   });
 
   it.each([
@@ -230,5 +261,93 @@ describe("standalone printable worksheet DOCX", () => {
     });
     expect(wrongGoal.status).toBe(422);
     expect(fixtures.writes).toBe(0);
+  });
+
+  it("emails the generic generated DOCX only to the verified authenticated account", async () => {
+    const response = await fetch(`${baseUrl}/visual-worksheets/email`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "worksheet-test-run-01",
+      },
+      body: JSON.stringify({
+        templateId: "cut-paste-shapes",
+        difficulty: "challenge",
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ success: true });
+    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledOnce();
+    const providerRequest = emailMocks.sendEmailViaProvider.mock.calls[0][0];
+    expect(providerRequest.body.to).toEqual(["verified.therapist@example.test"]);
+    expect(providerRequest.body.attachments).toHaveLength(1);
+    const attachment = providerRequest.body.attachments[0];
+    expect(attachment.filename).toBe("STEPUP-worksheet-cut-paste-shapes.docx");
+    expect(attachment.content_type).toBe(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    const docx = Buffer.from(attachment.content, "base64");
+    expect(docx.subarray(0, 2).toString()).toBe("PK");
+    expect(docx.byteLength).toBeGreaterThan(10_000);
+    const archive = await JSZip.loadAsync(docx);
+    const documentXml = await archive.file("word/document.xml")?.async("string");
+    expect(documentXml).toContain("גזרו לאורך");
+    expect(documentXml).not.toContain("שם חסוי שלא מיוצא");
+    expect(documentXml).not.toContain("תרגול בדיקה");
+    expect(providerRequest.body.text).not.toContain("שם חסוי");
+    expect(providerRequest.body.text).not.toContain("תרגול בדיקה");
+    expect(providerRequest.body).not.toHaveProperty("childId");
+    expect(providerRequest.body).not.toHaveProperty("goalId");
+    expect(providerRequest.headers["Idempotency-Key"]).toContain("therapist-1");
+    expect(fixtures.selections).toEqual([]);
+    expect(fixtures.writes).toBe(0);
+  });
+
+  it("rejects unverified accounts and recipient overrides without sending", async () => {
+    fixtures.user.email_confirmed_at = null;
+    const unverified = await fetch(`${baseUrl}/visual-worksheets/email`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ templateId: "cut-paste-shapes", difficulty: "easy" }),
+    });
+    expect(unverified.status).toBe(403);
+
+    fixtures.user.email_confirmed_at = "2026-01-01T00:00:00.000Z";
+    const overridden = await fetch(`${baseUrl}/visual-worksheets/email`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+        to: "someone.else@example.test",
+      }),
+    });
+    expect(overridden.status).toBe(400);
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+  });
+
+  it("returns a visible delivery error when the email provider rejects the message", async () => {
+    emailMocks.sendEmailViaProvider.mockResolvedValueOnce({ ok: false, status: 503 });
+    const response = await fetch(`${baseUrl}/visual-worksheets/email`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ templateId: "coloring-garden", difficulty: "easy" }),
+    });
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({
+      error: "שליחת דף העבודה נכשלה. אפשר לנסות שוב או להוריד את הקובץ.",
+    });
   });
 });

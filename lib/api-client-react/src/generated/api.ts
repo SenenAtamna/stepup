@@ -71,6 +71,8 @@ import type {
   SessionPreparationTemplateFallbackInput,
   SessionPreparationTemplateFallbackResponse,
   StandaloneVisualWorksheetDocxInput,
+  StandaloneVisualWorksheetEmailInput,
+  StandaloneVisualWorksheetEmailResponse,
   UpdateEcologicalWorkspaceParams
 } from './api.schemas';
 
@@ -3330,5 +3332,94 @@ export const useDownloadStandaloneVisualWorksheetDocx = <TError = ErrorType<void
         TContext
       > => {
       return useMutation(getDownloadStandaloneVisualWorksheetDocxMutationOptions(options));
+    }
+
+export const getEmailStandaloneVisualWorksheetDocxUrl = () => {
+
+
+
+
+  return `/api/visual-worksheets/email`
+}
+
+/**
+ * Sends the selected generic worksheet DOCX to the authenticated account's verified email. The request cannot supply a recipient or child/goal data.
+ * @summary Email a generic printable visual worksheet to the authenticated therapist
+ */
+export const emailStandaloneVisualWorksheetDocx = async (standaloneVisualWorksheetEmailInput: StandaloneVisualWorksheetEmailInput, options?: Parameters<typeof customFetch>[1]): Promise<StandaloneVisualWorksheetEmailResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StandaloneVisualWorksheetEmailResponse>(getEmailStandaloneVisualWorksheetDocxUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(standaloneVisualWorksheetEmailInput)
+  }
+);}
+
+
+
+
+
+export const getEmailStandaloneVisualWorksheetDocxMutationKey = () => ['emailStandaloneVisualWorksheetDocx'] as const;
+
+export const getEmailStandaloneVisualWorksheetDocxMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof emailStandaloneVisualWorksheetDocx>>, TError,EmailStandaloneVisualWorksheetDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof emailStandaloneVisualWorksheetDocx>>, TError,EmailStandaloneVisualWorksheetDocxMutationVariables, TContext> => {
+
+const mutationKey = getEmailStandaloneVisualWorksheetDocxMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof emailStandaloneVisualWorksheetDocx>>, EmailStandaloneVisualWorksheetDocxMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  emailStandaloneVisualWorksheetDocx(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EmailStandaloneVisualWorksheetDocxMutationResult = NonNullable<Awaited<ReturnType<typeof emailStandaloneVisualWorksheetDocx>>>
+    export type EmailStandaloneVisualWorksheetDocxMutationBody = BodyType<StandaloneVisualWorksheetEmailInput>
+    export type EmailStandaloneVisualWorksheetDocxMutationError = ErrorType<void>
+    export type EmailStandaloneVisualWorksheetDocxMutationVariables = {data: BodyType<StandaloneVisualWorksheetEmailInput>}
+
+    /**
+ * @summary Email a generic printable visual worksheet to the authenticated therapist
+ */
+export const useEmailStandaloneVisualWorksheetDocx = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof emailStandaloneVisualWorksheetDocx>>, TError,EmailStandaloneVisualWorksheetDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof emailStandaloneVisualWorksheetDocx>>,
+        TError,
+        EmailStandaloneVisualWorksheetDocxMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEmailStandaloneVisualWorksheetDocxMutationOptions(options));
     }
 
