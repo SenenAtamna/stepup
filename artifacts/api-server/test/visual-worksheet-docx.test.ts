@@ -97,6 +97,9 @@ describe("standalone printable worksheet DOCX", () => {
   beforeEach(async () => {
     fixtures.selections = [];
     fixtures.writes = 0;
+    fixtures.child.yearly_goals = [
+      { id: "approved-goal-1", description: "תרגול בדיקה", status: "in_progress" },
+    ];
     fixtures.user.email_confirmed_at = "2026-01-01T00:00:00.000Z";
     fixtures.user.email = "verified.therapist@example.test";
     emailMocks.sendEmailViaProvider.mockReset().mockResolvedValue({
@@ -241,7 +244,18 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.selections.some((selection) => selection.includes("session_preparations"))).toBe(false);
   });
 
-  it("rejects a mismatched age or a goal not on this child's active goal list", async () => {
+  it("rejects an unavailable child, mismatched age, or a goal not on the active goal list", async () => {
+    const unavailableChild = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: "4a448e27-5e77-4dd3-a94a-1b2f28f0b999",
+        templateId: "matching-shapes",
+        difficulty: "easy",
+      }),
+    });
+    expect(unavailableChild.status).toBe(404);
+
     const ageMismatch = await fetch(`${baseUrl}/visual-worksheets/docx`, {
       method: "POST",
       headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
@@ -264,6 +278,23 @@ describe("standalone printable worksheet DOCX", () => {
       }),
     });
     expect(wrongGoal.status).toBe(422);
+
+    fixtures.child.yearly_goals.push({
+      id: "achieved-goal",
+      description: "מטרה שהושלמה",
+      status: "achieved",
+    });
+    const achievedGoal = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "matching-shapes",
+        difficulty: "easy",
+        goalId: "achieved-goal",
+      }),
+    });
+    expect(achievedGoal.status).toBe(422);
     expect(fixtures.writes).toBe(0);
   });
 
