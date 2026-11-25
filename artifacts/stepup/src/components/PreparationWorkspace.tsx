@@ -55,6 +55,38 @@ const SCAFFOLDING_OPTIONS = [
   { id: "mostly_independent", label: "עצמאות עם עזרה זמינה" },
 ] as const;
 
+const PROFESSION_ALIASES: Array<{ key: string; label: string; aliases: string[] }> = [
+  { key: "ot", label: "ריפוי בעיסוק", aliases: ["occupational_therapist", "occupational_therapy", "occupational therapy", "ריפוי בעיסוק", "מרפאה בעיסוק"] },
+  { key: "slp", label: "קלינאות תקשורת", aliases: ["speech_language_pathologist", "speech_language_therapy", "speech_language_therapist", "קלינאות תקשורת", "קלינאית תקשורת"] },
+  { key: "pt", label: "פיזיותרפיה", aliases: ["physical_therapist", "physical_therapy", "physiotherapy", "פיזיותרפיה", "פיזיותרפיסט"] },
+  { key: "psychology", label: "פסיכולוגיה / טיפול רגשי", aliases: ["psychologist", "psychology", "פסיכולוג", "פסיכולוגיה", "טיפול רגשי", "emotional_therapist", "emotional_therapy"] },
+  { key: "social_work", label: "עבודה סוציאלית", aliases: ["social_worker", "social_work", "social work", "עבודה סוציאלית", "עובד סוציאלי"] },
+  { key: "education", label: "חינוך מיוחד / הוראה מותאמת", aliases: ["class_teacher", "special_education", "special_education_teacher", "adapted_education", "חינוך מיוחד", "הוראה מותאמת", "מחנכת", "מורה"] },
+  { key: "kindergarten", label: "גננת", aliases: ["kindergarten_teacher", "kindergarten", "גננת", "גנן"] },
+  { key: "behavior", label: "ניתוח התנהגות", aliases: ["behavior_analyst", "behavioral_analyst", "aba", "ניתוח התנהגות", "מנתח התנהגות"] },
+];
+
+function professionKey(value?: string) {
+  const normalized = (value || "").trim().toLocaleLowerCase().replace(/[\s-]+/g, "_");
+  if (!normalized) return "";
+  return PROFESSION_ALIASES.find(({ key, aliases }) =>
+    normalized === key || aliases.some((alias) =>
+      normalized === alias.toLocaleLowerCase().replace(/[\s-]+/g, "_"),
+    ),
+  )?.key || normalized;
+}
+
+function professionLabel(value?: string) {
+  const key = professionKey(value);
+  return PROFESSION_ALIASES.find((profession) => profession.key === key)?.label || value || "";
+}
+
+function templateFitsAge(age: number, ageRange: string) {
+  const range = ageRange.match(/^(\d+)[–-](\d+)$/);
+  if (!Number.isFinite(age)) return true;
+  return Boolean(range && age >= Number(range[1]) && age <= Number(range[2]));
+}
+
 export default function PreparationWorkspace({ child, profession }: PreparationWorkspaceProps) {
   const navigate = useNavigate();
   const {
@@ -66,14 +98,26 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     createTemplateFallback: saveTemplateFallback,
   } = useSessionPreparations(child.id);
   const next = useMemo(() => nextScheduledSession(child.schedule), [child.schedule]);
-  const eligibleGoals = useMemo(
-    () => (child.yearlyGoals || []).filter((goal) => goal.id && goal.description && goal.status !== "achieved"),
-    [child.yearlyGoals],
-  );
+  const goalGroups = useMemo(() => {
+    const activeGoals = (child.yearlyGoals || [])
+      .filter((goal) => goal.id && goal.description && goal.status !== "achieved");
+    const selectedProfession = professionKey(profession);
+    const matching: typeof activeGoals = [];
+    const unscoped: typeof activeGoals = [];
+    const other: typeof activeGoals = [];
+    for (const goal of activeGoals) {
+      const goalProfession = professionKey(goal.profession);
+      if (!goalProfession) unscoped.push(goal);
+      else if (!selectedProfession || goalProfession === selectedProfession) matching.push(goal);
+      else other.push(goal);
+    }
+    return { matching, unscoped, other, all: [...matching, ...unscoped, ...other] };
+  }, [child.yearlyGoals, profession]);
+  const eligibleGoals = goalGroups.all;
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [targetGoalChildId, setTargetGoalChildId] = useState(child.id);
   const [targetGoalId, setTargetGoalId] = useState(
-    () => child.yearlyGoals?.find((goal) => goal.status !== "achieved")?.id || "",
+    () => goalGroups.all[0]?.id || "",
   );
   const activeTargetGoalId =
     targetGoalChildId === child.id &&
@@ -106,11 +150,12 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [templateSearch, setTemplateSearch] = useState("");
   const [templateActivity, setTemplateActivity] = useState<VisualActivityType | "all">("all");
   const [templateDifficulty, setTemplateDifficulty] = useState<WorksheetDifficulty | "all">("all");
-  const [templateAge, setTemplateAge] = useState("all");
+  const [templateAge, setTemplateAge] = useState("child");
   const [builderActivity, setBuilderActivity] = useState<VisualActivityType>("coloring");
   const [builderSkill, setBuilderSkill] = useState("מיומנות לתרגול");
   const [builderDifficulty, setBuilderDifficulty] = useState<WorksheetDifficulty>("easy");
   const [builderAge, setBuilderAge] = useState("5–8");
+  const worksheetLibraryRef = useRef<HTMLDetailsElement>(null);
   const compatibleFallbackTemplates = useMemo(() => {
     if (!Number.isFinite(child.age)) return [];
     return VISUAL_WORKSHEET_TEMPLATES.filter((template) => {
@@ -161,6 +206,15 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     (next && sorted.find((item) => item.session_date === next.date)) ||
     sorted[0] ||
     null;
+  const currentPrimaryActivity = current?.activities?.[0];
+  const currentLinkedGoal = current?.goal_links?.[0];
+  const currentVisualValue = current?.worksheet?.visual;
+  const currentVisual = isVisualWorksheetData(currentVisualValue)
+    ? currentVisualValue
+    : null;
+  const currentVisualTemplate = currentVisual
+    ? VISUAL_WORKSHEET_TEMPLATES.find((template) => template.templateId === currentVisual.templateId)
+    : undefined;
 
   useEffect(() => {
     if (current?.id && current.id !== selectedId) setSelectedId(current.id);
@@ -189,10 +243,10 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     return VISUAL_WORKSHEET_TEMPLATES.filter((template) =>
       (templateActivity === "all" || template.activityType === templateActivity) &&
       (templateDifficulty === "all" || template.difficulty === templateDifficulty) &&
-      (templateAge === "all" || template.ageRange === templateAge) &&
+      (templateAge === "child" ? templateFitsAge(child.age, template.ageRange) : templateAge === "all" || template.ageRange === templateAge) &&
       (!query || `${template.title} ${template.skill}`.toLocaleLowerCase().includes(query)),
     );
-  }, [templateActivity, templateAge, templateDifficulty, templateSearch]);
+  }, [child.age, templateActivity, templateAge, templateDifficulty, templateSearch]);
 
   useEffect(() => {
     if (isLoading || error || !next || !activeTargetGoalId || attemptedAuto.current === next.date) return;
@@ -412,15 +466,42 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 disabled={!eligibleGoals.length || generating || autoGenerating}
                 className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal disabled:bg-slate-50"
               >
-                {eligibleGoals.length ? (
-                  eligibleGoals.map((goal) => (
-                    <option key={goal.id} value={goal.id}>{goal.description}</option>
-                  ))
-                ) : (
+                {!eligibleGoals.length ? (
                   <option value="">אין מטרות מאושרות פעילות</option>
+                ) : (
+                  <>
+                    {goalGroups.matching.length > 0 && (
+                      <optgroup label={profession ? `מטרות מאושרות למקצוע ${professionLabel(profession)}` : "מטרות מאושרות עם שיוך מקצוע"}>
+                        {goalGroups.matching.map((goal) => (
+                          <option key={goal.id} value={goal.id}>{goal.description}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {goalGroups.unscoped.length > 0 && (
+                      <optgroup label="מטרות פעילות ללא שיוך מקצוע">
+                        {goalGroups.unscoped.map((goal) => (
+                          <option key={goal.id} value={goal.id}>{goal.description}</option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {goalGroups.other.length > 0 && (
+                      <optgroup label="מטרות ממקצוע אחר — יש לוודא התאמה">
+                        {goalGroups.other.map((goal) => (
+                          <option key={goal.id} value={goal.id}>
+                            {goal.description}{goal.profession ? ` · ${goal.profession}` : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </>
                 )}
               </select>
             </label>
+            {goalGroups.other.some((goal) => goal.id === activeTargetGoalId) && (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900" role="status">
+                המטרה משויכת למקצוע אחר. אפשר להמשיך רק לאחר שבדקתם שהיא מתאימה למקצוע {professionLabel(profession) || "שלכם"}.
+              </p>
+            )}
             {!eligibleGoals.length && (
               <p className="text-xs text-amber-800">
                 יש לאשר מטרה בתיק הילד לפני יצירת הכנה מקצועית.
@@ -600,11 +681,104 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 </Button>
               </div>
             </div>
-            <section className="space-y-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4" aria-labelledby="worksheet-library-heading">
-              <div>
-                <h3 id="worksheet-library-heading" className="font-bold text-sm">ספריית דפי עבודה מקוריים</h3>
-                <p className="mt-1 text-xs text-slate-600">בחירת דוגמה יוצרת עותק לעריכה בהכנה הזו; פריט הספרייה נשאר ללא שינוי.</p>
-              </div>
+            <section
+              className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-2"
+              aria-label="הצעות מותאמות לילד ולמפגש"
+              data-testid="preparation-tailoring-summary"
+            >
+              <article className="min-w-0 space-y-2 rounded-xl border border-sky-100 bg-white p-3" data-testid="child-tailoring-summary">
+                <h3 className="text-sm font-bold text-sky-950">רלוונטי לילד/ה</h3>
+                <p className="text-xs text-slate-600">
+                  {[professionLabel(profession), Number.isFinite(child.age) ? `גיל ${child.age}` : ""].filter(Boolean).join(" · ") || "פרטי גיל ומקצוע אינם זמינים"}
+                </p>
+                <p className="break-words text-xs leading-5 text-slate-700">
+                  <strong>מטרה מאושרת: </strong>
+                  {currentLinkedGoal?.description || "לא קושרה מטרה מאושרת להצעה זו"}
+                </p>
+                <p className="text-xs leading-5 text-slate-700">
+                  <strong>פעילות / דף: </strong>
+                  {currentVisual?.skill || currentPrimaryActivity?.goal || currentPrimaryActivity?.name || "טרם נבחרה פעילות"}
+                  {currentVisual && (
+                    <span className="text-slate-500">
+                      {" "}· {DIFFICULTY_LABELS[currentVisual.difficulty]} · טווח גיל {currentVisual.ageRange}
+                    </span>
+                  )}
+                </p>
+                <details className="rounded-lg bg-sky-50/70 px-3 py-2 text-xs text-slate-700">
+                  <summary className="cursor-pointer font-semibold text-sky-950">התאמות ומידת תיווך</summary>
+                  <div className="mt-2 space-y-1 leading-5">
+                    {currentPrimaryActivity?.age_adaptation && <p>התאמת גיל: {currentPrimaryActivity.age_adaptation}</p>}
+                    {currentPrimaryActivity?.environmental_adaptations?.map((adaptation, index) => (
+                      <p key={`environment-${index}`}>סביבה: {adaptation}</p>
+                    ))}
+                    {currentPrimaryActivity?.scaffolding?.if_too_hard && (
+                      <p>אם קשה: {currentPrimaryActivity.scaffolding.if_too_hard}</p>
+                    )}
+                    {currentPrimaryActivity?.scaffolding?.if_too_easy && (
+                      <p>אם קל: {currentPrimaryActivity.scaffolding.if_too_easy}</p>
+                    )}
+                    {!currentPrimaryActivity?.age_adaptation &&
+                      !currentPrimaryActivity?.environmental_adaptations?.length &&
+                      !currentPrimaryActivity?.scaffolding?.if_too_hard &&
+                      !currentPrimaryActivity?.scaffolding?.if_too_easy && (
+                        <p>לא נשמר פירוט תיווך בהצעה זו.</p>
+                      )}
+                    {currentVisualTemplate && <p>תבנית: {currentVisualTemplate.title}</p>}
+                  </div>
+                </details>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="min-h-[44px] px-2 text-xs"
+                  onClick={() => {
+                    if (worksheetLibraryRef.current) worksheetLibraryRef.current.open = true;
+                  }}
+                  data-testid="button-open-worksheet-library"
+                >
+                  בחירת דף אחר
+                </Button>
+              </article>
+              <article className="min-w-0 space-y-2 rounded-xl border border-indigo-100 bg-white p-3" data-testid="session-tailoring-summary">
+                <h3 className="text-sm font-bold text-indigo-950">רלוונטי למפגש</h3>
+                <p className="text-xs text-slate-600">{dateLabel(current.session_date)}</p>
+                <p className="break-words text-xs leading-5 text-slate-700">
+                  <strong>מיקוד: </strong>
+                  {current.therapist_plan?.focus || "אפשר להוסיף מיקוד לפני המפגש"}
+                </p>
+                <p className="break-words text-xs leading-5 text-slate-700">
+                  <strong>פעילות ראשית: </strong>
+                  {currentPrimaryActivity?.name || current.therapist_plan?.session_structure?.[0]?.activity || "אפשר לבחור פעילות מההצעות"}
+                </p>
+                {current.therapist_plan?.session_structure?.[0] && (
+                  <p className="text-xs leading-5 text-slate-700">
+                    <strong>קצב מוצע: </strong>
+                    {[current.therapist_plan.session_structure[0].duration, current.therapist_plan.session_structure[0].purpose]
+                      .filter(Boolean)
+                      .join(" · ") || "שלב אחד בכל פעם"}
+                  </p>
+                )}
+                {current.therapist_instruction?.trim() && (
+                  <details className="rounded-lg bg-indigo-50/70 px-3 py-2 text-xs text-slate-700">
+                    <summary className="cursor-pointer font-semibold text-indigo-950">ההנחיה למפגש הזה</summary>
+                    <p className="mt-2 whitespace-pre-wrap leading-5">{current.therapist_instruction}</p>
+                  </details>
+                )}
+              </article>
+            </section>
+            <details
+              ref={worksheetLibraryRef}
+              className="rounded-2xl border border-indigo-100 bg-indigo-50/40 p-4"
+              data-testid="worksheet-library-disclosure"
+            >
+              <summary id="worksheet-library-heading" className="flex min-h-[44px] cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-lg text-sm font-bold text-indigo-950" data-testid="summary-worksheet-library">
+                ספריית דפי עבודה מקוריים
+                <span className="text-xs font-normal text-slate-600">
+                  {VISUAL_WORKSHEET_TEMPLATES.length} תבניות · פתחו לבחירה ולהתאמה
+                </span>
+              </summary>
+              <p className="mt-2 text-xs text-slate-600">בחירת דוגמה יוצרת עותק לעריכה בהכנה הזו; פריט הספרייה נשאר ללא שינוי.</p>
+              <section className="mt-3 space-y-3" aria-labelledby="worksheet-library-heading">
               <div className="space-y-2 rounded-xl border border-indigo-100 bg-white p-3">
                 <p className="text-xs font-bold text-slate-700">יצירת דף לפי בחירה</p>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -652,6 +826,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 <label>
                   <span className="sr-only">סינון לפי גיל</span>
                   <select data-testid="select-worksheet-age-filter" value={templateAge} onChange={(event) => setTemplateAge(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
+                    <option value="child">{Number.isFinite(child.age) ? `מתאים לגיל הילד/ה (${child.age})` : "הגיל לא ידוע · כל הטווחים"}</option>
                     <option value="all">כל טווחי הגיל</option>
                     {[...new Set(VISUAL_WORKSHEET_TEMPLATES.map((template) => template.ageRange))].map((age) => <option key={age} value={age}>{age}</option>)}
                   </select>
@@ -671,7 +846,8 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 ))}
                 {!filteredTemplates.length && <p className="col-span-full py-3 text-center text-sm text-slate-500">לא נמצאו דוגמאות מתאימות לחיפוש.</p>}
               </div>
-            </section>
+              </section>
+            </details>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="space-y-3">
                 <h3 className="font-bold text-sm flex items-center gap-2"><Edit3 className="w-4 h-4 text-primary" /> תכנית למטפל/ת</h3>
@@ -681,9 +857,10 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 <Textarea value={structure} onChange={(event) => setStructure(event.target.value)} className="bg-slate-50 min-h-[110px]" />
                  <label className="block text-xs font-semibold text-slate-600">פעילויות מוצעות (פעילות בכל שורה)</label>
                 <Textarea value={activities} onChange={(event) => setActivities(event.target.value)} className="bg-slate-50" />
-                 {current.activities?.some((item) => item.rationale || item.steps?.length) && (
-                   <div className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3 space-y-2">
-                     <p className="text-xs font-bold text-violet-900">למה הפעילויות הוצעו</p>
+                  {current.activities?.some((item) => item.rationale || item.steps?.length) && (
+                    <details className="rounded-2xl border border-violet-100 bg-violet-50/60 p-3" data-testid="activity-rationale-disclosure">
+                      <summary className="cursor-pointer text-xs font-bold text-violet-900">למה הפעילות מתאימה · שלבים והתאמות</summary>
+                      <div className="mt-2 space-y-2">
                      {current.activities.map((activity, index) => (
                        <div key={`${activity.name}-${index}`} className="rounded-xl bg-white/80 p-2.5 text-xs text-slate-700">
                          <p className="font-bold text-slate-900">{activity.name}</p>
@@ -714,7 +891,8 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                           )}
                        </div>
                      ))}
-                   </div>
+                      </div>
+                    </details>
                  )}
                 <label className="block text-xs font-semibold text-slate-600">חומרים (חומר בכל שורה)</label>
                 <Textarea value={materials} onChange={(event) => setMaterials(event.target.value)} className="bg-slate-50" />

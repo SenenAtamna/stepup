@@ -53,11 +53,27 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.generate.mockResolvedValue({ data: {}, error: null });
+  mocks.preparation = {
+    id: "prep-1",
+    therapist_id: "therapist-1",
+    child_id: "child-1",
+    session_date: "2026-11-20",
+    status: "ready",
+    therapist_instruction: "",
+    therapist_plan: {},
+    activities: [],
+    materials: [],
+    goal_links: [],
+    worksheet: { title: "דף קיים", child_message: "", instructions: "", prompts: [] },
+    created_at: "2026-11-12T08:00:00.000Z",
+    updated_at: "2026-11-12T08:00:00.000Z",
+  };
 });
 
 describe("worksheet selection and editing", () => {
   it("creates a requested activity from type, skill, age, and difficulty", () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
+    fireEvent.click(screen.getByTestId("summary-worksheet-library"));
     fireEvent.change(screen.getByTestId("select-worksheet-builder-activity"), { target: { value: "matching" } });
     fireEvent.change(screen.getByTestId("input-worksheet-builder-skill"), { target: { value: "התאמת פריטים" } });
     fireEvent.change(screen.getByTestId("select-worksheet-builder-level"), { target: { value: "challenge" } });
@@ -73,6 +89,7 @@ describe("worksheet selection and editing", () => {
   it("copies an original template into the preparation and saves edits as structured visuals", async () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
 
+    fireEvent.click(screen.getByTestId("summary-worksheet-library"));
     fireEvent.click(screen.getByTestId("button-worksheet-template-coloring-garden"));
     fireEvent.change(screen.getByTestId("input-worksheet-title"), { target: { value: "צביעה מותאמת" } });
     fireEvent.change(screen.getByTestId("input-worksheet-instructions"), { target: { value: "צבעו לאט והוסיפו פרח." } });
@@ -116,6 +133,90 @@ describe("worksheet selection and editing", () => {
       quickThemeInterest: "dinosaurs",
       difficultyScaffoldingLevel: "full_support",
     })));
+  });
+
+  it("keeps profession-matched approved goals first and labels goals from another profession", () => {
+    render(<PreparationWorkspace
+      child={{
+        id: "child-1",
+        name: "שם בדוי",
+        age: 6,
+        schedule: null,
+        yearlyGoals: [
+          { id: "slp-goal", description: "מטרה לשונית", profession: "speech_language_pathologist", status: "in_progress" },
+          { id: "ot-goal", description: "מטרה מוטורית", profession: "ריפוי בעיסוק", status: "in_progress" },
+          { id: "open-goal", description: "מטרה ללא מקצוע", status: "in_progress" },
+        ],
+      } as any}
+      profession="ריפוי בעיסוק"
+    />);
+
+    const select = screen.getByTestId("select-preparation-target-goal");
+    const groups = [...select.querySelectorAll("optgroup")];
+    expect(groups[0]?.label).toContain("ריפוי בעיסוק");
+    expect(groups[0]?.querySelector("option")?.value).toBe("ot-goal");
+    expect(groups.map((group) => group.label)).toContain("מטרות ממקצוע אחר — יש לוודא התאמה");
+  });
+
+  it("separates child fit from the current session and keeps rationale behind disclosure", () => {
+    mocks.preparation = {
+      ...mocks.preparation,
+      therapist_instruction: "להתחיל במשחק קצר",
+      therapist_plan: {
+        focus: "תרגול תורות במשחק",
+        session_structure: [{ duration: "10 דקות", activity: "משחק תורות", purpose: "יוזמה תקשורתית" }],
+      },
+      activities: [{
+        name: "משחק תורות",
+        goal: "יוזמה תקשורתית",
+        rationale: "הפעילות נקשרה למטרה המאושרת",
+        age_adaptation: "להשתמש בתורות קצרים",
+        environmental_adaptations: ["להפחית רעשי רקע"],
+        scaffolding: { if_too_hard: "לתת בחירה בין שתי אפשרויות" },
+        steps: ["להציע בחירה", "להמתין לתגובה"],
+      }],
+      goal_links: [{ id: "goal-1", description: "ישתתף בפעילות משותפת" }],
+      worksheet: {
+        title: "דף תרגול",
+        child_message: "",
+        instructions: "",
+        prompts: [],
+        visual: {
+          templateId: "matching-shapes",
+          activityType: "matching",
+          skill: "סריקה חזותית",
+          difficulty: "medium",
+          ageRange: "3–6",
+        },
+      },
+    } as any;
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "שם מלא שלא יוצג",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+    } as any} profession="קלינאות תקשורת" />);
+
+    const childSummary = screen.getByTestId("child-tailoring-summary");
+    const sessionSummary = screen.getByTestId("session-tailoring-summary");
+    expect(childSummary.textContent).toContain("רלוונטי לילד/ה");
+    expect(childSummary.textContent).toContain("ישתתף בפעילות משותפת");
+    expect(childSummary.textContent).toContain("סריקה חזותית");
+    expect(childSummary.textContent).not.toContain("שם מלא שלא יוצג");
+    expect(sessionSummary.textContent).toContain("תרגול תורות במשחק");
+    expect(sessionSummary.textContent).toContain("10 דקות");
+    expect(screen.getByTestId("activity-rationale-disclosure").hasAttribute("open")).toBe(false);
+    fireEvent.click(screen.getByTestId("button-open-worksheet-library"));
+    expect(screen.getByTestId("worksheet-library-disclosure").hasAttribute("open")).toBe(true);
+  });
+
+  it("shows age-compatible worksheet templates first by default", () => {
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", age: 5, schedule: null } as any} />);
+    fireEvent.click(screen.getByTestId("summary-worksheet-library"));
+
+    expect(screen.getByTestId("button-worksheet-template-coloring-garden")).toBeTruthy();
+    expect(screen.queryByTestId("button-worksheet-template-maze-home")).toBeNull();
   });
 
   it("offers an age-matched library template after safe AI preparation fails", async () => {
