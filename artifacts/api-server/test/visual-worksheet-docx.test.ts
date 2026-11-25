@@ -146,12 +146,32 @@ describe("standalone printable worksheet DOCX", () => {
       expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(3000);
       expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(1900);
       const documentXml = execFileSync("unzip", ["-p", filePath, "word/document.xml"]);
-      expect(documentXml.toString("utf8")).toContain(template.title);
-      expect(documentXml.toString("utf8")).toContain(template.instructions);
-      expect(documentXml.toString("utf8")).toContain("דוגמה סינתטית להמחשה בלבד");
-      expect(documentXml.toString("utf8")).toContain("אתגר שפתי סינתטי לדוגמה");
-      expect(documentXml.toString("utf8")).toContain("מטרה מקושרת");
-      expect(documentXml.toString("utf8")).not.toContain("שם חסוי שלא מיוצא");
+      const documentXmlText = documentXml.toString("utf8");
+      expect(documentXmlText).toContain(template.title);
+      expect(documentXmlText).toContain(template.instructions);
+      expect(documentXmlText).toContain("דוגמה סינתטית להמחשה בלבד");
+      expect(documentXmlText).toContain("אתגר שפתי סינתטי לדוגמה");
+      expect(documentXmlText).toContain("מטרה מקושרת");
+      expect(documentXmlText).not.toContain("שם חסוי שלא מיוצא");
+      expect(documentXmlText).toMatch(/<w:sectPr\b[\s\S]*?<w:bidi w:val="1"\/>[\s\S]*?<\/w:sectPr>/);
+      expect(documentXmlText).toContain("<w:bidi w:val=\"1\"/>");
+      expect(documentXmlText).toContain("<w:jc w:val=\"right\"/>");
+      expect(documentXmlText).toContain("<w:rtl/>");
+      const hebrewTextParagraphs = [...documentXmlText.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)]
+        .map(([xml]) => xml)
+        .filter((xml) => /<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(xml));
+      expect(hebrewTextParagraphs.length).toBeGreaterThan(0);
+      for (const xml of hebrewTextParagraphs) {
+        expect(xml).toContain("<w:bidi/>");
+        expect(xml).toContain("<w:jc w:val=\"right\"/>");
+        expect(xml).toContain("<w:rtl/>");
+        expect(xml).toContain("w:val=\"he-IL\"");
+        expect(xml).toContain("w:bidi=\"he-IL\"");
+      }
+
+      const stylesXml = execFileSync("unzip", ["-p", filePath, "word/styles.xml"]).toString("utf8");
+      expect(stylesXml).toContain("w:val=\"he-IL\"");
+      expect(stylesXml).toContain("w:bidi=\"he-IL\"");
       expect(readFileSync(filePath).byteLength).toBeGreaterThan(10_000);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });

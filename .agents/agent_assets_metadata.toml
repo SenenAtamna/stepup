@@ -922,3 +922,17 @@ mtime_ms = 1795627056420
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/0e1fc9af-13d0-4880-860b-e840cb3866b0/af6d1a89-0e55-4a67-b1b2-31e0213caf78"
 storage_version_token = "1795627075789085"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "6Z18hlIK81AGxqfeogVpY"
+uri = "file://generated-artifacts/stepup-worksheet-sample-774-rtl.docx"
+type = "word_document"
+title = "דוגמת דף עבודה — תצוגת RTL מתוקנת"
+description = "DOCX סינתטי שנוצר מחדש. נבדקו כיווניות מקטע, פסקאות RTL, יישור לימין, מאפייני he-IL וגרפיקה מוטמעת."
+logical_id = "53d9b06c-1d55-435c-9785-42d7c04057d0"
+content_hash = "sha256:4d707c7c9d95bd97c8f76d4cf80987a75820c1f3df340f0d13601fb88c03ef15"
+size = 94635
+mtime_ms = 1795627927724
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/53d9b06c-1d55-435c-9785-42d7c04057d0/6ac371f7-0197-4335-964d-c17d6fdfb0cc"
+storage_version_token = "1795628026332399"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

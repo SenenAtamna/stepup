@@ -8,6 +8,7 @@ import {
   TextRun,
   convertMillimetersToTwip,
 } from "docx";
+import JSZip from "jszip";
 import { Resvg } from "@resvg/resvg-js";
 import {
   VISUAL_WORKSHEET_CATALOG,
@@ -221,6 +222,7 @@ function paragraph(text: string, options: { bold?: boolean; size?: number; color
       new TextRun({
         text,
         rightToLeft: true,
+        language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
         bold: options.bold,
         size: options.size ?? 24,
         color: options.color,
@@ -307,6 +309,17 @@ export async function createStandaloneWorksheetDocx(
     creator: "STEPUP",
     title: template.title,
     description: "דף עבודה חזותי טיפולי להדפסה",
+    styles: {
+      default: {
+        document: {
+          paragraph: { alignment: AlignmentType.RIGHT },
+          run: {
+            rightToLeft: true,
+            language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
+          },
+        },
+      },
+    },
     sections: [{
       properties: {
         page: {
@@ -322,5 +335,25 @@ export async function createStandaloneWorksheetDocx(
       children,
     }],
   });
-  return Packer.toBuffer(document);
+  const packed = await Packer.toBuffer(document);
+  const archive = await JSZip.loadAsync(packed);
+  const documentXmlFile = archive.file("word/document.xml");
+  if (!documentXmlFile) throw new Error("מבנה מסמך ה-DOCX אינו תקין");
+
+  const documentXml = await documentXmlFile.async("string");
+  let sectionCount = 0;
+  const rtlDocumentXml = documentXml.replace(
+    /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
+    (sectionProperties, attributes: string, content: string) => {
+      sectionCount += 1;
+      if (/<w:bidi(?:\s|\/|>)/.test(content)) return sectionProperties;
+      const documentGridIndex = content.search(/<w:docGrid\b/);
+      const insertionPoint = documentGridIndex === -1 ? content.length : documentGridIndex;
+      return `<w:sectPr${attributes}>${content.slice(0, insertionPoint)}<w:bidi w:val="1"/>${content.slice(insertionPoint)}</w:sectPr>`;
+    },
+  );
+  if (sectionCount === 0) throw new Error("לא נמצאו מאפייני מקטע במסמך ה-DOCX");
+
+  archive.file("word/document.xml", rtlDocumentXml);
+  return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }
