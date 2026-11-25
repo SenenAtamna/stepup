@@ -1001,6 +1001,9 @@ components:
           type: string
           enum: [easy, medium, challenge]
         goalId: { type: ["string", "null"], maxLength: 100 }
+        themeInterest:
+          type: string
+          enum: [vehicles, dinosaurs, animals, nature, music, building]
     StandaloneVisualWorksheetEmailInput:
       type: object
       additionalProperties: false

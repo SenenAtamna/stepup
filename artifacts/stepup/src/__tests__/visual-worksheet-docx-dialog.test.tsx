@@ -87,6 +87,31 @@ describe("standalone worksheet DOCX dialog", () => {
     }));
   });
 
+  it("prefills the approved goal and interest for download without placing them in email", async () => {
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild()}
+        initialGoalId="goal-ot"
+        interestTopic="animals"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("select-visual-worksheet-goal")).toHaveProperty("value", "goal-ot");
+      expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty("value", "cut-paste-shapes");
+    });
+    expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("בעלי חיים");
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
+      childId: "child-safe-id",
+      templateId: "cut-paste-shapes",
+      difficulty: "easy",
+      goalId: "goal-ot",
+      themeInterest: "animals",
+    }));
+  });
+
   it("emails only the generic selected worksheet and confirms success", async () => {
     render(<VisualWorksheetDocxDialog child={makeChild()} profession="ריפוי בעיסוק" />);
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));

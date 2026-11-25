@@ -147,6 +147,13 @@ export function stripWorkedGoalMarker(observations: string): string {
     .trim();
 }
 
+export function formatSessionSummaryForDisplay(observations: string): string {
+  return stripWorkedGoalMarker(observations)
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1")
+    .replace(/\*\*/g, "")
+    .trim();
+}
+
 const STORED_PARENT_SUMMARY_MARKER = "**__STEPUP_PARENT_SUMMARY_V1__:**";
 
 export function readStoredParentSummary(observations: unknown): string {

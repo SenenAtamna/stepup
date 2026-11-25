@@ -30,6 +30,18 @@ export const StandaloneVisualWorksheetDocxInputDifficulty = {
   challenge: 'challenge',
 } as const;
 
+export type StandaloneVisualWorksheetDocxInputThemeInterest = typeof StandaloneVisualWorksheetDocxInputThemeInterest[keyof typeof StandaloneVisualWorksheetDocxInputThemeInterest];
+
+
+export const StandaloneVisualWorksheetDocxInputThemeInterest = {
+  vehicles: 'vehicles',
+  dinosaurs: 'dinosaurs',
+  animals: 'animals',
+  nature: 'nature',
+  music: 'music',
+  building: 'building',
+} as const;
+
 export interface StandaloneVisualWorksheetDocxInput {
   childId: string;
   templateId: StandaloneVisualWorksheetDocxInputTemplateId;
@@ -39,6 +51,7 @@ export interface StandaloneVisualWorksheetDocxInput {
      * @nullable
      */
   goalId?: string | null;
+  themeInterest?: StandaloneVisualWorksheetDocxInputThemeInterest;
 }
 
 export type StandaloneVisualWorksheetEmailInputTemplateId = typeof StandaloneVisualWorksheetEmailInputTemplateId[keyof typeof StandaloneVisualWorksheetEmailInputTemplateId];

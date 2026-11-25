@@ -68,9 +68,9 @@ const SessionProgressChart = React.lazy(() => import('@/components/SessionProgre
 import ClinicalInsights from '@/components/ClinicalInsights';
 import {
   applyGoalProgressUpdates,
+  formatSessionSummaryForDisplay,
   normalizeApprovedGoals,
   parseWorkedGoalIds,
-  stripWorkedGoalMarker,
 } from '@/lib/goal-progress';
 import CollaboratorsDialog from '@/components/CollaboratorsDialog';
 import AIAgentPanel from '@/components/AIAgentPanel';
@@ -88,7 +88,6 @@ import PreparationWorkspace from '@/components/PreparationWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
-import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -462,7 +461,7 @@ const ChildProfile = () => {
   }, [child, quickAction, reports, reportsLoading]);
 
   const handleCopySession = (session: Session) => {
-    navigator.clipboard.writeText(stripWorkedGoalMarker(session.observations));
+    navigator.clipboard.writeText(formatSessionSummaryForDisplay(session.observations));
     setCopiedSessionId(session.id);
     showSuccess("התיעוד הועתק ללוח");
     setTimeout(() => setCopiedSessionId(null), 2000);
@@ -660,9 +659,6 @@ const ChildProfile = () => {
                     </Button>
                   }
                 />
-              </div>
-              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                <VisualWorksheetDocxDialog child={child} profession={therapist?.profession} />
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <EditChildDialog
@@ -920,7 +916,7 @@ const ChildProfile = () => {
                             )}
                           </div>
                         </div>
-                        <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{stripWorkedGoalMarker(s.observations)}</p>
+                        <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{formatSessionSummaryForDisplay(s.observations)}</p>
                         {parseWorkedGoalIds(s.observations).length > 0 && (
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {parseWorkedGoalIds(s.observations).map((goalId) => {

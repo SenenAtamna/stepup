@@ -221,6 +221,7 @@ describe("standalone printable worksheet DOCX", () => {
         templateId: "cut-paste-shapes",
         difficulty: "easy",
         goalId: "approved-goal-1",
+        themeInterest: "dinosaurs",
       }),
     });
     const buffer = Buffer.from(await response.arrayBuffer());
@@ -231,6 +232,9 @@ describe("standalone printable worksheet DOCX", () => {
     expect(response.headers.get("content-disposition")).toContain("attachment");
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(buffer.byteLength).toBeGreaterThan(10_000);
+    const archive = await JSZip.loadAsync(buffer);
+    const documentXml = await archive.file("word/document.xml")?.async("string");
+    expect(documentXml).toContain("אפשר לשלב בתרגול נושא עניין: דינוזאורים");
     expect(fixtures.selections).toContain("children:id, age, yearly_goals");
     expect(fixtures.selections).not.toContain("children:name, age, yearly_goals");
     expect(fixtures.writes).toBe(0);

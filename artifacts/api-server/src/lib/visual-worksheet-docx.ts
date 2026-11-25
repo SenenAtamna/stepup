@@ -26,6 +26,7 @@ export type StandaloneWorksheetDocxData = {
   worksheet: SafeVisualWorksheet;
   goalDescription?: string;
   professionLabel?: string;
+  interestLabel?: string;
   demonstration?: boolean;
   demonstrationPrompts?: string[];
 };
@@ -244,6 +245,11 @@ export async function createStandaloneWorksheetDocx(
   }).render().asPng();
   const profession = data.professionLabel?.trim().slice(0, 80);
   const goalDescription = data.goalDescription?.trim().slice(0, 300);
+  const interestLabel = data.interestLabel
+    ?.replace(/[\u0000-\u001F\u007F]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 40);
   const demonstrationPrompts = data.demonstration
     ? (data.demonstrationPrompts || [])
       .slice(0, 8)
@@ -264,6 +270,12 @@ export async function createStandaloneWorksheetDocx(
   children.push(paragraph(template.instructions, { size: 24 }));
   if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
   if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
+  if (interestLabel) {
+    children.push(paragraph(`אפשר לשלב בתרגול נושא עניין: ${interestLabel}`, {
+      size: 20,
+      color: "475569",
+    }));
+  }
   if (demonstrationPrompts.length) {
     children.push(paragraph("אתגר שפתי סינתטי לדוגמה", { bold: true, size: 22, color: "17345C" }));
     for (const prompt of demonstrationPrompts) {

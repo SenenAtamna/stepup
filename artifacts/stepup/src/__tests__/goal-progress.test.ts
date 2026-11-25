@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyGoalProgressUpdates,
+  formatSessionSummaryForDisplay,
   formatGoalProgressLines,
   mergeGoalProgressIntoTrackingGoals,
   normalizeApprovedGoals,
@@ -56,6 +57,14 @@ describe("goal progress contract", () => {
     const revised = withStoredParentSummary(observations, "נוסח מעודכן להורים");
     expect(readStoredParentSummary(revised)).toBe("נוסח מעודכן להורים");
     expect(revised.match(/STEPUP_PARENT_SUMMARY_V1/g)).toHaveLength(1);
+  });
+
+  it("renders session summary labels without raw markdown markers", () => {
+    const display = formatSessionSummaryForDisplay(
+      "**מה הצליח היום:** השלים את הפעילות\n**מטרות שנעבדו:** goal-1\n**הצעד הבא:** לתרגל שוב",
+    );
+    expect(display).toBe("מה הצליח היום: השלים את הפעילות\nהצעד הבא: לתרגל שוב");
+    expect(display).not.toContain("**");
   });
 
   it("updates only approved goal records", () => {

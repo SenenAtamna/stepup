@@ -6,7 +6,9 @@ import {
   DIFFICULTY_LABELS,
   VISUAL_WORKSHEET_TEMPLATES,
   type VisualActivityType,
+  type WorksheetInterestId,
   type WorksheetDifficulty,
+  WORKSHEET_INTEREST_LABELS,
 } from "@/lib/visual-worksheets";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { Button } from "@/components/ui/button";
@@ -33,11 +35,15 @@ function templateFitsAge(age: number, ageRange: string): boolean {
 interface VisualWorksheetDocxDialogProps {
   child: Child;
   profession?: string;
+  initialGoalId?: string;
+  interestTopic?: WorksheetInterestId;
 }
 
 export function VisualWorksheetDocxDialog({
   child,
   profession,
+  initialGoalId,
+  interestTopic,
 }: VisualWorksheetDocxDialogProps) {
   const templates = useMemo(
     () => VISUAL_WORKSHEET_TEMPLATES.filter((template) => templateFitsAge(child.age, template.ageRange)),
@@ -53,10 +59,22 @@ export function VisualWorksheetDocxDialog({
     }),
     [child.yearlyGoals],
   );
+  const [goalId, setGoalId] = useState(initialGoalId || "");
+  const selectedGoal = activeGoals.find((goal) => goal.id === goalId);
+  const initiallySelectedGoal = activeGoals.find((goal) => goal.id === initialGoalId);
+  const preferredTemplateId = useMemo(() => {
+    const goalText = `${initiallySelectedGoal?.description || ""} ${profession || ""}`.toLocaleLowerCase();
+    if (/(אחיזת|עיפרון|כתיב|גרפו|עקיבה|קו)/.test(goalText)) return "tracing-curves";
+    if (/(גזיר|מספריים|מוטוריקה עדינה|תכנון מוטורי|אצבעות)/.test(goalText)) return "cut-paste-shapes";
+    if (/(מיון|התאמ|קטגור|סריקה חזותית)/.test(goalText)) return "matching-shapes";
+    if (interestTopic === "animals" || interestTopic === "nature" || interestTopic === "dinosaurs") return "maze-garden";
+    if (interestTopic === "building") return "cut-paste-pattern";
+    if (interestTopic === "vehicles") return "matching-objects";
+    return "";
+  }, [initialGoalId, initiallySelectedGoal?.description, interestTopic, profession]);
   const [open, setOpen] = useState(false);
   const [templateId, setTemplateId] = useState("");
   const [difficulty, setDifficulty] = useState<WorksheetDifficulty>("easy");
-  const [goalId, setGoalId] = useState("");
   const [isDownloading, setIsDownloading] = useState(false);
   const [isEmailing, setIsEmailing] = useState(false);
   const [downloadError, setDownloadError] = useState("");
@@ -64,10 +82,18 @@ export function VisualWorksheetDocxDialog({
   const [emailSent, setEmailSent] = useState(false);
 
   useEffect(() => {
-    const initialTemplate = templates[0];
+    const initialTemplate =
+      templates.find((template) => template.templateId === preferredTemplateId) ||
+      templates[0];
     setTemplateId(initialTemplate?.templateId || "");
     setDifficulty(initialTemplate?.difficulty || "easy");
-  }, [templates]);
+  }, [preferredTemplateId, templates]);
+
+  useEffect(() => {
+    setGoalId(initialGoalId && activeGoals.some((goal) => goal.id === initialGoalId)
+      ? initialGoalId
+      : "");
+  }, [activeGoals, initialGoalId]);
 
   const selectedTemplate = templates.find((template) => template.templateId === templateId);
   const preview = selectedTemplate ? {
@@ -89,6 +115,7 @@ export function VisualWorksheetDocxDialog({
         templateId: selectedTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
         difficulty,
         goalId: goalId || null,
+        ...(interestTopic ? { themeInterest: interestTopic } : {}),
       });
       showSuccess("קובץ ה-Word ירד למכשיר");
       setOpen(false);
@@ -149,7 +176,7 @@ export function VisualWorksheetDocxDialog({
         <DialogHeader className="text-right">
           <DialogTitle>יצירת דף עבודה להדפסה</DialogTitle>
           <DialogDescription>
-            בוחרים פעילות ורמת קושי ומורידים קובץ Word. אפשר לקשר מטרה פעילה מהתיק, אך אין צורך להכין או לשמור מפגש.
+            בוחרים פעילות ורמת קושי ומורידים קובץ Word. אפשר לקשר מטרה פעילה ולשלב תחום עניין, בלי להכין או לשמור מפגש.
           </DialogDescription>
         </DialogHeader>
 
@@ -217,6 +244,13 @@ export function VisualWorksheetDocxDialog({
             מקצוע המטפל/ת: {profession}
           </p>
         )}
+        {(selectedGoal || interestTopic) && (
+          <div className="rounded-md border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950" data-testid="worksheet-tailoring-context">
+            {selectedGoal && <p><strong>המטרה שנבחרה:</strong> {selectedGoal.description}</p>}
+            {interestTopic && <p className={selectedGoal ? "mt-1" : ""}><strong>תחום עניין לשילוב:</strong> {WORKSHEET_INTEREST_LABELS[interestTopic]}</p>}
+            <p className="mt-1 text-xs text-slate-600">המטרה מסייעת בבחירת תבנית; תחום העניין יופיע כהצעה בקובץ להורדה ואינו משנה את האיור. המייל נשאר כללי ואינו כולל מידע מהתיק.</p>
+          </div>
+        )}
 
         {selectedTemplate && preview ? (
           <section className="space-y-2" aria-label="תצוגה מקדימה של דף העבודה">
@@ -242,7 +276,7 @@ export function VisualWorksheetDocxDialog({
         )}
 
         <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
-          שליחה למייל כוללת את דף העבודה הכללי בלבד — ללא שם הילד/ה, מטרה מהתיק או פרטים קליניים.
+          שליחה למייל כוללת את דף העבודה הכללי בלבד — ללא שם הילד/ה, מטרה מהתיק או תחום עניין.
         </p>
 
         {emailError && (

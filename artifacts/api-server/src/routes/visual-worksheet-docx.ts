@@ -12,6 +12,7 @@ import {
   createStandaloneWorksheetDocx,
 } from "../lib/visual-worksheet-docx";
 import {
+  FALLBACK_THEME_INTERESTS,
   VISUAL_WORKSHEET_CATALOG,
   type SafeVisualWorksheet,
 } from "../lib/visual-worksheets";
@@ -157,10 +158,14 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       difficulty: parsed.data.difficulty,
       ageRange: template.ageRange,
     };
+    const interestLabel = parsed.data.themeInterest
+      ? FALLBACK_THEME_INTERESTS[parsed.data.themeInterest as keyof typeof FALLBACK_THEME_INTERESTS]
+      : undefined;
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
       goalDescription,
       professionLabel: safeLabel(profile?.profession),
+      interestLabel,
     });
 
     const filename = `דף-עבודה-${parsed.data.templateId}.docx`;

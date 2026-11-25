@@ -16,12 +16,14 @@ import {
   DIFFICULTY_LABELS,
   isVisualWorksheetData,
   VISUAL_WORKSHEET_TEMPLATES,
+  WORKSHEET_INTEREST_LABELS,
   worksheetFromTemplate,
   type VisualActivityType,
   type VisualWorksheetData,
   type WorksheetDifficulty,
 } from "@/lib/visual-worksheets";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
+import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 interface PreparationWorkspaceProps {
@@ -208,6 +210,8 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     null;
   const currentPrimaryActivity = current?.activities?.[0];
   const currentLinkedGoal = current?.goal_links?.[0];
+  const selectedWorksheetGoalId = activeTargetGoalId || currentLinkedGoal?.id || "";
+  const selectedWorksheetGoal = eligibleGoals.find((goal) => goal.id === selectedWorksheetGoalId);
   const currentVisualValue = current?.worksheet?.visual;
   const currentVisual = isVisualWorksheetData(currentVisualValue)
     ? currentVisualValue
@@ -433,6 +437,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   };
 
   return (
+    <>
     <Card className="min-w-0 border-none shadow-sm" dir="rtl">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center gap-2 text-lg">
@@ -543,15 +548,19 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               <p className="mb-1.5 text-xs font-semibold text-slate-700">
                 רמת התיווך המבוקשת
               </p>
-              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                 {SCAFFOLDING_OPTIONS.map((level) => (
                   <Button
                     key={level.id}
                     type="button"
-                    variant={difficultyScaffoldingLevel === level.id ? "secondary" : "outline"}
+                    variant={difficultyScaffoldingLevel === level.id ? "default" : "outline"}
                     aria-pressed={difficultyScaffoldingLevel === level.id}
                     data-testid={`chip-preparation-support-${level.id}`}
-                    className="min-h-10 whitespace-normal text-xs"
+                    className={`h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-xs font-semibold leading-5 ${
+                      difficultyScaffoldingLevel === level.id
+                        ? "ring-2 ring-primary/20 shadow-sm"
+                        : "hover:border-primary/50"
+                    }`}
                     onClick={() => setDifficultyScaffoldingLevel(level.id)}
                   >
                     {level.label}
@@ -652,7 +661,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
         {isLoading ? (
           <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-400"><Loader2 className="w-4 h-4 animate-spin" /> טוען הכנות...</div>
         ) : error ? (
-          <div className="rounded-2xl border border-dashed border-red-200 bg-red-50 p-5 text-center text-sm text-red-700">
+          <div data-testid="text-preparations-load-error" className="rounded-2xl border border-dashed border-red-200 bg-red-50 p-5 text-center text-sm text-red-700">
             לא ניתן לטעון את היסטוריית ההכנות.
             <Button variant="outline" size="sm" className="mr-2" onClick={() => refetch()}>נסה שוב</Button>
           </div>
@@ -1007,5 +1016,44 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
         )}
       </CardContent>
     </Card>
+    <Card
+      className="min-w-0 border border-indigo-200 bg-gradient-to-br from-white to-indigo-50/60 shadow-sm"
+      dir="rtl"
+      data-testid="standalone-worksheet-section"
+    >
+      <CardHeader className="pb-3">
+        <CardTitle className="flex items-center gap-2 text-lg text-indigo-950">
+          <Printer className="h-5 w-5 text-indigo-700" />
+          דף עבודה להדפסה
+        </CardTitle>
+        <p className="text-sm leading-6 text-slate-600">
+          אזור עצמאי: אפשר לבחור תבנית, לקשר מטרה ותחום עניין, להוריד DOCX או לשלוח עותק כללי למייל המאומת — גם אם הכנת המפגש לא נוצרה.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="flex flex-wrap gap-2 text-xs">
+          {selectedWorksheetGoal && (
+            <span className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-sky-900" data-testid="worksheet-selected-goal">
+              מטרה: {selectedWorksheetGoal.description}
+            </span>
+          )}
+          {quickThemeInterest && (
+            <span className="rounded-full border border-indigo-200 bg-white px-3 py-1.5 text-indigo-900" data-testid="worksheet-selected-interest">
+              עניין: {WORKSHEET_INTEREST_LABELS[quickThemeInterest]}
+            </span>
+          )}
+          {!selectedWorksheetGoal && !quickThemeInterest && (
+            <span className="text-slate-500">לא נבחרו כרגע מטרה או תחום עניין — אפשר לבחור אותם בחלון דף העבודה.</span>
+          )}
+        </div>
+        <VisualWorksheetDocxDialog
+          child={child}
+          profession={profession}
+          initialGoalId={selectedWorksheetGoalId}
+          interestTopic={quickThemeInterest || undefined}
+        />
+      </CardContent>
+    </Card>
+    </>
   );
 }

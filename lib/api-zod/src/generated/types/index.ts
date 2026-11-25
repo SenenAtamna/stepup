@@ -125,6 +125,7 @@ export * from './sessionPreparationTemplateFallbackResponse';
 export * from './standaloneVisualWorksheetDocxInput';
 export * from './standaloneVisualWorksheetDocxInputDifficulty';
 export * from './standaloneVisualWorksheetDocxInputTemplateId';
+export * from './standaloneVisualWorksheetDocxInputThemeInterest';
 export * from './standaloneVisualWorksheetEmailInput';
 export * from './standaloneVisualWorksheetEmailInputDifficulty';
 export * from './standaloneVisualWorksheetEmailInputTemplateId';

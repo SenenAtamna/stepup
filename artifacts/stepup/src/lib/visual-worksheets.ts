@@ -144,6 +144,17 @@ export const DIFFICULTY_LABELS: Record<WorksheetDifficulty, string> = {
   challenge: "מאתגר",
 };
 
+export const WORKSHEET_INTEREST_LABELS = {
+  vehicles: "כלי רכב",
+  dinosaurs: "דינוזאורים",
+  animals: "בעלי חיים",
+  nature: "טבע",
+  music: "מוזיקה",
+  building: "בנייה",
+} as const;
+
+export type WorksheetInterestId = keyof typeof WORKSHEET_INTEREST_LABELS;
+
 export function isVisualWorksheetData(value: unknown): value is VisualWorksheetData {
   if (!value || typeof value !== "object") return false;
   const data = value as Record<string, unknown>;

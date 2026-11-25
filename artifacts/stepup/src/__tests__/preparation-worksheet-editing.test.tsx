@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   })),
   refetch: vi.fn(),
   navigate: vi.fn(),
+  preparationLoadError: false,
   preparation: {
     id: "prep-1",
     therapist_id: "therapist-1",
@@ -36,9 +37,9 @@ vi.mock("@/lib/session-preparations", () => ({
 
 vi.mock("@/hooks/use-session-preparations", () => ({
   useSessionPreparations: () => ({
-    preparations: [mocks.preparation],
+    preparations: mocks.preparationLoadError ? [] : [mocks.preparation],
     isLoading: false,
-    error: null,
+    error: mocks.preparationLoadError ? new Error("session preparation unavailable") : null,
     refetch: mocks.refetch,
     update: mocks.update,
     createTemplateFallback: mocks.createTemplateFallback,
@@ -53,6 +54,7 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.generate.mockResolvedValue({ data: {}, error: null });
+  mocks.preparationLoadError = false;
   mocks.preparation = {
     id: "prep-1",
     therapist_id: "therapist-1",
@@ -133,6 +135,50 @@ describe("worksheet selection and editing", () => {
       quickThemeInterest: "dinosaurs",
       difficultyScaffoldingLevel: "full_support",
     })));
+  });
+
+  it("keeps a distinct worksheet flow available when session preparation cannot load", async () => {
+    mocks.preparationLoadError = true;
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "שם מלא שלא יישלח",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{
+        id: "fine-motor-goal",
+        description: "ישפר אחיזת עיפרון ותיאום עין־יד",
+        status: "in_progress",
+      }],
+    } as any} profession="ריפוי בעיסוק" />);
+
+    expect(screen.getByTestId("standalone-worksheet-section")).toBeTruthy();
+    expect(screen.getByTestId("text-preparations-load-error")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
+    expect(screen.getByTestId("worksheet-selected-interest").textContent).toContain("דינוזאורים");
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("select-visual-worksheet-goal")).toHaveProperty("value", "fine-motor-goal");
+      expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty("value", "tracing-curves");
+    });
+    expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("אחיזת עיפרון");
+    expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("דינוזאורים");
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+
+  it("keeps the three mediation buttons equally tappable with one explicit active state", () => {
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", age: 5, schedule: null } as any} />);
+    const full = screen.getByTestId("chip-preparation-support-full_support");
+    const partial = screen.getByTestId("chip-preparation-support-partial_support");
+    const independent = screen.getByTestId("chip-preparation-support-mostly_independent");
+
+    expect(full.className).toContain("min-h-11");
+    expect(partial.className).toContain("min-h-11");
+    expect(independent.className).toContain("min-h-11");
+    expect(partial.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(full);
+    expect(full.getAttribute("aria-pressed")).toBe("true");
+    expect(partial.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("keeps profession-matched approved goals first and labels goals from another profession", () => {

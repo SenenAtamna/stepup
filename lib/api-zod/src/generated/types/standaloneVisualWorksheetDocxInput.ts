@@ -7,6 +7,7 @@
  */
 import type { StandaloneVisualWorksheetDocxInputDifficulty } from './standaloneVisualWorksheetDocxInputDifficulty';
 import type { StandaloneVisualWorksheetDocxInputTemplateId } from './standaloneVisualWorksheetDocxInputTemplateId';
+import type { StandaloneVisualWorksheetDocxInputThemeInterest } from './standaloneVisualWorksheetDocxInputThemeInterest';
 
 export interface StandaloneVisualWorksheetDocxInput {
   childId: string;
@@ -17,4 +18,5 @@ export interface StandaloneVisualWorksheetDocxInput {
      * @nullable
      */
   goalId?: string | null;
+  themeInterest?: StandaloneVisualWorksheetDocxInputThemeInterest;
 }
