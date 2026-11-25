@@ -280,6 +280,9 @@ describe("worksheet selection and editing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const fallbackButton = await screen.findByTestId("button-use-fallback-template-coloring-garden");
+    expect(screen.getByTestId("preparation-recovery-panel").textContent).toContain(
+      "אפשר לבחור תבנית מוכנה, לקשר אותה למטרה המאושרת שנבחרה",
+    );
     expect(screen.getByTestId("ai-transparency-disclaimer").textContent).toBe(
       "התוכן המופק באמצעות כלי ה-AI של STEPUP נועד לשמש ככלי עזר מקצועי בלבד ואינו מחליף שיקול דעת פדגוגי או טיפולי של איש המקצוע. האחריות לבדיקת התוכן ואישורו הסופי חלה על המשתמש. הנתונים מעובדים לצורך הפקת המסמך בלבד ואינם משמשים לאימון מודלי בינה מלאכותית ציבוריים.",
     );
@@ -291,5 +294,25 @@ describe("worksheet selection and editing", () => {
       targetGoalId: "goal-1",
       scaffoldingLevel: "partial_support",
     })));
+  });
+
+  it("explains when no curated fallback template fits the child's recorded age", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: new Error("לא התקבלה פעילות מאושרת"),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 12,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    const panel = await screen.findByTestId("preparation-recovery-panel");
+    expect(panel.textContent).toContain("לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק");
+    expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
+    expect(mocks.createTemplateFallback).not.toHaveBeenCalled();
   });
 });

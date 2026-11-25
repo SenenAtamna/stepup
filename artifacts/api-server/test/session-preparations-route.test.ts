@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { CreateSessionPreparationTemplateFallbackBody } from "@workspace/api-zod";
 import { SQL_SETUP_SCRIPT } from "../../stepup/src/utils/sql-templates";
 import { publicPreparation } from "../src/routes/session-preparations";
+import { buildTemplatePreparationFallback } from "../src/lib/visual-worksheets";
 
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
 const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
@@ -187,6 +188,31 @@ describe("session preparation route safeguards", () => {
       scaffoldingLevel: "partial_support",
     }).success).toBe(false);
   });
+
+  it("builds a labeled curated fallback linked to the selected goal and enforces template age", () => {
+    const fallback = buildTemplatePreparationFallback({
+      templateId: "matching-shapes",
+      childAge: 5,
+      approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות" },
+      scaffoldingLevel: "partial_support",
+    });
+
+    expect(fallback?.goal_links).toEqual([
+      { id: "goal-approved", description: "ישפר התאמת צורות" },
+    ]);
+    expect(fallback?.worksheet.visual).toEqual(
+      expect.objectContaining({ approvedGoalId: "goal-approved" }),
+    );
+    expect(fallback?._metadata).toEqual(
+      expect.objectContaining({ templateId: "matching-shapes" }),
+    );
+    expect(buildTemplatePreparationFallback({
+      templateId: "matching-shapes",
+      childAge: 11,
+      approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות" },
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+  });
 });
 
 
@@ -201,6 +227,7 @@ describeIf("session preparation history (live integration)", () => {
   let unrelatedChildId = "";
   let firstPreparationId = "";
   let secondPreparationId = "";
+  let fallbackPreparationId = "";
   let unrelatedPreparationId = "";
   let server: Server | null = null;
   let apiBase = "";
@@ -323,7 +350,12 @@ describeIf("session preparation history (live integration)", () => {
 
   afterAll(async () => {
     if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
-    for (const id of [firstPreparationId, secondPreparationId, unrelatedPreparationId]) {
+    for (const id of [
+      firstPreparationId,
+      secondPreparationId,
+      fallbackPreparationId,
+      unrelatedPreparationId,
+    ]) {
       if (id) await deleteRows("session_preparations", `id=eq.${id}`);
     }
     if (childId || unrelatedChildId) {
@@ -353,6 +385,64 @@ describeIf("session preparation history (live integration)", () => {
       expect.arrayContaining([firstPreparationId, secondPreparationId]),
     );
     expect(json.preparations.every((row: any) => row.session_date === "2026-09-03")).toBe(true);
+  });
+
+  it("saves an age-matched StepUp fallback with its approved goal and source label", async () => {
+    const { response, json } = await callRoute(
+      "/session-preparations/template-fallback",
+      owner,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          childId,
+          sessionDate: "2026-09-04",
+          templateId: "cut-paste-pattern",
+          targetGoalId: "goal-1",
+          scaffoldingLevel: "partial_support",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(201);
+    expect(json.preparation).toMatchObject({
+      status: "ready",
+      goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      generation_metadata: {
+        used_fallback: true,
+        fallback_source: "stepup_visual_worksheet_library",
+        templateId: "cut-paste-pattern",
+      },
+      worksheet: {
+        visual: { approvedGoalId: "goal-1" },
+      },
+    });
+    fallbackPreparationId = json.preparation.id;
+
+    const history = await callRoute(
+      `/session-preparations?childId=${childId}`,
+      owner,
+    );
+    expect(history.json.preparations.map((item: any) => item.id)).toContain(
+      fallbackPreparationId,
+    );
+
+    const mismatchedAge = await callRoute(
+      "/session-preparations/template-fallback",
+      owner,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          childId,
+          sessionDate: "2026-09-05",
+          templateId: "matching-shapes",
+          targetGoalId: "goal-1",
+          scaffoldingLevel: "partial_support",
+        }),
+      },
+    );
+    expect(mismatchedAge.response.status).toBe(422);
   });
 
   it("keeps a legacy collaborator out of session preparations", async () => {

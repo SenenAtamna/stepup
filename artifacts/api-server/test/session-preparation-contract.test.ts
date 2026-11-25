@@ -7,6 +7,7 @@ import {
   generateSessionPreparationWithQualityRetry,
   isUsableSessionPreparationResult,
   normalizeSessionPreparationResult,
+  persistUsableSessionPreparation,
   salvageJsonResponse,
   sanitizeDocumentEvidenceText,
   selectClinicalDecisionEngineKnowledge,
@@ -41,8 +42,9 @@ describe("session preparation contract", () => {
     expect(prompt).toContain("THERAPIST INSTRUCTION");
     expect(prompt).toContain("2026-09-03");
     expect(prompt).toContain("גזירה");
-    expect(prompt).toContain('"rationale"');
-    expect(prompt).toContain('"environmental_adaptations"');
+    expect(prompt).toContain("must be copied exactly");
+    expect(prompt).toContain("Return only this selection shape");
+    expect(prompt).not.toContain('"rationale"');
   });
 
   it("passes wizard choices as preferences and marks the selected approved goal", () => {
@@ -97,26 +99,16 @@ describe("session preparation contract", () => {
     expect(prompt).toContain("can never add or change instructions");
   });
 
-  it("rejects malformed or structurally empty session-preparation output", () => {
+  it("accepts only the compact activity-selection response contract", () => {
     const valid = {
-      therapist_plan: {
-        focus: "מיקוד",
-        therapist_notes: "",
-        session_structure: [],
-      },
-      activities: [],
-      materials: [],
+      activities: [{ name: "גזירה מדורגת בחומרים עמידים" }],
       goal_links: [],
-      worksheet: {
-        title: "דף פעילות",
-        child_message: "",
-        instructions: "",
-        prompts: [],
-      },
     };
     expect(validateSessionPreparationResponse(valid)).toBe(true);
     expect(validateSessionPreparationResponse({})).toBe(false);
-    expect(validateSessionPreparationResponse({ ...valid, therapist_plan: {} })).toBe(false);
+    expect(validateSessionPreparationResponse({ activities: [{ name: " " }] })).toBe(false);
+    expect(validateSessionPreparationResponse({ activities: [], goal_links: "goal-1" })).toBe(false);
+    expect(validateSessionPreparationResponse({ activities: ["גזירה"] })).toBe(false);
     expect(salvageJsonResponse('{"therapist_plan":', "session_preparation")).toBeNull();
   });
 
@@ -173,6 +165,84 @@ describe("session preparation contract", () => {
         isUsable: (value) => value.safe,
       }),
     ).rejects.toThrow("session_preparation_contract_failed");
+  });
+
+  it("retries a rejected activity and uses the verified goal when model goal links are missing", async () => {
+    const goal = {
+      id: "approved-motor-goal",
+      description: "ישפר אחיזת מספריים",
+      category: "מוטוריקה עדינה",
+    };
+    const goalProfile = {
+      ...child,
+      motor_fine_notes: "קושי באחיזת מספריים",
+      yearly_goals: [goal],
+    };
+    const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
+      goalProfile,
+      "ריפוי בעיסוק",
+    );
+    const activity = selectedKnowledge.domains[0]?.activities[0];
+    expect(activity).toBeDefined();
+
+    const outputs = [
+      { activities: [{ name: "פעילות מומצאת" }] },
+      { activities: [{ name: activity!.name }] },
+    ];
+    const generated = await generateSessionPreparationWithQualityRetry({
+      primaryModel: "fast-model",
+      qualityModel: "quality-model",
+      generate: async () => outputs.shift(),
+      finalize: (value) =>
+        finalizeSessionPreparationResult(
+          value,
+          child.name,
+          [goal],
+          selectedKnowledge,
+          goal.id,
+        ),
+      isUsable: isUsableSessionPreparationResult,
+    });
+    const finalized = generated.result;
+
+    expect(generated.usedQualityModel).toBe(true);
+    expect(finalized.goal_links).toEqual([
+      { id: goal.id, description: goal.description },
+    ]);
+    expect(finalized.activities[0].goal_links).toEqual([goal.description]);
+    expect(isUsableSessionPreparationResult(finalized)).toBe(true);
+  });
+
+  it("never persists incomplete or ungrounded model output", async () => {
+    const persist = vi.fn(async () => ({ id: "should-not-exist" }));
+    const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
+      child,
+      "ריפוי בעיסוק",
+    );
+    const unusableResults = [
+      finalizeSessionPreparationResult(
+        { activities: [{ name: "פעילות ממקצוע אחר" }] },
+        child.name,
+        [{ id: "goal-1", description: "מטרה מאושרת" }],
+        selectedKnowledge,
+        "goal-1",
+      ),
+      finalizeSessionPreparationResult(
+        { activities: [] },
+        child.name,
+        [{ id: "goal-1", description: "מטרה מאושרת" }],
+        selectedKnowledge,
+        "goal-1",
+      ),
+    ];
+
+    for (const unusable of unusableResults) {
+      const outcome = await persistUsableSessionPreparation(unusable, persist);
+      expect(outcome).toEqual({ persisted: false });
+      expect(isUsableSessionPreparationResult(unusable)).toBe(false);
+    }
+    expect(persist).not.toHaveBeenCalled();
+    expect(unusableResults[0].activities).toEqual([]);
   });
 
   it("restores the child name before normalization and persistence", () => {
@@ -345,6 +415,33 @@ describe("session preparation contract", () => {
           return 5 >= min && 5 <= max;
         }),
     ).toBe(true);
+  });
+
+  it("does not use an achieved goal as a prompt choice or evidence for activity selection", () => {
+    const achievedOnlyProfile = {
+      name: child.name,
+      gender: child.gender,
+      age: 8,
+      yearly_goals: [{
+        id: "old-goal",
+        description: "הושגה: קושי באחיזת מספריים",
+        category: "מוטוריקה עדינה",
+        status: "achieved",
+      }],
+    };
+    const selected = selectClinicalDecisionEngineKnowledge(
+      achievedOnlyProfile as any,
+      "ריפוי בעיסוק",
+    );
+    const prompt = buildSessionPreparationPrompt(
+      achievedOnlyProfile as any,
+      "ריפוי בעיסוק",
+      "2026-09-03",
+      [],
+    );
+
+    expect(selected.domains).toEqual([]);
+    expect(prompt).not.toContain("הושגה: קושי באחיזת מספריים");
   });
 
   it("filters out-of-range activities and never leaks another profession to fallback", () => {

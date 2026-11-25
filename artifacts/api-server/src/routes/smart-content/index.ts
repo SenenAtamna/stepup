@@ -29,6 +29,7 @@ import {
   ensureIepGoalTimelines,
   finalizeSessionPreparationResult,
   isUsableSessionPreparationResult,
+  persistUsableSessionPreparation,
   selectClinicalDecisionEngineKnowledge,
   normalizeGoalRecommendations,
   getGoalRecommendationFitReason,
@@ -488,6 +489,7 @@ async function executeSmartContent(
     let usedFallback = false;
     let requestedSessionId: string | null = null;
     let selectedPreparationGoal: { id: string; description: string } | null = null;
+    let sessionPreparationKnowledge: any = null;
     let briefingFallback: { greeting: string; insight: string } | null = null;
 
     // Map internal type to database type constraint
@@ -1270,7 +1272,7 @@ async function executeSmartContent(
                 : undefined,
           },
         );
-        const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
+        sessionPreparationKnowledge = selectClinicalDecisionEngineKnowledge(
           childProfile,
           therapistProfession,
           parentSessions,
@@ -1298,7 +1300,8 @@ async function executeSmartContent(
               value,
               childData?.name,
               approved,
-              selectedKnowledge,
+              sessionPreparationKnowledge,
+              selectedPreparationGoal?.id,
             ),
           isUsable: isUsableSessionPreparationResult,
         });
@@ -1384,9 +1387,21 @@ async function executeSmartContent(
         return { status: 400, payload: { error: "Unknown type" } };
       }
     } catch (aiError: any) {
-      console.error(
-        `[generate-smart-content] AI call failed: ${aiError.message}`,
-      );
+      if (normalizedType === "session_preparation") {
+        logger.warn(
+          {
+            failure:
+              aiError?.message === "session_preparation_contract_failed"
+                ? "safety_contract_rejected"
+                : "provider_or_parse_failure",
+          },
+          "Session preparation generation did not produce usable content",
+        );
+      } else {
+        console.error(
+          `[generate-smart-content] AI call failed: ${aiError.message}`,
+        );
+      }
       const fallbackName = childData?.name || "מטופל";
       if (normalizedType === "parent_snapshot") {
         result = restorePatientName(
@@ -1402,14 +1417,18 @@ async function executeSmartContent(
         };
         reportTitle = "סיכום יומי";
         usedFallback = true;
+      } else if (normalizedType === "session_preparation") {
+        // Never turn a provider/contract failure into a ready AI preparation.
+        // The later safety gate returns a recovery message without persistence.
+        result = { activities: [], goal_links: [] };
       } else {
-          result = buildFallbackResponse(
-            normalizedType,
-            fallbackName,
-            childData,
-            therapistProfession,
-            parentSessions,
-          );
+        result = buildFallbackResponse(
+          normalizedType,
+          fallbackName,
+          childData,
+          therapistProfession,
+          parentSessions,
+        );
         reportTitle = result.title || "דוח חלופי";
         usedFallback = true;
       }
@@ -1432,65 +1451,91 @@ async function executeSmartContent(
     if (normalizedType === "session_preparation") {
       const approved = Array.isArray(childData?.yearly_goals)
         ? childData.yearly_goals
-            .map((goal: any) => ({ id: goal?.id, description: goal?.description || goal }))
-            .filter((goal: any) => typeof goal.description === "string" && goal.description.trim())
+            .map((goal: any) => ({
+              id: goal?.id,
+              description: goal?.description || goal,
+              status: goal?.status,
+            }))
+            .filter(
+              (goal: any) =>
+                typeof goal.description === "string" &&
+                goal.description.trim() &&
+                goal.status !== "achieved",
+            )
         : [];
-      const preparation = finalizeSessionPreparationResult(
-        result,
-        childData?.name,
-        selectedPreparationGoal ? [selectedPreparationGoal] : approved,
+      const selectedKnowledge =
+        sessionPreparationKnowledge ||
         selectClinicalDecisionEngineKnowledge(
           childData,
           therapistProfession,
           parentSessions,
-        ),
+        );
+      const preparation = finalizeSessionPreparationResult(
+        result,
+        childData?.name,
+        selectedPreparationGoal ? [selectedPreparationGoal] : approved,
+        selectedKnowledge,
+        selectedPreparationGoal?.id,
       );
-      if (!isUsableSessionPreparationResult(preparation)) {
+      const persistence = await persistUsableSessionPreparation(
+        preparation,
+        async () => {
+          const preparationId = randomUUID();
+          const row = {
+            id: preparationId,
+            therapist_id: user.id,
+            child_id: childId,
+            session_id: requestedSessionId,
+            session_date: sessionDate,
+            status: "ready",
+            therapist_instruction:
+              typeof therapistInstruction === "string"
+                ? therapistInstruction.trim()
+                : typeof therapistNotes === "string"
+                  ? therapistNotes.trim()
+                  : "",
+            therapist_plan: preparation.therapist_plan,
+            activities: preparation.activities,
+            materials: preparation.materials,
+            goal_links: preparation.goal_links,
+            worksheet: preparation.worksheet,
+            generation_metadata: {
+              model: config.model,
+              used_fallback: usedFallback,
+              automatic: automatic === true,
+              selected_goal_id: selectedPreparationGoal?.id || null,
+              quick_theme_interest:
+                typeof quickThemeInterest === "string" ? quickThemeInterest : null,
+              difficulty_scaffolding_level:
+                typeof difficultyScaffoldingLevel === "string"
+                  ? difficultyScaffoldingLevel
+                  : null,
+              generated_at: new Date().toISOString(),
+            },
+          };
+          const { error: insertError } = await supabaseClient
+            .from("session_preparations")
+            .insert([row]);
+          return { preparationId, row, insertError };
+        },
+      );
+      if (!persistence.persisted) {
+        const hasSupportedActivities = selectedKnowledge.domains.some(
+          (domain: any) => domain.activities.length > 0,
+        );
         return {
           status: 503,
           payload: {
             success: false,
-            error:
-              "לא הצלחנו ליצור כרגע הכנה שעומדת בבדיקות הבטיחות. אפשר לנסות שוב, לוודא שקיימת מטרה מאושרת ומתאימה למקצוע, או להכין את המפגש ידנית.",
+            error: hasSupportedActivities
+              ? "לא התקבלה פעילות מדויקת מתוך הידע המקצועי המסונן, ולכן ההכנה לא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp ולקשר אותה למטרה המאושרת."
+              : "לא נמצאה פעילות מתוך הידע המקצועי שמתאימה לגיל, למקצוע ולמידע המתועד, ולכן ההכנה לא נשמרה. אפשר להוסיף מידע תפקודי רלוונטי לפרופיל או לבחור תבנית מוכנה מספריית StepUp ולקשר אותה למטרה המאושרת.",
             code: "session_preparation_unavailable",
-            usedFallback: true,
             persisted: false,
           },
         };
       }
-      const preparationId = randomUUID();
-      const row = {
-        id: preparationId,
-        therapist_id: user.id,
-        child_id: childId,
-        session_id: requestedSessionId,
-        session_date: sessionDate,
-        status: "ready",
-        therapist_instruction:
-          typeof therapistInstruction === "string"
-            ? therapistInstruction.trim()
-            : typeof therapistNotes === "string"
-              ? therapistNotes.trim()
-              : "",
-        therapist_plan: preparation.therapist_plan,
-        activities: preparation.activities,
-        materials: preparation.materials,
-        goal_links: preparation.goal_links,
-        worksheet: preparation.worksheet,
-        generation_metadata: {
-          model: config.model,
-          used_fallback: usedFallback,
-          automatic: automatic === true,
-            selected_goal_id: selectedPreparationGoal?.id || null,
-            quick_theme_interest:
-              typeof quickThemeInterest === "string" ? quickThemeInterest : null,
-            difficulty_scaffolding_level:
-              typeof difficultyScaffoldingLevel === "string"
-                ? difficultyScaffoldingLevel
-                : null,
-          generated_at: new Date().toISOString(),
-        },
-      };
+      const { preparationId, row, insertError } = persistence.value;
       const admin = (() => {
         try {
           return getServiceRoleClient();
@@ -1498,9 +1543,6 @@ async function executeSmartContent(
           return null;
         }
       })();
-      const { error: insertError } = await supabaseClient
-        .from("session_preparations")
-        .insert([row]);
       if (insertError && !isEmptyReturningError(insertError.message)) {
         return {
           status: 500,
