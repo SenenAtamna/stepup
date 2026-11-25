@@ -1120,6 +1120,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       const quickActions = screen.getByTestId("child-profile-actions");
       expectUsableControlWithin(quickActions, "מפגש חדש");
       expectUsableControlWithin(quickActions, "הוספה ליומן");
+      expectUsableControlWithin(quickActions, "דף עבודה להדפסה");
       expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
       expect(screen.getByTestId("button-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
       expect(screen.getByTestId("child-mobile-sticky-session-bar").parentElement?.className)

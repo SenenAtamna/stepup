@@ -122,5 +122,8 @@ export * from './sessionPreparationTemplateFallbackRecordGoalLinksItem';
 export * from './sessionPreparationTemplateFallbackRecordTherapistPlan';
 export * from './sessionPreparationTemplateFallbackRecordWorksheet';
 export * from './sessionPreparationTemplateFallbackResponse';
+export * from './standaloneVisualWorksheetDocxInput';
+export * from './standaloneVisualWorksheetDocxInputDifficulty';
+export * from './standaloneVisualWorksheetDocxInputTemplateId';
 export * from './updateEcologicalWorkspaceParams';
 export * from './updateEcologicalWorkspacePeriod';

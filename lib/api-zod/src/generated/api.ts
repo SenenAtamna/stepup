@@ -1038,3 +1038,21 @@ export const CreateSessionPreparationTemplateFallbackResponse = zod.object({
 })
 
 
+/**
+ * Generates a non-persisted worksheet DOCX from a safe catalog template. It does not create or depend on a session preparation.
+ * @summary Download an independent printable visual worksheet as Word
+ */
+export const downloadStandaloneVisualWorksheetDocxBodyGoalIdMax = 100;
+
+
+
+export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
+  "childId": zod.uuid(),
+  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
+  "difficulty": zod.enum(['easy', 'medium', 'challenge']),
+  "goalId": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyGoalIdMax).nullish()
+})
+
+export const DownloadStandaloneVisualWorksheetDocxResponse = zod.unknown()
+
+

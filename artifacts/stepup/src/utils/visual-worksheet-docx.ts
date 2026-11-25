@@ -1,0 +1,35 @@
+import {
+  downloadStandaloneVisualWorksheetDocx,
+  type StandaloneVisualWorksheetDocxInput,
+} from "@workspace/api-client-react";
+import { supabase } from "@/integrations/supabase/client";
+
+export async function downloadVisualWorksheetDocx(
+  input: StandaloneVisualWorksheetDocxInput,
+): Promise<void> {
+  const { data: sessionData } = await supabase.auth.getSession();
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("חיבור פג תוקף. יש להתחבר מחדש.");
+
+  try {
+    const blob = await downloadStandaloneVisualWorksheetDocx(input, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `דף-עבודה-${input.templateId}.docx`;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  } catch (error) {
+    const apiError = error as { data?: { error?: unknown }; message?: string };
+    const message = typeof apiError.data?.error === "string"
+      ? apiError.data.error
+      : apiError.message || "לא ניתן להוריד את קובץ ה-Word כרגע.";
+    throw new Error(message);
+  }
+}

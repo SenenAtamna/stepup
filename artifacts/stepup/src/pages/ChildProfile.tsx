@@ -88,6 +88,7 @@ import PreparationWorkspace from '@/components/PreparationWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
+import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -659,6 +660,9 @@ const ChildProfile = () => {
                     </Button>
                   }
                 />
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <VisualWorksheetDocxDialog child={child} profession={therapist?.profession} />
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <EditChildDialog

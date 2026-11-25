@@ -1,0 +1,210 @@
+import express from "express";
+import type { Server } from "node:http";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createStandaloneWorksheetDocx, renderWorksheetArtworkSvg } from "../src/lib/visual-worksheet-docx";
+import { VISUAL_WORKSHEET_CATALOG } from "../src/lib/visual-worksheets";
+
+const fixtures = vi.hoisted(() => ({
+  child: {
+    id: "4a448e27-5e77-4dd3-a94a-1b2f28f0b111",
+    name: "שם חסוי שלא מיוצא",
+    age: 5,
+    yearly_goals: [{ id: "approved-goal-1", description: "תרגול בדיקה", status: "in_progress" }],
+  },
+  profile: { profession: "ריפוי בעיסוק" },
+  selections: [] as string[],
+  writes: 0,
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: () => ({
+    auth: { getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }) },
+    from: (table: string) => {
+      let selected = "";
+      let id = "";
+      const query: any = {
+        select: (columns: string) => {
+          selected = columns;
+          fixtures.selections.push(`${table}:${columns}`);
+          return query;
+        },
+        eq: (field: string, value: string) => {
+          if (field === "id") id = value;
+          return query;
+        },
+        maybeSingle: async () => ({
+          data: table === "children" && id === fixtures.child.id
+            ? fixtures.child
+            : table === "profiles"
+              ? fixtures.profile
+              : null,
+          error: null,
+        }),
+        insert: () => {
+          fixtures.writes += 1;
+          throw new Error("Unexpected database write");
+        },
+        update: () => {
+          fixtures.writes += 1;
+          throw new Error("Unexpected database write");
+        },
+        upsert: () => {
+          fixtures.writes += 1;
+          throw new Error("Unexpected database write");
+        },
+        delete: () => {
+          fixtures.writes += 1;
+          throw new Error("Unexpected database write");
+        },
+      };
+      return query;
+    },
+  }),
+}));
+
+vi.mock("../src/lib/subscription", () => ({
+  checkSubscriptionAccess: async () => ({ allowed: true }),
+}));
+
+import visualWorksheetDocxRouter from "../src/routes/visual-worksheet-docx";
+
+describe("standalone printable worksheet DOCX", () => {
+  let server: Server | null = null;
+  let baseUrl = "";
+  let previousUrl: string | undefined;
+  let previousAnonKey: string | undefined;
+
+  beforeEach(async () => {
+    fixtures.selections = [];
+    fixtures.writes = 0;
+    previousUrl = process.env.VITE_SUPABASE_URL;
+    previousAnonKey = process.env.VITE_SUPABASE_ANON_KEY;
+    process.env.VITE_SUPABASE_URL = "https://isolated-test.invalid";
+    process.env.VITE_SUPABASE_ANON_KEY = "synthetic-test-key";
+    const app = express();
+    app.use(express.json());
+    app.use(visualWorksheetDocxRouter);
+    server = await new Promise((resolve) => {
+      const listening = app.listen(0, () => resolve(listening));
+    });
+    const address = server.address() as { port: number };
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    if (server) await new Promise<void>((resolve) => server!.close(() => resolve()));
+    server = null;
+    if (previousUrl === undefined) delete process.env.VITE_SUPABASE_URL;
+    else process.env.VITE_SUPABASE_URL = previousUrl;
+    if (previousAnonKey === undefined) delete process.env.VITE_SUPABASE_ANON_KEY;
+    else process.env.VITE_SUPABASE_ANON_KEY = previousAnonKey;
+  });
+
+  it.each([
+    ["coloring-garden", "easy"],
+    ["cut-paste-shapes", "medium"],
+    ["maze-garden", "easy"],
+    ["matching-shapes", "challenge"],
+    ["tracing-curves", "easy"],
+  ] as const)("creates sharp SVG and PNG artwork for %s", async (templateId, difficulty) => {
+    const template = VISUAL_WORKSHEET_CATALOG[templateId];
+    const svg = renderWorksheetArtworkSvg({ templateId, difficulty });
+    expect(svg).toContain("<svg");
+    expect(svg).not.toContain("שם חסוי");
+    expect(svg).not.toContain("תרגול בדיקה");
+
+    const docx = await createStandaloneWorksheetDocx({
+      worksheet: {
+        templateId,
+        activityType: template.activityType,
+        skill: template.skill,
+        difficulty,
+        ageRange: template.ageRange,
+      },
+      goalDescription: "תרגול בדיקה",
+      professionLabel: "ריפוי בעיסוק",
+    });
+    expect(docx.byteLength).toBeGreaterThan(10_000);
+
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-worksheet-"));
+    try {
+      const filePath = path.join(tempDir, "worksheet.docx");
+      writeFileSync(filePath, docx);
+      const contents = execFileSync("unzip", ["-Z1", filePath], { encoding: "utf8" });
+      const pngPath = contents.match(/word\/media\/[a-f0-9]+\.png/)?.[0];
+      const svgPath = contents.match(/word\/media\/[a-f0-9]+\.svg/)?.[0];
+      expect(svgPath).toBeTruthy();
+      expect(pngPath).toBeTruthy();
+      const png = execFileSync("unzip", ["-p", filePath, pngPath!]);
+      expect(png.toString("hex", 0, 8)).toBe("89504e470d0a1a0a");
+      expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(3000);
+      expect(png.readUInt32BE(20)).toBeGreaterThanOrEqual(1900);
+      const documentXml = execFileSync("unzip", ["-p", filePath, "word/document.xml"]);
+      expect(documentXml.toString("utf8")).toContain(template.title);
+      expect(documentXml.toString("utf8")).toContain(template.instructions);
+      expect(documentXml.toString("utf8")).toContain("מטרה מקושרת");
+      expect(documentXml.toString("utf8")).not.toContain("שם חסוי שלא מיוצא");
+      expect(readFileSync(filePath).byteLength).toBeGreaterThan(10_000);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("downloads an age-matched DOCX without saving a preparation or selecting child PII", async () => {
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+        goalId: "approved-goal-1",
+      }),
+    });
+    const buffer = Buffer.from(await response.arrayBuffer());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    expect(response.headers.get("cache-control")).toContain("no-store");
+    expect(buffer.byteLength).toBeGreaterThan(10_000);
+    expect(fixtures.selections).toContain("children:id, age, yearly_goals");
+    expect(fixtures.selections).not.toContain("children:name, age, yearly_goals");
+    expect(fixtures.writes).toBe(0);
+    expect(fixtures.selections.some((selection) => selection.includes("session_preparations"))).toBe(false);
+  });
+
+  it("rejects a mismatched age or a goal not on this child's active goal list", async () => {
+    const ageMismatch = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "maze-home",
+        difficulty: "challenge",
+      }),
+    });
+    expect(ageMismatch.status).toBe(422);
+
+    const wrongGoal = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "matching-shapes",
+        difficulty: "easy",
+        goalId: "another-child-goal",
+      }),
+    });
+    expect(wrongGoal.status).toBe(422);
+    expect(fixtures.writes).toBe(0);
+  });
+});

@@ -917,8 +917,60 @@ paths:
           description: Goal is not active or template is not age-matched
         "500":
           description: Could not save the preparation
+  /visual-worksheets/docx:
+    post:
+      operationId: downloadStandaloneVisualWorksheetDocx
+      summary: Download an independent printable visual worksheet as Word
+      description: Generates a non-persisted worksheet DOCX from a safe catalog template. It does not create or depend on a session preparation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StandaloneVisualWorksheetDocxInput"
+      responses:
+        "200":
+          description: Word document with vector artwork and a high-resolution PNG fallback
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid worksheet selection
+        "401":
+          description: Missing or invalid session
+        "403":
+          description: Subscription or child access is not permitted
+        "404":
+          description: Child record is unavailable to this user
+        "422":
+          description: Selected template is not age-matched or goal is not active
 components:
   schemas:
+    StandaloneVisualWorksheetDocxInput:
+      type: object
+      additionalProperties: false
+      required: [childId, templateId, difficulty]
+      properties:
+        childId: { type: string, format: uuid }
+        templateId:
+          type: string
+          enum:
+            - coloring-garden
+            - coloring-weather
+            - cut-paste-shapes
+            - cut-paste-pattern
+            - maze-garden
+            - maze-home
+            - matching-shapes
+            - matching-objects
+            - tracing-curves
+            - tracing-paths
+        difficulty:
+          type: string
+          enum: [easy, medium, challenge]
+        goalId: { type: ["string", "null"], maxLength: 100 }
     SessionPreparationTemplateFallbackInput:
       type: object
       additionalProperties: false

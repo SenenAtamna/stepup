@@ -5,6 +5,42 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export type StandaloneVisualWorksheetDocxInputTemplateId = typeof StandaloneVisualWorksheetDocxInputTemplateId[keyof typeof StandaloneVisualWorksheetDocxInputTemplateId];
+
+
+export const StandaloneVisualWorksheetDocxInputTemplateId = {
+  'coloring-garden': 'coloring-garden',
+  'coloring-weather': 'coloring-weather',
+  'cut-paste-shapes': 'cut-paste-shapes',
+  'cut-paste-pattern': 'cut-paste-pattern',
+  'maze-garden': 'maze-garden',
+  'maze-home': 'maze-home',
+  'matching-shapes': 'matching-shapes',
+  'matching-objects': 'matching-objects',
+  'tracing-curves': 'tracing-curves',
+  'tracing-paths': 'tracing-paths',
+} as const;
+
+export type StandaloneVisualWorksheetDocxInputDifficulty = typeof StandaloneVisualWorksheetDocxInputDifficulty[keyof typeof StandaloneVisualWorksheetDocxInputDifficulty];
+
+
+export const StandaloneVisualWorksheetDocxInputDifficulty = {
+  easy: 'easy',
+  medium: 'medium',
+  challenge: 'challenge',
+} as const;
+
+export interface StandaloneVisualWorksheetDocxInput {
+  childId: string;
+  templateId: StandaloneVisualWorksheetDocxInputTemplateId;
+  difficulty: StandaloneVisualWorksheetDocxInputDifficulty;
+  /**
+     * @maxLength 100
+     * @nullable
+     */
+  goalId?: string | null;
+}
+
 export type SessionPreparationTemplateFallbackInputTemplateId = typeof SessionPreparationTemplateFallbackInputTemplateId[keyof typeof SessionPreparationTemplateFallbackInputTemplateId];
 
 

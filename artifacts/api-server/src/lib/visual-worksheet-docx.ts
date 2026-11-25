@@ -1,0 +1,305 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  ImageRun,
+  Packer,
+  Paragraph,
+  TextRun,
+  convertMillimetersToTwip,
+} from "docx";
+import { Resvg } from "@resvg/resvg-js";
+import {
+  VISUAL_WORKSHEET_CATALOG,
+  type SafeVisualWorksheet,
+} from "./visual-worksheets";
+
+const PAGE_WIDTH = convertMillimetersToTwip(210);
+const PAGE_HEIGHT = convertMillimetersToTwip(297);
+const ART_WIDTH_PX = 1650;
+const ART_HEIGHT_PX = 1060;
+const DOCX_ART_WIDTH = 545;
+const DOCX_ART_HEIGHT = Math.round(DOCX_ART_WIDTH * ART_HEIGHT_PX / ART_WIDTH_PX);
+
+export type StandaloneWorksheetDocxData = {
+  worksheet: SafeVisualWorksheet;
+  goalDescription?: string;
+  professionLabel?: string;
+};
+
+function svgRoot(content: string): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${ART_WIDTH_PX}" height="${ART_HEIGHT_PX}" viewBox="0 0 ${ART_WIDTH_PX} ${ART_HEIGHT_PX}"><rect width="100%" height="100%" fill="#fff"/><g fill="none" stroke="#172033" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${content}</g></svg>`;
+}
+
+function shapeSvg(name: string, x: number, y: number, size: number): string {
+  if (name === "circle") return `<circle cx="${x}" cy="${y}" r="${size / 2}"/>`;
+  if (name === "triangle") {
+    const half = size / 2;
+    return `<path d="M ${x} ${y - half} L ${x + half} ${y + half} L ${x - half} ${y + half} Z"/>`;
+  }
+  if (name === "square") {
+    const half = size / 2;
+    return `<rect x="${x - half}" y="${y - half}" width="${size}" height="${size}" rx="8"/>`;
+  }
+  if (name === "star") {
+    const points = Array.from({ length: 10 }, (_, index) => {
+      const angle = -Math.PI / 2 + index * Math.PI / 5;
+      const radius = index % 2 === 0 ? size / 2 : size / 4.2;
+      return `${Math.round(x + Math.cos(angle) * radius)},${Math.round(y + Math.sin(angle) * radius)}`;
+    }).join(" ");
+    return `<polygon points="${points}"/>`;
+  }
+  return `<path d="M ${x - size / 2} ${y} C ${x - size / 4} ${y - size / 2}, ${x + size / 4} ${y + size / 2}, ${x + size / 2} ${y}"/>`;
+}
+
+function buildColoringArt(templateId: string, difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const flowerCount = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  const flowers = Array.from({ length: flowerCount }, (_, index) => {
+    const x = 220 + index * (1210 / Math.max(1, flowerCount - 1));
+    const y = index % 2 === 0 ? 470 : 535;
+    const petals = Array.from({ length: 6 }, (_, petal) => {
+      const angle = petal * Math.PI / 3;
+      return `<circle cx="${Math.round(x + Math.cos(angle) * 64)}" cy="${Math.round(y + Math.sin(angle) * 64)}" r="39"/>`;
+    }).join("");
+    return `<g>${petals}<circle cx="${x}" cy="${y}" r="36"/><path d="M ${x} ${y + 94} L ${x} 835 M ${x} 720 q -95 -58 -98 12 q 58 44 98 -12 M ${x} 770 q 92 -58 98 12 q -58 44 -98 -12"/></g>`;
+  }).join("");
+  const weather = templateId === "coloring-weather"
+    ? `<circle cx="1310" cy="205" r="92"/><path d="M 1310 58 v -42 M 1310 394 v -42 M 1163 205 h -42 M 1499 205 h -42 M 1206 101 l -30 -30 M 1444 343 l -30 -30 M 1414 101 l 30 -30 M 1176 343 l 30 -30"/><path d="M 220 290 C 200 220 278 172 332 213 C 370 112 535 130 555 224 C 631 203 686 252 676 306 H 254 C 238 306 224 300 220 290 Z"/>`
+    : `<circle cx="1310" cy="205" r="92"/><path d="M 1310 58 v -42 M 1310 394 v -42 M 1163 205 h -42 M 1499 205 h -42 M 1206 101 l -30 -30 M 1444 343 l -30 -30 M 1414 101 l 30 -30 M 1176 343 l 30 -30"/>`;
+  return `${weather}${flowers}<path d="M 55 870 Q 820 805 1595 870"/><path d="M 70 925 H 1580"/>`;
+}
+
+function buildCutPasteArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  const slots = Array.from({ length: count }, (_, index) => {
+    const x = 150 + index * (1350 / count);
+    const size = 145;
+    return `<rect x="${x}" y="210" width="${size}" height="${size}" rx="18" stroke-dasharray="18 14"/><g stroke-dasharray="16 12">${shapeSvg(["circle", "triangle", "square", "star", "wave"][index], x + size / 2, 690, 118)}</g>`;
+  }).join("");
+  return `<path d="M 75 490 H 1575" stroke-dasharray="18 18"/>${slots}<path d="M 100 850 H 1550"/>`;
+}
+
+function buildMatchingArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  const shapes = ["circle", "triangle", "square", "star", "wave"];
+  return Array.from({ length: count }, (_, index) => {
+    const y = 175 + index * (720 / count);
+    const left = shapes[index];
+    const right = shapes[(index + 1) % count];
+    return `${shapeSvg(left, 360, y, 118)}<path d="M 620 ${y} H 1030" stroke-dasharray="10 18"/><circle cx="1290" cy="${y}" r="66"/>${shapeSvg(right, 1290, y, 100)}`;
+  }).join("");
+}
+
+function buildTracingArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  return Array.from({ length: count }, (_, index) => {
+    const y = 165 + index * (730 / count);
+    const amplitude = 34 + (index % 2) * 20;
+    return `<circle cx="135" cy="${y}" r="28"/><path d="M 200 ${y} C 330 ${y - amplitude}, 430 ${y + amplitude}, 560 ${y} S 790 ${y - amplitude}, 930 ${y} S 1170 ${y + amplitude}, 1435 ${y}" stroke-dasharray="18 16"/>${shapeSvg("star", 1510, y, 54)}`;
+  }).join("");
+}
+
+function buildMazeArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const columns = difficulty === "easy" ? 5 : difficulty === "medium" ? 7 : 9;
+  const rows = difficulty === "easy" ? 4 : difficulty === "medium" ? 5 : 6;
+  const left = 120;
+  const top = 120;
+  const cell = 1380 / columns;
+  const visited = new Set<number>([0]);
+  const openEdges = new Set<string>();
+  const stack = [0];
+  const edgeKey = (a: number, b: number) => `${Math.min(a, b)}:${Math.max(a, b)}`;
+  while (stack.length) {
+    const current = stack[stack.length - 1];
+    const row = Math.floor(current / columns);
+    const column = current % columns;
+    const neighbors = [
+      [row, column + 1],
+      [row + 1, column],
+      [row, column - 1],
+      [row - 1, column],
+    ]
+      .filter(([nextRow, nextColumn]) =>
+        nextRow >= 0 && nextRow < rows && nextColumn >= 0 && nextColumn < columns,
+      )
+      .map(([nextRow, nextColumn]) => nextRow * columns + nextColumn)
+      .filter((next) => !visited.has(next));
+    if (!neighbors.length) {
+      stack.pop();
+      continue;
+    }
+    // Fixed, template-only ordering keeps examples deterministic without
+    // introducing any child or goal data into the artwork renderer.
+    const next = neighbors[(current + stack.length) % neighbors.length];
+    visited.add(next);
+    openEdges.add(edgeKey(current, next));
+    stack.push(next);
+  }
+  const finish = rows * columns - 1;
+  const paths: string[] = [];
+  for (let row = 0; row < rows; row++) {
+    for (let column = 0; column < columns; column++) {
+      const index = row * columns + column;
+      const x = left + column * cell;
+      const y = top + row * cell;
+      const hasUp = row > 0 && openEdges.has(edgeKey(index, index - columns));
+      const hasLeft = column > 0 && openEdges.has(edgeKey(index, index - 1));
+      if (row === 0 || !hasUp) paths.push(`M ${x} ${y} h ${cell}`);
+      if (column === 0 || !hasLeft) {
+        const isEntry = index === 0;
+        if (isEntry) {
+          paths.push(`M ${x} ${y} v ${cell * 0.34}`);
+          paths.push(`M ${x} ${y + cell * 0.66} v ${cell * 0.34}`);
+        } else {
+          paths.push(`M ${x} ${y} v ${cell}`);
+        }
+      }
+      if (column === columns - 1) {
+        const isExit = index === finish;
+        if (isExit) {
+          paths.push(`M ${x + cell} ${y} v ${cell * 0.34}`);
+          paths.push(`M ${x + cell} ${y + cell * 0.66} v ${cell * 0.34}`);
+        } else {
+          paths.push(`M ${x + cell} ${y} v ${cell}`);
+        }
+      }
+      if (row === rows - 1) paths.push(`M ${x} ${y + cell} h ${cell}`);
+    }
+  }
+  const startCenter = { x: left + cell / 2, y: top + cell / 2 };
+  const finishCenter = {
+    x: left + (columns - 0.5) * cell,
+    y: top + (rows - 0.5) * cell,
+  };
+  const beeX = left - 34;
+  const flowerX = left + columns * cell + 34;
+  const beeY = startCenter.y;
+  const flowerY = finishCenter.y;
+  const bee = `<g><ellipse cx="${beeX}" cy="${beeY}" rx="31" ry="19"/><ellipse cx="${beeX - 7}" cy="${beeY - 24}" rx="16" ry="11"/><ellipse cx="${beeX + 16}" cy="${beeY - 24}" rx="16" ry="11"/><path d="M ${beeX - 8} ${beeY - 17} v 34 M ${beeX + 9} ${beeY - 17} v 34 M ${beeX - 8} ${beeY - 20} l -9 -17 M ${beeX + 8} ${beeY - 20} l 9 -17"/></g>`;
+  const flowerPetals = Array.from({ length: 6 }, (_, index) => {
+    const angle = index * Math.PI / 3;
+    return `<circle cx="${Math.round(flowerX + Math.cos(angle) * 30)}" cy="${Math.round(flowerY + Math.sin(angle) * 30)}" r="18"/>`;
+  }).join("");
+  return `${paths.map((path) => `<path d="${path}"/>`).join("")}<circle cx="${startCenter.x}" cy="${startCenter.y}" r="30"/>${bee}<g>${flowerPetals}<circle cx="${flowerX}" cy="${flowerY}" r="18"/><path d="M ${flowerX} ${flowerY + 48} v 54 m 0 -30 l -30 -16 m 30 23 l 28 -16"/></g>`;
+}
+
+export function renderWorksheetArtworkSvg(
+  worksheet: Pick<SafeVisualWorksheet, "templateId" | "difficulty">,
+): string {
+  const template = VISUAL_WORKSHEET_CATALOG[worksheet.templateId];
+  if (!template) throw new Error("תבנית דף העבודה אינה זמינה");
+
+  let artwork = "";
+  switch (template.activityType) {
+    case "coloring":
+      artwork = buildColoringArt(worksheet.templateId, worksheet.difficulty);
+      break;
+    case "cut-paste":
+      artwork = buildCutPasteArt(worksheet.difficulty);
+      break;
+    case "maze":
+      artwork = buildMazeArt(worksheet.difficulty);
+      break;
+    case "matching":
+      artwork = buildMatchingArt(worksheet.difficulty);
+      break;
+    case "tracing":
+      artwork = buildTracingArt(worksheet.difficulty);
+      break;
+  }
+  return svgRoot(artwork);
+}
+
+function paragraph(text: string, options: { bold?: boolean; size?: number; color?: string } = {}) {
+  return new Paragraph({
+    bidirectional: true,
+    alignment: AlignmentType.RIGHT,
+    spacing: { after: 180 },
+    children: [
+      new TextRun({
+        text,
+        rightToLeft: true,
+        bold: options.bold,
+        size: options.size ?? 24,
+        color: options.color,
+      }),
+    ],
+  });
+}
+
+export async function createStandaloneWorksheetDocx(
+  data: StandaloneWorksheetDocxData,
+): Promise<Buffer> {
+  const template = VISUAL_WORKSHEET_CATALOG[data.worksheet.templateId];
+  if (!template) throw new Error("תבנית דף העבודה אינה זמינה");
+
+  const svg = renderWorksheetArtworkSvg(data.worksheet);
+  const png = new Resvg(svg, {
+    fitTo: { mode: "width", value: ART_WIDTH_PX * 2 },
+    background: "#ffffff",
+  }).render().asPng();
+  const profession = data.professionLabel?.trim().slice(0, 80);
+  const goalDescription = data.goalDescription?.trim().slice(0, 300);
+  const children: Paragraph[] = [
+    paragraph("דף עבודה חזותי", { bold: true, size: 34, color: "17345C" }),
+    paragraph(template.title, { bold: true, size: 30 }),
+    paragraph(template.instructions, { size: 24 }),
+  ];
+  if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
+  if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
+  children.push(new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 120, after: 200 },
+    children: [
+      new ImageRun({
+        type: "svg",
+        data: Buffer.from(svg, "utf8"),
+        fallback: { type: "png", data: Buffer.from(png) },
+        transformation: { width: DOCX_ART_WIDTH, height: DOCX_ART_HEIGHT },
+        altText: {
+          name: template.title,
+          title: template.title,
+          description: "איור פעילות שחור־לבן להדפסה",
+        },
+      }),
+    ],
+  }));
+  children.push(
+    paragraph("שם: ____________________     תאריך: ____________________", { size: 20 }),
+    new Paragraph({
+      border: {
+        top: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" },
+      },
+      spacing: { before: 220, after: 120 },
+      children: [],
+    }),
+    paragraph("מקום לעבודה, לציור או לתשובה:", { bold: true, size: 20 }),
+    ...Array.from({ length: 3 }, () => new Paragraph({
+      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: "CBD5E1" } },
+      spacing: { after: 500 },
+      children: [],
+    })),
+    paragraph("נוצרה תבנית עבודה חזותית מקורית של STEPUP. יש להתאים את רמת התיווך לפי שיקול דעת איש המקצוע.", { size: 16, color: "64748B" }),
+  );
+
+  const document = new Document({
+    creator: "STEPUP",
+    title: template.title,
+    description: "דף עבודה חזותי טיפולי להדפסה",
+    sections: [{
+      properties: {
+        page: {
+          size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+          margin: {
+            top: convertMillimetersToTwip(14),
+            right: convertMillimetersToTwip(18),
+            bottom: convertMillimetersToTwip(14),
+            left: convertMillimetersToTwip(18),
+          },
+        },
+      },
+      children,
+    }],
+  });
+  return Packer.toBuffer(document);
+}
