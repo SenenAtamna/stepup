@@ -908,3 +908,17 @@ mtime_ms = 1795626594788
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/781e5100-7587-4ae9-a9a9-83493d63cc28/0235630d-728d-409c-b939-ac50875c5f11"
 storage_version_token = "1795626702769629"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "auOx6-sUEaQrNxTRIROQc"
+uri = "file://generated-artifacts/stepup-worksheet-sample-774-slp-hard.docx"
+type = "word_document"
+title = "דף עבודה לקלינאות תקשורת — רמת אתגר גבוהה"
+description = "קובץ DOCX סינתטי עם פעילות התאמה, מיון קטגוריות, רצף וקשרים בין מושגים. כולל SVG ו-PNG מוטמעים וסימון שאינו מתייחס לילד/ה אמיתי/ת."
+logical_id = "0e1fc9af-13d0-4880-860b-e840cb3866b0"
+content_hash = "sha256:9dc92c50102dc02a3819a6d647b582b25a2d378fc53a088f826c89fd021f5470"
+size = 94748
+mtime_ms = 1795627056420
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/0e1fc9af-13d0-4880-860b-e840cb3866b0/af6d1a89-0e55-4a67-b1b2-31e0213caf78"
+storage_version_token = "1795627075789085"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

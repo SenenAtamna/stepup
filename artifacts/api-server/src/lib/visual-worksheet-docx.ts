@@ -26,6 +26,7 @@ export type StandaloneWorksheetDocxData = {
   goalDescription?: string;
   professionLabel?: string;
   demonstration?: boolean;
+  demonstrationPrompts?: string[];
 };
 
 function svgRoot(content: string): string {
@@ -241,6 +242,12 @@ export async function createStandaloneWorksheetDocx(
   }).render().asPng();
   const profession = data.professionLabel?.trim().slice(0, 80);
   const goalDescription = data.goalDescription?.trim().slice(0, 300);
+  const demonstrationPrompts = data.demonstration
+    ? (data.demonstrationPrompts || [])
+      .slice(0, 8)
+      .map((prompt) => prompt.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200))
+      .filter(Boolean)
+    : [];
   const children: Paragraph[] = [
     paragraph("דף עבודה חזותי", { bold: true, size: 34, color: "17345C" }),
     paragraph(template.title, { bold: true, size: 30 }),
@@ -255,6 +262,12 @@ export async function createStandaloneWorksheetDocx(
   children.push(paragraph(template.instructions, { size: 24 }));
   if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
   if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
+  if (demonstrationPrompts.length) {
+    children.push(paragraph("אתגר שפתי סינתטי לדוגמה", { bold: true, size: 22, color: "17345C" }));
+    for (const prompt of demonstrationPrompts) {
+      children.push(paragraph(`${prompt}  —  ______________________________`, { size: 19 }));
+    }
+  }
   children.push(new Paragraph({
     alignment: AlignmentType.CENTER,
     spacing: { before: 120, after: 200 },

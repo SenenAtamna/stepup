@@ -128,6 +128,7 @@ describe("standalone printable worksheet DOCX", () => {
       goalDescription: "תרגול בדיקה",
       professionLabel: "ריפוי בעיסוק",
       demonstration: true,
+      demonstrationPrompts: ["מיון מילים לקבוצות: תפוח, כלב, אוטובוס."],
     });
     expect(docx.byteLength).toBeGreaterThan(10_000);
 
@@ -148,6 +149,7 @@ describe("standalone printable worksheet DOCX", () => {
       expect(documentXml.toString("utf8")).toContain(template.title);
       expect(documentXml.toString("utf8")).toContain(template.instructions);
       expect(documentXml.toString("utf8")).toContain("דוגמה סינתטית להמחשה בלבד");
+      expect(documentXml.toString("utf8")).toContain("אתגר שפתי סינתטי לדוגמה");
       expect(documentXml.toString("utf8")).toContain("מטרה מקושרת");
       expect(documentXml.toString("utf8")).not.toContain("שם חסוי שלא מיוצא");
       expect(readFileSync(filePath).byteLength).toBeGreaterThan(10_000);
