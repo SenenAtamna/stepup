@@ -33,6 +33,16 @@ defaults (`is_admin=false`, `trial`, `null` org) for any non-admin/anonymous cal
 both admin user-creation AND public self-signup. Everywhere ELSE, never wire service-role into runtime —
 keep anon key + forwarded user token for RLS.
 
+**Profile email for collaboration fixtures:** explicitly set `profiles.email` to the confirmed auth
+user's email before creating private-plan invitations. The invitation route resolves recipients from
+`profiles.email`, which may not be populated by the disposable-user setup.
+
+**Why:** a valid auth account can still appear nonexistent to the invitation API when its profile
+email is empty.
+
+**How to apply:** when a browser or integration fixture will send collaboration invitations, seed
+the profile email alongside the test profession and name.
+
 For admin-only live acceptance, the raw REST response from `auth/v1/admin/generate_link` returns
 `action_link` and `hashed_token` at the top level (not under an SDK `properties` object). The action link
 is one-time; following it directly with redirects disabled exposes the short-lived implicit-flow session

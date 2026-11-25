@@ -1,0 +1,10 @@
+export function cleanupManagedBrowserFixture(fixture: any): Promise<void>;
+export function createManagedBrowserFixture(): Promise<any>;
+export function createPort(): Promise<number>;
+export function launchChromium(): Promise<{ client: any; close: () => Promise<void> }>;
+export function requiredEnv(): void;
+export function startProxy(vitePort: number, apiPort: number, iepAiMock: any): Promise<any>;
+export function startService(label: string, command: string, args: string[], env: NodeJS.ProcessEnv): any;
+export function stopService(child: any): Promise<void>;
+export function waitForExpression(client: any, expression: string, label: string, timeoutMs?: number): Promise<void>;
+export function waitForHttp(url: string, child: any, label: string, timeoutMs?: number): Promise<Response>;

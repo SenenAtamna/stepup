@@ -26,6 +26,7 @@
     "phone-reminder:browser-smoke": "node scripts/therapist-contact-reminder-browser-smoke.mjs",
     "test:organization-browser-cleanup": "node --test scripts/organization-browser-smoke-cleanup.test.mjs",
     "document:browser-smoke": "node scripts/document-delivery-browser-smoke.mjs",
+    "private-shared-plans:browser-smoke": "pnpm --filter @workspace/api-server exec tsx scripts/private-shared-plans-reviewer-browser-smoke.ts",
     "release:gate": "node scripts/release-gate.mjs"
   },
   "private": true,
