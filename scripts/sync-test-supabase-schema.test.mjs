@@ -7,6 +7,7 @@ import {
   migrationIdentity,
   projectRefFromUrl,
   rowsFromManagementResponse,
+  shouldRefreshSchemaCache,
   schemaProbeName,
   staleClaimRecoverySql,
   uniquelyTrackedCliVersions,
@@ -147,6 +148,38 @@ describe("test Supabase schema synchronization", () => {
     ]);
     assert.match(first, /^replit_schema_probe_[a-f0-9]{24}$/);
     assert.notEqual(first, second);
+  });
+
+  it("refreshes the PostgREST schema cache only after changes or a missing probe", () => {
+    assert.equal(
+      shouldRefreshSchemaCache({
+        migrationsChanged: false,
+        probeMissing: false,
+      }),
+      false,
+    );
+    assert.equal(
+      shouldRefreshSchemaCache({
+        migrationsChanged: true,
+        probeMissing: false,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldRefreshSchemaCache({
+        migrationsChanged: false,
+        probeMissing: true,
+      }),
+      true,
+    );
+    assert.equal(
+      shouldRefreshSchemaCache({
+        migrationsChanged: false,
+        probeMissing: false,
+        forceRefresh: true,
+      }),
+      true,
+    );
   });
 
   it("recovers only old applying claims without marking them applied", () => {

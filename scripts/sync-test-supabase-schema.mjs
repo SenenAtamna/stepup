@@ -108,6 +108,14 @@ export function schemaProbeName(migrations) {
   return `replit_schema_probe_${digest}`;
 }
 
+export function shouldRefreshSchemaCache({
+  migrationsChanged,
+  probeMissing,
+  forceRefresh,
+}) {
+  return Boolean(migrationsChanged || probeMissing || forceRefresh);
+}
+
 export function staleClaimRecoverySql(filename) {
   return `DELETE FROM supabase_migrations.replit_schema_migrations
    WHERE filename = ${sqlLiteral(filename)}
@@ -197,6 +205,7 @@ async function main() {
   const recoverIndex = process.argv.indexOf("--recover-stale");
   const recoverFilename =
     recoverIndex === -1 ? null : (process.argv[recoverIndex + 1] ?? null);
+  const forceSchemaRefresh = process.argv.includes("--refresh-schema-cache");
   if (repairIndex !== -1 && !repairFilename) {
     throw new Error("--repair requires one exact migration filename");
   }
@@ -205,6 +214,11 @@ async function main() {
   }
   if (repairFilename && recoverFilename) {
     throw new Error("--repair and --recover-stale cannot be combined");
+  }
+  if (forceSchemaRefresh && (repairFilename || recoverFilename)) {
+    throw new Error(
+      "--refresh-schema-cache cannot be combined with migration repair or recovery",
+    );
   }
 
   const accessToken = process.env.SUPABASE_ACCESS_TOKEN;
@@ -300,6 +314,8 @@ async function main() {
   ) {
     throw new Error(`Cannot recover unknown migration ${recoverFilename}`);
   }
+  let applied = 0;
+  let schemaChanged = false;
   if (recoverFilename) {
     const recovered = await queryDatabase(
       projectRef,
@@ -313,10 +329,10 @@ async function main() {
       );
     }
     tracked.delete(recoverFilename);
+    schemaChanged = true;
     console.log(`[test-schema] released stale claim ${recoverFilename}`);
   }
 
-  let applied = 0;
   for (const migration of migrations) {
     const recorded = tracked.get(migration.filename);
     if (recorded?.checksum && recorded.checksum !== migration.checksum) {
@@ -335,6 +351,7 @@ async function main() {
         migration.filename,
         migration.checksum,
       );
+      schemaChanged = true;
       console.log(
         `[test-schema] concurrent apply completed ${migration.filename}`,
       );
@@ -358,6 +375,7 @@ async function main() {
          ON CONFLICT (filename) DO NOTHING;`,
         `Recording ${migration.filename}`,
       );
+      schemaChanged = true;
       console.log(
         `[test-schema] adopted existing migration ${migration.filename}`,
       );
@@ -427,10 +445,12 @@ COMMIT;`,
       continue;
     }
     applied += 1;
+    schemaChanged = true;
     console.log(`[test-schema] applied ${migration.filename}`);
   }
 
-  await queryDatabase(
+  const probeUrl = `${supabaseUrl}/rest/v1/rpc/${schemaProbeName(migrations)}`;
+  const refreshSchemaCache = ({ reloadConfig = false } = {}) => queryDatabase(
     projectRef,
     accessToken,
     `CREATE OR REPLACE FUNCTION public.${schemaProbeName(migrations)}()
@@ -443,35 +463,74 @@ COMMIT;`,
        FROM PUBLIC, anon, authenticated;
      GRANT EXECUTE ON FUNCTION public.${schemaProbeName(migrations)}()
        TO service_role;
+      ${reloadConfig ? "NOTIFY pgrst, 'reload config';" : ""}
      NOTIFY pgrst, 'reload schema';`,
     "Refreshing PostgREST schema cache",
   );
-  const probeUrl = `${supabaseUrl}/rest/v1/rpc/${schemaProbeName(migrations)}`;
-  let cacheReady = false;
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const response = await fetch(probeUrl, {
-      method: "POST",
-      headers: {
-        apikey: serviceRoleKey,
-        Authorization: `Bearer ${serviceRoleKey}`,
-        "Content-Type": "application/json",
-      },
-      body: "{}",
-    });
-    if (response.ok) {
-      cacheReady = true;
-      break;
+  const waitForProbe = async ({ allowMissing = false } = {}) => {
+    const deadline = Date.now() + 60_000;
+    while (Date.now() < deadline) {
+      let response;
+      try {
+        response = await fetch(probeUrl, {
+          method: "POST",
+          headers: {
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+          signal: AbortSignal.timeout(5_000),
+        });
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        continue;
+      }
+      if (response.ok) return "ready";
+      if (allowMissing && response.status === 404) {
+        const payload = await response.json().catch(() => null);
+        if (payload?.code === "PGRST202") return "missing";
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    return "timeout";
+  };
+
+  let cacheStatus;
+  let cacheRefreshed = false;
+  if (shouldRefreshSchemaCache({
+    migrationsChanged: schemaChanged,
+    probeMissing: false,
+    forceRefresh: forceSchemaRefresh,
+  })) {
+    await refreshSchemaCache({ reloadConfig: forceSchemaRefresh });
+    cacheRefreshed = true;
+    cacheStatus = await waitForProbe();
+  } else {
+    cacheStatus = await waitForProbe({ allowMissing: true });
+    if (shouldRefreshSchemaCache({
+      migrationsChanged: false,
+      probeMissing: cacheStatus === "missing",
+    })) {
+      await refreshSchemaCache();
+      cacheRefreshed = true;
+      cacheStatus = await waitForProbe();
+    }
   }
-  if (!cacheReady) {
+  if (cacheStatus !== "ready") {
     throw new Error(
-      "PostgREST did not expose the refreshed schema before timeout",
+      "PostgREST did not expose the current schema before timeout",
     );
   }
-  console.log(
-    `[test-schema] Complete (${applied} applied); PostgREST schema cache is ready`,
-  );
+  if (cacheRefreshed) {
+    console.log(
+      `[test-schema] Complete (${applied} applied); PostgREST schema cache is ready`,
+    );
+  } else {
+    console.log(
+      `[test-schema] Complete (${applied} applied); existing PostgREST schema cache is ready`,
+    );
+  }
   const { provisionTestServices } = await import("./provision-test-services.mjs");
   await provisionTestServices();
 }

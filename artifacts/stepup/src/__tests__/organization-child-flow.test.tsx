@@ -238,6 +238,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllEnvs();
 });
 
@@ -303,6 +304,30 @@ describe("assigned organization patient browser flow", () => {
     await screen.findByRole("dialog", { name: "תיעוד מפגש חדש" });
     expect((screen.getByTestId("input-organization-session-date") as HTMLInputElement).value).toBe("2026-03-07");
     expect((screen.getByTestId("input-organization-session-time") as HTMLInputElement).value).toBe("23:59");
+    expect(
+      invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
+    ).toBe(false);
+  });
+
+  it("defaults a fresh organization session to the browser's local date", async () => {
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T00:30:00.000Z"));
+
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId("organization-child-identity");
+    fireEvent.click(screen.getByRole("tab", { name: "מפגשים ותיעוד" }));
+    fireEvent.click(screen.getByTestId("button-organization-quick-session"));
+    await screen.findByRole("dialog", { name: "תיעוד מפגש חדש" });
+
+    expect((screen.getByTestId("input-organization-session-date") as HTMLInputElement).value).toBe("2025-12-31");
     expect(
       invokeApi.mock.calls.some(([name]) => name === `school-clinic/children/${patient.id}/sessions`),
     ).toBe(false);
