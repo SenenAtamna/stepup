@@ -432,6 +432,26 @@ async function getAdsCalls(client) {
   }))()`);
 }
 
+async function installSignupApiMock(client) {
+  await client.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `(() => {
+      window.__googleAdsSignupRequestCount = 0;
+      const originalFetch = window.fetch.bind(window);
+      window.fetch = async (input, init = {}) => {
+        const url = typeof input === "string" ? input : input?.url || "";
+        if (new URL(url, location.href).pathname === "/api/join-request") {
+          window.__googleAdsSignupRequestCount += 1;
+          return new Response(JSON.stringify({ emailConfirmationRequired: true }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+        return originalFetch(input, init);
+      };
+    })();`,
+  });
+}
+
 async function run() {
   const workDirectory = await mkdtemp(join(tmpdir(), "stepup-google-ads-browser-"));
   const certificatePath = join(workDirectory, "cert.pem");
@@ -457,23 +477,7 @@ async function run() {
     browser = await launchChromium(join(workDirectory, "chromium-profile"));
 
     const baseUrl = `https://stepupapp.co:${httpsPort}`;
-    await browser.client.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `(() => {
-        window.__googleAdsSignupRequestCount = 0;
-        const originalFetch = window.fetch.bind(window);
-        window.fetch = async (input, init = {}) => {
-          const url = typeof input === "string" ? input : input?.url || "";
-          if (new URL(url, location.href).pathname.endsWith("/api/join-request")) {
-            window.__googleAdsSignupRequestCount += 1;
-            return new Response(JSON.stringify({ emailConfirmationRequired: true }), {
-              status: 200,
-              headers: { "Content-Type": "application/json" },
-            });
-          }
-          return originalFetch(input, init);
-        };
-      })();`,
-    });
+    await installSignupApiMock(browser.client);
     await browser.client.send("Page.navigate", {
       url: `${baseUrl}/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe`,
     });
@@ -524,6 +528,7 @@ async function run() {
 
     await browser.close();
     browser = await launchChromium(join(workDirectory, "chromium-accepted-profile"));
+    await installSignupApiMock(browser.client);
     await browser.client.send("Page.navigate", {
       url: `${baseUrl}/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe`,
     });
