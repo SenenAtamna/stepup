@@ -8,6 +8,7 @@
 - [Organization IEP AI boundary](organization-iep-ai-boundary.md) — use org-only clinical inputs and user-scoped ephemeral jobs; API restarts must leave a retry path.
 - [Ecological IEP scope](ecological-iep-scope.md) — organizations enable settings; each child/year has one primary family, with individual TALA and overarching goals separate and approved JSON driving shared plans.
 - [StepUp md document library](stepup-md-library.md) — md/ grounding is embedded as generated TS modules (generate-library.mjs); ai-smoke takes ~10 min, run via the workflow, not shell.
+- [LibreOffice worksheet rendering](libreoffice-worksheet-rendering.md) — SVG art may become PDF vector paths, so verify printed illustrations from a rasterized page, not `pdfimages`.
 - [StepUp AI prompt lessons](stepup-ai-prompt-lessons.md) — numeric scales must become qualitative labels before prompts; free-text is untrusted data; reset AI state in dialogs on reopen.
 - [Clinical engine source workflow](clinical-engine-source.md) — profession-specific JSON files are authoritative; generated TypeScript is output and must pass validation.
 - [Profession module boundaries](profession-modules.md) — keep role data isolated; kindergarten teachers may self-sign up, but organization access stays manager-controlled.

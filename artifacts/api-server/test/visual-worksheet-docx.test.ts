@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
 import { createStandaloneWorksheetDocx, renderWorksheetArtworkSvg } from "../src/lib/visual-worksheet-docx";
@@ -211,6 +212,117 @@ describe("standalone printable worksheet DOCX", () => {
       rmSync(tempDir, { recursive: true, force: true });
     }
   });
+
+  it.each(Object.entries(VISUAL_WORKSHEET_CATALOG))(
+    "prints %s as a readable single A4 page in LibreOffice",
+    async (templateId, template) => {
+      const docx = await createStandaloneWorksheetDocx({
+        worksheet: {
+          templateId: templateId as keyof typeof VISUAL_WORKSHEET_CATALOG,
+          activityType: template.activityType,
+          skill: template.skill,
+          difficulty: template.difficulty,
+          ageRange: template.ageRange,
+        },
+        goalDescription: "מטרה סינתטית לתרגול התאמה חזותית, מיון ותכנון. ".repeat(8).slice(0, 300),
+        professionLabel: "ריפוי בעיסוק — נתון סינתטי לבדיקת פריסה ".repeat(2).slice(0, 80),
+        interestLabel: "נושא סינתטי לבדיקת פריסה ".repeat(2).slice(0, 40),
+      });
+
+      const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-worksheet-print-"));
+      try {
+        const docxPath = path.join(tempDir, "worksheet.docx");
+        const pdfPath = path.join(tempDir, "worksheet.pdf");
+        writeFileSync(docxPath, docx);
+        execFileSync("libreoffice", [
+          "--headless",
+          `-env:UserInstallation=${pathToFileURL(path.join(tempDir, "lo-profile")).href}`,
+          "--convert-to",
+          "pdf",
+          "--outdir",
+          tempDir,
+          docxPath,
+        ], { stdio: "ignore", timeout: 60_000 });
+
+        const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+        expect(pdfInfo).toMatch(/Pages:\s+1\b/);
+        const pageSize = pdfInfo.match(/Page size:\s+([\d.]+) x ([\d.]+) pts \(A4\)/);
+        expect(pageSize, "LibreOffice should produce an A4 page").toBeTruthy();
+        expect(Number(pageSize?.[1])).toBeCloseTo(595.28, 0);
+        expect(Number(pageSize?.[2])).toBeCloseTo(841.89, 0);
+
+        const printedText = execFileSync("pdftotext", ["-layout", pdfPath, "-"], {
+          encoding: "utf8",
+        });
+        const normalizePrintedText = (text: string) =>
+          text
+            .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+            .replace(/[.,:;!?]/g, "")
+            .replace(/\s+/g, "");
+        const normalizedPrintedText = normalizePrintedText(printedText);
+        expect(normalizedPrintedText).toContain(normalizePrintedText(template.title));
+        expect(normalizedPrintedText).toContain(normalizePrintedText(template.instructions));
+        expect(normalizedPrintedText).toContain(
+          normalizePrintedText("מקום לעבודה, לציור או לתשובה:"),
+        );
+
+        const boundingBox = execFileSync("pdftotext", ["-bbox", pdfPath, "-"], {
+          encoding: "utf8",
+        });
+        const page = boundingBox.match(/<page\b[^>]*width="([\d.]+)"[^>]*height="([\d.]+)"/);
+        expect(page, "PDF text coordinates should include its page bounds").toBeTruthy();
+        const pageWidth = Number(page?.[1]);
+        const pageHeight = Number(page?.[2]);
+        const words = [...boundingBox.matchAll(/<word\b([^>]*)>/g)];
+        expect(words.length).toBeGreaterThan(0);
+        for (const [, attributes] of words) {
+          const coordinate = (name: string) => {
+            const match = attributes.match(new RegExp(`\\b${name}="([\\d.]+)"`));
+            return match ? Number(match[1]) : Number.NaN;
+          };
+          expect(coordinate("xMin")).toBeGreaterThanOrEqual(45);
+          expect(coordinate("yMin")).toBeGreaterThanOrEqual(30);
+          expect(coordinate("xMax")).toBeLessThanOrEqual(pageWidth - 45);
+          expect(coordinate("yMax")).toBeLessThanOrEqual(pageHeight - 30);
+        }
+
+        const pagePrefix = path.join(tempDir, "rendered-page");
+        execFileSync("pdftoppm", [
+          "-f",
+          "1",
+          "-l",
+          "1",
+          "-png",
+          "-scale-to-x",
+          "596",
+          "-scale-to-y",
+          "842",
+          pdfPath,
+          pagePrefix,
+        ], { stdio: "ignore" });
+        const artworkInkRatio = Number(execFileSync("magick", [
+          `${pagePrefix}-1.png`,
+          "-crop",
+          "476x354+60+168",
+          "+repage",
+          "-colorspace",
+          "Gray",
+          "-threshold",
+          "85%",
+          "-format",
+          "%[fx:1-mean]",
+          "info:",
+        ], {
+          encoding: "utf8",
+        }));
+        expect(artworkInkRatio, "the printed artwork should be visible on the page")
+          .toBeGreaterThan(0.002);
+        expect(fixtures.writes).toBe(0);
+      } finally {
+        rmSync(tempDir, { recursive: true, force: true });
+      }
+    },
+  );
 
   it("downloads an age-matched DOCX without saving a preparation or selecting child PII", async () => {
     const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
