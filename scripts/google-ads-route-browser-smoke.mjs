@@ -324,6 +324,28 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+async function getApprovedPublicRoutes() {
+  const source = await readFile(
+    join(root, "artifacts/stepup/src/lib/google-ads.ts"),
+    "utf8",
+  );
+  const allowlist = source.match(
+    /const GOOGLE_ADS_TRACKING_ROUTES = new Set\(\[([\s\S]*?)\]\);/,
+  );
+  assert(allowlist, "Could not read the Google Ads public-route allowlist");
+
+  const routes = [...allowlist[1].matchAll(/["'](\/[^"']*)["']/g)].map(
+    ([, pathname]) => pathname,
+  );
+  assert(routes.length > 0, "The Google Ads public-route allowlist is empty");
+  assert(
+    new Set(routes).size === routes.length,
+    "The Google Ads route allowlist contains duplicates",
+  );
+  assert(routes.includes("/"), "The Google Ads route allowlist must include the homepage");
+  return routes;
+}
+
 function isGoogleMeasurementRequest(requestUrl) {
   try {
     const hostname = new URL(requestUrl).hostname.toLowerCase();
@@ -452,7 +474,31 @@ async function installSignupApiMock(client) {
   });
 }
 
+function getPageViews(calls) {
+  return calls.filter((call) => call[0] === "event" && call[1] === "page_view");
+}
+
+function privateProbePresent(calls) {
+  const serialized = JSON.stringify(calls);
+  return serialized.includes("private-google-ads-probe")
+    || serialized.includes("clinical-google-ads-probe")
+    || serialized.includes("/dashboard")
+    || serialized.includes("/child/");
+}
+
+function expectedPageView(pathname) {
+  return [
+    "event",
+    "page_view",
+    {
+      page_location: `https://stepupapp.co${pathname}`,
+      page_path: pathname,
+    },
+  ];
+}
+
 async function run() {
+  const approvedPublicRoutes = await getApprovedPublicRoutes();
   const workDirectory = await mkdtemp(join(tmpdir(), "stepup-google-ads-browser-"));
   const certificatePath = join(workDirectory, "cert.pem");
   const keyPath = join(workDirectory, "key.pem");
@@ -550,21 +596,17 @@ async function run() {
       "the sanitized public homepage page view",
     );
     const initialHomepage = await getAdsCalls(browser.client);
-    const initialHomepagePageViews = initialHomepage.calls.filter(
-      (call) => call[0] === "event" && call[1] === "page_view",
-    );
-    assert(initialHomepagePageViews.length === 1, "Consent should produce exactly one homepage page view");
+    const initialHomepagePageViews = getPageViews(initialHomepage.calls);
     assert(
-      JSON.stringify(initialHomepagePageViews[0]) === JSON.stringify([
-        "event",
-        "page_view",
-        { page_location: "https://stepupapp.co/", page_path: "/" },
-      ]),
+      initialHomepagePageViews.length === 1,
+      "Consent should produce exactly one homepage page view",
+    );
+    assert(
+      JSON.stringify(initialHomepagePageViews[0]) === JSON.stringify(expectedPageView("/")),
       `Homepage page view was not sanitized: ${JSON.stringify(initialHomepagePageViews[0])}`,
     );
     assert(
-      !JSON.stringify(initialHomepage.calls).includes("private-google-ads-probe")
-        && !JSON.stringify(initialHomepage.calls).includes("clinical-google-ads-probe"),
+      !privateProbePresent(initialHomepage.calls),
       "The homepage query or fragment was included in Google Ads calls",
     );
 
@@ -591,32 +633,40 @@ async function run() {
         `Google Ads received an event after loading the ${label} directly from the production server: ${JSON.stringify(events)}`,
       );
       assert(
-        !JSON.stringify(state.calls).includes("private-google-ads-probe")
-          && !JSON.stringify(state.calls).includes("clinical-google-ads-probe")
-          && !JSON.stringify(state.calls).includes("/dashboard")
-          && !JSON.stringify(state.calls).includes("/child/"),
+        !privateProbePresent(state.calls),
         `A private route or its URL data was included in Google Ads calls after loading the ${label} directly`,
+      );
+    }
+
+    const noisyPublicSuffix =
+      "?email=private-google-ads-probe%40example.test&search=clinical-google-ads-probe#private";
+    for (const pathname of approvedPublicRoutes) {
+      const label = `approved public route ${pathname}`;
+      const directPath = `${pathname}${noisyPublicSuffix}`;
+      await navigateDocument(browser.client, baseUrl, directPath, label);
+      const state = await getAdsCalls(browser.client);
+      const events = state.calls.filter((call) => call[0] === "event");
+      assert(
+        JSON.stringify(events) === JSON.stringify([expectedPageView(pathname)]),
+        `Direct ${label} did not send exactly its canonical page view: ${JSON.stringify(events)}`,
+      );
+      assert(
+        !privateProbePresent(state.calls),
+        `A query string, fragment, or private route appeared in Google Ads calls for direct ${label}`,
       );
     }
 
     await navigateDocument(
       browser.client,
       baseUrl,
-      "/?email=private-google-ads-probe%40example.test#clinical-google-ads-probe",
+      `/${noisyPublicSuffix}`,
       "public homepage after private production routes",
     );
-    await waitForExpression(
-      browser.client,
-      '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 1',
-      "the sanitized homepage page view after direct route loads",
-    );
     const homepage = await getAdsCalls(browser.client);
-    const homepagePageViews = homepage.calls.filter(
-      (call) => call[0] === "event" && call[1] === "page_view",
-    );
+    const homepagePageViews = getPageViews(homepage.calls);
     assert(
-      JSON.stringify(homepagePageViews) === JSON.stringify(initialHomepagePageViews),
-      `The homepage page view changed after direct production route loads: ${JSON.stringify(homepagePageViews)}`,
+      JSON.stringify(homepagePageViews) === JSON.stringify([expectedPageView("/")]),
+      `The homepage page view was not sanitized after direct production route loads: ${JSON.stringify(homepagePageViews)}`,
     );
 
     for (const [pathname, label] of privateRoutes) {
@@ -628,48 +678,33 @@ async function run() {
         `Google Ads received an event while navigating to the ${label}: ${JSON.stringify(events)}`,
       );
       assert(
-        !JSON.stringify(state.calls).includes("private-google-ads-probe")
-          && !JSON.stringify(state.calls).includes("clinical-google-ads-probe")
-          && !JSON.stringify(state.calls).includes("/dashboard")
-          && !JSON.stringify(state.calls).includes("/child/"),
+        !privateProbePresent(state.calls),
         `A private route or its URL data was included in Google Ads calls on the ${label}`,
       );
     }
 
-    await navigateSpa(
-      browser.client,
-      "/pricing?email=private-google-ads-probe%40example.test&search=clinical-google-ads-probe#private",
-      "approved pricing page",
-    );
-    await waitForExpression(
-      browser.client,
-      '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 2',
-      "the sanitized pricing page view",
-    );
-    const finalState = await getAdsCalls(browser.client);
-    const finalEvents = finalState.calls.filter((call) => call[0] === "event");
-    const finalPageViews = finalEvents.filter((call) => call[1] === "page_view");
-    assert(
-      JSON.stringify(finalPageViews) === JSON.stringify([
-        ...homepagePageViews,
-        ["event", "page_view", {
-          page_location: "https://stepupapp.co/pricing",
-          page_path: "/pricing",
-        }],
-      ]),
-      `Google Ads events did not resume with only the sanitized pricing page: ${JSON.stringify(finalEvents)}`,
-    );
-    assert(
-      finalEvents.length === 2,
-      `Unexpected Google Ads event was queued: ${JSON.stringify(finalEvents)}`,
-    );
-    assert(
-      !JSON.stringify(finalState.calls).includes("private-google-ads-probe")
-        && !JSON.stringify(finalState.calls).includes("clinical-google-ads-probe")
-        && !JSON.stringify(finalState.calls).includes("/dashboard")
-        && !JSON.stringify(finalState.calls).includes("/child/"),
-      "A private URL or marker appeared in Google Ads calls after returning to a public page",
-    );
+    const spaPageViews = [...homepagePageViews];
+    for (const pathname of approvedPublicRoutes) {
+      const label = `approved public route ${pathname}`;
+      await navigateSpa(browser.client, `${pathname}${noisyPublicSuffix}`, label);
+      spaPageViews.push(expectedPageView(pathname));
+      await waitForExpression(
+        browser.client,
+        `(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === ${spaPageViews.length}`,
+        `the sanitized ${label} page view`,
+      );
+      const state = await getAdsCalls(browser.client);
+      const events = state.calls.filter((call) => call[0] === "event");
+      assert(
+        JSON.stringify(events) === JSON.stringify(spaPageViews),
+        `In-app navigation to ${label} did not send only canonical public page views: ${JSON.stringify(events)}`,
+      );
+      assert(
+        !privateProbePresent(state.calls),
+        `A query string, fragment, or private route appeared in Google Ads calls after in-app navigation to ${label}`,
+      );
+    }
+
     assert(
       !browser.client.requestUrls.some((url) =>
         isGoogleMeasurementRequest(url) && includesPrivateRouteData(url),
@@ -677,6 +712,10 @@ async function run() {
       "A browser request sent private route data to a Google Ads endpoint",
     );
 
+    const finalEvents = (await getAdsCalls(browser.client)).calls.filter(
+      (call) => call[0] === "event",
+    );
+    const finalPageViews = getPageViews(finalEvents);
     const secondTab = await browser.newPage();
     try {
       await secondTab.send("Page.navigate", { url: `${baseUrl}/privacy` });
@@ -732,15 +771,16 @@ async function run() {
       })()`);
       await waitForExpression(
         browser.client,
-        '(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === 3',
+        `(window.dataLayer || []).filter((call) => call[0] === "event" && call[1] === "page_view").length === ${finalPageViews.length + 1}`,
         "the original tab to resume measurement only after consent is accepted again",
       );
       const restoredState = await getAdsCalls(browser.client);
       const restoredEvents = restoredState.calls.filter((call) => call[0] === "event");
       assert(
-        restoredEvents.length === 3
-          && restoredEvents[2]?.[1] === "page_view"
-          && restoredEvents[2]?.[2]?.page_location === "https://stepupapp.co/join",
+        JSON.stringify(restoredEvents) === JSON.stringify([
+          ...finalEvents,
+          expectedPageView("/join"),
+        ]),
         `The original tab did not resume with only the sanitized public page view after renewed consent: ${JSON.stringify(restoredEvents)}`,
       );
 
@@ -767,7 +807,7 @@ async function run() {
     }
 
     console.log(
-      `[google-ads-route-browser-smoke] PASS build=production consent=declined_no_tracking,accepted cross_tab_revoke=blocked_signup_conversion cross_tab_reaccept=one_signup_conversion private_routes=3 private_url_leak=false`,
+      `[google-ads-route-browser-smoke] PASS build=production consent=declined_no_tracking,accepted approved_routes=${approvedPublicRoutes.length} cross_tab_revoke=blocked_signup_conversion cross_tab_reaccept=one_signup_conversion private_routes=${privateRoutes.length} private_url_leak=false`,
     );
   } finally {
     browser?.close && await browser.close();
