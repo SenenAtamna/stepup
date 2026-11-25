@@ -9,6 +9,7 @@ const { state } = vi.hoisted(() => ({
   state: {
     sessions: [] as Session[],
     organizationSessions: [] as { id: string; calendar_event_id: string | null }[],
+    privateSessionsError: false,
   },
 }));
 
@@ -53,13 +54,17 @@ vi.mock("@/lib/supabase", () => ({
       for (const method of ["select", "eq", "gte", "lt", "or"]) {
         query[method] = vi.fn(() => query);
       }
-      query.order = vi.fn(async () => ({
-        data: state.sessions.map((session) => ({
-          ...session,
-          children: { name: "ילד מהארגון" },
-        })),
-        error: null,
-      }));
+      query.order = vi.fn(async () =>
+        state.privateSessionsError
+          ? { data: null, error: new Error("Private sessions temporarily unavailable") }
+          : {
+              data: state.sessions.map((session) => ({
+                ...session,
+                children: { name: "ילד מהארגון" },
+              })),
+              error: null,
+            },
+      );
       return query;
     }),
   },
@@ -103,6 +108,7 @@ beforeEach(() => {
   onlineManager.setOnline(true);
   state.sessions = [];
   state.organizationSessions = [];
+  state.privateSessionsError = false;
 });
 
 afterEach(() => {
@@ -195,5 +201,79 @@ describe("calendar meeting-link freshness", () => {
         ).toBe(false);
       }
     });
+  });
+
+  it("recovers a failed source on a later reconnect without losing the other source's refreshed links", async () => {
+    const useCalendarData = () => ({
+      sessions: useTherapistSessions("2026-11-23", "2026-11-29", [
+        MEETING_ID,
+        OTHER_MEETING_ID,
+        UNLINKED_MEETING_ID,
+      ]),
+      organization: useCalendarChildren(),
+    });
+
+    state.sessions = [
+      makeSession("session-private", OTHER_MEETING_ID, "private-child-1"),
+      makeSession("session-unlinked", null),
+    ];
+    state.organizationSessions = [{ id: "organization-session", calendar_event_id: MEETING_ID }];
+
+    const calendar = renderHook(useCalendarData, { wrapper: createWrapper() });
+
+    await waitFor(() => {
+      expect(calendar.result.current.sessions.data?.[0]?.id).toBe("session-private");
+      expect(calendar.result.current.organization.linkedCalendarEventIds).toContain(MEETING_ID);
+    });
+
+    act(() => onlineManager.setOnline(false));
+    state.sessions = state.sessions.map((session) =>
+      session.id === "session-private"
+        ? { ...session, calendar_event_id: MEETING_ID }
+        : session,
+    );
+    state.organizationSessions = state.organizationSessions.map((session) => ({
+      ...session,
+      calendar_event_id: OTHER_MEETING_ID,
+    }));
+    state.privateSessionsError = true;
+
+    act(() => onlineManager.setOnline(true));
+
+    await waitFor(() => {
+      expect(calendar.result.current.sessions.isError).toBe(true);
+      expect(calendar.result.current.organization.linkedCalendarEventIds).toContain(OTHER_MEETING_ID);
+    });
+    expect(
+      calendar.result.current.sessions.data?.find((session) => session.id === "session-private")
+        ?.calendar_event_id,
+    ).toBe(OTHER_MEETING_ID);
+
+    // Retry on a second connectivity transition without unmounting the calendar.
+    act(() => onlineManager.setOnline(false));
+    state.privateSessionsError = false;
+    act(() => onlineManager.setOnline(true));
+
+    await waitFor(() => {
+      expect(calendar.result.current.sessions.isError).toBe(false);
+      expect(
+        calendar.result.current.sessions.data?.find((session) => session.id === "session-private")
+          ?.calendar_event_id,
+      ).toBe(MEETING_ID);
+      expect(calendar.result.current.organization.linkedCalendarEventIds).toContain(OTHER_MEETING_ID);
+      expect(calendar.result.current.organization.linkedCalendarEventIds).not.toContain(MEETING_ID);
+    });
+
+    const sameDayHistory = calendar.result.current.sessions.data?.find(
+      (session) => session.id === "session-unlinked",
+    );
+    expect(sameDayHistory).toBeDefined();
+    expect(sameDayHistory?.calendar_event_id).toBeNull();
+    expect(isUnlinkedSession(sameDayHistory!, [])).toBe(true);
+    expect(
+      calendar.result.current.sessions.data?.some(
+        (session) => session.calendar_event_id === UNLINKED_MEETING_ID,
+      ),
+    ).toBe(false);
   });
 });
