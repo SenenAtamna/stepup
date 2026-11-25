@@ -894,3 +894,17 @@ mtime_ms = 1795431858098
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/163cf3d0-d921-409e-9e93-a978610e95f7/f1b4290b-aeb0-4a38-abeb-aa8b8e5be1d8"
 storage_version_token = "1795431946451022"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "JMovupMu70q_UOWW3MIBm"
+uri = "file://generated-artifacts/stepup-worksheet-sample-774.docx"
+type = "word_document"
+title = "דף עבודה לדוגמה — Word"
+description = "קובץ DOCX סינתטי לגזירה ומיון צורות, עם איור להדפסה וסימון ברור שהדוגמה אינה מתייחסת לילד/ה אמיתי/ת."
+logical_id = "781e5100-7587-4ae9-a9a9-83493d63cc28"
+content_hash = "sha256:5e5c11597d6293318213b34a7df2e1d5614a4dcdd2c90beef3c8139b89660011"
+size = 38237
+mtime_ms = 1795626594788
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/781e5100-7587-4ae9-a9a9-83493d63cc28/0235630d-728d-409c-b939-ac50875c5f11"
+storage_version_token = "1795626702769629"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

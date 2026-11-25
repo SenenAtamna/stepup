@@ -25,6 +25,7 @@ export type StandaloneWorksheetDocxData = {
   worksheet: SafeVisualWorksheet;
   goalDescription?: string;
   professionLabel?: string;
+  demonstration?: boolean;
 };
 
 function svgRoot(content: string): string {
@@ -243,8 +244,15 @@ export async function createStandaloneWorksheetDocx(
   const children: Paragraph[] = [
     paragraph("דף עבודה חזותי", { bold: true, size: 34, color: "17345C" }),
     paragraph(template.title, { bold: true, size: 30 }),
-    paragraph(template.instructions, { size: 24 }),
   ];
+  if (data.demonstration) {
+    children.push(paragraph("דוגמה סינתטית להמחשה בלבד — אינה מתייחסת לילד/ה אמיתי/ת.", {
+      bold: true,
+      size: 20,
+      color: "475569",
+    }));
+  }
+  children.push(paragraph(template.instructions, { size: 24 }));
   if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
   if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
   children.push(new Paragraph({

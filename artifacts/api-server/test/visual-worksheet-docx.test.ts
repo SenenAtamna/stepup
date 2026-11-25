@@ -127,6 +127,7 @@ describe("standalone printable worksheet DOCX", () => {
       },
       goalDescription: "תרגול בדיקה",
       professionLabel: "ריפוי בעיסוק",
+      demonstration: true,
     });
     expect(docx.byteLength).toBeGreaterThan(10_000);
 
@@ -146,6 +147,7 @@ describe("standalone printable worksheet DOCX", () => {
       const documentXml = execFileSync("unzip", ["-p", filePath, "word/document.xml"]);
       expect(documentXml.toString("utf8")).toContain(template.title);
       expect(documentXml.toString("utf8")).toContain(template.instructions);
+      expect(documentXml.toString("utf8")).toContain("דוגמה סינתטית להמחשה בלבד");
       expect(documentXml.toString("utf8")).toContain("מטרה מקושרת");
       expect(documentXml.toString("utf8")).not.toContain("שם חסוי שלא מיוצא");
       expect(readFileSync(filePath).byteLength).toBeGreaterThan(10_000);
