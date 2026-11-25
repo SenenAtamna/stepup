@@ -748,7 +748,7 @@ async function run() {
       assert(
         JSON.stringify(conversionsAfterRenewal) === JSON.stringify([
           ["event", "conversion", {
-            send_to: "AW-17767558143/T2RiCIjg_c4bEP_XnZhC",
+            send_to: "AW-17767558143/SU5BCiepjr8dEP_Xn2hC",
           }],
         ]),
         `Renewed consent did not allow only the configured signup conversion: ${JSON.stringify(conversionsAfterRenewal)}`,

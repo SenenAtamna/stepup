@@ -22,6 +22,12 @@ afterEach(() => {
 });
 
 describe("Google Ads consent and route guard", () => {
+  it("uses the configured STEPUP signup conversion action", () => {
+    expect(GOOGLE_ADS_LEAD_CONVERSION_SEND_TO).toBe(
+      "AW-17767558143/SU5BCiepjr8dEP_Xn2hC",
+    );
+  });
+
   it("defaults to no consent and stores an independent explicit choice", () => {
     window.localStorage.setItem("stepup_meta_tracking_consent_v1", "accepted");
 

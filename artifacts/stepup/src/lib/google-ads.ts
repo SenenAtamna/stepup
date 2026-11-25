@@ -2,7 +2,7 @@ export type GoogleAdsTrackingConsent = "accepted" | "rejected" | null;
 
 export const GOOGLE_ADS_ID = "AW-17767558143";
 export const GOOGLE_ADS_LEAD_CONVERSION_SEND_TO =
-  "AW-17767558143/T2RiCIjg_c4bEP_XnZhC";
+  "AW-17767558143/SU5BCiepjr8dEP_Xn2hC";
 const CONSENT_STORAGE_KEY = "stepup_google_ads_consent_v1";
 export const GOOGLE_ADS_CONSENT_CHANGE_EVENT = "stepup:google-ads-consent-change";
 
