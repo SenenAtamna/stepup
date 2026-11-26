@@ -19,6 +19,11 @@ export const StandaloneVisualWorksheetDocxInputTemplateId = {
   'matching-objects': 'matching-objects',
   'tracing-curves': 'tracing-curves',
   'tracing-paths': 'tracing-paths',
+  'slp-speech-sounds': 'slp-speech-sounds',
+  'slp-vocabulary-network': 'slp-vocabulary-network',
+  'slp-listening-sequence': 'slp-listening-sequence',
+  'slp-dialogue-turns': 'slp-dialogue-turns',
+  'slp-aac-choice-board': 'slp-aac-choice-board',
 } as const;
 
 export type StandaloneVisualWorksheetDocxInputDifficulty = typeof StandaloneVisualWorksheetDocxInputDifficulty[keyof typeof StandaloneVisualWorksheetDocxInputDifficulty];
@@ -70,6 +75,11 @@ export const StandaloneVisualWorksheetEmailInputTemplateId = {
   'matching-objects': 'matching-objects',
   'tracing-curves': 'tracing-curves',
   'tracing-paths': 'tracing-paths',
+  'slp-speech-sounds': 'slp-speech-sounds',
+  'slp-vocabulary-network': 'slp-vocabulary-network',
+  'slp-listening-sequence': 'slp-listening-sequence',
+  'slp-dialogue-turns': 'slp-dialogue-turns',
+  'slp-aac-choice-board': 'slp-aac-choice-board',
 } as const;
 
 export type StandaloneVisualWorksheetEmailInputDifficulty = typeof StandaloneVisualWorksheetEmailInputDifficulty[keyof typeof StandaloneVisualWorksheetEmailInputDifficulty];

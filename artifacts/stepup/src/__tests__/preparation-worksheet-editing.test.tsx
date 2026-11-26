@@ -181,6 +181,123 @@ describe("worksheet selection and editing", () => {
     })));
   });
 
+  it("creates a manual preparation without a schedule, session, notes, or chosen interest", async () => {
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{
+        id: "goal-1",
+        description: "ישפר אחיזת עיפרון",
+        category: "מוטוריקה עדינה",
+        status: "in_progress",
+      }],
+    } as any} />);
+
+    expect(screen.getByTestId("chip-preparation-theme-none").getAttribute("aria-pressed")).toBe("true");
+    const dateInput = document.querySelector<HTMLInputElement>('input[type="date"]');
+    expect(dateInput?.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+
+    await waitFor(() => expect(mocks.generate).toHaveBeenCalledOnce());
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      childId: "child-1",
+      sessionDate: dateInput?.value,
+      therapistInstruction: "",
+      targetGoalId: "goal-1",
+      automatic: false,
+    }));
+    expect(mocks.generate.mock.calls[0][0]).not.toHaveProperty("sessionId");
+    expect((mocks.generate.mock.calls[0][0] as any).quickThemeInterest).toBeUndefined();
+  });
+
+  it("shows distinct recovery guidance for a contract failure and an unavailable provider", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: Object.assign(new Error("הפעילות לא נקשרה למטרה המאושרת שנבחרה"), {
+        code: "session_preparation_contract_missing_goal_link",
+      }),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישפר אחיזת עיפרון", status: "in_progress" }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    let panel = await screen.findByTestId("preparation-recovery-panel");
+    expect(panel.textContent).toContain("לא נוצרה הצעת AI בטוחה");
+    expect(panel.textContent).toContain("הפעילות לא נקשרה למטרה המאושרת שנבחרה");
+    expect(panel.textContent).not.toContain("אין מטרה מאושרת שניתן לקשר");
+
+    cleanup();
+    mocks.generate.mockReset();
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: Object.assign(new Error("שירות יצירת ההצעות אינו זמין כרגע"), {
+        code: "session_preparation_provider_failure",
+      }),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישפר אחיזת עיפרון", status: "in_progress" }],
+    } as any} />);
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    panel = await screen.findByTestId("preparation-recovery-panel");
+    expect(panel.textContent).toContain("שירות יצירת ההצעות אינו זמין");
+    expect(panel.textContent).toContain("שירות יצירת ההצעות אינו זמין כרגע");
+  });
+
+  it("asks the therapist to refresh when the previously selected goal is no longer active", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: Object.assign(new Error("המטרה שנבחרה אינה מופיעה כמטרה פעילה"), {
+        code: "session_preparation_goal_invalid",
+      }),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישפר אחיזת עיפרון", status: "in_progress" }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    const panel = await screen.findByTestId("preparation-recovery-panel");
+    expect(panel.textContent).toContain("המטרה שנבחרה אינה זמינה");
+    expect(panel.textContent).toContain("רעננו את פרטי הילד");
+    expect(screen.queryByTestId("button-retry-preparation-with-wizard")).toBeNull();
+    expect(screen.queryByTestId(/^button-use-fallback-template-/)).toBeNull();
+  });
+
+  it("labels a history-save failure separately from generation failures", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: Object.assign(new Error("ההצעה נוצרה אך לא ניתן היה לשמור אותה בהיסטוריה"), {
+        code: "save_failed",
+      }),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{ id: "goal-1", description: "ישפר אחיזת עיפרון", status: "in_progress" }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    const panel = await screen.findByTestId("preparation-recovery-panel");
+    expect(panel.textContent).toContain("ההכנה לא נשמרה");
+    expect(panel.textContent).toContain("לא ניתן היה לשמור");
+  });
+
   it("shows only age-matched fallback templates compatible with the selected goal skill", async () => {
     mocks.generate.mockResolvedValue({
       data: null,
@@ -255,7 +372,7 @@ describe("worksheet selection and editing", () => {
 
     await waitFor(() => {
       expect(screen.getByTestId("select-visual-worksheet-goal")).toHaveProperty("value", "fine-motor-goal");
-      expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty("value", "tracing-curves");
+      expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty("value", "cut-paste-shapes");
     });
     expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("אחיזת עיפרון");
     expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("דינוזאורים");
@@ -364,6 +481,20 @@ describe("worksheet selection and editing", () => {
 
     expect(screen.getByTestId("button-worksheet-template-coloring-garden")).toBeTruthy();
     expect(screen.queryByTestId("button-worksheet-template-maze-home")).toBeNull();
+  });
+
+  it("keeps standalone SLP templates out of the shared session-preparation library", () => {
+    render(
+      <PreparationWorkspace
+        child={{ id: "child-1", name: "ילד", age: 5, schedule: null } as any}
+        profession="קלינאות תקשורת"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("summary-worksheet-library"));
+
+    expect(screen.getByTestId("button-worksheet-template-coloring-garden")).toBeTruthy();
+    expect(screen.queryByTestId(/^button-worksheet-template-slp-/)).toBeNull();
+    expect(screen.getByTestId("button-open-visual-worksheet-docx")).toBeTruthy();
   });
 
   it("offers an age-matched library template after safe AI preparation fails", async () => {

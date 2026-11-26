@@ -12,10 +12,15 @@ import {
   createStandaloneWorksheetDocx,
 } from "../lib/visual-worksheet-docx";
 import {
-  FALLBACK_THEME_INTERESTS,
   VISUAL_WORKSHEET_CATALOG,
   type SafeVisualWorksheet,
 } from "../lib/visual-worksheets";
+import {
+  buildWorksheetImageSpec,
+  getWorksheetProfessionModule,
+  isWorksheetTemplateCompatibleForProfession,
+  resolveWorksheetProfession,
+} from "@workspace/stepup-catalog/worksheet-professions";
 
 const router: IRouter = Router();
 const DOCX_MIME =
@@ -47,7 +52,8 @@ function activeGoalForChild(yearlyGoals: unknown, goalId: string) {
       : typeof goal.description === "string"
         ? goal.description.trim()
         : "";
-    return description ? { description } : null;
+    const category = typeof goal.category === "string" ? goal.category : undefined;
+    return description ? { description, category } : null;
   }
   return null;
 }
@@ -129,28 +135,46 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       return;
     }
 
-    const template =
-      VISUAL_WORKSHEET_CATALOG[parsed.data.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
-    if (!template || !templateMatchesAge(parsed.data.templateId, Number(child.age))) {
-      res.status(422).json({ error: "התבנית שנבחרה אינה מתאימה לטווח הגיל של התיק" });
-      return;
-    }
-
-    let goalDescription: string | undefined;
-    if (parsed.data.goalId) {
-      const goal = activeGoalForChild(child.yearly_goals, parsed.data.goalId);
-      if (!goal) {
-        res.status(422).json({ error: "המטרה אינה פעילה או שאינה משויכת לתיק הזה" });
-        return;
-      }
-      goalDescription = goal.description;
-    }
-
     const { data: profile } = await supabase
       .from("profiles")
       .select("profession")
       .eq("id", user.id)
       .maybeSingle();
+    const professionModule = getWorksheetProfessionModule(profile?.profession);
+    const professionKey = resolveWorksheetProfession(profile?.profession);
+    if (!professionModule || !professionKey || professionModule.implementation !== "implemented") {
+      res.status(422).json({ error: "דפי עבודה מותאמים למקצוע זה עדיין אינם זמינים. לא נשתמש בתבנית של מקצוע אחר." });
+      return;
+    }
+
+    const template =
+      VISUAL_WORKSHEET_CATALOG[parsed.data.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
+    if (
+      !template ||
+      !professionModule.templateIds.includes(parsed.data.templateId) ||
+      !templateMatchesAge(parsed.data.templateId, Number(child.age))
+    ) {
+      res.status(422).json({ error: "התבנית שנבחרה אינה מתאימה לטווח הגיל של התיק" });
+      return;
+    }
+
+    let selectedGoal: ReturnType<typeof activeGoalForChild> = null;
+    if (parsed.data.goalId) {
+      selectedGoal = activeGoalForChild(child.yearly_goals, parsed.data.goalId);
+      if (!selectedGoal) {
+        res.status(422).json({ error: "המטרה אינה פעילה או שאינה משויכת לתיק הזה" });
+        return;
+      }
+      if (!isWorksheetTemplateCompatibleForProfession(
+        professionKey,
+        parsed.data.templateId,
+        selectedGoal,
+      )) {
+        res.status(422).json({ error: "התבנית אינה מותאמת למטרה שנבחרה. אפשר להסיר את קישור המטרה או לבחור תבנית תואמת." });
+        return;
+      }
+    }
+
     const worksheet: SafeVisualWorksheet = {
       templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
       activityType: template.activityType,
@@ -159,14 +183,25 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       ageRange: template.ageRange,
     };
     const interestLabel = parsed.data.themeInterest
-      ? FALLBACK_THEME_INTERESTS[parsed.data.themeInterest as keyof typeof FALLBACK_THEME_INTERESTS]
+      ? professionModule.interestThemes[parsed.data.themeInterest]?.label
       : undefined;
+    const visualSpec = buildWorksheetImageSpec({
+      profession: professionKey,
+      templateId: parsed.data.templateId,
+      difficulty: parsed.data.difficulty,
+      ...(parsed.data.themeInterest ? { interestId: parsed.data.themeInterest } : {}),
+    });
+    if (!visualSpec) {
+      res.status(422).json({ error: "לא ניתן לבנות מפרט חזותי בטוח לבחירה הזאת." });
+      return;
+    }
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
       instructions: parsed.data.instructions,
-      goalDescription,
-      professionLabel: safeLabel(profile?.profession),
+      goalDescription: selectedGoal?.description,
+      professionLabel: safeLabel(professionModule.label),
       interestLabel,
+      visualSpec,
     });
 
     const filename = `דף-עבודה-${parsed.data.templateId}.docx`;
@@ -234,9 +269,30 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       return;
     }
 
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("profession")
+      .eq("id", user.id)
+      .maybeSingle();
+    const professionModule = getWorksheetProfessionModule(profile?.profession);
+    const professionKey = resolveWorksheetProfession(profile?.profession);
+    if (!professionModule || !professionKey || professionModule.implementation !== "implemented") {
+      res.status(422).json({ error: "דפי עבודה מותאמים למקצוע זה עדיין אינם זמינים." });
+      return;
+    }
+
     const template = VISUAL_WORKSHEET_CATALOG[parsed.data.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
-    if (!template) {
+    if (!template || !professionModule.templateIds.includes(parsed.data.templateId)) {
       res.status(400).json({ error: "התבנית שנבחרה אינה זמינה" });
+      return;
+    }
+    const visualSpec = buildWorksheetImageSpec({
+      profession: professionKey,
+      templateId: parsed.data.templateId,
+      difficulty: parsed.data.difficulty,
+    });
+    if (!visualSpec) {
+      res.status(422).json({ error: "לא ניתן לבנות מפרט חזותי בטוח לבחירה הזאת." });
       return;
     }
     const worksheet: SafeVisualWorksheet = {
@@ -249,7 +305,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
 
     // The email variant intentionally receives no child, goal, or profession
     // data. It renders the exact selected standalone activity as a generic DOCX.
-    const docx = await createStandaloneWorksheetDocx({ worksheet });
+    const docx = await createStandaloneWorksheetDocx({ worksheet, visualSpec });
     const filename = `STEPUP-worksheet-${worksheet.templateId}.docx`;
     const requestId =
       typeof req.get("Idempotency-Key") === "string" &&

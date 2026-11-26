@@ -45,6 +45,10 @@ describe("safe visual worksheet rendering", () => {
       expect([...template.goalSkills].sort()).toEqual(
         [...getWorksheetTemplateSkills(template.templateId)].sort(),
       );
+      const serverTemplate = VISUAL_WORKSHEET_CATALOG[
+        template.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG
+      ] as { professionKey?: string };
+      expect(serverTemplate.professionKey).toBe(template.professionKey);
     }
   });
 
@@ -77,6 +81,12 @@ describe("safe visual worksheet rendering", () => {
       templateId: "matching-shapes",
       childAge: 5,
       approvedGoal: { id: "goal-1", description: "ישפר אחיזת עיפרון", category: "מוטוריקה עדינה" },
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+    expect(buildTemplatePreparationFallback({
+      templateId: "slp-vocabulary-network",
+      childAge: 5,
+      approvedGoal: { id: "goal-slp", description: "הרחבת אוצר מילים בשגרות הגן" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({

@@ -1704,27 +1704,79 @@ export async function generateSessionPreparationWithQualityRetry<T>({
   generate,
   finalize,
   isUsable,
+  classifyFailure,
 }: {
   primaryModel: string;
   qualityModel: string;
   generate: (model: string, maxAttempts?: number) => Promise<unknown>;
   finalize: (value: unknown) => T;
   isUsable: (value: T) => boolean;
+  classifyFailure?: (raw: unknown, finalized: T) => string;
 }): Promise<{ result: T; usedQualityModel: boolean }> {
-  const primaryResult = finalize(await generate(primaryModel));
+  const primaryRaw = await generate(primaryModel);
+  const primaryResult = finalize(primaryRaw);
   if (isUsable(primaryResult)) {
     return { result: primaryResult, usedQualityModel: false };
   }
 
+  const contractError = (raw: unknown, finalized: T) => {
+    const error = new Error("session_preparation_contract_failed") as Error & {
+      failureCategory?: string;
+    };
+    error.failureCategory = classifyFailure?.(raw, finalized) || "unusable_output";
+    return error;
+  };
+
   if (qualityModel === primaryModel) {
-    throw new Error("session_preparation_contract_failed");
+    throw contractError(primaryRaw, primaryResult);
   }
 
-  const qualityResult = finalize(await generate(qualityModel, 1));
+  const qualityRaw = await generate(qualityModel, 1);
+  const qualityResult = finalize(qualityRaw);
   if (!isUsable(qualityResult)) {
-    throw new Error("session_preparation_contract_failed");
+    throw contractError(qualityRaw, qualityResult);
   }
   return { result: qualityResult, usedQualityModel: true };
+}
+
+export type SessionPreparationFailureCategory =
+  | "empty_activity_selection"
+  | "unsupported_activity"
+  | "missing_goal_link"
+  | "no_supported_activities"
+  | "unusable_output";
+
+/**
+ * Return a small, non-clinical failure label for diagnostics and recovery UI.
+ * Never include source text, activity names, goals, or patient details here.
+ */
+export function classifySessionPreparationContractFailure(
+  raw: unknown,
+  finalized: any,
+  selectedKnowledge: SelectedClinicalKnowledge,
+): SessionPreparationFailureCategory {
+  if (!isPlainObject(raw) || !Array.isArray(raw.activities)) return "unusable_output";
+  const candidateNames = raw.activities
+    .map((item: any) => (typeof item?.name === "string" ? item.name.trim() : ""))
+    .filter(Boolean);
+  if (candidateNames.length === 0) {
+    return selectedKnowledge.domains.some((domain) => domain.activities.length > 0)
+      ? "empty_activity_selection"
+      : "no_supported_activities";
+  }
+
+  const supportedNames = new Set(
+    selectedKnowledge.domains.flatMap((domain) =>
+      domain.activities.map((activity) => activity.name),
+    ),
+  );
+  if (!candidateNames.some((name: string) => supportedNames.has(name))) {
+    return "unsupported_activity";
+  }
+  if (!Array.isArray(finalized?.goal_links) || finalized.goal_links.length === 0) {
+    return "missing_goal_link";
+  }
+  return "unusable_output";
 }
 
 export function isUsableSessionPreparationResult(value: any): boolean {

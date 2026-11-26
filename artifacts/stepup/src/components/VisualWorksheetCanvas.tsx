@@ -91,6 +91,28 @@ function ColoringScene({ templateId, difficulty }: { templateId: string; difficu
 }
 
 function CutPasteScene({ templateId, difficulty }: { templateId: string; difficulty: VisualWorksheetData["difficulty"] }) {
+  if (templateId === "slp-listening-sequence") {
+    const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+    return (
+      <div className="w-full max-w-3xl space-y-5" data-testid="slp-listening-sequence-preview">
+        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+          {Array.from({ length: count }, (_, index) => (
+            <div key={`slot-${index}`} className="flex h-20 items-center justify-center rounded-xl border-2 border-slate-400" aria-label={`מקום ${index + 1} ברצף`}>
+              <span className="h-2 w-2 rounded-full bg-slate-300" />
+            </div>
+          ))}
+        </div>
+        <p className="text-center text-xs font-bold text-slate-500">כרטיסי תמונה לסידור לפי ההוראה</p>
+        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
+          {Array.from({ length: count }, (_, index) => (
+            <div key={`scene-${index}`} className="flex h-28 items-center justify-center rounded-xl border-2 border-dashed border-slate-400">
+              <PlantStageDrawing stage={index} />
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
   const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 6;
   const pattern = templateId === "cut-paste-pattern"
     ? ["circle", "triangle"]
@@ -158,7 +180,109 @@ function MazeScene({ difficulty }: { difficulty: VisualWorksheetData["difficulty
   );
 }
 
+function PlantStageDrawing({ stage }: { stage: number }) {
+  const height = 10 + stage * 7;
+  return (
+    <svg viewBox="0 0 100 80" width="72" height="58" aria-hidden="true">
+      <path d="M12 68h76" fill="none" stroke="#334155" strokeWidth="3" strokeLinecap="round" />
+      {stage === 0 ? (
+        <ellipse cx="50" cy="62" rx="10" ry="6" fill="white" stroke="#334155" strokeWidth="3" />
+      ) : (
+        <g fill="white" stroke="#334155" strokeWidth="3" strokeLinejoin="round">
+          <path d={`M50 66v-${height}`} fill="none" strokeLinecap="round" />
+          <path d={`M50 57q-22-24-32-4 18 15 32 4m0-15q22-24 32-4-18 15-32 4`} />
+          {stage >= 3 && (
+            <>
+              <circle cx="50" cy={54 - height} r="9" />
+              <circle cx="50" cy={39 - height} r="8" />
+              <circle cx="65" cy={47 - height} r="8" />
+              <circle cx="35" cy={47 - height} r="8" />
+            </>
+          )}
+        </g>
+      )}
+    </svg>
+  );
+}
+
+function SlpMatchingScene({
+  templateId,
+  difficulty,
+}: {
+  templateId: string;
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  if (templateId === "slp-speech-sounds") {
+    return (
+      <div className="w-full max-w-2xl space-y-2" data-testid="slp-speech-sounds-preview">
+        {Array.from({ length: count }, (_, index) => (
+          <div key={index} className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center gap-2 rounded-xl border border-slate-300 p-2">
+            <svg viewBox="0 0 100 48" className="h-10 w-full" role="img" aria-label="רמז של צליל">
+              <path d="M5 24q10-20 20 0t20 0 20 0 20 0" fill="none" stroke="#334155" strokeWidth="3" strokeLinecap="round" />
+            </svg>
+            <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" />
+            <div className="flex justify-center gap-1" aria-hidden="true">
+              {Array.from({ length: index % 3 + 2 }, (_, dot) => <span key={dot} className="h-3 w-3 rounded-full border-2 border-slate-600" />)}
+            </div>
+            <span className="h-0 w-4 border-t-2 border-dashed border-slate-400" />
+            <div className="h-10 rounded-md border-2 border-slate-400" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (templateId === "slp-vocabulary-network") {
+    const nodeCount = difficulty === "easy" ? 4 : difficulty === "medium" ? 6 : 8;
+    return (
+      <svg viewBox="0 0 640 400" className="w-full max-w-2xl" role="img" aria-label="מפת מילים עם כרטיס מרכזי ורמזים חזותיים ריקים" data-testid="slp-vocabulary-network-preview">
+        {Array.from({ length: nodeCount }, (_, index) => {
+          const angle = (index / nodeCount) * Math.PI * 2 - Math.PI / 2;
+          const x = 320 + Math.cos(angle) * 235;
+          const y = 200 + Math.sin(angle) * 130;
+          return <g key={index}><path d={`M320 200L${x} ${y}`} stroke="#94a3b8" strokeWidth="3" /><circle cx={x} cy={y} r="34" fill="white" stroke="#334155" strokeWidth="3" /></g>;
+        })}
+        <rect x="257" y="164" width="126" height="72" rx="14" fill="white" stroke="#334155" strokeWidth="3" />
+      </svg>
+    );
+  }
+  if (templateId === "slp-dialogue-turns") {
+    const turnCount = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+    return (
+      <div className="w-full max-w-2xl space-y-5" data-testid="slp-dialogue-turns-preview">
+        <svg viewBox="0 0 600 220" className="w-full" role="img" aria-label="שתי בועות שיחה ריקות לתרגול הדדי">
+          <path d="M35 25h230a20 20 0 0 1 20 20v75a20 20 0 0 1-20 20H120l-45 38v-38H35a20 20 0 0 1-20-20V45a20 20 0 0 1 20-20Z" fill="white" stroke="#334155" strokeWidth="4" />
+          <path d="M335 78h230a20 20 0 0 1 20 20v75a20 20 0 0 1-20 20H455l-45 20v-20h-75a20 20 0 0 1-20-20V98a20 20 0 0 1 20-20Z" fill="white" stroke="#334155" strokeWidth="4" />
+        </svg>
+        <div className="flex justify-center gap-4" aria-hidden="true">
+          {Array.from({ length: turnCount }, (_, index) => <span key={index} className={`h-8 w-8 rounded-full border-2 ${index % 2 ? "border-slate-400" : "border-slate-700"}`} />)}
+        </div>
+      </div>
+    );
+  }
+  if (templateId === "slp-aac-choice-board") {
+    const columns = difficulty === "challenge" ? 4 : 3;
+    const rows = difficulty === "easy" ? 2 : 3;
+    return (
+      <div className="w-full max-w-2xl space-y-4" data-testid="slp-aac-choice-board-preview">
+        <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+          {Array.from({ length: columns * rows }, (_, index) => <div key={index} className="h-16 rounded-xl border-2 border-slate-400" />)}
+        </div>
+        <div className="border-t-2 border-dashed border-slate-300 pt-3">
+          <div className="grid grid-cols-3 gap-2">
+            {Array.from({ length: 3 }, (_, index) => <div key={index} className="h-14 rounded-lg border-2 border-dashed border-slate-400" />)}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return null;
+}
+
 function MatchingScene({ templateId, difficulty }: { templateId: string; difficulty: VisualWorksheetData["difficulty"] }) {
+  if (templateId.startsWith("slp-")) {
+    return <SlpMatchingScene templateId={templateId} difficulty={difficulty} />;
+  }
   const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 6;
   const pool = templateId === "matching-objects"
     ? ["sun", "flower", "cloud", "leaf", "heart", "star"]

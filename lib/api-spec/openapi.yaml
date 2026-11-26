@@ -997,6 +997,11 @@ components:
             - matching-objects
             - tracing-curves
             - tracing-paths
+            - slp-speech-sounds
+            - slp-vocabulary-network
+            - slp-listening-sequence
+            - slp-dialogue-turns
+            - slp-aac-choice-board
         difficulty:
           type: string
           enum: [easy, medium, challenge]
@@ -1023,6 +1028,11 @@ components:
             - matching-objects
             - tracing-curves
             - tracing-paths
+            - slp-speech-sounds
+            - slp-vocabulary-network
+            - slp-listening-sequence
+            - slp-dialogue-turns
+            - slp-aac-choice-board
         difficulty:
           type: string
           enum: [easy, medium, challenge]

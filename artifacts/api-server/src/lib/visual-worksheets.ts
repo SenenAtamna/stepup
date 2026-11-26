@@ -14,6 +14,11 @@ export const VISUAL_WORKSHEET_CATALOG = {
   "matching-objects": { activityType: "matching", title: "מתאימים פריטים", instructions: "מצאו את הפריט הזהה בכל שורה ומתחו ביניהם קו.", skill: "קשב חזותי ומיון", goalSkills: ["visual_matching", "visual_categorization", "visual_attention"], difficulty: "medium", ageRange: "5–9" },
   "tracing-curves": { activityType: "tracing", title: "עוקבים אחרי הגלים", instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.", skill: "אחיזת כלי ותיאום עין–יד", goalSkills: ["fine_motor", "visual_motor", "graphomotor"], difficulty: "easy", ageRange: "3–6" },
   "tracing-paths": { activityType: "tracing", title: "עוקבים אחרי המסלול", instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.", skill: "שליטה בקו ותכנון תנועה", goalSkills: ["graphomotor", "visual_planning", "visual_tracking"], difficulty: "challenge", ageRange: "5–9" },
+  "slp-speech-sounds": { activityType: "matching", title: "צליל, הברה ומילה", instructions: "הקלינאית תבחר צליל יעד. הקשיבו, אמרו אותו בהברה ואז בחרו מילה מתאימה. אפשר לדבר, להצביע או להשתמש בתת״ח.", skill: "היגוי ומודעות פונולוגית", goalSkills: ["visual_matching", "visual_discrimination"], professionKey: "speech_language_pathology", difficulty: "easy", ageRange: "3–10" },
+  "slp-vocabulary-network": { activityType: "matching", title: "מפת מילים", instructions: "בחרו תמונה או מילה. תארו לאיזו קבוצה היא שייכת, למה היא משמשת, איך היא נראית ואיפה פוגשים אותה. אפשר לענות בדיבור, במחווה או בתת״ח.", skill: "אוצר מילים, שליפה והגדרה", goalSkills: ["visual_categorization", "visual_matching"], professionKey: "speech_language_pathology", difficulty: "easy", ageRange: "3–10" },
+  "slp-listening-sequence": { activityType: "cut-paste", title: "מקשיבים ומסדרים רצף", instructions: "הקשיבו להוראה או לסיפור קצר. סדרו את התמונות לפי הרצף והראו מה קרה קודם, אחר כך ובסוף. אפשר לבקש לחזור על ההוראה.", skill: "הבנת הוראות, רצף וסיפור", goalSkills: ["visual_sequencing", "visual_planning"], professionKey: "speech_language_pathology", difficulty: "easy", ageRange: "3–10" },
+  "slp-dialogue-turns": { activityType: "matching", title: "מתרגלים תורות בשיחה", instructions: "בתורות, בחרו או אמרו משהו על נושא משותף. הקשיבו לתגובה, הוסיפו שאלה או תגובה, ותקנו בדרך שמתאימה לכם אם המסר לא הובן. אין דרישה לקשר עין.", skill: "יוזמה, הדדיות ותיקון בשיחה", goalSkills: ["visual_matching", "visual_attention"], professionKey: "speech_language_pathology", difficulty: "easy", ageRange: "3–10" },
+  "slp-aac-choice-board": { activityType: "matching", title: "לוח בחירה והודעה", instructions: "השתמשו בסמלים או בתמונות המוכרים לכם כדי לבחור, לבקש, לסרב או לשתף. אפשר להצביע, לדבר, להשתמש במחווה או בלוח התקשורת הרגיל שלכם.", skill: "בחירה ותקשורת תומכת וחליפית", goalSkills: ["visual_matching", "visual_categorization"], professionKey: "speech_language_pathology", difficulty: "easy", ageRange: "3–10" },
 } as const;
 
 export type VisualWorksheetGoalSkill = WorksheetGoalSkill;
@@ -118,6 +123,7 @@ export function buildTemplatePreparationFallback(input: {
 
   if (
     !template ||
+    ("professionKey" in template && template.professionKey) ||
     !Number.isInteger(input.childAge) ||
     input.childAge < minimumAge ||
     input.childAge > maximumAge ||

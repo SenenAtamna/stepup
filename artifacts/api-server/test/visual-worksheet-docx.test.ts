@@ -19,7 +19,7 @@ const fixtures = vi.hoisted(() => ({
     id: "4a448e27-5e77-4dd3-a94a-1b2f28f0b111",
     name: "שם חסוי שלא מיוצא",
     age: 5,
-    yearly_goals: [{ id: "approved-goal-1", description: "תרגול בדיקה", status: "in_progress" }],
+    yearly_goals: [{ id: "approved-goal-1", category: "מוטוריקה עדינה", description: "תרגול מוטוריקה עדינה", status: "in_progress" }],
   },
   user: {
     id: "therapist-1",
@@ -103,8 +103,9 @@ describe("standalone printable worksheet DOCX", () => {
     fixtures.selections = [];
     fixtures.writes = 0;
     fixtures.child.yearly_goals = [
-      { id: "approved-goal-1", description: "תרגול בדיקה", status: "in_progress" },
+      { id: "approved-goal-1", category: "מוטוריקה עדינה", description: "תרגול מוטוריקה עדינה", status: "in_progress" },
     ];
+    fixtures.profile.profession = "ריפוי בעיסוק";
     fixtures.user.email_confirmed_at = "2026-01-01T00:00:00.000Z";
     fixtures.user.email = "verified.therapist@example.test";
     emailMocks.sendEmailViaProvider.mockReset().mockResolvedValue({
@@ -365,7 +366,15 @@ describe("standalone printable worksheet DOCX", () => {
     expect(documentXml).toContain("אפשר לשלב בתרגול נושא עניין: דינוזאורים");
     expect(documentXml).toContain("הנחיה מותאמת scriptמסוכנת/script נשארת ברורה");
     expect(documentXml).not.toContain("<script>");
+    const svgPath = Object.keys(archive.files).find((name) => name.endsWith(".svg"));
+    expect(svgPath).toBeTruthy();
+    const svg = await archive.file(svgPath!)?.async("string");
+    expect(svg).toContain("Optional theme: friendly, non-threatening dinosaur silhouettes");
+    expect(svg).toContain("Do not include child records");
+    expect(svg).not.toContain("שם חסוי שלא מיוצא");
+    expect(svg).not.toContain("תרגול מוטוריקה עדינה");
     expect(fixtures.selections).toContain("children:id, age, yearly_goals");
+    expect(fixtures.selections).toContain("profiles:profession");
     expect(fixtures.selections).not.toContain("children:name, age, yearly_goals");
     expect(fixtures.writes).toBe(0);
     expect(fixtures.selections.some((selection) => selection.includes("session_preparations"))).toBe(false);
@@ -443,6 +452,134 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.writes).toBe(0);
   });
 
+  it("blocks occupational-therapy worksheets for another profession", async () => {
+    fixtures.profile.profession = "פיזיותרפיה";
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+        goalId: "approved-goal-1",
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringContaining("לא נשתמש בתבנית של מקצוע אחר"),
+    });
+    expect(fixtures.writes).toBe(0);
+  });
+
+  it("downloads an SLP-only worksheet for an active speech goal without sending email", async () => {
+    fixtures.profile.profession = "speech_language_pathology";
+    fixtures.child.yearly_goals = [{
+      id: "approved-slp-goal",
+      category: "slp_articulation_phonology",
+      description: "הפקת הגה יציב בהברות ובמילים",
+      status: "in_progress",
+    }];
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "slp-speech-sounds",
+        difficulty: "medium",
+        goalId: "approved-slp-goal",
+        themeInterest: "music",
+        instructions: "בחרו צליל יעד לתרגול",
+      }),
+    });
+    expect(response.status).toBe(200);
+    const zip = await JSZip.loadAsync(await response.arrayBuffer());
+    const svgPath = Object.keys(zip.files).find((name) =>
+      name.startsWith("word/media/") && name.endsWith(".svg"),
+    );
+    const svg = svgPath ? await zip.file(svgPath)?.async("string") : undefined;
+    expect(svg).toContain("speech-language pathology");
+    expect(svg).toContain("sound-wave cue");
+    expect(svg).toContain("A4 portrait");
+    expect(svg).toContain("musical-note motifs");
+    expect(svg).not.toContain(fixtures.child.name);
+    expect(svg).not.toContain("הפקת הגה יציב");
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+    expect(fixtures.selections).toContain("children:id, age, yearly_goals");
+    expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");
+  });
+
+  it("rejects an OT template when the signed-in therapist is SLP", async () => {
+    fixtures.profile.profession = "speech_language_pathology";
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "coloring-garden",
+        difficulty: "easy",
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+  });
+
+  it.each([
+    "פיזיותרפיה",
+    "טיפול רגשי",
+    "ניתוח התנהגות",
+    "חינוך מיוחד",
+    "גננת",
+  ])("rejects SLP templates for the placeholder profession %s", async (profession) => {
+    fixtures.profile.profession = profession;
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "slp-aac-choice-board",
+        difficulty: "easy",
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+  });
+
+  it("rejects a linked OT goal when no OT worksheet mapping exists", async () => {
+    fixtures.child.yearly_goals.push({
+      id: "daily-living-goal",
+      category: "עצמאות (ADL)",
+      description: "התארגנות עצמאית עם ציוד אישי",
+      status: "in_progress",
+    });
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+        goalId: "daily-living-goal",
+      }),
+    });
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({
+      error: expect.stringContaining("התבנית אינה מותאמת למטרה שנבחרה"),
+    });
+    expect(fixtures.writes).toBe(0);
+  });
+
   it("emails the generic generated DOCX only to the verified authenticated account", async () => {
     const response = await fetch(`${baseUrl}/visual-worksheets/email`, {
       method: "POST",
@@ -481,7 +618,7 @@ describe("standalone printable worksheet DOCX", () => {
     expect(providerRequest.body).not.toHaveProperty("childId");
     expect(providerRequest.body).not.toHaveProperty("goalId");
     expect(providerRequest.headers["Idempotency-Key"]).toContain("therapist-1");
-    expect(fixtures.selections).toEqual([]);
+    expect(fixtures.selections).toContain("profiles:profession");
     expect(fixtures.writes).toBe(0);
   });
 

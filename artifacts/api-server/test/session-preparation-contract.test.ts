@@ -3,6 +3,7 @@ import {
   buildSessionPreparationPrompt,
   buildFallbackResponse,
   buildUntrustedDocumentEvidenceContext,
+  classifySessionPreparationContractFailure,
   finalizeSessionPreparationResult,
   generateSessionPreparationWithQualityRetry,
   isUsableSessionPreparationResult,
@@ -211,6 +212,72 @@ describe("session preparation contract", () => {
     ]);
     expect(finalized.activities[0].goal_links).toEqual([goal.description]);
     expect(isUsableSessionPreparationResult(finalized)).toBe(true);
+  });
+
+  it("accepts an approved goal with blank optional notes and no selected interest", () => {
+    const goal = {
+      id: "approved-motor-goal",
+      description: "ישפר אחיזת מספריים",
+    };
+    const goalProfile = {
+      ...child,
+      motor_fine_notes: "קושי באחיזת מספריים",
+      yearly_goals: [goal],
+    };
+    const knowledge = selectClinicalDecisionEngineKnowledge(goalProfile, "ריפוי בעיסוק", []);
+    const activity = knowledge.domains[0]?.activities[0];
+    expect(activity).toBeDefined();
+
+    const prompt = buildSessionPreparationPrompt(
+      goalProfile,
+      "ריפוי בעיסוק",
+      "2026-11-26",
+      [],
+      "",
+      undefined,
+      {
+        targetGoal: goal,
+        themeInterest: "",
+        difficultyScaffoldingLevel: "",
+      },
+    );
+    expect(prompt).toContain('"optional_interest_theme":null');
+    expect(prompt).toContain('"instruction":""');
+
+    const finalized = finalizeSessionPreparationResult(
+      { activities: [{ name: activity!.name }] },
+      child.name,
+      [goal],
+      knowledge,
+      goal.id,
+    );
+    expect(finalized.goal_links).toEqual([goal]);
+    expect(finalized.activities[0].goal_links).toEqual([goal.description]);
+    expect(isUsableSessionPreparationResult(finalized)).toBe(true);
+  });
+
+  it("classifies empty, unsupported, and unlinked response failures without exposing content", () => {
+    const goal = { id: "goal-1", description: "ישפר אחיזת מספריים" };
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      { ...child, motor_fine_notes: "קושי באחיזת מספריים", yearly_goals: [goal] },
+      "ריפוי בעיסוק",
+      [],
+    );
+    expect(classifySessionPreparationContractFailure(
+      { activities: [] },
+      { activities: [], goal_links: [goal] },
+      knowledge,
+    )).toBe("empty_activity_selection");
+    expect(classifySessionPreparationContractFailure(
+      { activities: [{ name: "תוכן קליני לא נתמך" }] },
+      { activities: [], goal_links: [goal] },
+      knowledge,
+    )).toBe("unsupported_activity");
+    expect(classifySessionPreparationContractFailure(
+      { activities: [{ name: knowledge.domains[0].activities[0].name }] },
+      { activities: [], goal_links: [] },
+      knowledge,
+    )).toBe("missing_goal_link");
   });
 
   it("never persists incomplete or ungrounded model output", async () => {

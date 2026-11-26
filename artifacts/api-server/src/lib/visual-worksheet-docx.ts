@@ -14,6 +14,7 @@ import {
   VISUAL_WORKSHEET_CATALOG,
   type SafeVisualWorksheet,
 } from "./visual-worksheets";
+import type { WorksheetImageSpec } from "@workspace/stepup-catalog/worksheet-professions";
 
 const PAGE_WIDTH = convertMillimetersToTwip(210);
 const PAGE_HEIGHT = convertMillimetersToTwip(297);
@@ -31,6 +32,7 @@ export type StandaloneWorksheetDocxData = {
   interestLabel?: string;
   demonstration?: boolean;
   demonstrationPrompts?: string[];
+  visualSpec?: WorksheetImageSpec;
 };
 
 export function sanitizeWorksheetInstructions(value: string): string {
@@ -41,8 +43,20 @@ export function sanitizeWorksheetInstructions(value: string): string {
     .slice(0, MAX_WORKSHEET_INSTRUCTIONS_LENGTH);
 }
 
-function svgRoot(content: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${ART_WIDTH_PX}" height="${ART_HEIGHT_PX}" viewBox="0 0 ${ART_WIDTH_PX} ${ART_HEIGHT_PX}"><rect width="100%" height="100%" fill="#fff"/><g fill="none" stroke="#172033" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${content}</g></svg>`;
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function svgRoot(content: string, imageSpec?: WorksheetImageSpec): string {
+  const description = imageSpec
+    ? `<title>${escapeXml(imageSpec.altDescription)}</title><desc>${escapeXml(imageSpec.prompt)}</desc>`
+    : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${ART_WIDTH_PX}" height="${ART_HEIGHT_PX}" viewBox="0 0 ${ART_WIDTH_PX} ${ART_HEIGHT_PX}">${description}<rect width="100%" height="100%" fill="#fff"/><g fill="none" stroke="#172033" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">${content}</g></svg>`;
 }
 
 function shapeSvg(name: string, x: number, y: number, size: number): string {
@@ -83,7 +97,38 @@ function buildColoringArt(templateId: string, difficulty: SafeVisualWorksheet["d
   return `${weather}${flowers}<path d="M 55 870 Q 820 805 1595 870"/><path d="M 70 925 H 1580"/>`;
 }
 
-function buildCutPasteArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+function plantStageSvg(stage: number, x: number, y: number): string {
+  const ground = `<path d="M ${x - 55} ${y + 38} h 110"/>`;
+  if (stage === 0) return `${ground}<ellipse cx="${x}" cy="${y + 20}" rx="20" ry="11"/>`;
+  const height = 20 + stage * 18;
+  const stem = `<path d="M ${x} ${y + 38} v -${height}"/>`;
+  if (stage === 1) return `${ground}${stem}<path d="M ${x} ${y + 16} q -28 -30 -38 -5 q 21 18 38 5 M ${x} ${y + 4} q 28 -30 38 -5 q -21 18 -38 5"/>`;
+  if (stage === 2) return `${ground}${stem}<path d="M ${x} ${y + 5} q -30 -35 -43 -8 q 22 22 43 8 M ${x} ${y - 8} q 30 -35 43 -8 q -22 22 -43 8"/>`;
+  const petals = Array.from({ length: stage === 3 ? 5 : 7 }, (_, index) => {
+    const angle = index * (Math.PI * 2 / (stage === 3 ? 5 : 7));
+    return `<circle cx="${Math.round(x + Math.cos(angle) * 28)}" cy="${Math.round(y - height + Math.sin(angle) * 28)}" r="18"/>`;
+  }).join("");
+  return `${ground}${stem}<path d="M ${x} ${y + 10} q -30 -35 -43 -8 q 22 22 43 8 M ${x} ${y - 2} q 30 -35 43 -8 q -22 22 -43 8"/><g>${petals}<circle cx="${x}" cy="${y - height}" r="17"/></g>`;
+}
+
+function buildCutPasteArt(
+  difficulty: SafeVisualWorksheet["difficulty"],
+  templateId: string,
+): string {
+  if (templateId === "slp-listening-sequence") {
+    const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+    const cardWidth = 230;
+    const gap = (1500 - count * cardWidth) / (count + 1);
+    const frames = Array.from({ length: count }, (_, index) => {
+      const x = 75 + gap + index * (cardWidth + gap);
+      return `<rect x="${x}" y="105" width="${cardWidth}" height="245" rx="20"/>`;
+    }).join("");
+    const cards = Array.from({ length: count }, (_, index) => {
+      const x = 75 + gap + index * (cardWidth + gap);
+      return `<rect x="${x}" y="590" width="${cardWidth}" height="245" rx="20" stroke-dasharray="14 12"/>${plantStageSvg(index, x + cardWidth / 2, 745)}`;
+    }).join("");
+    return `${frames}<path d="M 85 485 H 1565" stroke-dasharray="18 20"/>${cards}`;
+  }
   const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
   const slots = Array.from({ length: count }, (_, index) => {
     const x = 150 + index * (1350 / count);
@@ -93,7 +138,64 @@ function buildCutPasteArt(difficulty: SafeVisualWorksheet["difficulty"]): string
   return `<path d="M 75 490 H 1575" stroke-dasharray="18 18"/>${slots}<path d="M 100 850 H 1550"/>`;
 }
 
-function buildMatchingArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+function buildSlpMatchingArt(
+  difficulty: SafeVisualWorksheet["difficulty"],
+  templateId: string,
+): string {
+  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  if (templateId === "slp-speech-sounds") {
+    return Array.from({ length: count }, (_, index) => {
+      const y = 170 + index * 165;
+      const wave = `M 180 ${y} q 30 -50 60 0 t 60 0 t 60 0`;
+      const dots = Array.from({ length: index % 3 + 2 }, (_, dot) =>
+        `<circle cx="${760 + dot * 48}" cy="${y}" r="12"/>`,
+      ).join("");
+      return `<rect x="95" y="${y - 62}" width="1460" height="124" rx="20"/><path d="${wave}"/><path d="M 610 ${y} H 710" stroke-dasharray="10 16"/>${dots}<path d="M 930 ${y} H 1060" stroke-dasharray="10 16"/><rect x="1110" y="${y - 42}" width="340" height="84" rx="12"/>`;
+    }).join("");
+  }
+  if (templateId === "slp-vocabulary-network") {
+    const nodeCount = difficulty === "easy" ? 4 : difficulty === "medium" ? 6 : 8;
+    const center = { x: 825, y: 525 };
+    return Array.from({ length: nodeCount }, (_, index) => {
+      const angle = (index / nodeCount) * Math.PI * 2 - Math.PI / 2;
+      const outer = { x: Math.round(center.x + Math.cos(angle) * 490), y: Math.round(center.y + Math.sin(angle) * 350) };
+      const nodeSize = difficulty === "challenge" ? 67 : 78;
+      return `<path d="M ${center.x} ${center.y} L ${outer.x} ${outer.y}"/><circle cx="${outer.x}" cy="${outer.y}" r="${nodeSize}"/>`;
+    }).join("") + `<rect x="650" y="430" width="350" height="190" rx="24"/>`;
+  }
+  if (templateId === "slp-dialogue-turns") {
+    const turns = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+    const tokens = Array.from({ length: turns }, (_, index) => {
+      const x = 250 + index * (1150 / Math.max(1, turns - 1));
+      const y = index % 2 === 0 ? 720 : 835;
+      return `<circle cx="${x}" cy="${y}" r="44"/>`;
+    }).join("");
+    return `<path d="M 170 140 h 460 a 44 44 0 0 1 44 44 v 164 a 44 44 0 0 1 -44 44 H 360 l -110 78 v -78 h -80 a 44 44 0 0 1 -44 -44 V 184 a 44 44 0 0 1 44 -44 Z"/><path d="M 1010 300 h 450 a 44 44 0 0 1 44 44 v 164 a 44 44 0 0 1 -44 44 h -80 v 78 l -110 -78 h -260 a 44 44 0 0 1 -44 -44 V 344 a 44 44 0 0 1 44 -44 Z"/><path d="M 310 610 H 1340" stroke-dasharray="16 22"/>${tokens}`;
+  }
+  if (templateId === "slp-aac-choice-board") {
+    const columns = difficulty === "challenge" ? 4 : 3;
+    const rows = difficulty === "easy" ? 2 : 3;
+    const cellWidth = 250;
+    const cellHeight = 175;
+    const startX = (ART_WIDTH_PX - columns * cellWidth - (columns - 1) * 30) / 2;
+    const cells = Array.from({ length: columns * rows }, (_, index) => {
+      const x = startX + (index % columns) * (cellWidth + 30);
+      const y = 90 + Math.floor(index / columns) * (cellHeight + 24);
+      return `<rect x="${x}" y="${y}" width="${cellWidth}" height="${cellHeight}" rx="18"/>`;
+    }).join("");
+    const messageCells = Array.from({ length: 3 }, (_, index) =>
+      `<rect x="${350 + index * 330}" y="785" width="270" height="115" rx="16" stroke-dasharray="12 10"/>`,
+    ).join("");
+    return `${cells}<path d="M 200 745 H 1450" stroke-dasharray="14 16"/>${messageCells}`;
+  }
+  return buildMatchingArt(difficulty, "matching-shapes");
+}
+
+function buildMatchingArt(
+  difficulty: SafeVisualWorksheet["difficulty"],
+  templateId: string,
+): string {
+  if (templateId.startsWith("slp-")) return buildSlpMatchingArt(difficulty, templateId);
   const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
   const shapes = ["circle", "triangle", "square", "star", "wave"];
   return Array.from({ length: count }, (_, index) => {
@@ -199,6 +301,7 @@ function buildMazeArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
 
 export function renderWorksheetArtworkSvg(
   worksheet: Pick<SafeVisualWorksheet, "templateId" | "difficulty">,
+  imageSpec?: WorksheetImageSpec,
 ): string {
   const template = VISUAL_WORKSHEET_CATALOG[worksheet.templateId];
   if (!template) throw new Error("תבנית דף העבודה אינה זמינה");
@@ -209,19 +312,19 @@ export function renderWorksheetArtworkSvg(
       artwork = buildColoringArt(worksheet.templateId, worksheet.difficulty);
       break;
     case "cut-paste":
-      artwork = buildCutPasteArt(worksheet.difficulty);
+      artwork = buildCutPasteArt(worksheet.difficulty, worksheet.templateId);
       break;
     case "maze":
       artwork = buildMazeArt(worksheet.difficulty);
       break;
     case "matching":
-      artwork = buildMatchingArt(worksheet.difficulty);
+      artwork = buildMatchingArt(worksheet.difficulty, worksheet.templateId);
       break;
     case "tracing":
       artwork = buildTracingArt(worksheet.difficulty);
       break;
   }
-  return svgRoot(artwork);
+  return svgRoot(artwork, imageSpec);
 }
 
 function paragraph(text: string, options: { bold?: boolean; size?: number; color?: string } = {}) {
@@ -248,7 +351,7 @@ export async function createStandaloneWorksheetDocx(
   const template = VISUAL_WORKSHEET_CATALOG[data.worksheet.templateId];
   if (!template) throw new Error("תבנית דף העבודה אינה זמינה");
 
-  const svg = renderWorksheetArtworkSvg(data.worksheet);
+  const svg = renderWorksheetArtworkSvg(data.worksheet, data.visualSpec);
   const png = new Resvg(svg, {
     fitTo: { mode: "width", value: ART_WIDTH_PX * 2 },
     background: "#ffffff",
@@ -305,7 +408,7 @@ export async function createStandaloneWorksheetDocx(
         altText: {
           name: template.title,
           title: template.title,
-          description: "איור פעילות שחור־לבן להדפסה",
+          description: data.visualSpec?.altDescription || "איור פעילות שחור־לבן להדפסה",
         },
       }),
     ],

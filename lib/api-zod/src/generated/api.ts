@@ -1050,7 +1050,7 @@ export const downloadStandaloneVisualWorksheetDocxBodyInstructionsMax = 500;
 
 export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
   "childId": zod.uuid(),
-  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
+  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board']),
   "difficulty": zod.enum(['easy', 'medium', 'challenge']),
   "goalId": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyGoalIdMax).nullish(),
   "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional(),
@@ -1065,7 +1065,7 @@ export const DownloadStandaloneVisualWorksheetDocxResponse = zod.unknown()
  * @summary Email a generic printable visual worksheet to the authenticated therapist
  */
 export const EmailStandaloneVisualWorksheetDocxBody = zod.object({
-  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
+  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board']),
   "difficulty": zod.enum(['easy', 'medium', 'challenge'])
 })
 

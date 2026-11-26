@@ -83,6 +83,7 @@ describe("standalone worksheet DOCX dialog", () => {
     render(
       <VisualWorksheetDocxDialog
         child={makeChild({ yearlyGoals: [{ id: "done", description: "הושלמה", status: "achieved" }] })}
+        profession="occupational_therapy"
       />,
     );
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
@@ -96,10 +97,77 @@ describe("standalone worksheet DOCX dialog", () => {
     }));
   });
 
+  it("shows only speech-language templates and downloads an SLP-matched worksheet", async () => {
+    const speechChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-speech",
+        description: "הפקת הגה מדויק בהברות ובמילים",
+        category: "דיבור ומבנה",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={speechChild}
+        profession="קלינאית תקשורת"
+        initialGoalId="goal-speech"
+        interestTopic="music"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    const options = [...(screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement).options];
+    expect(options.length).toBe(5);
+    expect(options.every((option) => option.value.startsWith("slp-"))).toBe(true);
+    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty(
+      "value",
+      "slp-speech-sounds",
+    );
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("צליל, הברה ומילה");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent).toContain("צליל יעד");
+    expect(screen.getByTestId("worksheet-image-spec").textContent).toContain("sound-wave cue");
+    expect(screen.getByTestId("worksheet-image-spec").textContent).toContain("musical-note motifs");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
+      childId: "child-safe-id",
+      templateId: "slp-speech-sounds",
+      difficulty: "easy",
+      goalId: "goal-speech",
+      themeInterest: "music",
+      instructions: "הקלינאית תבחר צליל יעד. הקשיבו, אמרו אותו בהברה ואז בחרו מילה מתאימה. אפשר לדבר, להצביע או להשתמש בתת״ח.",
+    }));
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("הפקת הגה מדויק");
+    expect(emailMock).not.toHaveBeenCalled();
+  });
+
+  it("does not offer an unrelated SLP worksheet for an unmapped goal", () => {
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild({
+          yearlyGoals: [{
+            id: "goal-unmapped",
+            description: "שיפור שטף הדיבור והפחתת גמגום",
+            category: "דיבור ומבנה",
+            status: "in_progress",
+          }],
+        })}
+        profession="speech_language_pathology"
+        initialGoalId="goal-unmapped"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    expect(screen.getByTestId("text-worksheet-goal-mapping-unavailable").textContent)
+      .toContain("לא נמצאה התאמת דף מאושרת");
+    expect(screen.getByTestId("button-download-visual-worksheet-docx")).toHaveProperty("disabled", true);
+    expect(downloadMock).not.toHaveBeenCalled();
+  });
+
   it("prefills the approved goal and interest for download without placing them in email", async () => {
     render(
       <VisualWorksheetDocxDialog
         child={makeChild()}
+          profession="ריפוי בעיסוק"
         initialGoalId="goal-ot"
         interestTopic="animals"
       />,
@@ -152,7 +220,7 @@ describe("standalone worksheet DOCX dialog", () => {
 
   it("shows an email error and leaves the dialog available for retry or download", async () => {
     emailMock.mockRejectedValueOnce(new Error("שליחת דף העבודה נכשלה"));
-    render(<VisualWorksheetDocxDialog child={makeChild()} />);
+    render(<VisualWorksheetDocxDialog child={makeChild()} profession="occupational_therapy" />);
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
     fireEvent.click(screen.getByTestId("button-email-visual-worksheet-docx"));
 
@@ -162,7 +230,7 @@ describe("standalone worksheet DOCX dialog", () => {
   });
 
   it("limits edited instructions to 500 characters and resets them when the template changes", () => {
-    render(<VisualWorksheetDocxDialog child={makeChild()} />);
+    render(<VisualWorksheetDocxDialog child={makeChild()} profession="occupational_therapy" />);
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
     const instructions = screen.getByTestId("input-visual-worksheet-instructions") as HTMLTextAreaElement;
     fireEvent.change(instructions, { target: { value: "x".repeat(520) } });
@@ -176,7 +244,7 @@ describe("standalone worksheet DOCX dialog", () => {
 
   it("shows an in-progress state and blocks duplicate clicks while sending", async () => {
     emailMock.mockReturnValueOnce(new Promise<void>(() => {}));
-    render(<VisualWorksheetDocxDialog child={makeChild()} />);
+    render(<VisualWorksheetDocxDialog child={makeChild()} profession="occupational_therapy" />);
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
     const sendButton = screen.getByTestId("button-email-visual-worksheet-docx") as HTMLButtonElement;
     fireEvent.click(sendButton);
@@ -186,5 +254,45 @@ describe("standalone worksheet DOCX dialog", () => {
       expect(sendButton.textContent).toContain("שולח למייל");
     });
     expect(emailMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    "פיזיותרפיה",
+    "טיפול רגשי",
+    "ניתוח התנהגות",
+    "חינוך מיוחד",
+    "גננת",
+  ])("does not offer another profession's templates to %s", (profession) => {
+    render(<VisualWorksheetDocxDialog child={makeChild()} profession={profession} />);
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    expect(screen.getByTestId("text-worksheet-profession-unavailable").textContent)
+      .toContain("לא נשתמש בתבניות או בהתאמות של מקצוע אחר");
+    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty("disabled", true);
+    expect(screen.getByTestId("button-download-visual-worksheet-docx")).toHaveProperty("disabled", true);
+    expect(downloadMock).not.toHaveBeenCalled();
+  });
+
+  it("does not silently use the occupational-therapy fallback for an unsupported linked goal", () => {
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild({
+          yearlyGoals: [{
+            id: "adl-goal",
+            description: "התארגנות עצמאית עם ציוד אישי",
+            category: "עצמאות (ADL)",
+            status: "in_progress",
+          }],
+        })}
+        profession="occupational_therapy"
+        initialGoalId="adl-goal"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    expect(screen.getByTestId("text-worksheet-goal-mapping-unavailable").textContent)
+      .toContain("אפשר לבחור מטרה אחרת או להסיר את הקישור");
+    expect(screen.getByTestId("button-download-visual-worksheet-docx")).toHaveProperty("disabled", true);
+    expect(downloadMock).not.toHaveBeenCalled();
   });
 });

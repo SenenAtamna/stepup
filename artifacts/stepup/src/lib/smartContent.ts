@@ -1,8 +1,16 @@
 import { supabase } from "@/integrations/supabase/client";
 import { userFacingGenerationMessage } from "@/lib/generation-alerts";
 
-function generationError(raw: string | null | undefined, fallback: string) {
-  return new Error(userFacingGenerationMessage(raw, fallback));
+function generationError(
+  raw: string | null | undefined,
+  fallback: string,
+  code?: string | null,
+) {
+  const error = new Error(userFacingGenerationMessage(raw, fallback)) as Error & {
+    code?: string;
+  };
+  if (code) error.code = code;
+  return error;
 }
 
 /**
@@ -46,7 +54,11 @@ export async function invokeSmartContent(
     if (!response.ok) {
       return {
         data: null,
-        error: generationError(json?.error || json?.message, "שגיאה ביצירת המסמך"),
+        error: generationError(
+          json?.error || json?.message,
+          "שגיאה ביצירת המסמך",
+          json?.code,
+        ),
       };
     }
 
@@ -374,6 +386,7 @@ export async function startBackgroundGeneration(
         error: generationError(
           start.json?.error || start.json?.message,
           "כבר קיימת תל\"א. אם ברצונך להחליף אותה — אשרי ושלחי.",
+          start.json?.code,
         ),
         code: start.json?.code,
       };
@@ -385,7 +398,11 @@ export async function startBackgroundGeneration(
       }
       return {
         data: null,
-        error: generationError(start.json?.error || start.json?.message, "שגיאה ביצירת המסמך"),
+        error: generationError(
+          start.json?.error || start.json?.message,
+          "שגיאה ביצירת המסמך",
+          start.json?.code,
+        ),
       };
     }
 
@@ -560,6 +577,7 @@ async function pollJobUntilDone(
               error: generationError(
                 poll.json.result?.error || poll.json.result?.message,
                 "שגיאה ביצירת הדוח",
+                poll.json.result?.code,
               ),
             };
           }
@@ -572,6 +590,7 @@ async function pollJobUntilDone(
             error: generationError(
               poll.json.result?.error || poll.json.error,
               "שגיאה ביצירת הדוח",
+              poll.json.result?.code || poll.json.error_code,
             ),
           };
         }

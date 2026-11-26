@@ -29,6 +29,7 @@ import {
   ensureIepGoalTimelines,
   finalizeSessionPreparationResult,
   isUsableSessionPreparationResult,
+  classifySessionPreparationContractFailure,
   persistUsableSessionPreparation,
   selectClinicalDecisionEngineKnowledge,
   normalizeGoalRecommendations,
@@ -346,7 +347,7 @@ async function filterRowsByCurrentChildAccess<T extends { child_id?: string | nu
  * synchronously (legacy path) or as a background job with polling.
  * Returns `{ status, payload }` mirroring the previous HTTP responses.
  */
-async function executeSmartContent(
+export async function executeSmartContent(
   supabaseClient: any,
   user: any,
   body: any,
@@ -490,6 +491,9 @@ async function executeSmartContent(
     let requestedSessionId: string | null = null;
     let selectedPreparationGoal: { id: string; description: string } | null = null;
     let sessionPreparationKnowledge: any = null;
+    let sessionPreparationFailureCode: string | null = null;
+    let normalizedTheme: unknown = undefined;
+    let normalizedScaffolding: unknown = undefined;
     let briefingFallback: { greeting: string; insight: string } | null = null;
 
     // Map internal type to database type constraint
@@ -1187,14 +1191,37 @@ async function executeSmartContent(
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for session preparation" } };
         }
-        if (typeof sessionDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(sessionDate)) {
+        const dateParts =
+          typeof sessionDate === "string" ? sessionDate.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+        const parsedSessionDate = dateParts
+          ? new Date(Date.UTC(Number(dateParts[1]), Number(dateParts[2]) - 1, Number(dateParts[3])))
+          : null;
+        if (
+          !dateParts ||
+          !parsedSessionDate ||
+          parsedSessionDate.toISOString().slice(0, 10) !== sessionDate
+        ) {
           return { status: 400, payload: { error: "sessionDate required" } };
         }
+        const optionalTheme =
+          typeof quickThemeInterest === "string" ? quickThemeInterest.trim() : quickThemeInterest;
+        const optionalScaffolding =
+          typeof difficultyScaffoldingLevel === "string"
+            ? difficultyScaffoldingLevel.trim()
+            : difficultyScaffoldingLevel;
+        normalizedTheme =
+          optionalTheme == null || optionalTheme === "" ? undefined : optionalTheme;
+        normalizedScaffolding =
+          optionalScaffolding == null || optionalScaffolding === ""
+            ? undefined
+            : optionalScaffolding;
         if (
-          (quickThemeInterest !== undefined &&
-            !Object.hasOwn(FALLBACK_THEME_INTERESTS, quickThemeInterest)) ||
-          (difficultyScaffoldingLevel !== undefined &&
-            !Object.hasOwn(SESSION_SCAFFOLDING_LEVELS, difficultyScaffoldingLevel))
+          (normalizedTheme !== undefined &&
+            (typeof normalizedTheme !== "string" ||
+              !Object.hasOwn(FALLBACK_THEME_INTERESTS, normalizedTheme))) ||
+          (normalizedScaffolding !== undefined &&
+            (typeof normalizedScaffolding !== "string" ||
+              !Object.hasOwn(SESSION_SCAFFOLDING_LEVELS, normalizedScaffolding)))
         ) {
           return { status: 400, payload: { error: "בחירות ההכנה אינן תקינות" } };
         }
@@ -1239,9 +1266,16 @@ async function executeSmartContent(
           selectedPreparationGoal =
             approved.find((goal: any) => String(goal.id || "") === targetGoalId.trim()) || null;
           if (!selectedPreparationGoal) {
+            logger.warn(
+              { failure: "invalid_selected_goal" },
+              "Session preparation rejected an invalid selected goal",
+            );
             return {
               status: 422,
-              payload: { error: "אפשר להכין מפגש רק סביב מטרה מאושרת בתיק" },
+              payload: {
+                error: "המטרה שנבחרה אינה מופיעה כמטרה פעילה ומאושרת בתיק. יש לרענן את התיק ולבחור מטרה אחרת.",
+                code: "session_preparation_goal_invalid",
+              },
             };
           }
         }
@@ -1259,15 +1293,15 @@ async function executeSmartContent(
           {
             targetGoal: selectedPreparationGoal,
             themeInterest:
-              typeof quickThemeInterest === "string"
+              typeof normalizedTheme === "string"
                 ? FALLBACK_THEME_INTERESTS[
-                    quickThemeInterest as keyof typeof FALLBACK_THEME_INTERESTS
+                    normalizedTheme as keyof typeof FALLBACK_THEME_INTERESTS
                   ]
                 : undefined,
             difficultyScaffoldingLevel:
-              typeof difficultyScaffoldingLevel === "string"
+              typeof normalizedScaffolding === "string"
                 ? SESSION_SCAFFOLDING_LEVELS[
-                    difficultyScaffoldingLevel as keyof typeof SESSION_SCAFFOLDING_LEVELS
+                    normalizedScaffolding as keyof typeof SESSION_SCAFFOLDING_LEVELS
                   ]
                 : undefined,
           },
@@ -1292,6 +1326,7 @@ async function executeSmartContent(
               },
               {
                 ...aiRetry,
+                suppressClinicalContentLogs: true,
                 ...(maxAttempts ? { maxAttempts } : {}),
               },
             ),
@@ -1304,6 +1339,12 @@ async function executeSmartContent(
               selectedPreparationGoal?.id,
             ),
           isUsable: isUsableSessionPreparationResult,
+          classifyFailure: (raw, finalized) =>
+            classifySessionPreparationContractFailure(
+              raw,
+              finalized,
+              sessionPreparationKnowledge,
+            ),
         });
         result = preparationResult.result;
         if (preparationResult.usedQualityModel) {
@@ -1388,13 +1429,15 @@ async function executeSmartContent(
       }
     } catch (aiError: any) {
       if (normalizedType === "session_preparation") {
+        const failure =
+          aiError?.message === "session_preparation_contract_failed"
+            ? `contract_${aiError?.failureCategory || "unusable_output"}`
+            : /JSON validation failed for type=session_preparation/.test(aiError?.message || "")
+              ? "output_contract_parse_failure"
+              : "provider_failure";
+        sessionPreparationFailureCode = `session_preparation_${failure}`;
         logger.warn(
-          {
-            failure:
-              aiError?.message === "session_preparation_contract_failed"
-                ? "safety_contract_rejected"
-                : "provider_or_parse_failure",
-          },
+          { failure },
           "Session preparation generation did not produce usable content",
         );
       } else {
@@ -1505,12 +1548,12 @@ async function executeSmartContent(
               used_fallback: usedFallback,
               automatic: automatic === true,
               selected_goal_id: selectedPreparationGoal?.id || null,
-              quick_theme_interest:
-                typeof quickThemeInterest === "string" ? quickThemeInterest : null,
+                quick_theme_interest:
+                  typeof normalizedTheme === "string" ? normalizedTheme : null,
               difficulty_scaffolding_level:
-                typeof difficultyScaffoldingLevel === "string"
-                  ? difficultyScaffoldingLevel
-                  : null,
+                  typeof normalizedScaffolding === "string"
+                    ? normalizedScaffolding
+                    : null,
               generated_at: new Date().toISOString(),
             },
           };
@@ -1521,17 +1564,33 @@ async function executeSmartContent(
         },
       );
       if (!persistence.persisted) {
-        const hasSupportedActivities = selectedKnowledge.domains.some(
-          (domain: any) => domain.activities.length > 0,
+        const failureCode = sessionPreparationFailureCode || "session_preparation_contract_unusable_output";
+        const messages: Record<string, string> = {
+          session_preparation_contract_empty_activity_selection:
+            "לא נבחרה פעילות מתוך הידע המקצועי המתאים. אפשר לנסות שוב עם אותן בחירות או לבחור תבנית מוכנה מספריית StepUp.",
+          session_preparation_contract_unsupported_activity:
+            "הפעילות שהתקבלה אינה מופיעה בידע המקצועי המסונן, ולכן לא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp.",
+          session_preparation_contract_missing_goal_link:
+            "הפעילות לא נקשרה למטרה המאושרת שנבחרה, ולכן לא נשמרה. המטרה עדיין זמינה; אפשר לנסות שוב או לבחור תבנית מוכנה.",
+          session_preparation_contract_no_supported_activities:
+            "לא נמצאה פעילות מתאימה לפי המקצוע, הגיל והמידע המתועד. אפשר להוסיף מידע תפקודי רלוונטי לפרופיל או לבחור תבנית מוכנה.",
+          session_preparation_contract_unusable_output:
+            "ההצעה לא עברה את בדיקות הבטיחות ולא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp.",
+          session_preparation_output_contract_parse_failure:
+            "ההצעה שהתקבלה לא תאמה למבנה הנדרש ולא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp.",
+          session_preparation_provider_failure:
+            "שירות יצירת ההצעות אינו זמין כרגע. אפשר לנסות שוב בעוד כמה דקות או לבחור תבנית מוכנה מספריית StepUp.",
+        };
+        logger.warn(
+          { failure: failureCode },
+          "Session preparation rejected before persistence",
         );
         return {
           status: 503,
           payload: {
             success: false,
-            error: hasSupportedActivities
-              ? "לא התקבלה פעילות מדויקת מתוך הידע המקצועי המסונן, ולכן ההכנה לא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp ולקשר אותה למטרה המאושרת."
-              : "לא נמצאה פעילות מתוך הידע המקצועי שמתאימה לגיל, למקצוע ולמידע המתועד, ולכן ההכנה לא נשמרה. אפשר להוסיף מידע תפקודי רלוונטי לפרופיל או לבחור תבנית מוכנה מספריית StepUp ולקשר אותה למטרה המאושרת.",
-            code: "session_preparation_unavailable",
+            error: messages[failureCode] || messages.session_preparation_contract_unusable_output,
+            code: failureCode,
             persisted: false,
           },
         };
@@ -1545,12 +1604,17 @@ async function executeSmartContent(
         }
       })();
       if (insertError && !isEmptyReturningError(insertError.message)) {
+        logger.error(
+          { failure: "save_failure" },
+          "Session preparation could not be saved",
+        );
+        const saveMessage = "ההצעה נוצרה אך לא ניתן היה לשמור אותה בהיסטוריה. אפשר לנסות שוב.";
         return {
           status: 500,
           payload: {
-            error: userFacingGenerationError(insertError.message || "save_failed"),
+            error: saveMessage,
             code: "save_failed",
-            message: userFacingGenerationError(insertError.message || "save_failed"),
+            message: saveMessage,
           },
         };
       }
@@ -1566,11 +1630,17 @@ async function executeSmartContent(
           .from("session_preparations")
           .insert([row]);
         if (adminError && !/duplicate key|23505/i.test(adminError.message || "")) {
+          logger.error(
+            { failure: "save_failure" },
+            "Session preparation could not be saved",
+          );
+          const saveMessage = "ההצעה נוצרה אך לא ניתן היה לשמור אותה בהיסטוריה. אפשר לנסות שוב.";
           return {
             status: 500,
             payload: {
-              error: userFacingGenerationError(adminError.message || "save_failed"),
+              error: saveMessage,
               code: "save_failed",
+              message: saveMessage,
             },
           };
         }
@@ -1582,6 +1652,10 @@ async function executeSmartContent(
         saved = Boolean(adminSaved?.id);
       }
       if (!saved) {
+        logger.error(
+          { failure: "save_failure" },
+          "Session preparation could not be confirmed after save",
+        );
         return {
           status: 500,
           payload: {

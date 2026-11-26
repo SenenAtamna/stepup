@@ -151,6 +151,11 @@ const TEMPLATE_SKILLS: Record<string, readonly WorksheetGoalSkill[]> = {
   ],
   "tracing-curves": ["fine_motor", "visual_motor", "graphomotor"],
   "tracing-paths": ["graphomotor", "visual_planning", "visual_tracking"],
+  "slp-speech-sounds": ["visual_matching", "visual_discrimination"],
+  "slp-vocabulary-network": ["visual_categorization", "visual_matching"],
+  "slp-listening-sequence": ["visual_sequencing", "visual_planning"],
+  "slp-dialogue-turns": ["visual_matching", "visual_attention"],
+  "slp-aac-choice-board": ["visual_matching", "visual_categorization"],
 };
 
 export function getWorksheetTemplateSkills(

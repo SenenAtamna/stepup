@@ -124,6 +124,10 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     return { matching, unscoped, other, all: [...matching, ...unscoped, ...other] };
   }, [child.yearlyGoals, profession]);
   const eligibleGoals = goalGroups.all;
+  const preparationTemplates = useMemo(
+    () => VISUAL_WORKSHEET_TEMPLATES.filter((template) => !template.professionKey),
+    [],
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [targetGoalChildId, setTargetGoalChildId] = useState(child.id);
   const [targetGoalId, setTargetGoalId] = useState(
@@ -146,6 +150,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [autoGenerating, setAutoGenerating] = useState(false);
   const [fallbackSaving, setFallbackSaving] = useState(false);
   const [recoveryError, setRecoveryError] = useState("");
+  const [recoveryErrorCode, setRecoveryErrorCode] = useState("");
   const [saving, setSaving] = useState(false);
   const attemptedAuto = useRef<string | null>(null);
   const [focus, setFocus] = useState("");
@@ -169,7 +174,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const worksheetLibraryRef = useRef<HTMLDetailsElement>(null);
   const compatibleFallbackTemplates = useMemo(() => {
     if (!Number.isFinite(child.age) || !activeTargetGoal) return [];
-    return VISUAL_WORKSHEET_TEMPLATES.filter((template) => {
+    return preparationTemplates.filter((template) => {
       const match = template.ageRange.match(/^(\d+)[–-](\d+)$/);
       return Boolean(
         match &&
@@ -178,14 +183,14 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
           isWorksheetTemplateCompatibleWithGoal(template.templateId, activeTargetGoal),
       );
     });
-  }, [activeTargetGoal, child.age]);
+  }, [activeTargetGoal, child.age, preparationTemplates]);
   const ageMatchedFallbackTemplateCount = useMemo(
     () =>
-      VISUAL_WORKSHEET_TEMPLATES.filter((template) => {
+      preparationTemplates.filter((template) => {
         const match = template.ageRange.match(/^(\d+)[–-](\d+)$/);
         return Boolean(match && child.age >= Number(match[1]) && child.age <= Number(match[2]));
       }).length,
-    [child.age],
+    [child.age, preparationTemplates],
   );
 
   useEffect(() => {
@@ -240,7 +245,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     ? currentVisualValue
     : null;
   const currentVisualTemplate = currentVisual
-    ? VISUAL_WORKSHEET_TEMPLATES.find((template) => template.templateId === currentVisual.templateId)
+    ? preparationTemplates.find((template) => template.templateId === currentVisual.templateId)
     : undefined;
 
   useEffect(() => {
@@ -267,13 +272,13 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
 
   const filteredTemplates = useMemo(() => {
     const query = templateSearch.trim().toLocaleLowerCase();
-    return VISUAL_WORKSHEET_TEMPLATES.filter((template) =>
+    return preparationTemplates.filter((template) =>
       (templateActivity === "all" || template.activityType === templateActivity) &&
       (templateDifficulty === "all" || template.difficulty === templateDifficulty) &&
       (templateAge === "child" ? templateFitsAge(child.age, template.ageRange) : templateAge === "all" || template.ageRange === templateAge) &&
       (!query || `${template.title} ${template.skill}`.toLocaleLowerCase().includes(query)),
     );
-  }, [child.age, templateActivity, templateAge, templateDifficulty, templateSearch]);
+  }, [child.age, preparationTemplates, templateActivity, templateAge, templateDifficulty, templateSearch]);
 
   useEffect(() => {
     if (isLoading || error || !next || !activeTargetGoalId || attemptedAuto.current === next.date) return;
@@ -298,8 +303,10 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       .then(({ error: generationError }) => {
         if (generationError) {
           setRecoveryError(generationError?.message || "לא ניתן ליצור את ההכנה באופן בטוח.");
+          setRecoveryErrorCode(generationError?.code || "");
         } else {
           setRecoveryError("");
+          setRecoveryErrorCode("");
           refetch();
         }
       })
@@ -324,6 +331,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       return;
     }
     setRecoveryError("");
+    setRecoveryErrorCode("");
     setGenerating(true);
     try {
       const { error: generationError } = await generateSessionPreparation({
@@ -345,6 +353,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       setRecoveryError(
         generationError?.message || "לא ניתן ליצור כרגע הכנה שעומדת בבדיקות הבטיחות.",
       );
+      setRecoveryErrorCode(generationError?.code || "");
     } finally {
       setGenerating(false);
     }
@@ -367,9 +376,11 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       });
       setSelectedId(created.id);
       setRecoveryError("");
+      setRecoveryErrorCode("");
       showSuccess("ההכנה נשמרה מתבנית ספריית StepUp");
     } catch (fallbackError: any) {
       setRecoveryError(fallbackError?.message || "לא ניתן לשמור את התבנית כרגע.");
+      setRecoveryErrorCode(fallbackError?.code || "");
     } finally {
       setFallbackSaving(false);
     }
@@ -435,9 +446,9 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   };
 
   const createFromSelection = () => {
-    const template = VISUAL_WORKSHEET_TEMPLATES.find(
+    const template = preparationTemplates.find(
       (item) => item.activityType === builderActivity && item.difficulty === builderDifficulty,
-    ) || VISUAL_WORKSHEET_TEMPLATES.find((item) => item.activityType === builderActivity);
+    ) || preparationTemplates.find((item) => item.activityType === builderActivity);
     if (!template) return;
     const worksheet = worksheetFromTemplate(template);
     const skill = builderSkill.trim() || template.skill;
@@ -458,6 +469,15 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       navigate(`/child/${child.id}/preparation/${current!.id}/worksheet`);
     }
   };
+  const selectedGoalInvalid = recoveryErrorCode === "session_preparation_goal_invalid";
+  const recoveryTitle =
+    recoveryErrorCode === "session_preparation_provider_failure"
+      ? "שירות יצירת ההצעות אינו זמין"
+      : recoveryErrorCode === "save_failed"
+        ? "ההכנה לא נשמרה"
+        : selectedGoalInvalid
+          ? "המטרה שנבחרה אינה זמינה"
+          : "לא נוצרה הצעת AI בטוחה";
 
   return (
     <>
@@ -616,25 +636,33 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
             <div className="flex items-start gap-2 text-sm text-amber-950">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <div className="min-w-0">
-                <p className="font-semibold">לא נוצרה הצעת AI בטוחה</p>
+                <p className="font-semibold">{recoveryTitle}</p>
                 <p className="mt-1 text-xs leading-5">{recoveryError}</p>
-                <p className="mt-1 text-xs leading-5">
-                  אפשר לבחור תבנית מוכנה, לקשר אותה למטרה המאושרת שנבחרה ולבדוק את ההתאמה לפני השימוש.
-                </p>
+                {selectedGoalInvalid ? (
+                  <p className="mt-1 text-xs leading-5">
+                    רעננו את פרטי הילד ובחרו מטרה פעילה ומאושרת לפני ניסיון נוסף.
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs leading-5">
+                    אפשר לבחור תבנית מוכנה, לקשר אותה למטרה המאושרת שנבחרה ולבדוק את ההתאמה לפני השימוש.
+                  </p>
+                )}
               </div>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={generating || fallbackSaving || !manualDate || !activeTargetGoalId}
-              data-testid="button-retry-preparation-with-wizard"
-              className="w-full bg-white sm:w-auto"
-              onClick={generate}
-            >
-              {generating ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Wand2 className="ml-2 h-4 w-4" />}
-              נסה שוב עם הבחירות
-            </Button>
-            {!eligibleGoals.length ? (
+            {!selectedGoalInvalid && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={generating || fallbackSaving || !manualDate || !activeTargetGoalId}
+                data-testid="button-retry-preparation-with-wizard"
+                className="w-full bg-white sm:w-auto"
+                onClick={generate}
+              >
+                {generating ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Wand2 className="ml-2 h-4 w-4" />}
+                נסה שוב עם הבחירות
+              </Button>
+            )}
+            {selectedGoalInvalid ? null : !eligibleGoals.length ? (
               <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
                 אין מטרה מאושרת שניתן לקשר לתבנית. יש להשלים ולאשר מטרה בתיק לפני המשך.
               </p>
@@ -817,7 +845,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               <summary id="worksheet-library-heading" className="flex min-h-[44px] cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 rounded-lg text-sm font-bold text-indigo-950" data-testid="summary-worksheet-library">
                 ספריית דפי עבודה מקוריים
                 <span className="text-xs font-normal text-slate-600">
-                  {VISUAL_WORKSHEET_TEMPLATES.length} תבניות · פתחו לבחירה ולהתאמה
+                  {preparationTemplates.length} תבניות · פתחו לבחירה ולהתאמה
                 </span>
               </summary>
               <p className="mt-2 text-xs text-slate-600">בחירת דוגמה יוצרת עותק לעריכה בהכנה הזו; פריט הספרייה נשאר ללא שינוי.</p>
@@ -871,7 +899,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                   <select data-testid="select-worksheet-age-filter" value={templateAge} onChange={(event) => setTemplateAge(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
                     <option value="child">{Number.isFinite(child.age) ? `מתאים לגיל הילד/ה (${child.age})` : "הגיל לא ידוע · כל הטווחים"}</option>
                     <option value="all">כל טווחי הגיל</option>
-                    {[...new Set(VISUAL_WORKSHEET_TEMPLATES.map((template) => template.ageRange))].map((age) => <option key={age} value={age}>{age}</option>)}
+                    {[...new Set(preparationTemplates.map((template) => template.ageRange))].map((age) => <option key={age} value={age}>{age}</option>)}
                   </select>
                 </label>
               </div>
