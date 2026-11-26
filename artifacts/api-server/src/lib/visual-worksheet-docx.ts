@@ -149,6 +149,56 @@ function buildBehaviorSequenceArt(difficulty: SafeVisualWorksheet["difficulty"])
   return `${cards}${lowerCards}`;
 }
 
+function buildSpecialEducationSequenceArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const count = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
+  const cardWidth = count === 4 ? 300 : 360;
+  const gap = count === 4 ? 76 : 110;
+  const rowWidth = count * cardWidth + (count - 1) * gap;
+  const startX = Math.round((ART_WIDTH_PX - rowWidth) / 2);
+  const y = 250;
+  const height = 300;
+  const sequence = Array.from({ length: count }, (_, index) => {
+    const x = startX + (count - 1 - index) * (cardWidth + gap);
+    const frame = `<rect x="${x}" y="${y}" width="${cardWidth}" height="${height}" rx="24"/>`;
+    const arrow = index === count - 1
+      ? ""
+      : `<path d="M ${x - 15} ${y + height / 2} h -${gap - 30} m 22 -18 l -22 18 l 22 18"/>`;
+    return `${frame}${arrow}`;
+  }).join("");
+  const helperCards = Array.from({ length: count }, (_, index) => {
+    const x = startX + (count - 1 - index) * (cardWidth + gap);
+    return `<rect x="${x + 16}" y="690" width="${cardWidth - 32}" height="150" rx="18" stroke-dasharray="12 10"/>`;
+  }).join("");
+  return `${sequence}${helperCards}`;
+}
+
+function buildSpecialEducationSortingArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const groupCount = difficulty === "challenge" ? 3 : 2;
+  const itemCount = difficulty === "easy" ? 4 : difficulty === "medium" ? 6 : 8;
+  const areaWidth = groupCount === 3 ? 400 : 560;
+  const gap = groupCount === 3 ? 55 : 90;
+  const totalWidth = groupCount * areaWidth + (groupCount - 1) * gap;
+  const startX = Math.round((ART_WIDTH_PX - totalWidth) / 2);
+  const areas = Array.from({ length: groupCount }, (_, index) => {
+    const x = startX + index * (areaWidth + gap);
+    return `<rect x="${x}" y="120" width="${areaWidth}" height="360" rx="28"/><path d="M ${x + 35} 205 H ${x + areaWidth - 35}" stroke-dasharray="12 12"/>`;
+  }).join("");
+  const cardsPerRow = Math.min(itemCount, 4);
+  const rows = Math.ceil(itemCount / cardsPerRow);
+  const cardWidth = 300;
+  const cardGap = 70;
+  const rowWidth = cardsPerRow * cardWidth + (cardsPerRow - 1) * cardGap;
+  const cardsStart = Math.round((ART_WIDTH_PX - rowWidth) / 2);
+  const cards = Array.from({ length: itemCount }, (_, index) => {
+    const row = Math.floor(index / cardsPerRow);
+    const column = index % cardsPerRow;
+    const x = cardsStart + column * (cardWidth + cardGap);
+    const y = 585 + row * 170;
+    return `<rect x="${x}" y="${y}" width="${cardWidth}" height="140" rx="20" stroke-dasharray="14 12"/>`;
+  }).join("");
+  return `${areas}${cards}`;
+}
+
 function plantStageSvg(stage: number, x: number, y: number): string {
   const ground = `<path d="M ${x - 55} ${y + 38} h 110"/>`;
   if (stage === 0) return `${ground}<ellipse cx="${x}" cy="${y + 20}" rx="20" ry="11"/>`;
@@ -386,6 +436,15 @@ export function renderWorksheetArtworkSvg(
   ) {
     artwork = buildBehaviorSequenceArt(worksheet.difficulty);
   }
+  if (imageSpec?.professionKey === "special_education" && worksheet.templateId === "cut-paste-pattern") {
+    artwork = buildSpecialEducationSequenceArt(worksheet.difficulty);
+  }
+  if (
+    imageSpec?.professionKey === "special_education" &&
+    worksheet.templateId === "matching-objects"
+  ) {
+    artwork = buildSpecialEducationSortingArt(worksheet.difficulty);
+  }
   if (!artwork) {
     switch (template.activityType) {
       case "coloring":
@@ -480,6 +539,12 @@ export async function createStandaloneWorksheetDocx(
   if (data.visualSpec?.professionKey === "behavior_analysis") {
     children.push(paragraph(
       "הבהרה: זהו כלי חזותי לבחירה או לרצף צעדים בלבד. הוא אינו מחליף הערכה תפקודית, איסוף נתונים או תוכנית התערבות אישית; אין להשתמש בו כטבלת חיזוק או לאכיפת היענות. אפשר לבקש עזרה או הפסקה.",
+      { size: 18, color: "475569" },
+    ));
+  }
+  if (data.visualSpec?.professionKey === "special_education") {
+    children.push(paragraph(
+      "הבהרה: זהו מארגן חזותי תומך בלבד ואינו מחליף הוראה מותאמת אישית או הערכה לימודית. יש להתאים את הסמלים, ההנחיות והקושי לחומר הלימוד ולתוכנית של התלמיד/ה; הדף אינו בודק שליטה בקריאה, בכתיבה או בחשבון.",
       { size: 18, color: "475569" },
     ));
   }

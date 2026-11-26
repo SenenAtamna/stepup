@@ -295,6 +295,75 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(screen.getByTestId("worksheet-image-spec").textContent).toContain("reward symbols");
   });
 
+  it("offers special-education sequence and sorting sheets with bounded academic scope", async () => {
+    const specialEducationChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-learning-steps",
+        description: "פירוק משימה מורכבת לשלבים ברורים",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={specialEducationChild}
+        profession="חינוך מיוחד"
+        initialGoalId="goal-learning-steps"
+        interestTopic="building"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    const select = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual([
+      "cut-paste-pattern",
+      "matching-objects",
+    ]);
+    expect(select.value).toBe("cut-paste-pattern");
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("מחלקים משימה לצעדים");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("הדף אינו בודק קריאה, כתיבה או חשבון");
+    expect(screen.getByTestId("worksheet-image-spec").textContent)
+      .toContain("Do not pretend the template assesses reading");
+    expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("בנייה");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
+      childId: "child-safe-id",
+      templateId: "cut-paste-pattern",
+      difficulty: "easy",
+      goalId: "goal-learning-steps",
+      themeInterest: "building",
+      instructions: "בחרו יחד משימה לימודית או שגרתית מוכרת, וכתבו או ציירו בכרטיסים את הצעדים שלה. אפשר להציג צעד אחד בכל פעם, לשנות את הרצף או לעצור; הדף אינו בודק קריאה, כתיבה או חשבון.",
+    }));
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("פירוק משימה מורכבת");
+  });
+
+  it("uses an organizer sheet for school-material sorting goals", () => {
+    const specialEducationChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-backpack",
+        description: "סידור עצמאי של הילקוט בהתאם למערכת השעות",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={specialEducationChild}
+        profession="class_teacher"
+        initialGoalId="goal-backpack"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty(
+      "value",
+      "matching-objects",
+    );
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("ממיינים ומארגנים");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("התאימו או מיינו אותם לקבוצות");
+  });
+
   it("does not offer an unrelated SLP worksheet for an unmapped goal", () => {
     render(
       <VisualWorksheetDocxDialog
@@ -411,7 +480,6 @@ describe("standalone worksheet DOCX dialog", () => {
   });
 
   it.each([
-    "חינוך מיוחד",
     "גננת",
   ])("does not offer another profession's templates to %s", (profession) => {
     render(<VisualWorksheetDocxDialog child={makeChild()} profession={profession} />);

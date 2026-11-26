@@ -111,4 +111,39 @@ describe("original visual worksheet templates", () => {
     expect(screen.getByTestId("behavior-sequence-preview")).toBeTruthy();
     expect(screen.getByText("רצף צעדים קצר")).toBeTruthy();
   });
+
+  it("previews special-education step planning and sorting organizers", () => {
+    const sequence = render(
+      <VisualWorksheetCanvas
+        professionKey="special_education"
+        visual={{
+          templateId: "cut-paste-pattern",
+          activityType: "cut-paste",
+          skill: "פירוק משימה ורצף חזותי",
+          difficulty: "medium",
+          ageRange: "5–9",
+        }}
+        title="מחלקים משימה לצעדים"
+      />,
+    );
+    expect(screen.getByTestId("special-education-sequence-preview")).toBeTruthy();
+    expect(screen.getByText("מחלקים משימה לצעדים")).toBeTruthy();
+    sequence.unmount();
+
+    render(
+      <VisualWorksheetCanvas
+        professionKey="special_education"
+        visual={{
+          templateId: "matching-objects",
+          activityType: "matching",
+          skill: "מיון חזותי וארגון ציוד",
+          difficulty: "easy",
+          ageRange: "5–9",
+        }}
+        title="ממיינים ומארגנים"
+      />,
+    );
+    expect(screen.getByTestId("special-education-sorting-preview")).toBeTruthy();
+    expect(screen.getByText("ממיינים ומארגנים")).toBeTruthy();
+  });
 });

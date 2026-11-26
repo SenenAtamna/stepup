@@ -10,7 +10,7 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 
 describe("profession-isolated worksheet specifications", () => {
-  it("registers seven isolated professions with five implementations and two placeholders", () => {
+  it("registers seven isolated professions with six implementations and one placeholder", () => {
     expect(WORKSHEET_PROFESSION_KEYS).toEqual([
       "occupational_therapy",
       "speech_language_pathology",
@@ -28,6 +28,7 @@ describe("profession-isolated worksheet specifications", () => {
         "physical_therapy",
         "emotional_therapy",
         "behavior_analysis",
+        "special_education",
       ]);
 
     for (const key of WORKSHEET_PROFESSION_KEYS.filter((key) =>
@@ -35,7 +36,8 @@ describe("profession-isolated worksheet specifications", () => {
       key !== "speech_language_pathology" &&
       key !== "physical_therapy" &&
       key !== "emotional_therapy" &&
-      key !== "behavior_analysis",
+      key !== "behavior_analysis" &&
+      key !== "special_education",
     )) {
       const module = WORKSHEET_PROFESSION_MODULES[key];
       expect(module.templateIds).toEqual([]);
@@ -54,6 +56,7 @@ describe("profession-isolated worksheet specifications", () => {
     expect(resolveWorksheetProfession("טיפול רגשי")).toBe("emotional_therapy");
     expect(resolveWorksheetProfession("behavior_analyst")).toBe("behavior_analysis");
     expect(resolveWorksheetProfession("class_teacher")).toBe("special_education");
+    expect(resolveWorksheetProfession("חינוך מיוחד והוראה מותאמת")).toBe("special_education");
     expect(resolveWorksheetProfession("גננת")).toBe("kindergarten_teacher");
     expect(resolveWorksheetProfession("unknown profession")).toBeNull();
   });
@@ -197,6 +200,34 @@ describe("profession-isolated worksheet specifications", () => {
     })).toEqual([]);
   });
 
+  it("maps special-education task steps and organization without forcing academic goals", () => {
+    expect(getWorksheetGoalTemplateIds("special_education", {
+      description: "פירוק משימה מורכבת לשלבים ברורים: פתח ספר, מצא עמוד וקרא שאלה",
+    })).toEqual(["cut-paste-pattern"]);
+    expect(getWorksheetGoalTemplateIds("חינוך מיוחד", {
+      description: "שיפור תפקודי ניהול: תכנון וארגון שלבי עבודה",
+    })).toEqual(["cut-paste-pattern"]);
+    expect(getWorksheetGoalTemplateIds("class_teacher", {
+      description: "הבנת הוראות לימודיות רב-שלביות וביצוען באופן עצמאי",
+    })).toEqual(["cut-paste-pattern"]);
+    expect(getWorksheetGoalTemplateIds("special_education", {
+      description: "סידור עצמאי של הילקוט בהתאם למערכת השעות",
+    })).toEqual(["matching-objects"]);
+    expect(getWorksheetGoalTemplateIds("special_education", {
+      description: "התארגנות עצמאית עם הציוד האישי בתחילת שיעור ובסופו",
+    })).toEqual(["matching-objects"]);
+
+    expect(getWorksheetGoalTemplateIds("special_education", {
+      description: "הבנת הנקרא מתוך טקסטים קצרים ומענה על שאלות",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("special_education", {
+      description: "רכישת מושגים מתמטיים בסיסיים ופתרון תרגילים",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("special_education", {
+      description: "שיפור יכולת זיהוי אותיות וקריאת מילים ומשפטים",
+    })).toEqual([]);
+  });
+
   it("keeps implemented modules and every placeholder isolated", () => {
     expect(getWorksheetInterestFallbackTemplateId("occupational_therapy", "dinosaurs"))
       .toBe("maze-garden");
@@ -244,6 +275,21 @@ describe("profession-isolated worksheet specifications", () => {
     });
     expect(behaviorSequenceSpec?.prompt).toContain("two or three large empty step cards");
     expect(behaviorSequenceSpec?.prompt).not.toContain("child records");
+    const specialEducationSpec = buildWorksheetImageSpec({
+      profession: "special_education",
+      templateId: "matching-objects",
+      difficulty: "medium",
+      interestId: "building",
+    });
+    expect(specialEducationSpec?.prompt).toContain("two large empty sorting areas");
+    expect(specialEducationSpec?.prompt).toContain("Do not pretend the template assesses reading");
+    expect(specialEducationSpec?.prompt).toContain("simple block outlines as optional decoration");
+    expect(specialEducationSpec?.altDescription).toContain("חינוך מיוחד והוראה מותאמת");
+    expect(buildWorksheetImageSpec({
+      profession: "special_education",
+      templateId: "slp-vocabulary-network",
+      difficulty: "easy",
+    })).toBeNull();
     expect(buildWorksheetImageSpec({
       profession: "behavior_analysis",
       templateId: "tracing-curves",
@@ -294,9 +340,10 @@ describe("profession-isolated worksheet specifications", () => {
       key !== "speech_language_pathology" &&
       key !== "physical_therapy" &&
       key !== "emotional_therapy" &&
-      key !== "behavior_analysis",
+      key !== "behavior_analysis" &&
+      key !== "special_education",
     );
-    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(2);
+    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(1);
     expect(keys.every((key) => getWorksheetProfessionModule(key)?.implementation === "placeholder"))
       .toBe(true);
   });

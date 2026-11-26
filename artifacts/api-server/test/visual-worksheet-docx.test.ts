@@ -774,7 +774,8 @@ describe("standalone printable worksheet DOCX", () => {
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     );
     expect(response.headers.get("content-disposition")).toContain("attachment");
-    const archive = await JSZip.loadAsync(await response.arrayBuffer());
+    const docxBytes = await response.arrayBuffer();
+    const archive = await JSZip.loadAsync(docxBytes);
     const svgPath = Object.keys(archive.files).find((name) =>
       name.startsWith("word/media/") && name.endsWith(".svg"),
     );
@@ -789,6 +790,113 @@ describe("standalone printable worksheet DOCX", () => {
     expect(documentXml).toContain("אינו מחליף הערכה תפקודית");
     expect(documentXml).not.toContain(fixtures.child.name);
     expect(documentXml).not.toContain("הכנה צפויה למעבר מפעילות מועדפת");
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+    expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");
+  });
+
+  it("downloads a special-education sequence DOCX without exposing the student goal text", async () => {
+    fixtures.profile.profession = "חינוך מיוחד והוראה מותאמת";
+    fixtures.child.yearly_goals = [{
+      id: "approved-learning-steps",
+      category: "תפקודים ניהוליים, התארגנות ויוזמת משימה",
+      description: "פירוק משימה מורכבת לשלבים ברורים: פתח ספר, מצא עמוד וקרא שאלה",
+      status: "in_progress",
+    }];
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-pattern",
+        difficulty: "easy",
+        goalId: "approved-learning-steps",
+        themeInterest: "building",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    const docxBytes = await response.arrayBuffer();
+    const archive = await JSZip.loadAsync(docxBytes);
+    const svgPath = Object.keys(archive.files).find((name) =>
+      name.startsWith("word/media/") && name.endsWith(".svg"),
+    );
+    const pngPath = Object.keys(archive.files).find((name) =>
+      name.startsWith("word/media/") && name.endsWith(".png"),
+    );
+    const svg = svgPath ? await archive.file(svgPath)?.async("string") : undefined;
+    expect(svg).toContain("חינוך מיוחד והוראה מותאמת");
+    expect(svg).toContain("two to four large blank step cards");
+    expect(svg).not.toContain(fixtures.child.name);
+    expect(svg).not.toContain("פירוק משימה מורכבת");
+    expect(svgPath).toBeTruthy();
+    expect(pngPath).toBeTruthy();
+    const documentXml = await archive.file("word/document.xml")!.async("string");
+    expect(documentXml).toContain("מחלקים משימה לצעדים");
+    expect(documentXml).toContain("אינו מחליף הוראה מותאמת אישית או הערכה לימודית");
+    expect(documentXml).not.toContain("פירוק משימה מורכבת");
+    expect(documentXml).not.toContain(fixtures.child.name);
+
+    fixtures.child.yearly_goals.push({
+      id: "approved-organization-goal",
+      category: "עצמאות והתארגנות",
+      description: "סידור עצמאי של הילקוט בהתאם למערכת השעות",
+      status: "in_progress",
+    });
+    const sortingResponse = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "matching-objects",
+        difficulty: "easy",
+        goalId: "approved-organization-goal",
+      }),
+    });
+    expect(sortingResponse.status).toBe(200);
+    const sortingArchive = await JSZip.loadAsync(await sortingResponse.arrayBuffer());
+    const sortingSvgPath = Object.keys(sortingArchive.files).find((name) =>
+      name.startsWith("word/media/") && name.endsWith(".svg"),
+    );
+    const sortingSvg = sortingSvgPath
+      ? await sortingArchive.file(sortingSvgPath)?.async("string")
+      : undefined;
+    expect(sortingSvg).toContain("Show two large empty sorting areas");
+    expect(sortingSvg).not.toContain("סידור עצמאי של הילקוט");
+    const sortingXml = await sortingArchive.file("word/document.xml")!.async("string");
+    expect(sortingXml).toContain("ממיינים ומארגנים");
+    expect(sortingXml).toContain("אינו מחליף הוראה מותאמת אישית");
+    expect(sortingXml).not.toContain("סידור עצמאי של הילקוט");
+
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-special-education-worksheet-"));
+    try {
+      const docxPath = path.join(tempDir, "special-education.docx");
+      const pdfPath = path.join(tempDir, "special-education.pdf");
+      writeFileSync(docxPath, Buffer.from(docxBytes));
+      execFileSync("libreoffice", [
+        "--headless",
+        `-env:UserInstallation=${pathToFileURL(path.join(tempDir, "lo-profile")).href}`,
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        tempDir,
+        docxPath,
+      ], { stdio: "ignore", timeout: 60_000 });
+      const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+      expect(pdfInfo).toMatch(/Pages:\s+1\b/);
+      expect(pdfInfo).toMatch(/Page size:\s+[\d.]+ x [\d.]+ pts \(A4\)/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
     expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
     expect(fixtures.writes).toBe(0);
     expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");

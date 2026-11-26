@@ -449,6 +449,77 @@ function BehaviorSequenceScene({
   );
 }
 
+function SpecialEducationSequenceScene({
+  difficulty,
+}: {
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const count = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
+  return (
+    <svg
+      data-testid="special-education-sequence-preview"
+      viewBox="0 0 470 230"
+      role="img"
+      aria-label={`${count} כרטיסים לפירוק משימה לרצף צעדים`}
+      className="h-auto w-full max-w-xl"
+    >
+      {Array.from({ length: count }, (_, index) => {
+        const width = count === 4 ? 82 : 112;
+        const gap = count === 4 ? 30 : 40;
+        const total = count * width + (count - 1) * gap;
+        const start = (470 - total) / 2;
+        const x = start + (count - 1 - index) * (width + gap);
+        return (
+          <g key={index}>
+            <rect x={x} y="28" width={width} height="105" rx="14" fill="white" stroke="#334155" strokeWidth="3" />
+            <rect x={x + 7} y="160" width={width - 14} height="44" rx="10" fill="white" stroke="#64748b" strokeWidth="2" strokeDasharray="6 5" />
+            {index < count - 1 && (
+              <path d={`M${x - 5} 80 h-${gap - 10} m10 -8 l-10 8 l10 8`} fill="none" stroke="#64748b" strokeWidth="3" />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function SpecialEducationSortingScene({
+  difficulty,
+}: {
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const categories = difficulty === "challenge" ? 3 : 2;
+  const items = difficulty === "easy" ? 4 : difficulty === "medium" ? 6 : 8;
+  return (
+    <svg
+      data-testid="special-education-sorting-preview"
+      viewBox="0 0 470 300"
+      role="img"
+      aria-label={`${categories} אזורי מיון וכרטיסי פריטים`}
+      className="h-auto w-full max-w-xl"
+    >
+      {Array.from({ length: categories }, (_, index) => {
+        const width = categories === 3 ? 126 : 186;
+        const gap = categories === 3 ? 14 : 28;
+        const total = categories * width + (categories - 1) * gap;
+        const start = (470 - total) / 2;
+        const x = start + index * (width + gap);
+        return <rect key={index} x={x} y="18" width={width} height="135" rx="16" fill="white" stroke="#334155" strokeWidth="3" />;
+      })}
+      {Array.from({ length: items }, (_, index) => {
+        const columns = 4;
+        const width = 88;
+        const gap = 20;
+        const total = columns * width + (columns - 1) * gap;
+        const start = (470 - total) / 2;
+        const x = start + (index % columns) * (width + gap);
+        const y = 185 + Math.floor(index / columns) * 55;
+        return <rect key={index} x={x} y={y} width={width} height="42" rx="10" fill="white" stroke="#64748b" strokeWidth="2" strokeDasharray="6 5" />;
+      })}
+    </svg>
+  );
+}
+
 export function VisualWorksheetCanvas({
   visual,
   title,
@@ -479,13 +550,17 @@ export function VisualWorksheetCanvas({
             : <ColoringScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
         {visual.activityType === "cut-paste" && (
-          professionKey === "behavior_analysis" && visual.templateId === "cut-paste-pattern"
+          professionKey === "special_education" && visual.templateId === "cut-paste-pattern"
+            ? <SpecialEducationSequenceScene difficulty={visual.difficulty} />
+            : professionKey === "behavior_analysis" && visual.templateId === "cut-paste-pattern"
             ? <BehaviorSequenceScene difficulty={visual.difficulty} />
             : <CutPasteScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
         {visual.activityType === "maze" && <MazeScene difficulty={visual.difficulty} />}
         {visual.activityType === "matching" && (
-          professionKey === "behavior_analysis" && visual.templateId === "matching-shapes"
+          professionKey === "special_education" && visual.templateId === "matching-objects"
+            ? <SpecialEducationSortingScene difficulty={visual.difficulty} />
+            : professionKey === "behavior_analysis" && visual.templateId === "matching-shapes"
             ? <BehaviorChoiceScene />
             : <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
