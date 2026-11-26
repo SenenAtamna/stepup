@@ -11,7 +11,11 @@ import {
 } from "../lib/visual-worksheets";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
-import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
+import {
+  chooseSessionPreparationGoal,
+  loadSessionPreparationGoals,
+} from "../lib/session-preparation-goals";
+import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
 
 const router: IRouter = Router();
 
@@ -115,6 +119,12 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       res.status(404).json({ error: "לא נמצא תיק ילד/ה נגיש" });
       return;
     }
+    if (!hasCompleteWorksheetProfile(child)) {
+      res.status(422).json({
+        error: "כדי להכין מפגש יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
+      });
+      return;
+    }
 
     const approvedGoals = await loadSessionPreparationGoals(
       auth.supabase,
@@ -122,11 +132,18 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       child,
       profile.profession,
     );
-    const selectedGoal = approvedGoals.find((goal) => goal.id === targetGoalId);
-    const goalDescription = selectedGoal?.description || "";
-    const goalCategory = selectedGoal?.category || "";
-    if (!selectedGoal || !goalDescription) {
-      res.status(422).json({ error: "אפשר ליצור תבנית רק על בסיס מטרה מאושרת בתיק" });
+    const { data: recentSessions } = await auth.supabase
+      .from("sessions")
+      .select("observations")
+      .eq("child_id", childId)
+      .eq("therapist_id", auth.user.id)
+      .order("date", { ascending: false })
+      .limit(8);
+    const selectedGoal = targetGoalId
+      ? approvedGoals.find((goal) => goal.id === targetGoalId) || null
+      : chooseSessionPreparationGoal(approvedGoals, recentSessions || []);
+    if (targetGoalId && !selectedGoal) {
+      res.status(422).json({ error: "המטרה שנבחרה אינה פעילה או אינה שייכת למקצוע הנוכחי" });
       return;
     }
 
@@ -139,7 +156,20 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       profession: profile.profession,
       templateId,
       childAge: age,
-      approvedGoal: { id: targetGoalId, description: goalDescription, category: goalCategory },
+      ...(selectedGoal
+        ? {
+            approvedGoal: {
+              id: selectedGoal.id,
+              description: selectedGoal.description,
+              category: selectedGoal.category,
+            },
+          }
+        : {
+            workFocus: {
+              description: VISUAL_WORKSHEET_CATALOG[templateId].skill,
+              category: VISUAL_WORKSHEET_CATALOG[templateId].skill,
+            },
+          }),
       themeInterest,
       scaffoldingLevel,
     });
@@ -170,6 +200,7 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
         source: "stepup_template",
         used_fallback: true,
         fallback_source: "stepup_visual_worksheet_library",
+            selected_goal_id: selectedGoal?.id || null,
         ..._metadata,
         generated_at: new Date().toISOString(),
       },

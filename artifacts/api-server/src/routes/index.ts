@@ -31,6 +31,7 @@ import pricingLicensesRouter from "./pricing-licenses";
 import publicDocumentExamplesRouter from "./public-document-examples";
 import privateSharedPlansRouter from "./private-shared-plans";
 import visualWorksheetDocxRouter from "./visual-worksheet-docx";
+import sessionPreparationDocxRouter from "./session-preparation-docx";
 
 const router: IRouter = Router();
 
@@ -64,6 +65,7 @@ router.use(organizationEcologicalRouter);
 router.use(pricingLicensesRouter);
 router.use(publicDocumentExamplesRouter);
 router.use(visualWorksheetDocxRouter);
+router.use(sessionPreparationDocxRouter);
 router.use(dailyBriefingRouter);
 router.use(privateSharedPlansRouter);
 export default router;

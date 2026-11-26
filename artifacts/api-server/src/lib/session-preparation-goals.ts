@@ -8,6 +8,32 @@ export type SessionPreparationGoal = {
   status?: string;
 };
 
+export function chooseSessionPreparationGoal(
+  goals: readonly SessionPreparationGoal[],
+  recentSessions: readonly { observations?: unknown }[],
+): SessionPreparationGoal | null {
+  if (!goals.length) return null;
+  const workedGoalIds = new Set<string>();
+  for (const session of recentSessions.slice(0, 8)) {
+    const observations =
+      typeof session.observations === "string" ? session.observations : "";
+    const match = observations.match(/\*\*מטרות שנעבדו:\*\*\s*([^\n]+)/);
+    if (!match) continue;
+    for (const id of match[1].split(";").map((value) => value.trim()).filter(Boolean)) {
+      workedGoalIds.add(id);
+    }
+  }
+
+  // Prefer a goal not recorded in the recent history; otherwise revisit the
+  // least-recently worked goal. Keep the approved-goal order as a stable tie-break.
+  return goals
+    .map((goal, index) => ({ goal, index, worked: workedGoalIds.has(goal.id) }))
+    .sort((left, right) => {
+      if (left.worked !== right.worked) return left.worked ? 1 : -1;
+      return left.worked ? right.index - left.index : left.index - right.index;
+    })[0]?.goal ?? null;
+}
+
 function cleanText(value: unknown, maxLength = 500): string {
   return typeof value === "string" ? value.trim().slice(0, maxLength) : "";
 }

@@ -11,6 +11,7 @@ import { checkSubscriptionAccess } from "../lib/subscription";
 import {
   createStandaloneWorksheetDocx,
 } from "../lib/visual-worksheet-docx";
+import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
 import {
   VISUAL_WORKSHEET_CATALOG,
   type SafeVisualWorksheet,
@@ -70,26 +71,6 @@ function emailHtml(templateTitle: string, interestLabel?: string): string {
     <p style="margin:0;color:#475569;font-size:14px;">הקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.</p>
     <p style="margin:24px 0 0;color:#475569;">בברכה,<br>צוות STEPUP</p>
   `);
-}
-
-const PROFILE_STATUS_FIELDS = [
-  "sensory_status",
-  "motor_gross_status",
-  "motor_fine_status",
-  "social_status",
-  "cognitive_status",
-  "adl_status",
-] as const;
-
-function hasCompleteWorksheetProfile(child: Record<string, unknown>): boolean {
-  const hasAge =
-    typeof child.age === "number" ||
-    (typeof child.age === "string" && child.age.trim().length > 0);
-  const ageIsValid = hasAge && Number.isFinite(Number(child.age));
-  const filledAreas = PROFILE_STATUS_FIELDS.filter((field) =>
-    typeof child[field] === "string" && Boolean((child[field] as string).trim()),
-  ).length;
-  return ageIsValid && filledAreas >= 3;
 }
 
 async function reserveWorksheetQuota(

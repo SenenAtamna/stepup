@@ -47,8 +47,10 @@ import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
 import {
   loadSessionPreparationGoals,
+  chooseSessionPreparationGoal,
   type SessionPreparationGoal,
 } from "../../lib/session-preparation-goals";
+import { hasCompleteWorksheetProfile } from "../../lib/worksheet-profile";
 import {
   FALLBACK_THEME_INTERESTS,
   SESSION_SCAFFOLDING_LEVELS,
@@ -500,6 +502,11 @@ export async function executeSmartContent(
     let selectedPreparationGoal: SessionPreparationGoal | null = null;
     let sessionPreparationApprovedGoals: SessionPreparationGoal[] = [];
     let sessionPreparationKnowledge: any = null;
+    let sessionPreparationWorkFocus: {
+      description: string;
+      domain?: string;
+      activity?: string;
+    } | null = null;
     let sessionPreparationFailureCode: string | null = null;
     let sessionPreparationUsedProfessionFallback = false;
     let normalizedTheme: unknown = undefined;
@@ -1232,6 +1239,15 @@ export async function executeSmartContent(
             },
           };
         }
+        if (!hasCompleteWorksheetProfile(childData)) {
+          return {
+            status: 422,
+            payload: {
+              error: "כדי להכין מפגש יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
+              code: "session_preparation_profile_incomplete",
+            },
+          };
+        }
         const dateParts =
           typeof sessionDate === "string" ? sessionDate.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
         const parsedSessionDate = dateParts
@@ -1284,10 +1300,6 @@ export async function executeSmartContent(
           .order("date", { ascending: false })
           .limit(8);
         parentSessions = sessionsData || [];
-        sessionPreparationProfile = {
-          ...childProfile,
-          age: ageResolution.age,
-        };
         const { data: requestedSession } = typeof body.sessionId === "string"
           ? await supabaseClient
               .from("sessions")
@@ -1304,10 +1316,6 @@ export async function executeSmartContent(
           childData,
           therapistProfession,
         );
-        sessionPreparationProfile = {
-          ...sessionPreparationProfile,
-          yearly_goals: noGoalSelected === true ? [] : sessionPreparationApprovedGoals,
-        };
         if (typeof targetGoalId === "string" && targetGoalId.trim()) {
           selectedPreparationGoal =
             sessionPreparationApprovedGoals.find((goal) => goal.id === targetGoalId.trim()) || null;
@@ -1324,6 +1332,43 @@ export async function executeSmartContent(
               },
             };
           }
+        } else {
+          selectedPreparationGoal = chooseSessionPreparationGoal(
+            sessionPreparationApprovedGoals,
+            parentSessions,
+          );
+        }
+        sessionPreparationProfile = {
+          ...childProfile,
+          age: ageResolution.age,
+          yearly_goals: selectedPreparationGoal ? [selectedPreparationGoal] : [],
+        };
+        sessionPreparationKnowledge = selectClinicalDecisionEngineKnowledge(
+          sessionPreparationProfile,
+          therapistProfession,
+          parentSessions,
+          selectedPreparationGoal || undefined,
+        );
+        if (!selectedPreparationGoal) {
+          const firstDomain = sessionPreparationKnowledge.domains?.[0];
+          const firstActivity = firstDomain?.activities?.[0];
+          const focusDescription =
+            typeof firstActivity?.goal === "string" && firstActivity.goal.trim()
+              ? firstActivity.goal.trim()
+              : typeof firstDomain?.domain_name === "string"
+                ? firstDomain.domain_name.trim()
+                : "";
+          if (focusDescription) {
+            sessionPreparationWorkFocus = {
+              description: focusDescription.slice(0, 300),
+              domain: typeof firstDomain?.domain_name === "string"
+                ? firstDomain.domain_name.trim().slice(0, 120)
+                : undefined,
+              activity: typeof firstActivity?.name === "string"
+                ? firstActivity.name.trim().slice(0, 200)
+                : undefined,
+            };
+          }
         }
         const userPrompt = buildSessionPreparationPrompt(
           sessionPreparationProfile,
@@ -1338,6 +1383,7 @@ export async function executeSmartContent(
           childFilesContext,
           {
             targetGoal: selectedPreparationGoal,
+            derivedWorkFocus: sessionPreparationWorkFocus,
             themeInterest:
               typeof normalizedTheme === "string"
                 ? FALLBACK_THEME_INTERESTS[
@@ -1351,12 +1397,6 @@ export async function executeSmartContent(
                   ]
                 : undefined,
           },
-        );
-        sessionPreparationKnowledge = selectClinicalDecisionEngineKnowledge(
-          sessionPreparationProfile,
-          therapistProfession,
-          parentSessions,
-          selectedPreparationGoal || undefined,
         );
         const preparationResult = await generateSessionPreparationWithQualityRetry({
           primaryModel: config.model,
@@ -1381,7 +1421,7 @@ export async function executeSmartContent(
             finalizeSessionPreparationResult(
               value,
               childData?.name,
-              noGoalSelected === true ? [] : sessionPreparationApprovedGoals,
+              selectedPreparationGoal ? [selectedPreparationGoal] : [],
               sessionPreparationKnowledge,
               selectedPreparationGoal?.id,
             ),
@@ -1553,16 +1593,20 @@ export async function executeSmartContent(
       const preparation = finalizeSessionPreparationResult(
         result,
         childData?.name,
-        noGoalSelected === true
-          ? []
-          : selectedPreparationGoal
-            ? [selectedPreparationGoal]
-            : sessionPreparationApprovedGoals,
+          selectedPreparationGoal ? [selectedPreparationGoal] : [],
         selectedKnowledge,
         selectedPreparationGoal?.id,
         !sessionPreparationFailureCode,
         sessionPreparationUsedProfessionFallback,
       );
+        if (sessionPreparationWorkFocus?.description) {
+          preparation.therapist_plan = {
+            ...preparation.therapist_plan,
+            focus: `מיקוד עבודה מוצע לבדיקה: ${sessionPreparationWorkFocus.description}`,
+            therapist_notes:
+              "המיקוד נגזר ממאגר מקצועי מסונן לפי גיל, ואינו מטרה מאושרת בתל״א. יש לבדוק התאמה לפני השימוש.",
+          };
+        }
       const persistence = await persistUsableSessionPreparation(
         preparation,
         async () => {
@@ -1592,6 +1636,23 @@ export async function executeSmartContent(
               activity_selection_fallback: preparation.profession_activity_fallback === true,
               automatic: automatic === true,
               selected_goal_id: selectedPreparationGoal?.id || null,
+              single_goal_focus: selectedPreparationGoal
+                ? {
+                    origin: "approved_goal",
+                    id: selectedPreparationGoal.id,
+                    description: selectedPreparationGoal.description,
+                    category: selectedPreparationGoal.category || null,
+                  }
+                : sessionPreparationWorkFocus
+                  ? {
+                      origin: "profession_library",
+                      id: null,
+                      description: sessionPreparationWorkFocus.description,
+                      domain: sessionPreparationWorkFocus.domain || null,
+                      activity: sessionPreparationWorkFocus.activity || null,
+                      requires_therapist_review: true,
+                    }
+                  : null,
                 quick_theme_interest:
                   typeof normalizedTheme === "string" ? normalizedTheme : null,
               difficulty_scaffolding_level:

@@ -107,7 +107,8 @@ export function buildTemplatePreparationFallback(input: {
   profession: string;
   templateId: string;
   childAge: number;
-  approvedGoal: { id: string; description: string; category?: string };
+  approvedGoal?: { id: string; description: string; category?: string };
+  workFocus?: { description: string; category?: string };
   themeInterest?: string;
   scaffoldingLevel: string;
 }) {
@@ -128,6 +129,14 @@ export function buildTemplatePreparationFallback(input: {
           input.themeInterest as keyof typeof FALLBACK_THEME_INTERESTS
         ]
       : undefined;
+  const approvedGoal = input.approvedGoal?.id && input.approvedGoal.description.trim()
+    ? {
+        id: input.approvedGoal.id,
+        description: input.approvedGoal.description.trim(),
+        category: input.approvedGoal.category,
+      }
+    : null;
+  const workFocus = input.workFocus?.description.trim() || template?.skill || "";
 
   if (
     !template ||
@@ -137,13 +146,12 @@ export function buildTemplatePreparationFallback(input: {
     !Number.isFinite(input.childAge) ||
     input.childAge < minimumAge ||
     input.childAge > maximumAge ||
-    !input.approvedGoal.id ||
-    !input.approvedGoal.description.trim() ||
-    !isWorksheetTemplateCompatibleForProfession(
+    !workFocus ||
+    (approvedGoal && !isWorksheetTemplateCompatibleForProfession(
       input.profession,
       input.templateId,
-      input.approvedGoal,
-    ) ||
+      approvedGoal,
+    )) ||
     !selectedLevel ||
     (input.themeInterest && !selectedTheme)
   ) {
@@ -155,10 +163,9 @@ export function buildTemplatePreparationFallback(input: {
     partial_support: "medium",
     mostly_independent: "challenge",
   }[input.scaffoldingLevel as SessionScaffoldingLevel] as "easy" | "medium" | "challenge";
-  const goal = {
-    id: input.approvedGoal.id,
-    description: input.approvedGoal.description.trim(),
-  };
+  const goal = approvedGoal
+    ? { id: approvedGoal.id, description: approvedGoal.description }
+    : null;
   const scaffoldNotes = {
     full_support: "להציג שלב אחד בכל פעם, להדגים ולבצע יחד לפי הצורך.",
     partial_support: "להציע רמז קצר ולהפחית תיווך כאשר מתאפשר.",
@@ -168,20 +175,24 @@ export function buildTemplatePreparationFallback(input: {
   const themeNote = selectedTheme
     ? `תחום העניין שנבחר הוא ${selectedTheme}; אפשר לשלבו בדוגמאות בעל־פה רק אם הוא מתאים לתבנית, בלי לשנות את מטרת הפעילות.`
     : "";
+  const focusLabel = goal
+    ? `תרגול המטרה המאושרת: ${goal.description}`
+    : `מיקוד עבודה מוצע לבדיקה מתוך מאגר ${professionModule.label}: ${workFocus}`;
 
   return {
     therapist_plan: {
-      focus: `תרגול המטרה המאושרת: ${goal.description}`,
+      focus: focusLabel,
       session_structure: [
         {
           duration: "פעילות מרכזית",
           activity: activityName,
-          purpose: `תרגול המטרה המאושרת: ${goal.description}`,
+          purpose: focusLabel,
         },
       ],
       therapist_notes: [
         "ההכנה נבנתה מתבנית מוכנה, ללא יצירת תוכן באמצעות AI.",
         `רמת התיווך שנבחרה: ${selectedLevel}. ${scaffoldNotes}`,
+        goal ? "" : "המיקוד אינו מטרה מאושרת בתל״א ויש לבדוק התאמה לפני השימוש.",
         themeNote,
         "יש לבדוק התאמה לילד/ה ולשנות לפי הצורך לפני השימוש.",
       ]
@@ -191,9 +202,14 @@ export function buildTemplatePreparationFallback(input: {
     activities: [
       {
         name: activityName,
-        rationale: `תבנית מתוך ספריית StepUp שנקשרה למטרה המאושרת שנבחרה: ${goal.description}.`,
+        rationale: goal
+          ? `תבנית מתוך ספריית StepUp שנקשרה למטרה המאושרת שנבחרה: ${goal.description}.`
+          : `תבנית מקורית מתוך ספריית StepUp למיקוד העבודה: ${workFocus}. יש לבדוק התאמה לפני השימוש.`,
         goal: template.skill,
-        evidence: [`מטרה מאושרת: ${goal.description}`, "תבנית מקורית מספריית StepUp"],
+        evidence: [
+          goal ? `מטרה מאושרת: ${goal.description}` : `מיקוד עבודה מוצע: ${workFocus}`,
+          "תבנית מקורית מספריית StepUp",
+        ],
         steps: [template.instructions, scaffoldNotes],
         materials: [],
         age_adaptation: `טווח הגיל של התבנית: ${template.ageRange}`,
@@ -202,11 +218,11 @@ export function buildTemplatePreparationFallback(input: {
           if_too_hard: "לקצר את הפעילות או להדגים חלק ממנה.",
           if_too_easy: "להוסיף שלב קטן רק אם הוא מתאים למטרה.",
         },
-        goal_links: [goal.description],
+        goal_links: goal ? [goal.description] : [],
       },
     ],
     materials: [],
-    goal_links: [goal],
+    goal_links: goal ? [goal] : [],
     worksheet: {
       title: activityName,
       child_message: "אפשר להתקדם בקצב שמתאים לך ולבקש עזרה.",
@@ -218,13 +234,28 @@ export function buildTemplatePreparationFallback(input: {
         skill: template.skill,
         difficulty,
         ageRange: template.ageRange,
-        approvedGoalId: goal.id,
+        ...(goal ? { approvedGoalId: goal.id } : {}),
       },
     },
     _metadata: {
       templateId: input.templateId,
       themeInterest: input.themeInterest || null,
       scaffoldingLevel: input.scaffoldingLevel,
+      single_goal_focus: goal
+        ? {
+            origin: "approved_goal",
+            id: goal.id,
+            description: goal.description,
+            category: goal.category || null,
+          }
+        : {
+            origin: "profession_library",
+            id: null,
+            description: workFocus,
+            domain: input.workFocus?.category || null,
+            activity: activityName,
+            requires_therapist_review: true,
+          },
     },
   };
 }

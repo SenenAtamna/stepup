@@ -3,6 +3,7 @@ import {
   BorderStyle,
   Document,
   ImageRun,
+  PageBreak,
   Packer,
   Paragraph,
   TextRun,
@@ -37,11 +38,44 @@ export type StandaloneWorksheetDocxData = {
   visualSpec?: WorksheetImageSpec;
 };
 
+export type SessionPreparationDocxGuide = {
+  professionLabel: string;
+  ageBand: string;
+  goalDescription: string;
+  goalOrigin: "approved_goal" | "profession_library";
+  activityName: string;
+  points: string[];
+  materials: string[];
+  childNameToRedact?: string;
+};
+
+export type SessionPreparationDocxData = {
+  guide: SessionPreparationDocxGuide;
+  worksheet?: StandaloneWorksheetDocxData;
+};
+
 export function sanitizeWorksheetInstructions(value: string): string {
   return value
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069<>]/g, "")
     .replace(/[\t ]+/g, " ")
     .trim()
+    .slice(0, MAX_WORKSHEET_INSTRUCTIONS_LENGTH);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function sanitizePreparationText(value: string, childName?: string): string {
+  let safe = sanitizeWorksheetInstructions(value);
+  const name = childName?.trim();
+  if (name && name.length > 1) {
+    safe = safe.replace(new RegExp(escapeRegExp(name), "giu"), "הילד/ה");
+  }
+  return safe
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu, "[פרט הוסר]")
+    .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[פרט הוסר]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/giu, "[פרט הוסר]")
     .slice(0, MAX_WORKSHEET_INSTRUCTIONS_LENGTH);
 }
 
@@ -714,6 +748,327 @@ export async function createStandaloneWorksheetDocx(
   );
   if (sectionCount === 0) throw new Error("לא נמצאו מאפייני מקטע במסמך ה-DOCX");
 
+  archive.file("word/document.xml", rtlDocumentXml);
+  return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+async function createSessionPreparationDocxLegacy(
+  data: SessionPreparationDocxData,
+): Promise<Buffer> {
+  const guide = data.guide;
+  const safeName = guide.childNameToRedact;
+  const profession = sanitizePreparationText(guide.professionLabel, safeName);
+  const ageBand = sanitizePreparationText(guide.ageBand, safeName);
+  const goal = sanitizePreparationText(guide.goalDescription, safeName);
+  const activity = sanitizePreparationText(guide.activityName, safeName);
+  const points = guide.points
+    .slice(0, 5)
+    .map((point) => sanitizePreparationText(point, safeName))
+    .filter(Boolean);
+  const materials = guide.materials
+    .slice(0, 8)
+    .map((material) => sanitizePreparationText(material, safeName))
+    .filter(Boolean);
+  const worksheet = data.worksheet;
+  const worksheetDoc = worksheet
+    ? await createStandaloneWorksheetDocx(worksheet)
+    : null;
+  const worksheetArchive = worksheetDoc ? await JSZip.loadAsync(worksheetDoc) : null;
+  const worksheetXml = worksheetArchive?.file("word/document.xml");
+  const worksheetDocument = worksheetXml ? await worksheetXml.async("string") : "";
+  const worksheetBody = worksheetDocument.match(/<w:body\b[^>]*>([\s\S]*?)<w:sectPr\b/);
+  if (worksheet && (!worksheetArchive || !worksheetBody)) {
+    throw new Error("לא ניתן לצרף את דף העבודה למסמך ההכנה");
+  }
+
+  const children: Paragraph[] = [
+    paragraph("הכנה ממוקדת למפגש הבא", { bold: true, size: 34, color: "17345C" }),
+    paragraph("הנחיות למטפלת/לגננת — לשימוש מקצועי", { bold: true, size: 24 }),
+    paragraph(`מקצוע: ${profession} · טווח גיל: ${ageBand}`, { size: 20, color: "475569" }),
+    paragraph("מיקוד אחד", { bold: true, size: 24, color: "17345C" }),
+    paragraph(goal, { size: 22 }),
+    paragraph(
+      guide.goalOrigin === "approved_goal"
+        ? "המיקוד מבוסס על מטרה מאושרת אחת מהתיק."
+        : "זהו מיקוד מוצע מתוך המאגר המקצועי, לא מטרה מאושרת בתל״א; יש לבדוק התאמה לפני השימוש.",
+      { size: 18, color: "475569" },
+    ),
+    paragraph(`פעילות מוצעת: ${activity}`, { bold: true, size: 22 }),
+    paragraph("צעדים ותיווך", { bold: true, size: 22, color: "17345C" }),
+    ...points.map((point) => paragraph(`• ${point}`, { size: 20 })),
+  ];
+  if (materials.length) {
+    children.push(
+      paragraph("חומרים", { bold: true, size: 22, color: "17345C" }),
+      paragraph(materials.join(" · "), { size: 20 }),
+    );
+  }
+  if (!worksheet) {
+    children.push(
+      paragraph(
+        "לא נמצאה תבנית חזותית תואמת למקצוע, לגיל ולמיקוד. הקובץ כולל הנחיות בלבד.",
+        { bold: true, size: 20, color: "475569" },
+      ),
+    );
+  } else {
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+    // Reuse the already-rendered, reviewed worksheet and its SVG/PNG fallback.
+    // The Word document body is extracted from a generated, trusted DOCX; only
+    // its final section properties are omitted because the combined document
+    // has one shared A4/RTL section.
+    const bodyContent = worksheetBody![1]
+      .replace(/<w:sectPr\b[\s\S]*$/, "")
+      .replace(/<\/w:body>\s*$/, "");
+    const temporaryArchive = new JSZip();
+    temporaryArchive.file("word/document.xml", `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${bodyContent}</w:document>`);
+    const extractedRelationships = worksheetArchive!.file("word/_rels/document.xml.rels");
+    const relationshipXml = extractedRelationships
+      ? await extractedRelationships.async("string")
+      : "";
+    const documentRelationships = relationshipXml.match(/<Relationships\b[^>]*>([\s\S]*?)<\/Relationships>/);
+    const relationships = documentRelationships?.[1] || "";
+    const worksheetImageRelations = [...relationships.matchAll(/<Relationship\b(?=[^>]*Type="[^"]*\/image")(?=[^>]*Target="([^"]+)")[^>]*\/>/g)];
+    const combinedImageTargets: Array<{ source: string; target: string }> = [];
+    for (const [index, relationship] of worksheetImageRelations.entries()) {
+      const sourceTarget = relationship[1];
+      const source = `word/${sourceTarget.replace(/^\.\//, "")}`;
+      const bytes = await worksheetArchive!.file(source)?.async("nodebuffer");
+      if (!bytes) continue;
+      const target = `media/preparation-worksheet-${index + 1}.${sourceTarget.split(".").pop() || "bin"}`;
+      temporaryArchive.file(`word/${target}`, bytes);
+      combinedImageTargets.push({ source: sourceTarget, target: `../${target}` });
+    }
+    let documentRelationshipsXml =
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${combinedImageTargets
+        .map((item, index) => {
+          const relationId = `rId${index + 1}`;
+          const relationship = worksheetImageRelations[index]?.[0] || "";
+          const type = relationship.match(/Type="([^"]+)"/)?.[1] || "";
+          return `<Relationship Id="${relationId}" Type="${type}" Target="${item.target}"/>`;
+        })
+        .join("")}</Relationships>`;
+    const originalRelationIds = [...relationships.matchAll(/<Relationship\b(?=[^>]*Type="[^"]*\/image")(?=[^>]*Id="([^"]+)")[^>]*\/>/g)]
+      .map((match) => match[1]);
+    let rewrittenBody = bodyContent;
+    originalRelationIds.forEach((relationId, index) => {
+      rewrittenBody = rewrittenBody.replaceAll(`r:embed="${relationId}"`, `r:embed="rId${index + 1}"`);
+    });
+    temporaryArchive.file(
+      "word/document.xml",
+      `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${children.length ? "" : ""}${rewrittenBody}<w:sectPr><w:pgSz w:w="${PAGE_WIDTH}" w:h="${PAGE_HEIGHT}"/><w:pgMar w:top="${convertMillimetersToTwip(14)}" w:right="${convertMillimetersToTwip(18)}" w:bottom="${convertMillimetersToTwip(14)}" w:left="${convertMillimetersToTwip(18)}"/><w:bidi w:val="1"/></w:sectPr></w:body></w:document>`,
+    );
+    temporaryArchive.file("word/_rels/document.xml.rels", documentRelationshipsXml);
+    const contentTypes = worksheetArchive!.file("[Content_Types].xml");
+    const contentTypesXml = contentTypes ? await contentTypes.async("string") : "";
+    temporaryArchive.file("[Content_Types].xml", contentTypesXml);
+    const rels = temporaryArchive.folder("_rels");
+    rels?.file(
+      ".rels",
+      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`,
+    );
+    const styles = worksheetArchive!.file("word/styles.xml");
+    if (styles) temporaryArchive.file("word/styles.xml", await styles.async("nodebuffer"));
+    const settings = worksheetArchive!.file("word/settings.xml");
+    if (settings) temporaryArchive.file("word/settings.xml", await settings.async("nodebuffer"));
+    const packageXml = await temporaryArchive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+    const resultArchive = await JSZip.loadAsync(packageXml);
+    const resultDocument = await resultArchive.file("word/document.xml")!.async("string");
+    const insertedGuide = children
+      .map((child) => child instanceof Paragraph ? child : null)
+      .filter(Boolean);
+    void insertedGuide;
+    const guideDocument = new Document({
+      creator: "STEPUP",
+      title: "הכנה למפגש",
+      description: "הכנה מקצועית ודף עבודה חזותי",
+      styles: {
+        default: {
+          document: { paragraph: { alignment: AlignmentType.RIGHT }, run: {
+            rightToLeft: true,
+            language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
+          } },
+        },
+      },
+      sections: [{
+        properties: {
+          page: {
+            size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+            margin: { top: convertMillimetersToTwip(14), right: convertMillimetersToTwip(18), bottom: convertMillimetersToTwip(14), left: convertMillimetersToTwip(18) },
+          },
+        },
+        children,
+      }],
+    });
+    const guideOnlyDocx = await Packer.toBuffer(guideDocument);
+    const guideArchive = await JSZip.loadAsync(guideOnlyDocx);
+    const guideXml = await guideArchive.file("word/document.xml")!.async("string");
+    const guideBody = guideXml.match(/<w:body\b[^>]*>([\s\S]*?)<w:sectPr\b/)?.[1] || "";
+    const finalXml = resultDocument.replace(
+      /<w:body\b[^>]*>[\s\S]*?<w:sectPr\b/,
+      `<w:body>${guideBody}${rewrittenBody}<w:sectPr`,
+    );
+    resultArchive.file("word/document.xml", finalXml);
+    const finalRtlXml = finalXml.replace(
+      /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
+      (sectionProperties, attributes: string, content: string) =>
+        /<w:bidi(?:\s|\/|>)/.test(content)
+          ? sectionProperties
+          : `<w:sectPr${attributes}>${content}<w:bidi w:val="1"/></w:sectPr>`,
+    );
+    resultArchive.file("word/document.xml", finalRtlXml);
+    documentRelationshipsXml = documentRelationshipsXml;
+    return resultArchive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  }
+
+export async function createSessionPreparationDocx(
+  data: SessionPreparationDocxData,
+): Promise<Buffer> {
+  const guide = data.guide;
+  const childName = guide.childNameToRedact;
+  const safe = (value: string) => sanitizePreparationText(value, childName);
+  const points = guide.points.slice(0, 5).map(safe).filter(Boolean);
+  const materials = guide.materials.slice(0, 8).map(safe).filter(Boolean);
+  const children: Paragraph[] = [
+    paragraph("הכנה ממוקדת למפגש הבא", { bold: true, size: 34, color: "17345C" }),
+    paragraph("הנחיות למטפלת/לגננת — לשימוש מקצועי", { bold: true, size: 24 }),
+    paragraph(
+      `מקצוע: ${safe(guide.professionLabel)} · טווח גיל: ${safe(guide.ageBand)}`,
+      { size: 20, color: "475569" },
+    ),
+    paragraph("מיקוד אחד", { bold: true, size: 24, color: "17345C" }),
+    paragraph(safe(guide.goalDescription), { size: 22 }),
+    paragraph(
+      guide.goalOrigin === "approved_goal"
+        ? "המיקוד מבוסס על מטרה מאושרת אחת מהתיק."
+        : "זהו מיקוד מוצע מתוך המאגר המקצועי, לא מטרה מאושרת בתל״א; יש לבדוק התאמה לפני השימוש.",
+      { size: 18, color: "475569" },
+    ),
+    paragraph(`פעילות מוצעת: ${safe(guide.activityName)}`, { bold: true, size: 22 }),
+    paragraph("צעדים ותיווך", { bold: true, size: 22, color: "17345C" }),
+    ...points.map((point) => paragraph(`• ${point}`, { size: 20 })),
+  ];
+  if (materials.length) {
+    children.push(
+      paragraph("חומרים", { bold: true, size: 22, color: "17345C" }),
+      paragraph(materials.join(" · "), { size: 20 }),
+    );
+  }
+  if (!data.worksheet) {
+    children.push(
+      paragraph(
+        "לא נמצאה תבנית חזותית תואמת למקצוע, לגיל ולמיקוד. הקובץ כולל הנחיות בלבד.",
+        { bold: true, size: 20, color: "475569" },
+      ),
+    );
+  }
+
+  const guideDocument = new Document({
+    creator: "STEPUP",
+    title: "הכנה למפגש",
+    description: "הנחיות מקצועיות להכנה למפגש",
+    styles: {
+      default: {
+        document: { paragraph: { alignment: AlignmentType.RIGHT }, run: {
+          rightToLeft: true,
+          language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
+        } },
+      },
+    },
+    sections: [{
+      properties: {
+        page: {
+          size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+          margin: {
+            top: convertMillimetersToTwip(14),
+            right: convertMillimetersToTwip(18),
+            bottom: convertMillimetersToTwip(14),
+            left: convertMillimetersToTwip(18),
+          },
+        },
+      },
+      children,
+    }],
+  });
+  const guideBuffer = await Packer.toBuffer(guideDocument);
+  if (!data.worksheet) {
+    const guideArchive = await JSZip.loadAsync(guideBuffer);
+    const guideXml = await guideArchive.file("word/document.xml")!.async("string");
+    const rtlGuideXml = guideXml.replace(
+      /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
+      (sectionProperties, attributes: string, content: string) =>
+        /<w:bidi(?:\s|\/|>)/.test(content)
+          ? sectionProperties
+          : `<w:sectPr${attributes}>${content}<w:bidi w:val="1"/></w:sectPr>`,
+    );
+    guideArchive.file("word/document.xml", rtlGuideXml);
+    return guideArchive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  }
+
+  const worksheetBuffer = await createStandaloneWorksheetDocx({
+    ...data.worksheet,
+    goalDescription: undefined,
+    interestLabel: undefined,
+    demonstration: false,
+  });
+  const worksheetArchive = await JSZip.loadAsync(worksheetBuffer);
+  const worksheetXmlFile = worksheetArchive.file("word/document.xml");
+  if (!worksheetXmlFile) throw new Error("מבנה דף העבודה אינו תקין");
+  const worksheetXml = await worksheetXmlFile.async("string");
+  const guideXml = await JSZip.loadAsync(guideBuffer)
+    .then((archive) => archive.file("word/document.xml")!.async("string"));
+  const guideBody = guideXml.match(/<w:body\b[^>]*>([\s\S]*?)<w:sectPr\b/)?.[1];
+  if (!guideBody) throw new Error("מבנה הנחיות ההכנה אינו תקין");
+  const combinedXml = worksheetXml.replace(
+    /<w:body\b([^>]*)>([\s\S]*?)<w:sectPr\b/,
+    (_match, attributes: string, worksheetBody: string) =>
+      `<w:body${attributes}>${guideBody}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${worksheetBody}<w:sectPr`,
+  );
+  worksheetArchive.file("word/document.xml", combinedXml);
+  return worksheetArchive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
+  const document = new Document({
+    creator: "STEPUP",
+    title: "הכנה למפגש",
+    description: "הנחיות מקצועיות ודף עבודה חזותי להדפסה",
+    styles: {
+      default: {
+        document: {
+          paragraph: { alignment: AlignmentType.RIGHT },
+          run: {
+            rightToLeft: true,
+            language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
+          },
+        },
+      },
+    },
+    sections: [{
+      properties: {
+        page: {
+          size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+          margin: {
+            top: convertMillimetersToTwip(14),
+            right: convertMillimetersToTwip(18),
+            bottom: convertMillimetersToTwip(14),
+            left: convertMillimetersToTwip(18),
+          },
+        },
+      },
+      children,
+    }],
+  });
+  const packed = await Packer.toBuffer(document);
+  const archive = await JSZip.loadAsync(packed);
+  const documentXmlFile = archive.file("word/document.xml");
+  if (!documentXmlFile) throw new Error("מבנה מסמך ההכנה אינו תקין");
+  const documentXml = await documentXmlFile.async("string");
+  const rtlDocumentXml = documentXml.replace(
+    /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
+    (sectionProperties, attributes: string, content: string) =>
+      /<w:bidi(?:\s|\/|>)/.test(content)
+        ? sectionProperties
+        : `<w:sectPr${attributes}>${content}<w:bidi w:val="1"/></w:sectPr>`,
+  );
   archive.file("word/document.xml", rtlDocumentXml);
   return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
 }

@@ -891,7 +891,7 @@ paths:
     post:
       operationId: createSessionPreparationTemplateFallback
       summary: Save a selected age-matched StepUp worksheet template as a session preparation
-      description: Requires an accessible child, an active approved goal, and a template whose age range includes the child's age. The therapist reviews and adapts the result.
+      description: Requires an accessible child with a complete profile and a profession/age-matched template. An active approved goal is selected when available; otherwise the template provides one provisional work focus for therapist review.
       requestBody:
         required: true
         content:
@@ -914,9 +914,75 @@ paths:
         "404":
           description: Child record is unavailable to this user
         "422":
-          description: Goal is not active or template is not age-matched
+          description: Child profile is incomplete, selected goal is inactive, or template does not match profession and age
         "500":
           description: Could not save the preparation
+  /session-preparations/{id}/docx:
+    post:
+      operationId: downloadSessionPreparationDocx
+      summary: Download a preparation guide and compatible visual worksheet as Word
+      description: Generates an A4 RTL DOCX from one active approved goal or one profession-library work focus. A compatible reviewed visual template is included when available; otherwise the guide is instructions-only. The existing five-per-child daily worksheet quota is shared with standalone downloads and email sends.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Combined A4 RTL Word document
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { description: Missing or invalid session }
+        "403": { description: Subscription or access is not permitted }
+        "404": { description: Preparation is unavailable to this therapist }
+        "422": { description: Complete profile, valid focus, or profession-compatible content is unavailable }
+        "429": { description: Daily worksheet limit for this child has been reached }
+        "503": { description: Worksheet quota or preparation lookup is unavailable }
+  /session-preparations/{id}/docx/email:
+    post:
+      operationId: emailSessionPreparationDocx
+      summary: Email a secure link to the combined preparation DOCX
+      description: Sends only a generic one-time authenticated download link to the signed-in therapist's verified email. No child name, goal, clinical notes, or file attachment is sent by email. The daily worksheet quota is shared with downloads.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Secure document link email accepted by the provider
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SessionPreparationDocxEmailResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Unverified email or access is not permitted }
+        "404": { description: Preparation is unavailable to this therapist }
+        "422": { description: Complete profile or profession-compatible content is unavailable }
+        "429": { description: Daily worksheet limit for this child has been reached }
+        "502": { description: Email provider rejected the message }
+        "503": { description: Email delivery or worksheet quota is unavailable }
+  /session-preparation-docx/redeem:
+    post:
+      operationId: redeemSessionPreparationDocx
+      summary: Redeem a one-time authenticated preparation DOCX link
+      description: Requires the therapist's authenticated account and a valid unexpired link token. The DOCX is generated at redemption; file bytes are not stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SessionPreparationDocxRedeemInput" }
+      responses:
+        "200":
+          description: Combined A4 RTL Word document
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "400": { description: Invalid link token }
+        "401": { description: Missing or invalid session }
+        "403": { description: Subscription or access is not permitted }
+        "410": { description: Link expired or already redeemed }
+        "503": { description: Could not check the secure link }
   /visual-worksheets/docx:
     post:
       operationId: downloadStandaloneVisualWorksheetDocx
@@ -1065,10 +1131,22 @@ components:
       required: [success]
       properties:
         success: { type: boolean }
+    SessionPreparationDocxRedeemInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token: { type: string, minLength: 24, maxLength: 160 }
+    SessionPreparationDocxEmailResponse:
+      type: object
+      additionalProperties: false
+      required: [success]
+      properties:
+        success: { type: boolean }
     SessionPreparationTemplateFallbackInput:
       type: object
       additionalProperties: false
-      required: [childId, sessionDate, templateId, targetGoalId, scaffoldingLevel]
+      required: [childId, sessionDate, templateId, scaffoldingLevel]
       properties:
         childId: { type: string, minLength: 1 }
         sessionDate: { type: string, format: date }
@@ -1095,7 +1173,7 @@ components:
             - kt-choice-board
             - kt-turn-taking
             - kt-personal-routine
-        targetGoalId: { type: string, minLength: 1, maxLength: 100 }
+        targetGoalId: { type: ["string", "null"], minLength: 1, maxLength: 100 }
         themeInterest:
           type: string
           enum: [vehicles, dinosaurs, animals, nature, music, building]
