@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { assertIsolatedTestProject } from "../../../scripts/sync-test-supabase-schema.mjs";
 
 /**
  * End-to-end check for the therapist → admin message center flow.
@@ -10,10 +11,23 @@ import type { AddressInfo } from "node:net";
  * or credentials. The release gate synchronizes repository migrations and
  * refreshes PostgREST before this test begins.
  */
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
-const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const APPLICATION_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const hasEnv = Boolean(
+  SUPABASE_URL &&
+    ANON_KEY &&
+    SERVICE_KEY &&
+    APPLICATION_URL &&
+    TEST_PROJECT_REF,
+);
+
+if (hasEnv) {
+  assertIsolatedTestProject(SUPABASE_URL, APPLICATION_URL, TEST_PROJECT_REF);
+}
 const RUN_TAG = `supportflow_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 
 const serviceHeaders = {
