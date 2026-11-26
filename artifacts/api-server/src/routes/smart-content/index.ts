@@ -46,6 +46,10 @@ import { normalizeAutismWording } from "../../lib/diagnosis";
 import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
 import {
+  loadSessionPreparationGoals,
+  type SessionPreparationGoal,
+} from "../../lib/session-preparation-goals";
+import {
   FALLBACK_THEME_INTERESTS,
   SESSION_SCAFFOLDING_LEVELS,
 } from "../../lib/visual-worksheets";
@@ -493,7 +497,8 @@ export async function executeSmartContent(
     let insightsToInsert: any[] = [];
     let usedFallback = false;
     let requestedSessionId: string | null = null;
-    let selectedPreparationGoal: { id: string; description: string } | null = null;
+    let selectedPreparationGoal: SessionPreparationGoal | null = null;
+    let sessionPreparationApprovedGoals: SessionPreparationGoal[] = [];
     let sessionPreparationKnowledge: any = null;
     let sessionPreparationFailureCode: string | null = null;
     let sessionPreparationUsedProfessionFallback = false;
@@ -963,6 +968,7 @@ export async function executeSmartContent(
           .from("sessions")
           .select("*")
           .eq("child_id", childId)
+          .eq("therapist_id", user.id)
           .order("date", { ascending: false })
           .limit(8);
         parentSessions = sessionsData || [];
@@ -1288,30 +1294,23 @@ export async function executeSmartContent(
               .select("id")
               .eq("id", body.sessionId)
               .eq("child_id", childId)
+              .eq("therapist_id", user.id)
               .maybeSingle()
           : { data: null };
         requestedSessionId = requestedSession?.id || null;
-        const approved = Array.isArray(childData.yearly_goals)
-          ? childData.yearly_goals
-              .map((goal: any) => ({
-                id: goal?.id,
-                description: goal?.description || goal,
-                status: goal?.status,
-              }))
-              .filter(
-                (goal: any) =>
-                  typeof goal.description === "string" &&
-                  goal.description.trim() &&
-                  goal.status !== "achieved",
-              )
-          : [];
+        sessionPreparationApprovedGoals = await loadSessionPreparationGoals(
+          supabaseClient,
+          childId,
+          childData,
+          therapistProfession,
+        );
         sessionPreparationProfile = {
           ...sessionPreparationProfile,
-          yearly_goals: noGoalSelected === true ? [] : approved,
+          yearly_goals: noGoalSelected === true ? [] : sessionPreparationApprovedGoals,
         };
         if (typeof targetGoalId === "string" && targetGoalId.trim()) {
           selectedPreparationGoal =
-            approved.find((goal: any) => String(goal.id || "") === targetGoalId.trim()) || null;
+            sessionPreparationApprovedGoals.find((goal) => goal.id === targetGoalId.trim()) || null;
           if (!selectedPreparationGoal) {
             logger.warn(
               { failure: "invalid_selected_goal" },
@@ -1382,7 +1381,7 @@ export async function executeSmartContent(
             finalizeSessionPreparationResult(
               value,
               childData?.name,
-              noGoalSelected === true ? [] : approved,
+              noGoalSelected === true ? [] : sessionPreparationApprovedGoals,
               sessionPreparationKnowledge,
               selectedPreparationGoal?.id,
             ),
@@ -1543,20 +1542,6 @@ export async function executeSmartContent(
     }
 
     if (normalizedType === "session_preparation") {
-      const approved = Array.isArray(childData?.yearly_goals)
-        ? childData.yearly_goals
-            .map((goal: any) => ({
-              id: goal?.id,
-              description: goal?.description || goal,
-              status: goal?.status,
-            }))
-            .filter(
-              (goal: any) =>
-                typeof goal.description === "string" &&
-                goal.description.trim() &&
-                goal.status !== "achieved",
-            )
-        : [];
       const selectedKnowledge =
         sessionPreparationKnowledge ||
         selectClinicalDecisionEngineKnowledge(
@@ -1572,7 +1557,7 @@ export async function executeSmartContent(
           ? []
           : selectedPreparationGoal
             ? [selectedPreparationGoal]
-            : approved,
+            : sessionPreparationApprovedGoals,
         selectedKnowledge,
         selectedPreparationGoal?.id,
         !sessionPreparationFailureCode,

@@ -19,6 +19,7 @@ import { showError, showSuccess } from "@/utils/toast";
 import {
   getWorksheetProfessionModule,
   isWorksheetTemplateCompatibleForProfession,
+  resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import {
   ACTIVITY_TYPE_LABELS,
@@ -84,6 +85,8 @@ const PROFESSION_ALIASES: Array<{ key: string; label: string; aliases: string[] 
 ];
 
 function professionKey(value?: string) {
+  const catalogProfession = resolveWorksheetProfession(value);
+  if (catalogProfession) return catalogProfession;
   const normalized = (value || "").trim().toLocaleLowerCase().replace(/[\s-]+/g, "_");
   if (!normalized) return "";
   return PROFESSION_ALIASES.find(({ key, aliases }) =>
@@ -162,7 +165,7 @@ export default function PreparationWorkspace({
   } = useSessionPreparations(child.id);
   const next = useMemo(() => nextScheduledSession(child.schedule), [child.schedule]);
   const goalGroups = useMemo(() => {
-    const activeGoals = (child.yearlyGoals || [])
+    const activeGoals = (approvedGoals || child.yearlyGoals || [])
       .filter((goal) => goal.id && goal.description && goal.status !== "achieved");
     const selectedProfession = professionKey(profession);
     const matching: typeof activeGoals = [];
@@ -174,8 +177,8 @@ export default function PreparationWorkspace({
       else if (!selectedProfession || goalProfession === selectedProfession) matching.push(goal);
       else other.push(goal);
     }
-    return { matching, unscoped, other, all: [...matching, ...unscoped, ...other] };
-  }, [child.yearlyGoals, profession]);
+    return { matching, unscoped, other, all: [...matching, ...unscoped] };
+  }, [approvedGoals, child.yearlyGoals, profession]);
   const eligibleGoals = goalGroups.all;
   const worksheetAge = resolveChildWorksheetAge(child);
   const preparationTemplates = useMemo(() => {
@@ -188,7 +191,7 @@ export default function PreparationWorkspace({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [targetGoalChildId, setTargetGoalChildId] = useState(child.id);
   const [targetGoalId, setTargetGoalId] = useState(
-    () => goalGroups.all[0]?.id || "",
+    () => eligibleGoals[0]?.id || "",
   );
   const activeTargetGoalId =
     targetGoalChildId === child.id &&
@@ -346,30 +349,33 @@ export default function PreparationWorkspace({
   }, [preparationTemplates, templateActivity, templateAge, templateDifficulty, templateSearch, worksheetAge]);
 
   useEffect(() => {
-    if (isLoading || error || !next || !activeTargetGoalId || attemptedAuto.current === next.date) return;
+    const attemptKey = next ? `${child.id}:${next.date}` : "";
+    if (isLoading || error || !next || attemptedAuto.current === attemptKey) return;
     const hasPreparation = preparations.some(
       (item) => item.session_date === next.date && ["ready", "generating"].includes(item.status),
     );
     if (hasPreparation) {
-      attemptedAuto.current = next.date;
+      attemptedAuto.current = attemptKey;
       return;
     }
-    attemptedAuto.current = next.date;
+    attemptedAuto.current = attemptKey;
     setAutoGenerating(true);
     generateSessionPreparation({
       childId: child.id,
       sessionDate: next.date,
       profession: professionLabel(profession),
-      targetGoalId: activeTargetGoalId,
+      targetGoalId: activeTargetGoalId || undefined,
+      noGoalSelected: !activeTargetGoalId,
       quickThemeInterest: quickThemeInterest || undefined,
       difficultyScaffoldingLevel,
       automatic: true,
     })
-      .then(({ error: generationError }) => {
+      .then(({ data, error: generationError }) => {
         if (generationError) {
           setRecoveryError(generationError?.message || "לא ניתן ליצור את ההכנה באופן בטוח.");
           setRecoveryErrorCode(generationError?.code || "");
         } else {
+          if (typeof data?.preparationId === "string") setSelectedId(data.preparationId);
           setRecoveryError("");
           setRecoveryErrorCode("");
           refetch();
@@ -395,7 +401,7 @@ export default function PreparationWorkspace({
     setRecoveryErrorCode("");
     setGenerating(true);
     try {
-      const { error: generationError } = await generateSessionPreparation({
+      const { data, error: generationError } = await generateSessionPreparation({
         childId: child.id,
         sessionDate: manualDate,
         profession: professionLabel(profession),
@@ -408,6 +414,7 @@ export default function PreparationWorkspace({
         force: true,
       });
       if (generationError) throw generationError;
+      if (typeof data?.preparationId === "string") setSelectedId(data.preparationId);
       setInstruction("");
       await refetch();
       showSuccess("הצעת ההכנה נוצרה ונשמרה בהיסטוריה");
@@ -594,9 +601,9 @@ export default function PreparationWorkspace({
                       </optgroup>
                 )}
                 {goalGroups.other.length > 0 && (
-                      <optgroup label="מטרות ממקצוע אחר — יש לוודא התאמה">
+                      <optgroup label="מטרות ממקצוע אחר — אינן זמינות להכנה זו">
                         {goalGroups.other.map((goal) => (
-                          <option key={goal.id} value={goal.id}>
+                          <option key={goal.id} value={goal.id} disabled>
                             {goal.description}{goal.category ? ` · ${goal.category}` : ""}{goal.profession ? ` · ${goal.profession}` : ""}
                           </option>
                         ))}
@@ -604,9 +611,9 @@ export default function PreparationWorkspace({
                 )}
               </select>
             </label>
-            {goalGroups.other.some((goal) => goal.id === activeTargetGoalId) && (
-              <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900" role="status">
-                המטרה משויכת למקצוע אחר. אפשר להמשיך רק לאחר שבדקתם שהיא מתאימה למקצוע {professionLabel(profession) || "שלכם"}.
+            {goalGroups.other.length > 0 && (
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" role="status">
+                מטרות ממקצוע אחר מוצגות לעיון בלבד, ולא ישולבו בהכנה של {professionLabel(profession) || "המקצוע הנוכחי"}.
               </p>
             )}
             {!activeTargetGoalId && (

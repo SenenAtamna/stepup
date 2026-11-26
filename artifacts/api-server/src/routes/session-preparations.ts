@@ -11,6 +11,7 @@ import {
 } from "../lib/visual-worksheets";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
+import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 
 const router: IRouter = Router();
 
@@ -115,21 +116,15 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       return;
     }
 
-    const approvedGoals = Array.isArray(child.yearly_goals) ? child.yearly_goals : [];
-    const selectedGoal = approvedGoals.find(
-      (goal: any) =>
-        String(goal?.id || "") === targetGoalId && goal?.status !== "achieved",
+    const approvedGoals = await loadSessionPreparationGoals(
+      auth.supabase,
+      childId,
+      child,
+      profile.profession,
     );
-    const goalDescription =
-      typeof selectedGoal?.description === "string"
-        ? selectedGoal.description.trim()
-        : typeof selectedGoal === "string"
-          ? selectedGoal.trim()
-          : "";
-    const goalCategory =
-      selectedGoal && typeof selectedGoal === "object" && typeof selectedGoal.category === "string"
-        ? selectedGoal.category.trim()
-        : "";
+    const selectedGoal = approvedGoals.find((goal) => goal.id === targetGoalId);
+    const goalDescription = selectedGoal?.description || "";
+    const goalCategory = selectedGoal?.category || "";
     if (!selectedGoal || !goalDescription) {
       res.status(422).json({ error: "אפשר ליצור תבנית רק על בסיס מטרה מאושרת בתיק" });
       return;

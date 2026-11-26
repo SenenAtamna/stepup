@@ -62,6 +62,7 @@ import { ChildIdentityBar } from '@/components/ChildIdentityBar';
 import { GoalSessionProgress } from '@/components/GoalSessionProgress';
 import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
 import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
+import { resolveWorksheetProfession } from '@workspace/stepup-catalog/worksheet-professions';
 import ParentConversationDialog from '@/components/ParentConversationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
@@ -137,11 +138,19 @@ const ChildProfile = () => {
   const agreedGoals = React.useMemo(() => {
     const reportGoalContent = (existingIep?.content || {}) as Record<string, unknown>;
     const childId = child?.id || id || "child";
-    const planAgreedGoals = normalizeAgreedGoals(reportGoalContent.goals, {
-      idPrefix: `iep-${existingIep?.id || childId}`,
-      defaultProfession: therapist?.profession || undefined,
-      sourceLabel: "תל״א אישית",
-    });
+    const currentProfession = resolveWorksheetProfession(therapist?.profession);
+    const reportProfession = resolveWorksheetProfession(existingIep?.therapist_profession);
+    const planBelongsToCurrentProfession =
+      !existingIep?.therapist_profession ||
+      !currentProfession ||
+      reportProfession === currentProfession;
+    const planAgreedGoals = planBelongsToCurrentProfession
+      ? normalizeAgreedGoals(reportGoalContent.goals, {
+          idPrefix: `iep-${existingIep?.id || childId}`,
+          defaultProfession: therapist?.profession || undefined,
+          sourceLabel: "תל״א אישית",
+        })
+      : [];
     return planAgreedGoals.length
       ? planAgreedGoals
       : normalizeAgreedGoals(child?.yearlyGoals, {
@@ -149,7 +158,7 @@ const ChildProfile = () => {
           defaultProfession: therapist?.profession || undefined,
           sourceLabel: "מטרות שנשמרו בתיק",
         });
-  }, [existingIep?.content, existingIep?.id, child?.id, child?.yearlyGoals, therapist?.profession, id]);
+  }, [existingIep?.content, existingIep?.id, existingIep?.therapist_profession, child?.id, child?.yearlyGoals, therapist?.profession, id]);
   const lastSessionContext = React.useMemo(
     () => getLastSessionGoalContext(
       agreedGoals,
