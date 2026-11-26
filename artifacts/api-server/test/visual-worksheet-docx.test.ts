@@ -902,6 +902,133 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");
   });
 
+  it("downloads profession-specific kindergarten DOCX sheets for supported goals", async () => {
+    fixtures.profile.profession = "גננת";
+    fixtures.child.age = 5;
+    fixtures.child.yearly_goals = [
+      {
+        id: "kt-transition",
+        category: "מעברים ושגרות יום-יום",
+        description: "יעבור בין פעילויות ושגרות הגן לאחר הכנה חזותית",
+        status: "in_progress",
+      },
+      {
+        id: "kt-steps",
+        category: "תפקודים ניהוליים והתארגנות במשימה",
+        description: "ישלים רצף של 2–3 שלבי עבודה בעזרת כרטיסיית שלבים",
+        status: "in_progress",
+      },
+      {
+        id: "kt-choice",
+        category: "תקשורת תפקודית ובקשת עזרה או הפסקה",
+        description: "יביע צורך, בחירה, בקשת עזרה או בקשת הפסקה מול צוות הגן",
+        status: "in_progress",
+      },
+      {
+        id: "kt-turns",
+        category: "משחק חברתי ושיתוף עם בני גיל",
+        description: "ימתין לתורו במשחק מובנה בעזרת סימון חזותי ותיווך הגננת",
+        status: "in_progress",
+      },
+      {
+        id: "kt-routine",
+        category: "עצמאות בשגרות אישיות",
+        description: "ישלים את רצף שטיפת הידיים וניגובן בעזרת רצף תמונות",
+        status: "in_progress",
+      },
+    ];
+
+    const sampleCases = [
+      ["kt-transition-board", "kt-transition", "מתכוננים לשלב הבא"],
+      ["kt-activity-steps", "kt-steps", "עושים פעילות בצעדים"],
+      ["kt-choice-board", "kt-choice", "בוחרים ומבקשים"],
+      ["kt-turn-taking", "kt-turns", "משחקים בתורות"],
+      ["kt-personal-routine", "kt-routine", "רצף בשגרה אישית"],
+    ] as const;
+
+    let firstDocx: ArrayBuffer | undefined;
+    for (const [templateId, goalId, title] of sampleCases) {
+      const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer synthetic-test-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          childId: fixtures.child.id,
+          templateId,
+          difficulty: "easy",
+          goalId,
+        }),
+      });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      );
+      expect(response.headers.get("content-disposition")).toContain("attachment");
+      const docxBytes = await response.arrayBuffer();
+      if (!firstDocx) firstDocx = docxBytes;
+      const archive = await JSZip.loadAsync(docxBytes);
+      const svgPath = Object.keys(archive.files).find((name) =>
+        name.startsWith("word/media/") && name.endsWith(".svg"),
+      );
+      const pngPath = Object.keys(archive.files).find((name) =>
+        name.startsWith("word/media/") && name.endsWith(".png"),
+      );
+      const svg = svgPath ? await archive.file(svgPath)?.async("string") : undefined;
+      const documentXml = await archive.file("word/document.xml")!.async("string");
+      expect(docxBytes.byteLength).toBeGreaterThan(1000);
+      expect(svgPath).toBeTruthy();
+      expect(pngPath).toBeTruthy();
+      expect(svg).toContain("Age-appropriate");
+      expect(svg).not.toContain(fixtures.child.name);
+      expect(svg).not.toContain(fixtures.child.yearly_goals.find((goal) => goal.id === goalId)?.description);
+      expect(documentXml).toContain(title);
+      expect(documentXml).toContain("אינו מחליף שגרות גן בפועל");
+      expect(documentXml).not.toContain(fixtures.child.name);
+      expect(documentXml).not.toContain(fixtures.child.yearly_goals.find((goal) => goal.id === goalId)?.description);
+    }
+
+    fixtures.child.age = 7;
+    const outsideAgeRange = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "kt-transition-board",
+        difficulty: "easy",
+      }),
+    });
+    expect(outsideAgeRange.status).toBe(422);
+
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-kindergarten-worksheet-"));
+    try {
+      const docxPath = path.join(tempDir, "kindergarten.docx");
+      const pdfPath = path.join(tempDir, "kindergarten.pdf");
+      writeFileSync(docxPath, Buffer.from(firstDocx!));
+      execFileSync("libreoffice", [
+        "--headless",
+        `-env:UserInstallation=${pathToFileURL(path.join(tempDir, "lo-profile")).href}`,
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        tempDir,
+        docxPath,
+      ], { stdio: "ignore", timeout: 60_000 });
+      const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+      expect(pdfInfo).toMatch(/Pages:\s+1\b/);
+      expect(pdfInfo).toMatch(/Page size:\s+[\d.]+ x [\d.]+ pts \(A4\)/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+    expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");
+  });
+
   it.each([
     "פיזיותרפיה",
     "טיפול רגשי",

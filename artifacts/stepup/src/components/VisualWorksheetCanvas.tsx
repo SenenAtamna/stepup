@@ -520,6 +520,93 @@ function SpecialEducationSortingScene({
   );
 }
 
+function KindergartenVisualScene({
+  templateId,
+  difficulty,
+}: {
+  templateId: string;
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const sequenceCount = difficulty === "easy" ? 2 : 3;
+  if (templateId === "kt-choice-board") {
+    return (
+      <svg
+        data-testid="kindergarten-choice-board-preview"
+        viewBox="0 0 470 260"
+        role="img"
+        aria-label="שתי אפשרויות ריקות לבחירה ואזור בקשת עזרה"
+        className="h-auto w-full max-w-xl"
+      >
+        <rect x="42" y="24" width="174" height="150" rx="18" fill="white" stroke="#334155" strokeWidth="4" />
+        <rect x="254" y="24" width="174" height="150" rx="18" fill="white" stroke="#334155" strokeWidth="4" />
+        <rect x="172" y="198" width="126" height="42" rx="12" fill="white" stroke="#64748b" strokeWidth="3" strokeDasharray="7 6" />
+      </svg>
+    );
+  }
+
+  if (templateId === "kt-turn-taking") {
+    const turns = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+    return (
+      <svg
+        data-testid="kindergarten-turn-taking-preview"
+        viewBox="0 0 470 260"
+        role="img"
+        aria-label="סימני תור שווים למשחק משותף"
+        className="h-auto w-full max-w-xl"
+      >
+        <rect x="28" y="28" width="198" height="142" rx="18" fill="white" stroke="#334155" strokeWidth="4" />
+        <rect x="244" y="28" width="198" height="142" rx="18" fill="white" stroke="#334155" strokeWidth="4" />
+        <path d="M235 188v34" stroke="#94a3b8" strokeWidth="3" strokeDasharray="6 6" />
+        {Array.from({ length: turns }, (_, index) => (
+          <circle
+            key={index}
+            cx={125 + index * (220 / Math.max(1, turns - 1))}
+            cy="224"
+            r="13"
+            fill="white"
+            stroke={index % 2 ? "#64748b" : "#334155"}
+            strokeWidth="4"
+          />
+        ))}
+      </svg>
+    );
+  }
+
+  const count = templateId === "kt-transition-board" ? 2 : sequenceCount;
+  return (
+    <svg
+      data-testid={
+        templateId === "kt-transition-board"
+          ? "kindergarten-transition-board-preview"
+          : templateId === "kt-personal-routine"
+            ? "kindergarten-personal-routine-preview"
+            : "kindergarten-activity-steps-preview"
+      }
+      viewBox="0 0 470 250"
+      role="img"
+      aria-label={`${count} כרטיסי תמונה ריקים לרצף חזותי`}
+      className="h-auto w-full max-w-xl"
+    >
+      {Array.from({ length: count }, (_, index) => {
+        const width = count === 2 ? 158 : 126;
+        const gap = count === 2 ? 60 : 24;
+        const total = count * width + (count - 1) * gap;
+        const start = (470 - total) / 2;
+        const x = start + (count - 1 - index) * (width + gap);
+        return (
+          <g key={index}>
+            <rect x={x} y="42" width={width} height="142" rx="18" fill="white" stroke="#334155" strokeWidth="4" />
+            <rect x={x + 16} y="198" width={width - 32} height="32" rx="10" fill="white" stroke="#64748b" strokeWidth="2" strokeDasharray="6 5" />
+            {index < count - 1 && (
+              <path d={`M${x - 8} 112h-${gap - 16}m12 -10l-12 10 12 10`} fill="none" stroke="#64748b" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function VisualWorksheetCanvas({
   visual,
   title,
@@ -533,6 +620,7 @@ export function VisualWorksheetCanvas({
 }) {
   const template = VISUAL_WORKSHEET_TEMPLATES.find((item) => item.templateId === visual.templateId);
   if (!template || template.activityType !== visual.activityType) return null;
+  const resolvedProfessionKey = professionKey || template.professionKey;
   return (
     <section className="visual-worksheet border-2 border-slate-300 bg-white p-4 sm:p-6 [print-color-adjust:exact] print:border-0 print:p-0" dir="rtl" data-testid="visual-worksheet">
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2 border-b-2 border-slate-300 pb-3">
@@ -545,35 +633,55 @@ export function VisualWorksheetCanvas({
       <p className="mb-5 whitespace-pre-wrap text-sm font-semibold leading-relaxed text-slate-800">{instructions ?? template.instructions}</p>
       <div className="flex min-h-48 justify-center py-3">
         {visual.activityType === "coloring" && (
-          professionKey === "emotional_therapy" && visual.templateId === "coloring-garden"
+          resolvedProfessionKey === "emotional_therapy" && visual.templateId === "coloring-garden"
             ? <EmotionalCreativeScene difficulty={visual.difficulty} />
             : <ColoringScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
         {visual.activityType === "cut-paste" && (
-          professionKey === "special_education" && visual.templateId === "cut-paste-pattern"
+          resolvedProfessionKey === "special_education" && visual.templateId === "cut-paste-pattern"
             ? <SpecialEducationSequenceScene difficulty={visual.difficulty} />
-            : professionKey === "behavior_analysis" && visual.templateId === "cut-paste-pattern"
+            : resolvedProfessionKey === "behavior_analysis" && visual.templateId === "cut-paste-pattern"
             ? <BehaviorSequenceScene difficulty={visual.difficulty} />
             : <CutPasteScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
         {visual.activityType === "maze" && <MazeScene difficulty={visual.difficulty} />}
         {visual.activityType === "matching" && (
-          professionKey === "special_education" && visual.templateId === "matching-objects"
+          resolvedProfessionKey === "special_education" && visual.templateId === "matching-objects"
             ? <SpecialEducationSortingScene difficulty={visual.difficulty} />
-            : professionKey === "behavior_analysis" && visual.templateId === "matching-shapes"
+            : resolvedProfessionKey === "behavior_analysis" && visual.templateId === "matching-shapes"
             ? <BehaviorChoiceScene />
             : <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
         {visual.activityType === "tracing" && (
-          professionKey === "physical_therapy"
+          resolvedProfessionKey === "physical_therapy"
             ? <PhysicalTherapyTrackingScene difficulty={visual.difficulty} />
             : <TracingScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
+        {visual.activityType === "visual-sequence" &&
+          resolvedProfessionKey === "kindergarten_teacher" && (
+            <KindergartenVisualScene templateId={visual.templateId} difficulty={visual.difficulty} />
+          )}
+        {visual.activityType === "choice-board" &&
+          resolvedProfessionKey === "kindergarten_teacher" && (
+            <KindergartenVisualScene templateId={visual.templateId} difficulty={visual.difficulty} />
+          )}
+        {visual.activityType === "turn-taking" &&
+          resolvedProfessionKey === "kindergarten_teacher" && (
+            <KindergartenVisualScene templateId={visual.templateId} difficulty={visual.difficulty} />
+          )}
       </div>
       <div className="mt-4 border-t border-dashed border-slate-300 pt-3">
         <p className="mb-2 text-xs font-bold text-slate-600">אפשר לכתוב או לצייר כאן:</p>
         <div className="h-12 border-b-2 border-dashed border-slate-300" />
       </div>
+      {resolvedProfessionKey === "kindergarten_teacher" && (
+        <p
+          className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-center text-xs leading-relaxed text-slate-600"
+          data-testid="kindergarten-worksheet-scope"
+        >
+          עזר חזותי בלבד: אינו מחליף שגרות גן בפועל, תיווך מבוגר, תרגול ישיר, השגחה או התערבות מותאמת. הגננת בוחרת ובודקת את הסמלים והצעדים.
+        </p>
+      )}
       <ClinicalWorkDisclaimer className="mt-3 border-0 bg-slate-50 px-2 text-center" />
       <p className="mt-3 text-center text-[10px] text-slate-400">{template.source} · {template.license}</p>
     </section>

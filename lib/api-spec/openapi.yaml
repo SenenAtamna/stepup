@@ -1002,6 +1002,11 @@ components:
             - slp-listening-sequence
             - slp-dialogue-turns
             - slp-aac-choice-board
+            - kt-transition-board
+            - kt-activity-steps
+            - kt-choice-board
+            - kt-turn-taking
+            - kt-personal-routine
         difficulty:
           type: string
           enum: [easy, medium, challenge]
@@ -1033,6 +1038,11 @@ components:
             - slp-listening-sequence
             - slp-dialogue-turns
             - slp-aac-choice-board
+            - kt-transition-board
+            - kt-activity-steps
+            - kt-choice-board
+            - kt-turn-taking
+            - kt-personal-routine
         difficulty:
           type: string
           enum: [easy, medium, challenge]

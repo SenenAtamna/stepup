@@ -204,7 +204,10 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       templateTitle: professionModule.templateTitles?.[parsed.data.templateId],
       skill: professionModule.templateSkills?.[parsed.data.templateId],
       instructions: parsed.data.instructions,
-      goalDescription: professionKey === "behavior_analysis" || professionKey === "special_education"
+      goalDescription:
+        professionKey === "behavior_analysis" ||
+        professionKey === "special_education" ||
+        professionKey === "kindergarten_teacher"
         ? undefined
         : selectedGoal?.description,
       professionLabel: safeLabel(professionModule.label),

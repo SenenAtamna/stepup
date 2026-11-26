@@ -24,6 +24,11 @@ export const StandaloneVisualWorksheetDocxInputTemplateId = {
   'slp-listening-sequence': 'slp-listening-sequence',
   'slp-dialogue-turns': 'slp-dialogue-turns',
   'slp-aac-choice-board': 'slp-aac-choice-board',
+  'kt-transition-board': 'kt-transition-board',
+  'kt-activity-steps': 'kt-activity-steps',
+  'kt-choice-board': 'kt-choice-board',
+  'kt-turn-taking': 'kt-turn-taking',
+  'kt-personal-routine': 'kt-personal-routine',
 } as const;
 
 export type StandaloneVisualWorksheetDocxInputDifficulty = typeof StandaloneVisualWorksheetDocxInputDifficulty[keyof typeof StandaloneVisualWorksheetDocxInputDifficulty];
@@ -80,6 +85,11 @@ export const StandaloneVisualWorksheetEmailInputTemplateId = {
   'slp-listening-sequence': 'slp-listening-sequence',
   'slp-dialogue-turns': 'slp-dialogue-turns',
   'slp-aac-choice-board': 'slp-aac-choice-board',
+  'kt-transition-board': 'kt-transition-board',
+  'kt-activity-steps': 'kt-activity-steps',
+  'kt-choice-board': 'kt-choice-board',
+  'kt-turn-taking': 'kt-turn-taking',
+  'kt-personal-routine': 'kt-personal-routine',
 } as const;
 
 export type StandaloneVisualWorksheetEmailInputDifficulty = typeof StandaloneVisualWorksheetEmailInputDifficulty[keyof typeof StandaloneVisualWorksheetEmailInputDifficulty];

@@ -146,4 +146,20 @@ describe("original visual worksheet templates", () => {
     expect(screen.getByTestId("special-education-sorting-preview")).toBeTruthy();
     expect(screen.getByText("ממיינים ומארגנים")).toBeTruthy();
   });
+
+  it.each([
+    ["kt-transition-board", "kindergarten-transition-board-preview"],
+    ["kt-activity-steps", "kindergarten-activity-steps-preview"],
+    ["kt-choice-board", "kindergarten-choice-board-preview"],
+    ["kt-turn-taking", "kindergarten-turn-taking-preview"],
+    ["kt-personal-routine", "kindergarten-personal-routine-preview"],
+  ])("previews kindergarten support %s with its scope note", (templateId, previewId) => {
+    const template = VISUAL_WORKSHEET_TEMPLATES.find((item) => item.templateId === templateId);
+    if (!template) throw new Error(`Missing template ${templateId}`);
+    const { unmount } = render(<VisualWorksheetCanvas visual={template} />);
+    expect(screen.getByTestId(previewId)).toBeTruthy();
+    expect(screen.getByTestId("kindergarten-worksheet-scope").textContent)
+      .toContain("אינו מחליף שגרות גן בפועל");
+    unmount();
+  });
 });

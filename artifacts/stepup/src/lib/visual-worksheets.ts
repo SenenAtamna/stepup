@@ -1,6 +1,15 @@
+import type { WorksheetProfessionKey } from "@workspace/stepup-catalog/worksheet-professions";
 import type { WorksheetGoalSkill } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 
-export type VisualActivityType = "coloring" | "cut-paste" | "maze" | "matching" | "tracing";
+export type VisualActivityType =
+  | "coloring"
+  | "cut-paste"
+  | "maze"
+  | "matching"
+  | "tracing"
+  | "visual-sequence"
+  | "choice-board"
+  | "turn-taking";
 export type WorksheetDifficulty = "easy" | "medium" | "challenge";
 export type VisualWorksheetGoalSkill = WorksheetGoalSkill;
 
@@ -17,7 +26,7 @@ export interface VisualWorksheetTemplate extends VisualWorksheetData {
   title: string;
   instructions: string;
   goalSkills: VisualWorksheetGoalSkill[];
-  professionKey?: "speech_language_pathology";
+  professionKey?: WorksheetProfessionKey;
   source: string;
   license: string;
 }
@@ -208,6 +217,71 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     source: "יצירה מקורית של StepUp · תבנית לקלינאות תקשורת",
     license: "לשימוש אישי בטיפול; אין להפיץ מחדש כמוצר",
   },
+  {
+    templateId: "kt-transition-board",
+    activityType: "visual-sequence",
+    title: "מתכוננים לשלב הבא",
+    instructions: "הגננת בוחרת יחד עם הילד/ה סמלים או תמונות מוכרים לשלב הנוכחי ולשלב הבא. אפשר לשנות, לעצור או להציע בחירה; הלוח אינו מחליף הכנה ותיווך במעבר עצמו.",
+    skill: "התארגנות במעבר בעזרת רמז חזותי",
+    professionKey: "kindergarten_teacher",
+    goalSkills: ["visual_sequencing"],
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp · תבנית לגננת",
+    license: "לשימוש במסגרת החינוכית; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "kt-activity-steps",
+    activityType: "visual-sequence",
+    title: "עושים פעילות בצעדים",
+    instructions: "הגננת מציגה פעילות מוכרת ומוסיפה ציור או סמל אחד לכל שלב. התחילו בשניים או בשלושה שלבים, הציגו שלב אחד בכל פעם, ושנו את הרצף לפי מה שמתאים בפועל.",
+    skill: "רצף חזותי בפעילות מובנית",
+    professionKey: "kindergarten_teacher",
+    goalSkills: ["visual_sequencing", "visual_planning"],
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp · תבנית לגננת",
+    license: "לשימוש במסגרת החינוכית; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "kt-choice-board",
+    activityType: "choice-board",
+    title: "בוחרים ומבקשים",
+    instructions: "הגננת מוסיפה שתי אפשרויות מוכרות, או סמל מוסכם לבקשת עזרה/הפסקה. אפשר לבחור בדיבור, בהצבעה, במחווה או באמצעי התקשורת המוכר לילד/ה; אין להשתמש בסמלים שלא נבחרו עבורו/ה.",
+    skill: "בחירה ותקשורת תפקודית",
+    professionKey: "kindergarten_teacher",
+    goalSkills: ["visual_matching"],
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp · תבנית לגננת",
+    license: "לשימוש במסגרת החינוכית; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "kt-turn-taking",
+    activityType: "turn-taking",
+    title: "משחקים בתורות",
+    instructions: "השתמשו בסימן תור חזותי במהלך משחק משותף קצר ובהנחיית הגננת. אפשר לשנות את המשחק, להפסיק או להציע תמיכה; הדף אינו מודד שיתוף פעולה ואינו מחליף תיווך במשחק.",
+    skill: "המתנה והדדיות במשחק",
+    professionKey: "kindergarten_teacher",
+    goalSkills: ["visual_sequencing"],
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp · תבנית לגננת",
+    license: "לשימוש במסגרת החינוכית; אין להפיץ מחדש כמוצר",
+  },
+  {
+    templateId: "kt-personal-routine",
+    activityType: "visual-sequence",
+    title: "רצף בשגרה אישית",
+    instructions: "הגננת בוחרת שגרה מוכרת ומוסיפה תמונות או סמלים מדויקים שנבדקו על ידה. מציגים צעד אחד בכל פעם, מלווים את הפעולה בפועל ושומרים על השגחה ותמיכה מתאימות.",
+    skill: "רצף חזותי בשגרה",
+    professionKey: "kindergarten_teacher",
+    goalSkills: ["visual_sequencing", "visual_planning"],
+    difficulty: "easy",
+    ageRange: "3–6",
+    source: "יצירה מקורית של StepUp · תבנית לגננת",
+    license: "לשימוש במסגרת החינוכית; אין להפיץ מחדש כמוצר",
+  },
 ];
 
 export const ACTIVITY_TYPE_LABELS: Record<VisualActivityType, string> = {
@@ -216,6 +290,9 @@ export const ACTIVITY_TYPE_LABELS: Record<VisualActivityType, string> = {
   maze: "מבוך",
   matching: "התאמה",
   tracing: "תרגול עקיבה",
+  "visual-sequence": "רצף חזותי",
+  "choice-board": "לוח בחירה",
+  "turn-taking": "תורות במשחק",
 };
 
 export const DIFFICULTY_LABELS: Record<WorksheetDifficulty, string> = {

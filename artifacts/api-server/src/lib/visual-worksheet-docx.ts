@@ -199,6 +199,51 @@ function buildSpecialEducationSortingArt(difficulty: SafeVisualWorksheet["diffic
   return `${areas}${cards}`;
 }
 
+function buildKindergartenVisualArt(
+  templateId: string,
+  difficulty: SafeVisualWorksheet["difficulty"],
+): string {
+  if (templateId === "kt-choice-board") {
+    return [
+      `<rect x="150" y="130" width="560" height="520" rx="42"/>`,
+      `<rect x="940" y="130" width="560" height="520" rx="42"/>`,
+      `<rect x="610" y="760" width="430" height="150" rx="34" stroke-dasharray="18 15"/>`,
+    ].join("");
+  }
+  if (templateId === "kt-turn-taking") {
+    const turns = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+    const lanes = [
+      `<rect x="100" y="115" width="680" height="485" rx="42"/>`,
+      `<rect x="870" y="115" width="680" height="485" rx="42"/>`,
+      `<path d="M 825 650 V 760" stroke-dasharray="14 15"/>`,
+    ].join("");
+    const tokens = Array.from({ length: turns }, (_, index) => {
+      const x = 300 + index * (1050 / Math.max(1, turns - 1));
+      return `<circle cx="${x}" cy="845" r="44" stroke="${index % 2 ? "#64748B" : "#172033"}"/>`;
+    }).join("");
+    return `${lanes}${tokens}`;
+  }
+
+  const count = templateId === "kt-transition-board"
+    ? 2
+    : difficulty === "easy" ? 2 : 3;
+  const width = count === 2 ? 570 : 440;
+  const gap = count === 2 ? 270 : 115;
+  const total = count * width + (count - 1) * gap;
+  const start = Math.round((ART_WIDTH_PX - total) / 2);
+  return Array.from({ length: count }, (_, index) => {
+    const x = start + (count - 1 - index) * (width + gap);
+    const arrow = index < count - 1
+      ? `<path d="M ${x - 28} 425 h -${gap - 56} m 42 -38 l -42 38 42 38"/>`
+      : "";
+    return [
+      `<rect x="${x}" y="180" width="${width}" height="490" rx="42"/>`,
+      `<rect x="${x + 58}" y="735" width="${width - 116}" height="140" rx="30" stroke-dasharray="18 15"/>`,
+      arrow,
+    ].join("");
+  }).join("");
+}
+
 function plantStageSvg(stage: number, x: number, y: number): string {
   const ground = `<path d="M ${x - 55} ${y + 38} h 110"/>`;
   if (stage === 0) return `${ground}<ellipse cx="${x}" cy="${y + 20}" rx="20" ry="11"/>`;
@@ -445,6 +490,12 @@ export function renderWorksheetArtworkSvg(
   ) {
     artwork = buildSpecialEducationSortingArt(worksheet.difficulty);
   }
+  if (
+    imageSpec?.professionKey === "kindergarten_teacher" &&
+    worksheet.templateId.startsWith("kt-")
+  ) {
+    artwork = buildKindergartenVisualArt(worksheet.templateId, worksheet.difficulty);
+  }
   if (!artwork) {
     switch (template.activityType) {
       case "coloring":
@@ -462,6 +513,10 @@ export function renderWorksheetArtworkSvg(
       case "tracing":
         artwork = buildTracingArt(worksheet.difficulty);
         break;
+      case "visual-sequence":
+      case "choice-board":
+      case "turn-taking":
+        throw new Error("תבנית חזותית לגננת דורשת מפרט מקצועי");
     }
   }
   return svgRoot(artwork, imageSpec);
@@ -548,7 +603,16 @@ export async function createStandaloneWorksheetDocx(
       { size: 18, color: "475569" },
     ));
   }
-  if (data.visualSpec?.professionKey === "behavior_analysis") {
+  if (data.visualSpec?.professionKey === "kindergarten_teacher") {
+    children.push(paragraph(
+      "הבהרה: זהו עזר חזותי בלבד ואינו מחליף שגרות גן בפועל, תיווך מבוגר, תרגול ישיר או התערבות מותאמת. הגננת בוחרת ובודקת את הסמלים והצעדים; יש להשגיח בפעילות ולפעול לפי כללי הבטיחות של המסגרת.",
+      { size: 18, color: "475569" },
+    ));
+  }
+  if (
+    data.visualSpec?.professionKey === "behavior_analysis" ||
+    data.visualSpec?.professionKey === "kindergarten_teacher"
+  ) {
     children.push(paragraph(`מיומנות: ${skill}`, { size: 20, color: "475569" }));
   } else if (profession) {
     children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));

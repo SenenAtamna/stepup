@@ -10,7 +10,7 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 
 describe("profession-isolated worksheet specifications", () => {
-  it("registers seven isolated professions with six implementations and one placeholder", () => {
+  it("registers seven isolated professions with all seven implementations", () => {
     expect(WORKSHEET_PROFESSION_KEYS).toEqual([
       "occupational_therapy",
       "speech_language_pathology",
@@ -29,6 +29,7 @@ describe("profession-isolated worksheet specifications", () => {
         "emotional_therapy",
         "behavior_analysis",
         "special_education",
+      "kindergarten_teacher",
       ]);
 
     for (const key of WORKSHEET_PROFESSION_KEYS.filter((key) =>
@@ -37,7 +38,8 @@ describe("profession-isolated worksheet specifications", () => {
       key !== "physical_therapy" &&
       key !== "emotional_therapy" &&
       key !== "behavior_analysis" &&
-      key !== "special_education",
+      key !== "special_education" &&
+      key !== "kindergarten_teacher",
     )) {
       const module = WORKSHEET_PROFESSION_MODULES[key];
       expect(module.templateIds).toEqual([]);
@@ -228,7 +230,34 @@ describe("profession-isolated worksheet specifications", () => {
     })).toEqual([]);
   });
 
-  it("keeps implemented modules and every placeholder isolated", () => {
+  it("maps only kindergarten visual supports to approved early-childhood goals", () => {
+    expect(getWorksheetGoalTemplateIds("גננת", {
+      description: "יעבור בין פעילויות ושגרות הגן לאחר הכנה חזותית",
+    })).toEqual(["kt-transition-board"]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "ישלים רצף של 2–3 שלבי עבודה בעזרת כרטיסיית שלבים",
+    })).toEqual(["kt-activity-steps"]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "יביע צורך, בחירה, בקשת עזרה או בקשת הפסקה מול צוות הגן",
+    })).toEqual(["kt-choice-board"]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "ימתין לתורו במשחק מובנה בעזרת סימון חזותי ותיווך הגננת",
+    })).toEqual(["kt-turn-taking"]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "ישלים את רצף שטיפת הידיים וניגובן בעזרת רצף תמונות",
+    })).toEqual(["kt-personal-routine"]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "ישתתף בחצר וישתמש בבטחה במתקנים",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "יבחר פתרון מוסכם מתוך לוח פתרונות חזותי בעת קושי חברתי",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("kindergarten_teacher", {
+      description: "ישפר הישגים אקדמיים בקריאה ובחשבון",
+    })).toEqual([]);
+  });
+
+  it("keeps all seven implemented modules profession-specific", () => {
     expect(getWorksheetInterestFallbackTemplateId("occupational_therapy", "dinosaurs"))
       .toBe("maze-garden");
     expect(getWorksheetInterestFallbackTemplateId("speech_language_pathology", "music"))
@@ -290,6 +319,30 @@ describe("profession-isolated worksheet specifications", () => {
       templateId: "slp-vocabulary-network",
       difficulty: "easy",
     })).toBeNull();
+    for (const templateId of [
+      "kt-transition-board",
+      "kt-activity-steps",
+      "kt-choice-board",
+      "kt-turn-taking",
+      "kt-personal-routine",
+    ]) {
+      const kindergartenSpec = buildWorksheetImageSpec({
+        profession: "kindergarten_teacher",
+        templateId,
+        difficulty: "easy",
+        interestId: "animals",
+      });
+      expect(kindergartenSpec?.prompt).toContain("A4 portrait");
+      expect(kindergartenSpec?.prompt).toContain("Do not include names");
+      expect(kindergartenSpec?.prompt).toContain("Do not suggest that a visual aid replaces group routines");
+      expect(kindergartenSpec?.prompt).toContain("friendly animal outlines as optional decoration");
+      expect(kindergartenSpec?.altDescription).toContain("גננת");
+    }
+    expect(buildWorksheetImageSpec({
+      profession: "kindergarten_teacher",
+      templateId: "slp-listening-sequence",
+      difficulty: "easy",
+    })).toBeNull();
     expect(buildWorksheetImageSpec({
       profession: "behavior_analysis",
       templateId: "tracing-curves",
@@ -334,17 +387,12 @@ describe("profession-isolated worksheet specifications", () => {
     })).toBeNull();
   });
 
-  it("keeps a separate empty module for each unimplemented profession", () => {
-    const keys = WORKSHEET_PROFESSION_KEYS.filter((key) =>
-      key !== "occupational_therapy" &&
-      key !== "speech_language_pathology" &&
-      key !== "physical_therapy" &&
-      key !== "emotional_therapy" &&
-      key !== "behavior_analysis" &&
-      key !== "special_education",
-    );
-    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(1);
-    expect(keys.every((key) => getWorksheetProfessionModule(key)?.implementation === "placeholder"))
-      .toBe(true);
+  it("keeps all seven implemented modules profession-specific", () => {
+    expect(WORKSHEET_PROFESSION_KEYS.every((key) =>
+      getWorksheetProfessionModule(key)?.implementation === "implemented",
+    )).toBe(true);
+    expect(WORKSHEET_PROFESSION_KEYS.every((key) =>
+      WORKSHEET_PROFESSION_MODULES[key].templateIds.length > 0,
+    )).toBe(true);
   });
 });

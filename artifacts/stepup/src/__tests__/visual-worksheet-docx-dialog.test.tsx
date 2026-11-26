@@ -364,6 +364,62 @@ describe("standalone worksheet DOCX dialog", () => {
       .toContain("התאימו או מיינו אותם לקבוצות");
   });
 
+  it("offers only kindergarten worksheets and selects the mapped transition board", async () => {
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild({
+          yearlyGoals: [{
+            id: "goal-kindergarten-transition",
+            description: "יעבור בין פעילויות ושגרות הגן לאחר הכנה חזותית",
+            status: "in_progress",
+          }],
+        })}
+        profession="kindergarten_teacher"
+        initialGoalId="goal-kindergarten-transition"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    const select = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual([
+      "kt-transition-board",
+      "kt-activity-steps",
+      "kt-choice-board",
+      "kt-turn-taking",
+      "kt-personal-routine",
+    ]);
+    expect(select.value).toBe("kt-transition-board");
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("מתכוננים לשלב הבא");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("אינו מחליף הכנה ותיווך במעבר עצמו");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith(expect.objectContaining({
+      templateId: "kt-transition-board",
+      goalId: "goal-kindergarten-transition",
+    })));
+  });
+
+  it("does not force a kindergarten worksheet for playground-safety goals", () => {
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild({
+          yearlyGoals: [{
+            id: "goal-playground-safety",
+            description: "ישתתף בחצר הגן תוך שימוש בטוח במתקנים",
+            status: "in_progress",
+          }],
+        })}
+        profession="גננת"
+        initialGoalId="goal-playground-safety"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    expect(screen.getByTestId("text-worksheet-goal-mapping-unavailable").textContent)
+      .toContain("לא נמצאה התאמת דף מאושרת");
+    expect(screen.getByTestId("button-download-visual-worksheet-docx")).toHaveProperty("disabled", true);
+  });
+
   it("does not offer an unrelated SLP worksheet for an unmapped goal", () => {
     render(
       <VisualWorksheetDocxDialog
@@ -477,19 +533,6 @@ describe("standalone worksheet DOCX dialog", () => {
       expect(sendButton.textContent).toContain("שולח למייל");
     });
     expect(emailMock).toHaveBeenCalledTimes(1);
-  });
-
-  it.each([
-    "גננת",
-  ])("does not offer another profession's templates to %s", (profession) => {
-    render(<VisualWorksheetDocxDialog child={makeChild()} profession={profession} />);
-    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
-
-    expect(screen.getByTestId("text-worksheet-profession-unavailable").textContent)
-      .toContain("לא נשתמש בתבניות או בהתאמות של מקצוע אחר");
-    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty("disabled", true);
-    expect(screen.getByTestId("button-download-visual-worksheet-docx")).toHaveProperty("disabled", true);
-    expect(downloadMock).not.toHaveBeenCalled();
   });
 
   it("does not silently use the occupational-therapy fallback for an unsupported linked goal", () => {

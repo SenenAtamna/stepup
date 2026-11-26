@@ -91,6 +91,13 @@ function professionLabel(value?: string) {
   return PROFESSION_ALIASES.find((profession) => profession.key === key)?.label || value || "";
 }
 
+const PREPARATION_ACTIVITY_OPTIONS = Object.entries(ACTIVITY_TYPE_LABELS)
+  .filter(([value]) =>
+    value !== "visual-sequence" &&
+    value !== "choice-board" &&
+    value !== "turn-taking",
+  );
+
 function templateFitsAge(age: number, ageRange: string) {
   const range = ageRange.match(/^(\d+)[–-](\d+)$/);
   if (!Number.isFinite(age)) return true;
@@ -855,7 +862,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                   <label className="text-xs font-semibold text-slate-600">סוג פעילות
                     <select data-testid="select-worksheet-builder-activity" value={builderActivity} onChange={(event) => setBuilderActivity(event.target.value as VisualActivityType)} className="mt-1 h-10 w-full rounded-md border bg-white px-3 text-sm">
-                      {Object.entries(ACTIVITY_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                      {PREPARATION_ACTIVITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                     </select>
                   </label>
                   <label className="text-xs font-semibold text-slate-600">מיומנות
@@ -884,7 +891,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                   <span className="sr-only">סינון לפי פעילות</span>
                   <select data-testid="select-worksheet-activity" value={templateActivity} onChange={(event) => setTemplateActivity(event.target.value as VisualActivityType | "all")} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
                     <option value="all">כל סוגי הפעילות</option>
-                    {Object.entries(ACTIVITY_TYPE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {PREPARATION_ACTIVITY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
                 <label>

@@ -115,6 +115,10 @@ describe("worksheet selection and editing", () => {
   it("creates a requested activity from type, skill, age, and difficulty", () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
+    expect(
+      [...(screen.getByTestId("select-worksheet-builder-activity") as HTMLSelectElement).options]
+        .map((option) => option.value),
+    ).toEqual(["coloring", "cut-paste", "maze", "matching", "tracing"]);
     fireEvent.change(screen.getByTestId("select-worksheet-builder-activity"), { target: { value: "matching" } });
     fireEvent.change(screen.getByTestId("input-worksheet-builder-skill"), { target: { value: "התאמת פריטים" } });
     fireEvent.change(screen.getByTestId("select-worksheet-builder-level"), { target: { value: "challenge" } });
