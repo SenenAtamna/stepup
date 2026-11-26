@@ -29,15 +29,17 @@ const mocks = vi.hoisted(() => ({
     created_at: "2026-11-12T08:00:00.000Z",
     updated_at: "2026-11-12T08:00:00.000Z",
   },
+  history: [] as any[],
 }));
 
-vi.mock("@/lib/session-preparations", () => ({
+vi.mock("@/lib/session-preparations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/session-preparations")>()),
   generateSessionPreparation: mocks.generate,
 }));
 
 vi.mock("@/hooks/use-session-preparations", () => ({
   useSessionPreparations: () => ({
-    preparations: mocks.preparationLoadError ? [] : [mocks.preparation],
+    preparations: mocks.preparationLoadError ? [] : (mocks.history.length ? mocks.history : [mocks.preparation]),
     isLoading: false,
     error: mocks.preparationLoadError ? new Error("session preparation unavailable") : null,
     refetch: mocks.refetch,
@@ -70,9 +72,47 @@ beforeEach(() => {
     created_at: "2026-11-12T08:00:00.000Z",
     updated_at: "2026-11-12T08:00:00.000Z",
   };
+  mocks.history = [];
 });
 
 describe("worksheet selection and editing", () => {
+  it("labels AI and StepUp-template history while preserving revision and automatic labels", () => {
+    const basePreparation = {
+      ...mocks.preparation,
+      session_date: "2026-11-20",
+    };
+    mocks.history = [
+      {
+        ...basePreparation,
+        id: "prep-ai",
+        created_at: "2026-11-12T10:00:00.000Z",
+        generation_metadata: { source: "ai", automatic: true },
+      },
+      {
+        ...basePreparation,
+        id: "prep-template",
+        created_at: "2026-11-12T09:00:00.000Z",
+        generation_metadata: {
+          source: "stepup_template",
+          fallback_source: "stepup_visual_worksheet_library",
+        },
+      },
+    ];
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
+
+    const aiChoice = screen.getByTestId("preparation-history-prep-ai");
+    const templateChoice = screen.getByTestId("preparation-history-prep-template");
+    expect(aiChoice.textContent).toContain("נוצרה ב-AI");
+    expect(aiChoice.textContent).toContain("גרסה 2");
+    expect(aiChoice.textContent).toContain("אוטומטית");
+    expect(templateChoice.textContent).toContain("תבנית StepUp");
+    expect(templateChoice.textContent).toContain("גרסה 1");
+
+    // Re-selecting a history item uses its persisted source metadata, as it does after a refetch.
+    fireEvent.click(templateChoice);
+    expect(screen.getByTestId("preparation-history-prep-template").textContent).toContain("תבנית StepUp");
+  });
+
   it("creates a requested activity from type, skill, age, and difficulty", () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));

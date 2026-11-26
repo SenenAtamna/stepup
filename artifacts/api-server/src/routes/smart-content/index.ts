@@ -1500,6 +1500,7 @@ async function executeSmartContent(
             goal_links: preparation.goal_links,
             worksheet: preparation.worksheet,
             generation_metadata: {
+              source: "ai",
               model: config.model,
               used_fallback: usedFallback,
               automatic: automatic === true,

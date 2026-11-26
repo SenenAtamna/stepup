@@ -6,7 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSessionPreparations } from "@/hooks/use-session-preparations";
-import { generateSessionPreparation, type SessionPreparation } from "@/lib/session-preparations";
+import {
+  generateSessionPreparation,
+  sessionPreparationSourceLabel,
+  type SessionPreparation,
+} from "@/lib/session-preparations";
 import type { SessionPreparationTemplateFallbackInput } from "@workspace/api-client-react";
 import { nextScheduledSession, localDateInput } from "@/lib/therapist-work";
 import type { Child } from "@/lib/models";
@@ -201,7 +205,8 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
       const total = sameDateTotals.get(item.session_date) || 1;
       const revision = total > 1 ? ` · גרסה ${total - position}` : "";
       const automatic = item.generation_metadata?.automatic ? " · אוטומטית" : "";
-      return [item.id, `${dateLabel(item.session_date)}${revision}${automatic}`];
+      const source = ` · ${sessionPreparationSourceLabel(item)}`;
+      return [item.id, `${dateLabel(item.session_date)}${revision}${automatic}${source}`];
     }));
   }, [sorted]);
   const current = sorted.find((item) => item.id === selectedId) ||

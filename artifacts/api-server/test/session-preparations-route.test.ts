@@ -409,6 +409,7 @@ describeIf("session preparation history (live integration)", () => {
       status: "ready",
       goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
       generation_metadata: {
+        source: "stepup_template",
         used_fallback: true,
         fallback_source: "stepup_visual_worksheet_library",
         templateId: "cut-paste-pattern",
@@ -426,6 +427,10 @@ describeIf("session preparation history (live integration)", () => {
     expect(history.json.preparations.map((item: any) => item.id)).toContain(
       fallbackPreparationId,
     );
+    expect(
+      history.json.preparations.find((item: any) => item.id === fallbackPreparationId)
+        ?.generation_metadata?.source,
+    ).toBe("stepup_template");
 
     const mismatchedAge = await callRoute(
       "/session-preparations/template-fallback",

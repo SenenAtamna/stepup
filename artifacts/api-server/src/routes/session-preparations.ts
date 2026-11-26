@@ -136,6 +136,7 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       goal_links: preparation.goal_links,
       worksheet: preparation.worksheet,
       generation_metadata: {
+        source: "stepup_template",
         used_fallback: true,
         fallback_source: "stepup_visual_worksheet_library",
         ..._metadata,

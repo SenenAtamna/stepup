@@ -41,9 +41,25 @@ export interface SessionPreparation {
     prompts?: string[];
     visual?: VisualWorksheetData | null;
   };
-  generation_metadata?: Record<string, unknown>;
+  generation_metadata?: SessionPreparationGenerationMetadata;
   created_at: string;
   updated_at: string;
+}
+
+export interface SessionPreparationGenerationMetadata extends Record<string, unknown> {
+  source?: "ai" | "stepup_template" | string;
+  fallback_source?: string;
+  automatic?: boolean;
+}
+
+export function sessionPreparationSourceLabel(
+  preparation: Pick<SessionPreparation, "generation_metadata">,
+) {
+  const metadata = preparation.generation_metadata;
+  return metadata?.source === "stepup_template" ||
+    metadata?.fallback_source === "stepup_visual_worksheet_library"
+    ? "תבנית StepUp"
+    : "נוצרה ב-AI";
 }
 
 async function getAccessToken() {
