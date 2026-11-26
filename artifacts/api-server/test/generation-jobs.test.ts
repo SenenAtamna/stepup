@@ -92,6 +92,18 @@ describe("generation job helpers", () => {
     expect(
       userFacingGenerationError("PGRST116"),
     ).not.toMatch(/PGRST/i);
+    const preparationError = notificationCopy({
+      type: "session_preparation",
+      success: false,
+      childName: "שם ילד לדוגמה",
+      error: "לא נמצאה פעילות מאושרת בטווח הגיל.",
+    });
+    expect(preparationError.title).toBe("שגיאה ביצירת הכנה למפגש");
+    expect(preparationError.message).toContain("לא נמצאה פעילות מאושרת");
+    expect(JSON.stringify(preparationError)).not.toContain("שם ילד לדוגמה");
+    expect(notificationCopy({ type: "progress_check", success: false }).title).toBe(
+      "שגיאה ביצירת סיכום טיפול",
+    );
   });
 
   it("preserves optional initial observations across durable retries and dedupes changes", () => {

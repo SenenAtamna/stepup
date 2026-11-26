@@ -1564,39 +1564,32 @@ export function selectClinicalDecisionEngineKnowledge(
       ai_decision_rule: domain.ai_decision_rule,
     }];
   });
-  const hasActiveGoalContext =
-    Boolean(targetGoal?.description?.trim()) ||
-    (Array.isArray(child.yearly_goals) &&
-      child.yearly_goals.some((goal: any) =>
-        goal?.status !== "achieved" &&
-        typeof (goal?.description || goal) === "string" &&
-        Boolean((goal?.description || goal).trim()),
-      ));
+  // A keyword/goal match ranks the profession's knowledge but is not an
+  // eligibility gate. If no domain matches, keep the same profession and age
+  // filters and expose its reviewed candidates for a conservative fallback.
   const domains = matchedDomains.length > 0
     ? matchedDomains
-    : hasActiveGoalContext
-      ? source.clinical_domains.flatMap((domain) => {
-        const activities = domain.activities.filter((activity) =>
-          ageInRange(child.age, activity.age_group),
-        );
-        if (activities.length === 0) return [];
-        return [{
-          domain_id: domain.domain_id,
-          domain_name: domain.domain_name,
-          matched_triggers: [],
-          activities: activities.map((activity) => ({
-            name: activity.name,
-            age_group: activity.age_group,
-            materials: activity.materials,
-            goal: activity.goal,
-            ...(activity.variations ? { variations: activity.variations } : {}),
-          })),
-          scaffolding: domain.scaffolding,
-          environmental_adaptations: [...domain.environmental_adaptations],
-          ai_decision_rule: domain.ai_decision_rule,
-        }];
-      })
-      : [];
+    : source.clinical_domains.flatMap((domain) => {
+      const activities = domain.activities.filter((activity) =>
+        ageInRange(child.age, activity.age_group),
+      );
+      if (activities.length === 0) return [];
+      return [{
+        domain_id: domain.domain_id,
+        domain_name: domain.domain_name,
+        matched_triggers: [],
+        activities: activities.map((activity) => ({
+          name: activity.name,
+          age_group: activity.age_group,
+          materials: activity.materials,
+          goal: activity.goal,
+          ...(activity.variations ? { variations: activity.variations } : {}),
+        })),
+        scaffolding: domain.scaffolding,
+        environmental_adaptations: [...domain.environmental_adaptations],
+        ai_decision_rule: domain.ai_decision_rule,
+      }];
+    });
 
   return {
     professionKey: source.key,

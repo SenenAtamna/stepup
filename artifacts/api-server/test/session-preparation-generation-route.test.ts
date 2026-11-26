@@ -188,6 +188,26 @@ describe("session preparation generation route", () => {
     expect(fixtures.insertedRows).toEqual([]);
   });
 
+  it("reports a missing profession bank instead of borrowing another profession's activities", async () => {
+    fixtures.aiContent = JSON.stringify({ activities: [] });
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "גננת",
+        sessionDate: "2026-11-26",
+        targetGoalId: "goal-1",
+      },
+    );
+
+    expect(result.status).toBe(503);
+    expect(result.payload.code).toBe("session_preparation_contract_no_supported_activities");
+    expect(result.payload.error).toContain("לא נמצאה במאגר המאושר");
+    expect(fixtures.insertedRows).toEqual([]);
+  });
+
   it("saves a selected-goal preparation from a sparse profile without a matching skill or scheduled session", async () => {
     const previousChild = fixtures.child;
     const goal = {

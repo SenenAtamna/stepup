@@ -397,6 +397,49 @@ describe("session preparation contract", () => {
     }
   });
 
+  it("uses same-profession, age-filtered candidates when no profile or goal keyword matches", () => {
+    const cases = [
+      ["ריפוי בעיסוק", "occupational_therapist"],
+      ["קלינאית תקשורת", "speech_language_pathologist"],
+      ["פיזיותרפיה", "physical_therapist"],
+      ["טיפול רגשי", "emotional_therapist"],
+      ["מנתח/ת התנהגות", "behavior_analyst"],
+      ["חינוך (חינוך מיוחד)", "class_teacher"],
+    ] as const;
+    const sparseProfile = { gender: "לא צוין", age: 8, yearly_goals: [] };
+
+    for (const [profession, expectedKey] of cases) {
+      const selected = selectClinicalDecisionEngineKnowledge(
+        sparseProfile as any,
+        profession,
+        [],
+      );
+      expect(selected.professionKey).toBe(expectedKey);
+      expect(selected.domains.length).toBeGreaterThan(0);
+      expect(selected.domains.every((domain) => domain.matched_triggers.length === 0)).toBe(true);
+      expect(selected.domains.every((domain) => domain.activities.every((activity) =>
+        8 >= Number(activity.age_group.split("-")[0]) &&
+        8 <= Number(activity.age_group.split("-")[1]),
+      ))).toBe(true);
+    }
+
+    // Kindergarten has a distinct goals bank but no approved activity engine.
+    // Do not borrow special-education or another profession's activities.
+    const kindergarten = selectClinicalDecisionEngineKnowledge(
+      sparseProfile as any,
+      "גננת",
+      [],
+    );
+    expect(kindergarten.professionKey).toBe("generic");
+    expect(kindergarten.domains).toEqual([]);
+    const tooYoungForClassTeacherBank = selectClinicalDecisionEngineKnowledge(
+      { ...sparseProfile, age: 4 } as any,
+      "חינוך (חינוך מיוחד)",
+      [],
+    );
+    expect(tooYoungForClassTeacherBank.domains).toEqual([]);
+  });
+
   it("keeps the reviewed clinical fields useful across all six professions", () => {
     const cases = [
       ["ריפוי בעיסוק", "קושי באחיזת מספריים", "ot_fine_motor_scissors"],
@@ -542,7 +585,8 @@ describe("session preparation contract", () => {
       [],
     );
 
-    expect(selected.domains).toEqual([]);
+    expect(selected.domains.length).toBeGreaterThan(0);
+    expect(selected.domains.every((domain) => domain.matched_triggers.length === 0)).toBe(true);
     expect(prompt).not.toContain("הושגה: קושי באחיזת מספריים");
   });
 

@@ -200,18 +200,23 @@ export function notificationCopy(input: {
 }): { title: string; message: string } {
   const kind = canonicalClientType(input.type);
   const label =
-    kind === "iep" ? 'תל"א' : kind === "parent_snapshot" ? "עדכון להורים" : "סיכום טיפול";
-  const child = input.childName ? ` עבור ${input.childName}` : "";
+    kind === "iep"
+      ? 'תל"א'
+      : kind === "parent_snapshot"
+        ? "עדכון להורים"
+        : kind === "session_preparation"
+          ? "הכנה למפגש"
+          : "סיכום טיפול";
   if (input.success) {
     return {
       title: `${label} מוכן`,
-      message: `${label}${child} מוכן לצפייה.`,
+      message: `${label} מוכן לצפייה.`,
     };
   }
   return {
     title: `שגיאה ביצירת ${label}`,
     message: userFacingGenerationError(
-      input.error || `יצירת ${label}${child} נכשלה. אפשר להמשיך מאותו מידע.`,
+      input.error || `יצירת ${label} נכשלה. אפשר להמשיך מאותו מידע.`,
     ),
   };
 }

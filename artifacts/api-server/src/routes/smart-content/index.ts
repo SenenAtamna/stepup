@@ -1581,7 +1581,7 @@ export async function executeSmartContent(
           session_preparation_contract_missing_goal_link:
             "הפעילות לא נקשרה למטרה המאושרת שנבחרה, ולכן לא נשמרה. המטרה עדיין זמינה; אפשר לנסות שוב או לבחור תבנית מוכנה.",
           session_preparation_contract_no_supported_activities:
-            "לא נמצאה פעילות זמינה במאגר למקצוע ולגיל הרשומים בתיק. בדקו את המקצוע והגיל ונסו שוב.",
+            "לא נמצאה במאגר המאושר פעילות שמתאימה למקצוע ולגיל שבתיק. ההכנה לא נשמרה; בדקו שקיים מאגר מתאים או בחרו תבנית מוכנה.",
           session_preparation_contract_unusable_output:
             "לא הצלחנו להשלים הצעת הכנה תקינה. ההכנה לא נשמרה; אפשר לנסות שוב.",
           session_preparation_output_contract_parse_failure:
