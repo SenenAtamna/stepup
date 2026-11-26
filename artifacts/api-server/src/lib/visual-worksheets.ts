@@ -1,17 +1,22 @@
-import { isWorksheetTemplateCompatibleWithGoal } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
+import {
+  isWorksheetTemplateCompatibleWithGoal,
+  type WorksheetGoalSkill,
+} from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 
 export const VISUAL_WORKSHEET_CATALOG = {
-  "coloring-garden": { activityType: "coloring", title: "בגינה שלי", instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.", skill: "מוטוריקה עדינה וצביעה", difficulty: "easy", ageRange: "3–6" },
-  "coloring-weather": { activityType: "coloring", title: "יום בשמש", instructions: "צבעו את השמש והעננים. הוסיפו בשמיים צורה אחת משלכם.", skill: "תיאום עין–יד וצביעה", difficulty: "medium", ageRange: "5–8" },
-  "cut-paste-shapes": { activityType: "cut-paste", title: "גוזרים וממיינים צורות", instructions: "גזרו לאורך הקווים המקווקווים והדביקו כל צורה במקום המתאים.", skill: "גזירה, התאמה ומיון", difficulty: "easy", ageRange: "4–7" },
-  "cut-paste-pattern": { activityType: "cut-paste", title: "משלימים רצף", instructions: "גזרו את הצורות שבתחתית הדף והדביקו כל צורה במשבצת המתאימה.", skill: "תכנון מוטורי ורצפים", difficulty: "medium", ageRange: "5–9" },
-  "maze-garden": { activityType: "maze", title: "מוצאים דרך לגינה", instructions: "עקבו עם האצבע או עם העיפרון ועזרו לדבורה להגיע לפרח.", skill: "תכנון חזותי ומעקב אחר מסלול", difficulty: "easy", ageRange: "4–7" },
-  "maze-home": { activityType: "maze", title: "הדרך הביתה", instructions: "מצאו מסלול מהבית אל העץ בלי לעבור דרך המשבצות האפורות.", skill: "פתרון בעיות ותכנון", difficulty: "challenge", ageRange: "6–10" },
-  "matching-shapes": { activityType: "matching", title: "מתאימים צורות", instructions: "מתחו קו בין כל צורה לצורה הזהה לה.", skill: "סריקה חזותית והתאמה", difficulty: "easy", ageRange: "3–6" },
-  "matching-objects": { activityType: "matching", title: "מתאימים פריטים", instructions: "מצאו את הפריט הזהה בכל שורה ומתחו ביניהם קו.", skill: "קשב חזותי ומיון", difficulty: "medium", ageRange: "5–9" },
-  "tracing-curves": { activityType: "tracing", title: "עוקבים אחרי הגלים", instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.", skill: "אחיזת כלי ותיאום עין–יד", difficulty: "easy", ageRange: "3–6" },
-  "tracing-paths": { activityType: "tracing", title: "עוקבים אחרי המסלול", instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.", skill: "שליטה בקו ותכנון תנועה", difficulty: "challenge", ageRange: "5–9" },
+  "coloring-garden": { activityType: "coloring", title: "בגינה שלי", instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.", skill: "מוטוריקה עדינה וצביעה", goalSkills: ["fine_motor", "visual_motor"], difficulty: "easy", ageRange: "3–6" },
+  "coloring-weather": { activityType: "coloring", title: "יום בשמש", instructions: "צבעו את השמש והעננים. הוסיפו בשמיים צורה אחת משלכם.", skill: "תיאום עין–יד וצביעה", goalSkills: ["fine_motor", "visual_motor"], difficulty: "medium", ageRange: "5–8" },
+  "cut-paste-shapes": { activityType: "cut-paste", title: "גוזרים וממיינים צורות", instructions: "גזרו לאורך הקווים המקווקווים והדביקו כל צורה במקום המתאים.", skill: "גזירה, התאמה ומיון", goalSkills: ["fine_motor", "visual_matching", "visual_categorization"], difficulty: "easy", ageRange: "4–7" },
+  "cut-paste-pattern": { activityType: "cut-paste", title: "משלימים רצף", instructions: "גזרו את הצורות שבתחתית הדף והדביקו כל צורה במשבצת המתאימה.", skill: "תכנון מוטורי ורצפים", goalSkills: ["fine_motor", "visual_sequencing", "visual_planning"], difficulty: "medium", ageRange: "5–9" },
+  "maze-garden": { activityType: "maze", title: "מוצאים דרך לגינה", instructions: "עקבו עם האצבע או עם העיפרון ועזרו לדבורה להגיע לפרח.", skill: "תכנון חזותי ומעקב אחר מסלול", goalSkills: ["visual_planning", "visual_tracking"], difficulty: "easy", ageRange: "4–7" },
+  "maze-home": { activityType: "maze", title: "הדרך הביתה", instructions: "מצאו מסלול מהבית אל העץ בלי לעבור דרך המשבצות האפורות.", skill: "פתרון בעיות ותכנון", goalSkills: ["visual_planning", "problem_solving"], difficulty: "challenge", ageRange: "6–10" },
+  "matching-shapes": { activityType: "matching", title: "מתאימים צורות", instructions: "מתחו קו בין כל צורה לצורה הזהה לה.", skill: "סריקה חזותית והתאמה", goalSkills: ["visual_matching", "visual_discrimination", "visual_attention"], difficulty: "easy", ageRange: "3–6" },
+  "matching-objects": { activityType: "matching", title: "מתאימים פריטים", instructions: "מצאו את הפריט הזהה בכל שורה ומתחו ביניהם קו.", skill: "קשב חזותי ומיון", goalSkills: ["visual_matching", "visual_categorization", "visual_attention"], difficulty: "medium", ageRange: "5–9" },
+  "tracing-curves": { activityType: "tracing", title: "עוקבים אחרי הגלים", instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.", skill: "אחיזת כלי ותיאום עין–יד", goalSkills: ["fine_motor", "visual_motor", "graphomotor"], difficulty: "easy", ageRange: "3–6" },
+  "tracing-paths": { activityType: "tracing", title: "עוקבים אחרי המסלול", instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.", skill: "שליטה בקו ותכנון תנועה", goalSkills: ["graphomotor", "visual_planning", "visual_tracking"], difficulty: "challenge", ageRange: "5–9" },
 } as const;
+
+export type VisualWorksheetGoalSkill = WorksheetGoalSkill;
 
 export const FALLBACK_THEME_INTERESTS = {
   vehicles: "כלי רכב",

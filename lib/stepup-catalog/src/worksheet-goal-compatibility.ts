@@ -153,6 +153,12 @@ const TEMPLATE_SKILLS: Record<string, readonly WorksheetGoalSkill[]> = {
   "tracing-paths": ["graphomotor", "visual_planning", "visual_tracking"],
 };
 
+export function getWorksheetTemplateSkills(
+  templateId: string,
+): ReadonlySet<WorksheetGoalSkill> {
+  return new Set(TEMPLATE_SKILLS[templateId] || []);
+}
+
 function textValue(value: unknown): string {
   return typeof value === "string"
     ? value.normalize("NFC").toLocaleLowerCase("he").trim()
@@ -184,8 +190,8 @@ export function isWorksheetTemplateCompatibleWithGoal(
   templateId: string,
   goal: WorksheetGoalContext,
 ): boolean {
-  const templateSkills = TEMPLATE_SKILLS[templateId];
-  if (!templateSkills) return false;
+  const templateSkills = getWorksheetTemplateSkills(templateId);
+  if (!templateSkills.size) return false;
   const goalSkills = getWorksheetGoalSkills(goal);
-  return templateSkills.some((skill) => goalSkills.has(skill));
+  return [...templateSkills].some((skill) => goalSkills.has(skill));
 }

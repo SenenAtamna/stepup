@@ -102,6 +102,10 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
         : typeof selectedGoal === "string"
           ? selectedGoal.trim()
           : "";
+    const goalCategory =
+      selectedGoal && typeof selectedGoal === "object" && typeof selectedGoal.category === "string"
+        ? selectedGoal.category.trim()
+        : "";
     if (!selectedGoal || !goalDescription) {
       res.status(422).json({ error: "אפשר ליצור תבנית רק על בסיס מטרה מאושרת בתיק" });
       return;
@@ -110,18 +114,13 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
     const fallback = buildTemplatePreparationFallback({
       templateId,
       childAge: Number(child.age),
-      approvedGoal: {
-        id: targetGoalId,
-        description: goalDescription,
-        category:
-          typeof selectedGoal?.category === "string" ? selectedGoal.category : undefined,
-      },
+      approvedGoal: { id: targetGoalId, description: goalDescription, category: goalCategory },
       themeInterest,
       scaffoldingLevel,
     });
     if (!fallback) {
       res.status(422).json({
-        error: "התבנית אינה מתאימה לגיל או למיומנות המטרה המאושרת שנבחרה",
+        error: "התבנית אינה מתאימה למיומנות המטרה או לטווח הגיל שנבחר",
       });
       return;
     }

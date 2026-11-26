@@ -193,7 +193,7 @@ describe("session preparation route safeguards", () => {
     const fallback = buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות" },
+      approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות", category: "תפיסה חזותית" },
       scaffoldingLevel: "partial_support",
     });
 
@@ -209,7 +209,7 @@ describe("session preparation route safeguards", () => {
     expect(buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 11,
-      approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות" },
+      approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות", category: "תפיסה חזותית" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
   });
@@ -280,7 +280,7 @@ describeIf("session preparation history (live integration)", () => {
       background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
       yearly_goals: [{
         id: "goal-1",
-        description: "שיפור התארגנות",
+        description: "שיפור אחיזת עיפרון ותכנון מוטורי",
         category: "מוטוריקה עדינה",
       }],
     })).id;
@@ -302,7 +302,7 @@ describeIf("session preparation history (live integration)", () => {
       therapist_plan: { focus: "תכנון ראשון", therapist_notes: "פרטי מטפל ראשונים" },
       activities: [{ name: "פעילות ראשונה" }],
       materials: ["קוביות"],
-      goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      goal_links: [{ id: "goal-1", description: "שיפור אחיזת עיפרון ותכנון מוטורי" }],
       worksheet: {
         title: "דף ראשון",
         child_message: "בואו נתחיל",
@@ -320,7 +320,7 @@ describeIf("session preparation history (live integration)", () => {
       therapist_plan: { focus: "תכנון שני", therapist_notes: "פרטי מטפל שניים" },
       activities: [{ name: "פעילות שנייה" }],
       materials: ["דפים"],
-      goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      goal_links: [{ id: "goal-1", description: "שיפור אחיזת עיפרון ותכנון מוטורי" }],
       worksheet: {
         title: "דף שני",
         child_message: "בואו ננסה",
@@ -411,7 +411,7 @@ describeIf("session preparation history (live integration)", () => {
     expect(response.status).toBe(201);
     expect(json.preparation).toMatchObject({
       status: "ready",
-      goal_links: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      goal_links: [{ id: "goal-1", description: "שיפור אחיזת עיפרון ותכנון מוטורי" }],
       generation_metadata: {
         source: "stepup_template",
         used_fallback: true,
@@ -423,6 +423,24 @@ describeIf("session preparation history (live integration)", () => {
       },
     });
     fallbackPreparationId = json.preparation.id;
+
+    const mismatchedMatchingSkill = await callRoute(
+      "/session-preparations/template-fallback",
+      owner,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          childId,
+          sessionDate: "2026-09-06",
+          templateId: "matching-objects",
+          targetGoalId: "goal-1",
+          scaffoldingLevel: "partial_support",
+        }),
+      },
+    );
+    expect(mismatchedMatchingSkill.response.status).toBe(422);
+    expect(mismatchedMatchingSkill.json.error).toContain("מיומנות המטרה");
 
     const history = await callRoute(
       `/session-preparations?childId=${childId}`,
@@ -453,7 +471,7 @@ describeIf("session preparation history (live integration)", () => {
     );
     expect(mismatchedAge.response.status).toBe(422);
 
-    const mismatchedSkill = await callRoute(
+    const mismatchedMazeSkill = await callRoute(
       "/session-preparations/template-fallback",
       owner,
       {
@@ -468,8 +486,8 @@ describeIf("session preparation history (live integration)", () => {
         }),
       },
     );
-    expect(mismatchedSkill.response.status).toBe(422);
-    expect(mismatchedSkill.json.error).toContain("מיומנות המטרה");
+    expect(mismatchedMazeSkill.response.status).toBe(422);
+    expect(mismatchedMazeSkill.json.error).toContain("מיומנות המטרה");
   });
 
   it("keeps a legacy collaborator out of session preparations", async () => {

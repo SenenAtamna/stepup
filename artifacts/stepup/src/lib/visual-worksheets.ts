@@ -1,5 +1,8 @@
+import type { WorksheetGoalSkill } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
+
 export type VisualActivityType = "coloring" | "cut-paste" | "maze" | "matching" | "tracing";
 export type WorksheetDifficulty = "easy" | "medium" | "challenge";
+export type VisualWorksheetGoalSkill = WorksheetGoalSkill;
 
 export interface VisualWorksheetData {
   templateId: string;
@@ -13,6 +16,7 @@ export interface VisualWorksheetData {
 export interface VisualWorksheetTemplate extends VisualWorksheetData {
   title: string;
   instructions: string;
+  goalSkills: VisualWorksheetGoalSkill[];
   source: string;
   license: string;
 }
@@ -24,6 +28,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "בגינה שלי",
     instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.",
     skill: "מוטוריקה עדינה וצביעה",
+    goalSkills: ["fine_motor", "visual_motor"],
     difficulty: "easy",
     ageRange: "3–6",
     source: "יצירה מקורית של StepUp",
@@ -35,6 +40,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "יום בשמש",
     instructions: "צבעו את השמש והעננים. הוסיפו בשמיים צורה אחת משלכם.",
     skill: "תיאום עין–יד וצביעה",
+    goalSkills: ["fine_motor", "visual_motor"],
     difficulty: "medium",
     ageRange: "5–8",
     source: "יצירה מקורית של StepUp",
@@ -46,6 +52,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "גוזרים וממיינים צורות",
     instructions: "גזרו לאורך הקווים המקווקווים והדביקו כל צורה במקום המתאים.",
     skill: "גזירה, התאמה ומיון",
+    goalSkills: ["fine_motor", "visual_matching", "visual_categorization"],
     difficulty: "easy",
     ageRange: "4–7",
     source: "יצירה מקורית של StepUp",
@@ -57,6 +64,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "משלימים רצף",
     instructions: "גזרו את הצורות שבתחתית הדף והדביקו כל צורה במשבצת המתאימה.",
     skill: "תכנון מוטורי ורצפים",
+    goalSkills: ["fine_motor", "visual_sequencing", "visual_planning"],
     difficulty: "medium",
     ageRange: "5–9",
     source: "יצירה מקורית של StepUp",
@@ -68,6 +76,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "מוצאים דרך לגינה",
     instructions: "עקבו עם האצבע או עם העיפרון ועזרו לדבורה להגיע לפרח.",
     skill: "תכנון חזותי ומעקב אחר מסלול",
+    goalSkills: ["visual_planning", "visual_tracking"],
     difficulty: "easy",
     ageRange: "4–7",
     source: "יצירה מקורית של StepUp",
@@ -79,6 +88,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "הדרך הביתה",
     instructions: "מצאו מסלול מהבית אל העץ בלי לעבור דרך המשבצות האפורות.",
     skill: "פתרון בעיות ותכנון",
+    goalSkills: ["visual_planning", "problem_solving"],
     difficulty: "challenge",
     ageRange: "6–10",
     source: "יצירה מקורית של StepUp",
@@ -90,6 +100,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "מתאימים צורות",
     instructions: "מתחו קו בין כל צורה לצורה הזהה לה.",
     skill: "סריקה חזותית והתאמה",
+    goalSkills: ["visual_matching", "visual_discrimination", "visual_attention"],
     difficulty: "easy",
     ageRange: "3–6",
     source: "יצירה מקורית של StepUp",
@@ -101,6 +112,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "מתאימים פריטים",
     instructions: "מצאו את הפריט הזהה בכל שורה ומתחו ביניהם קו.",
     skill: "קשב חזותי ומיון",
+    goalSkills: ["visual_matching", "visual_categorization", "visual_attention"],
     difficulty: "medium",
     ageRange: "5–9",
     source: "יצירה מקורית של StepUp",
@@ -112,6 +124,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "עוקבים אחרי הגלים",
     instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.",
     skill: "אחיזת כלי ותיאום עין–יד",
+    goalSkills: ["fine_motor", "visual_motor", "graphomotor"],
     difficulty: "easy",
     ageRange: "3–6",
     source: "יצירה מקורית של StepUp",
@@ -123,6 +136,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     title: "עוקבים אחרי המסלול",
     instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.",
     skill: "שליטה בקו ותכנון תנועה",
+    goalSkills: ["graphomotor", "visual_planning", "visual_tracking"],
     difficulty: "challenge",
     ageRange: "5–9",
     source: "יצירה מקורית של StepUp",

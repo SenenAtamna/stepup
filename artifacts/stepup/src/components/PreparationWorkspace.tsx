@@ -16,6 +16,10 @@ import { nextScheduledSession, localDateInput } from "@/lib/therapist-work";
 import type { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
 import {
+  getWorksheetGoalSkills,
+  isWorksheetTemplateCompatibleWithGoal,
+} from "@workspace/stepup-catalog/worksheet-goal-compatibility";
+import {
   ACTIVITY_TYPE_LABELS,
   DIFFICULTY_LABELS,
   isVisualWorksheetData,
@@ -26,7 +30,6 @@ import {
   type VisualWorksheetData,
   type WorksheetDifficulty,
 } from "@/lib/visual-worksheets";
-import { isWorksheetTemplateCompatibleWithGoal } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
@@ -498,14 +501,14 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                     {goalGroups.matching.length > 0 && (
                       <optgroup label={profession ? `מטרות מאושרות למקצוע ${professionLabel(profession)}` : "מטרות מאושרות עם שיוך מקצוע"}>
                         {goalGroups.matching.map((goal) => (
-                          <option key={goal.id} value={goal.id}>{goal.description}</option>
+                          <option key={goal.id} value={goal.id}>{goal.description}{goal.category ? ` · ${goal.category}` : ""}</option>
                         ))}
                       </optgroup>
                     )}
                     {goalGroups.unscoped.length > 0 && (
                       <optgroup label="מטרות פעילות ללא שיוך מקצוע">
                         {goalGroups.unscoped.map((goal) => (
-                          <option key={goal.id} value={goal.id}>{goal.description}</option>
+                          <option key={goal.id} value={goal.id}>{goal.description}{goal.category ? ` · ${goal.category}` : ""}</option>
                         ))}
                       </optgroup>
                     )}
@@ -513,7 +516,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
                       <optgroup label="מטרות ממקצוע אחר — יש לוודא התאמה">
                         {goalGroups.other.map((goal) => (
                           <option key={goal.id} value={goal.id}>
-                            {goal.description}{goal.profession ? ` · ${goal.profession}` : ""}
+                            {goal.description}{goal.category ? ` · ${goal.category}` : ""}{goal.profession ? ` · ${goal.profession}` : ""}
                           </option>
                         ))}
                       </optgroup>
@@ -674,9 +677,13 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               </div>
             ) : (
               <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
-                {ageMatchedFallbackTemplateCount === 0
-                  ? "לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית."
-                  : "לא נמצאה תבנית שמתאימה למיומנות של המטרה המאושרת שנבחרה. אפשר לבחור מטרה אחרת או להכין את המפגש ידנית."}
+                {!activeTargetGoal
+                  ? "יש לבחור מטרה מאושרת לפני שאפשר לבדוק התאמה לתבנית."
+                  : getWorksheetGoalSkills(activeTargetGoal).size === 0
+                    ? "לא זוהתה מיומנות מוכרת במטרה שנבחרה. יש לבחור מטרה עם תחום ברור או להשלים את ההכנה ידנית."
+                    : ageMatchedFallbackTemplateCount === 0
+                      ? "לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית."
+                      : "לא נמצאה תבנית שמתאימה למיומנות של המטרה המאושרת שנבחרה. אפשר לבחור מטרה אחרת או להכין את המפגש ידנית."}
               </p>
             )}
             {eligibleGoals.length > 0 && compatibleFallbackTemplates.length > 0 && (

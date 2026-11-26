@@ -112,7 +112,6 @@ describe("worksheet selection and editing", () => {
     fireEvent.click(templateChoice);
     expect(screen.getByTestId("preparation-history-prep-template").textContent).toContain("תבנית StepUp");
   });
-
   it("creates a requested activity from type, skill, age, and difficulty", () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
@@ -162,7 +161,12 @@ describe("worksheet selection and editing", () => {
       name: "ילד",
       age: 5,
       schedule: null,
-       yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+      yearlyGoals: [{
+        id: "goal-1",
+        description: "ישפר אחיזת עיפרון",
+        category: "מוטוריקה עדינה",
+        status: "in_progress",
+      }],
     } as any} />);
 
     fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
@@ -175,6 +179,58 @@ describe("worksheet selection and editing", () => {
       quickThemeInterest: "dinosaurs",
       difficultyScaffoldingLevel: "full_support",
     })));
+  });
+
+  it("shows only age-matched fallback templates compatible with the selected goal skill", async () => {
+    mocks.generate.mockResolvedValue({
+      data: null,
+      error: new Error("ההצעה לא נוצרה"),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{
+        id: "visual-goal",
+        description: "ישפר סריקה חזותית",
+        category: "תפיסה חזותית",
+        status: "in_progress",
+      }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
+
+    expect(screen.getByTestId("button-use-fallback-template-matching-shapes")).toBeTruthy();
+    expect(screen.getByTestId("button-use-fallback-template-matching-objects")).toBeTruthy();
+    expect(screen.queryByTestId("button-use-fallback-template-tracing-curves")).toBeNull();
+    expect(screen.getByText(/מתאימות למטרה ולגיל/)).toBeTruthy();
+  });
+
+  it("explains when the selected goal has no compatible worksheet skill", async () => {
+    mocks.generate.mockResolvedValue({
+      data: null,
+      error: new Error("ההצעה לא נוצרה"),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 5,
+      schedule: null,
+      yearlyGoals: [{
+        id: "communication-goal",
+        description: "יבקש עזרה באופן עצמאי",
+        category: "תקשורת",
+        status: "in_progress",
+      }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
+
+    expect(screen.queryByTestId(/^button-use-fallback-template-/)).toBeNull();
+    expect(screen.getByText(/לא זוהתה מיומנות מוכרת במטרה שנבחרה/)).toBeTruthy();
   });
 
   it("keeps a distinct worksheet flow available when session preparation cannot load", async () => {
@@ -358,15 +414,17 @@ describe("worksheet selection and editing", () => {
       schedule: null,
       yearlyGoals: [{
         id: "goal-1",
-        description: "ישתתף בפעילות משותפת",
-        category: "מיומנויות חברתיות",
+        description: "ישפר אחיזת עיפרון",
+        category: "מוטוריקה עדינה",
         status: "in_progress",
       }],
     } as any} />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
-    expect(panel.textContent).toContain("לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק");
+    expect(panel.textContent).toContain(
+      "לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק",
+    );
     expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
     expect(mocks.createTemplateFallback).not.toHaveBeenCalled();
   });
@@ -392,7 +450,7 @@ describe("worksheet selection and editing", () => {
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
 
-    expect(panel.textContent).toContain("לא נמצאה תבנית שמתאימה למיומנות");
+    expect(panel.textContent).toContain("לא זוהתה מיומנות מוכרת במטרה שנבחרה");
     expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
     expect(screen.queryByTestId("button-use-fallback-template-maze-garden")).toBeNull();
     expect(mocks.createTemplateFallback).not.toHaveBeenCalled();

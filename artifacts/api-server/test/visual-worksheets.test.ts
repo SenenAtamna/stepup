@@ -3,15 +3,21 @@ import {
   buildTemplatePreparationFallback,
   normalizeWorksheetInput,
   normalizeVisualWorksheet,
+  VISUAL_WORKSHEET_CATALOG,
 } from "../src/lib/visual-worksheets";
 import {
   getWorksheetGoalSkills,
+  getWorksheetTemplateSkills,
   isWorksheetTemplateCompatibleWithGoal,
 } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 import {
   renderSafeWorksheetVisual,
   renderSessionPreparationWorksheetPdf,
 } from "../src/routes/generate-pdf";
+
+import {
+  VISUAL_WORKSHEET_TEMPLATES,
+} from "../../stepup/src/lib/visual-worksheets";
 
 const worksheets = [
   ["coloring-garden", "coloring"],
@@ -22,16 +28,36 @@ const worksheets = [
 ] as const;
 
 describe("safe visual worksheet rendering", () => {
+  it("keeps the therapist and server compatibility rules aligned", () => {
+    expect(
+      Object.fromEntries(
+        VISUAL_WORKSHEET_TEMPLATES.map(({ templateId, goalSkills }) => [templateId, goalSkills]),
+      ),
+    ).toEqual(
+      Object.fromEntries(
+        Object.entries(VISUAL_WORKSHEET_CATALOG).map(([templateId, template]) => [
+          templateId,
+          template.goalSkills,
+        ]),
+      ),
+    );
+    for (const template of VISUAL_WORKSHEET_TEMPLATES) {
+      expect([...template.goalSkills].sort()).toEqual(
+        [...getWorksheetTemplateSkills(template.templateId)].sort(),
+      );
+    }
+  });
+
   it("builds a library fallback only for an age-matched template and an approved goal", () => {
     const fallback = buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "goal-1", description: "ישפר התאמת צורות" },
+      approvedGoal: { id: "goal-1", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
       themeInterest: "animals",
       scaffoldingLevel: "partial_support",
     });
     expect(fallback?.goal_links).toEqual([
-      { id: "goal-1", description: "ישפר התאמת צורות" },
+      { id: "goal-1", description: "ישפר הבחנה חזותית" },
     ]);
     expect(fallback?.worksheet.visual).toMatchObject({
       templateId: "matching-shapes",
@@ -44,25 +70,25 @@ describe("safe visual worksheet rendering", () => {
     expect(buildTemplatePreparationFallback({
       templateId: "maze-home",
       childAge: 5,
-      approvedGoal: { id: "goal-1", description: "ישפר התאמת צורות" },
-      scaffoldingLevel: "partial_support",
-    })).toBeNull();
-    expect(buildTemplatePreparationFallback({
-      templateId: "maze-home",
-      childAge: 7,
-      approvedGoal: { id: "goal-1", description: "ישפר אחיזת עיפרון" },
+      approvedGoal: { id: "goal-1", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "", description: "ישפר התאמת צורות" },
+      approvedGoal: { id: "goal-1", description: "ישפר אחיזת עיפרון", category: "מוטוריקה עדינה" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "goal-1", description: "ישפר התאמת צורות" },
+      approvedGoal: { id: "", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+    expect(buildTemplatePreparationFallback({
+      templateId: "matching-shapes",
+      childAge: 5,
+      approvedGoal: { id: "goal-1", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
       themeInterest: "toString",
       scaffoldingLevel: "partial_support",
     })).toBeNull();
