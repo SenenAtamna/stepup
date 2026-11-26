@@ -18,7 +18,7 @@ const fixtures = vi.hoisted(() => ({
       status: "in_progress",
     }],
     schedule: null,
-  },
+  } as any,
   insertedRows: [] as any[],
   queryCounts: {} as Record<string, number>,
   insertError: null as { message: string } | null,
@@ -101,6 +101,20 @@ import { executeSmartContent } from "../src/routes/smart-content";
 
 describe("session preparation generation route", () => {
   beforeEach(() => {
+    fixtures.child = {
+      id: "child-1",
+      name: "דניאל",
+      gender: "זכר",
+      age: 8,
+      motor_fine_notes: "קושי באחיזת מספריים",
+      yearly_goals: [{
+        id: "goal-1",
+        description: "ישפר אחיזת מספריים",
+        category: "מוטוריקה עדינה",
+        status: "in_progress",
+      }],
+      schedule: null,
+    };
     fixtures.aiContent = JSON.stringify({ activities: [{ name: "עבודה על כוח גזירה" }] });
     fixtures.insertedRows = [];
     fixtures.queryCounts = {};
@@ -153,8 +167,8 @@ describe("session preparation generation route", () => {
     });
   });
 
-  it("returns a contract-specific recovery response and never saves empty activity output", async () => {
-    fixtures.aiContent = JSON.stringify({ activities: [] });
+  it("rejects an unsupported model activity without persisting it", async () => {
+    fixtures.aiContent = JSON.stringify({ activities: [{ name: "פעילות לא מאושרת" }] });
 
     const result = await executeSmartContent(
       makeSupabaseFixture(),
@@ -169,10 +183,71 @@ describe("session preparation generation route", () => {
     );
 
     expect(result.status).toBe(503);
-    expect(result.payload.code).toBe("session_preparation_contract_empty_activity_selection");
-    expect(result.payload.error).toContain("לא נבחרה פעילות");
-    expect(result.payload.error).not.toContain("מטרה מאושרת חסרה");
+    expect(result.payload.code).toBe("session_preparation_contract_unsupported_activity");
+    expect(result.payload.error).toContain("אינה מופיעה בידע המקצועי המסונן");
     expect(fixtures.insertedRows).toEqual([]);
+  });
+
+  it("saves a selected-goal preparation from a sparse profile without a matching skill or scheduled session", async () => {
+    const previousChild = fixtures.child;
+    const goal = {
+      id: "goal-opaque",
+      description: "יתקדם במיומנות שנבחרה בתוכנית",
+      category: "מטרה אישית",
+      status: "in_progress",
+    };
+    fixtures.child = {
+      id: "child-1",
+      name: "דניאל",
+      gender: "זכר",
+      age: 8,
+      yearly_goals: [goal],
+      schedule: null,
+    };
+    try {
+      const knowledge = selectClinicalDecisionEngineKnowledge(
+        fixtures.child,
+        "ריפוי בעיסוק",
+        [],
+        goal,
+      );
+      expect(knowledge.domains.length).toBeGreaterThan(0);
+      expect(knowledge.domains.every((domain) => domain.matched_triggers.length === 0)).toBe(true);
+      fixtures.aiContent = JSON.stringify({ activities: [] });
+
+      const result = await executeSmartContent(
+        makeSupabaseFixture(),
+        { id: "therapist-1" },
+        {
+          type: "session_preparation",
+          childId: "child-1",
+          profession: "ריפוי בעיסוק",
+          sessionDate: "2026-11-26",
+          targetGoalId: goal.id,
+          therapistInstruction: "",
+        },
+      );
+
+      expect(result.status).toBe(200);
+      expect(result.payload.data.goal_links).toEqual([
+        { id: goal.id, description: goal.description },
+      ]);
+      expect(result.payload.data.activities).toHaveLength(1);
+      expect(result.payload.data.activities[0].rationale).toContain("יש לבדוק התאמה למטרה");
+      expect(fixtures.insertedRows).toHaveLength(1);
+      expect(fixtures.insertedRows[0]).toMatchObject({
+        session_id: null,
+        session_date: "2026-11-26",
+        therapist_instruction: "",
+        generation_metadata: {
+          selected_goal_id: goal.id,
+          used_fallback: true,
+          activity_selection_fallback: true,
+        },
+      });
+    } finally {
+      fixtures.child = previousChild;
+    }
   });
 
   it("accepts omitted optional inputs and reports a save failure separately", async () => {

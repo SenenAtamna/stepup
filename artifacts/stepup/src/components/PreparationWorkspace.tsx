@@ -16,7 +16,6 @@ import { nextScheduledSession, localDateInput } from "@/lib/therapist-work";
 import type { Child } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
 import {
-  getWorksheetGoalSkills,
   isWorksheetTemplateCompatibleWithGoal,
 } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 import {
@@ -484,7 +483,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
         ? "ההכנה לא נשמרה"
         : selectedGoalInvalid
           ? "המטרה שנבחרה אינה זמינה"
-          : "לא נוצרה הצעת AI בטוחה";
+          : "יצירת ההכנה לא הצליחה";
 
   return (
     <>
@@ -714,11 +713,9 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
                 {!activeTargetGoal
                   ? "יש לבחור מטרה מאושרת לפני שאפשר לבדוק התאמה לתבנית."
-                  : getWorksheetGoalSkills(activeTargetGoal).size === 0
-                    ? "לא זוהתה מיומנות מוכרת במטרה שנבחרה. יש לבחור מטרה עם תחום ברור או להשלים את ההכנה ידנית."
-                    : ageMatchedFallbackTemplateCount === 0
-                      ? "לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית."
-                      : "לא נמצאה תבנית שמתאימה למיומנות של המטרה המאושרת שנבחרה. אפשר לבחור מטרה אחרת או להכין את המפגש ידנית."}
+                  : ageMatchedFallbackTemplateCount === 0
+                    ? "לא נמצאה כרגע תבנית מוכנה לגיל הרשום בתיק. אין בכך כדי לחסום יצירת הכנה חדשה."
+                    : "לא נמצאה תבנית מוכנה שמותאמת אוטומטית למטרה. אפשר לנסות שוב את יצירת ההכנה או לבחור תבנית ולבדוק אותה ידנית."}
               </p>
             )}
             {eligibleGoals.length > 0 && compatibleFallbackTemplates.length > 0 && (

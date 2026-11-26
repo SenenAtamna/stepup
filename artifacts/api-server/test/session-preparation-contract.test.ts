@@ -280,7 +280,7 @@ describe("session preparation contract", () => {
     )).toBe("missing_goal_link");
   });
 
-  it("never persists incomplete or ungrounded model output", async () => {
+  it("keeps unsupported model activities out of persistence", async () => {
     const persist = vi.fn(async () => ({ id: "should-not-exist" }));
     const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
       child,
@@ -289,13 +289,6 @@ describe("session preparation contract", () => {
     const unusableResults = [
       finalizeSessionPreparationResult(
         { activities: [{ name: "פעילות ממקצוע אחר" }] },
-        child.name,
-        [{ id: "goal-1", description: "מטרה מאושרת" }],
-        selectedKnowledge,
-        "goal-1",
-      ),
-      finalizeSessionPreparationResult(
-        { activities: [] },
         child.name,
         [{ id: "goal-1", description: "מטרה מאושרת" }],
         selectedKnowledge,
@@ -310,6 +303,48 @@ describe("session preparation contract", () => {
     }
     expect(persist).not.toHaveBeenCalled();
     expect(unusableResults[0].activities).toEqual([]);
+  });
+
+  it("uses a reviewed profession-and-age candidate when sparse profile data yields no skill match", () => {
+    const goal = {
+      id: "opaque-approved-goal",
+      description: "יתקדם במיומנות שנבחרה בתוכנית",
+      category: "מטרה אישית",
+    };
+    const sparseProfile = {
+      name: child.name,
+      gender: child.gender,
+      age: child.age,
+      yearly_goals: [{ ...goal, status: "in_progress" }],
+    };
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      sparseProfile as any,
+      "ריפוי בעיסוק",
+      [],
+      goal,
+    );
+
+    expect(knowledge.domains.length).toBeGreaterThan(0);
+    expect(knowledge.domains.every((domain) => domain.activities.every((activity) =>
+      Number(child.age) >= Number(activity.age_group.split("-")[0]) &&
+      Number(child.age) <= Number(activity.age_group.split("-")[1]),
+    ))).toBe(true);
+    expect(knowledge.domains.every((domain) => domain.matched_triggers.length === 0)).toBe(true);
+
+    const finalized = finalizeSessionPreparationResult(
+      { activities: [] },
+      child.name,
+      [{ id: goal.id, description: goal.description }],
+      knowledge,
+      goal.id,
+    );
+
+    expect(finalized.profession_activity_fallback).toBe(true);
+    expect(finalized.goal_links).toEqual([{ id: goal.id, description: goal.description }]);
+    expect(finalized.activities).toHaveLength(1);
+    expect(finalized.activities[0].goal_links).toEqual([goal.description]);
+    expect(finalized.activities[0].rationale).toContain("יש לבדוק התאמה למטרה");
+    expect(isUsableSessionPreparationResult(finalized)).toBe(true);
   });
 
   it("restores the child name before normalization and persistence", () => {
@@ -511,13 +546,20 @@ describe("session preparation contract", () => {
     expect(prompt).not.toContain("הושגה: קושי באחיזת מספריים");
   });
 
-  it("filters out-of-range activities and never leaks another profession to fallback", () => {
+  it("keeps fallback activities within the child's age and selected profession", () => {
     const tooOld = selectClinicalDecisionEngineKnowledge(
       { ...child, age: 11, motor_fine_notes: "קושי באחיזת מספריים" },
       "ריפוי בעיסוק",
       [],
     );
-    expect(tooOld.domains).toEqual([]);
+    expect(tooOld.domains.length).toBeGreaterThan(0);
+    expect(tooOld.domains.every((domain) =>
+      domain.domain_id.startsWith("ot_") &&
+      domain.activities.every((activity) => {
+        const [min, max] = activity.age_group.split("-").map(Number);
+        return 11 >= min && 11 <= max;
+      }),
+    )).toBe(true);
 
     const unknown = selectClinicalDecisionEngineKnowledge(
       { ...child, age: 8, motor_fine_notes: "קושי באחיזת מספריים" },

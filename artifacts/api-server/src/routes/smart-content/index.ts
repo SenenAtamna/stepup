@@ -492,6 +492,7 @@ export async function executeSmartContent(
     let selectedPreparationGoal: { id: string; description: string } | null = null;
     let sessionPreparationKnowledge: any = null;
     let sessionPreparationFailureCode: string | null = null;
+    let sessionPreparationUsedProfessionFallback = false;
     let normalizedTheme: unknown = undefined;
     let normalizedScaffolding: unknown = undefined;
     let briefingFallback: { greeting: string; insight: string } | null = null;
@@ -1310,6 +1311,7 @@ export async function executeSmartContent(
           childProfile,
           therapistProfession,
           parentSessions,
+          selectedPreparationGoal || undefined,
         );
         const preparationResult = await generateSessionPreparationWithQualityRetry({
           primaryModel: config.model,
@@ -1347,6 +1349,8 @@ export async function executeSmartContent(
             ),
         });
         result = preparationResult.result;
+        sessionPreparationUsedProfessionFallback =
+          preparationResult.result?.profession_activity_fallback === true;
         if (preparationResult.usedQualityModel) {
           console.warn(
             "[generate-smart-content] Session preparation required a quality-model retry after safety validation.",
@@ -1512,6 +1516,7 @@ export async function executeSmartContent(
           childData,
           therapistProfession,
           parentSessions,
+          selectedPreparationGoal || undefined,
         );
       const preparation = finalizeSessionPreparationResult(
         result,
@@ -1519,6 +1524,8 @@ export async function executeSmartContent(
         selectedPreparationGoal ? [selectedPreparationGoal] : approved,
         selectedKnowledge,
         selectedPreparationGoal?.id,
+        !sessionPreparationFailureCode,
+        sessionPreparationUsedProfessionFallback,
       );
       const persistence = await persistUsableSessionPreparation(
         preparation,
@@ -1545,7 +1552,8 @@ export async function executeSmartContent(
             generation_metadata: {
               source: "ai",
               model: config.model,
-              used_fallback: usedFallback,
+              used_fallback: usedFallback || preparation.profession_activity_fallback === true,
+              activity_selection_fallback: preparation.profession_activity_fallback === true,
               automatic: automatic === true,
               selected_goal_id: selectedPreparationGoal?.id || null,
                 quick_theme_interest:
@@ -1567,17 +1575,17 @@ export async function executeSmartContent(
         const failureCode = sessionPreparationFailureCode || "session_preparation_contract_unusable_output";
         const messages: Record<string, string> = {
           session_preparation_contract_empty_activity_selection:
-            "לא נבחרה פעילות מתוך הידע המקצועי המתאים. אפשר לנסות שוב עם אותן בחירות או לבחור תבנית מוכנה מספריית StepUp.",
+            "לא התקבלה בחירת פעילות מהמאגר המקצועי. ההכנה לא נשמרה; אפשר לנסות שוב.",
           session_preparation_contract_unsupported_activity:
             "הפעילות שהתקבלה אינה מופיעה בידע המקצועי המסונן, ולכן לא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp.",
           session_preparation_contract_missing_goal_link:
             "הפעילות לא נקשרה למטרה המאושרת שנבחרה, ולכן לא נשמרה. המטרה עדיין זמינה; אפשר לנסות שוב או לבחור תבנית מוכנה.",
           session_preparation_contract_no_supported_activities:
-            "לא נמצאה פעילות מתאימה לפי המקצוע, הגיל והמידע המתועד. אפשר להוסיף מידע תפקודי רלוונטי לפרופיל או לבחור תבנית מוכנה.",
+            "לא נמצאה פעילות זמינה במאגר למקצוע ולגיל הרשומים בתיק. בדקו את המקצוע והגיל ונסו שוב.",
           session_preparation_contract_unusable_output:
-            "ההצעה לא עברה את בדיקות הבטיחות ולא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp.",
+            "לא הצלחנו להשלים הצעת הכנה תקינה. ההכנה לא נשמרה; אפשר לנסות שוב.",
           session_preparation_output_contract_parse_failure:
-            "ההצעה שהתקבלה לא תאמה למבנה הנדרש ולא נשמרה. אפשר לנסות שוב או לבחור תבנית מוכנה מספריית StepUp.",
+            "שירות יצירת ההצעות החזיר תשובה לא תקינה, ולכן ההכנה לא נשמרה. אפשר לנסות שוב.",
           session_preparation_provider_failure:
             "שירות יצירת ההצעות אינו זמין כרגע. אפשר לנסות שוב בעוד כמה דקות או לבחור תבנית מוכנה מספריית StepUp.",
         };

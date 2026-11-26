@@ -233,7 +233,7 @@ describe("worksheet selection and editing", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     let panel = await screen.findByTestId("preparation-recovery-panel");
-    expect(panel.textContent).toContain("לא נוצרה הצעת AI בטוחה");
+    expect(panel.textContent).toContain("יצירת ההכנה לא הצליחה");
     expect(panel.textContent).toContain("הפעילות לא נקשרה למטרה המאושרת שנבחרה");
     expect(panel.textContent).not.toContain("אין מטרה מאושרת שניתן לקשר");
 
@@ -329,7 +329,7 @@ describe("worksheet selection and editing", () => {
     expect(screen.getByText(/מתאימות למטרה ולגיל/)).toBeTruthy();
   });
 
-  it("explains when the selected goal has no compatible worksheet skill", async () => {
+  it("does not block generation when the selected goal has no recognized worksheet skill", async () => {
     mocks.generate.mockResolvedValue({
       data: null,
       error: new Error("ההצעה לא נוצרה"),
@@ -351,7 +351,17 @@ describe("worksheet selection and editing", () => {
     await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
 
     expect(screen.queryByTestId(/^button-use-fallback-template-/)).toBeNull();
-    expect(screen.getByText(/לא זוהתה מיומנות מוכרת במטרה שנבחרה/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /צור \/ רענן הכנה/ })).toBeTruthy();
+    expect(screen.getByTestId("preparation-recovery-panel").textContent).toContain(
+      "לא נמצאה תבנית מוכנה שמותאמת אוטומטית למטרה",
+    );
+    expect(screen.getByTestId("preparation-recovery-panel").textContent).not.toContain(
+      "לא זוהתה מיומנות מוכרת",
+    );
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      targetGoalId: "communication-goal",
+      therapistInstruction: "",
+    }));
   });
 
   it("keeps a distinct worksheet flow available when session preparation cannot load", async () => {
@@ -558,7 +568,7 @@ describe("worksheet selection and editing", () => {
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
     expect(panel.textContent).toContain(
-      "לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק",
+      "לא נמצאה כרגע תבנית מוכנה לגיל הרשום בתיק",
     );
     expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
     expect(mocks.createTemplateFallback).not.toHaveBeenCalled();
@@ -585,7 +595,8 @@ describe("worksheet selection and editing", () => {
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
 
-    expect(panel.textContent).toContain("לא זוהתה מיומנות מוכרת במטרה שנבחרה");
+    expect(panel.textContent).toContain("לא נמצאה תבנית מוכנה שמותאמת אוטומטית למטרה");
+    expect(panel.textContent).not.toContain("לא זוהתה מיומנות מוכרת במטרה שנבחרה");
     expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
     expect(screen.queryByTestId("button-use-fallback-template-maze-garden")).toBeNull();
     expect(mocks.createTemplateFallback).not.toHaveBeenCalled();
