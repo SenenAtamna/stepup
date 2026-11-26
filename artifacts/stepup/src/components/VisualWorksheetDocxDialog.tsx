@@ -15,6 +15,7 @@ import {
   getWorksheetProfessionModule,
   getWorksheetGoalTemplateIds,
   isWorksheetTemplateCompatibleForProfession,
+  resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { Button } from "@/components/ui/button";
@@ -38,6 +39,7 @@ import type {
 import {
   isWorksheetProfileComplete,
   recommendWorksheetFromProfile,
+  type WorksheetGoalContext,
 } from "@/lib/worksheet-recommendation";
 
 const EMPTY_SESSIONS: readonly Session[] = [];
@@ -50,6 +52,7 @@ function templateFitsAge(age: number, ageRange: string): boolean {
 interface VisualWorksheetDocxDialogProps {
   child: Child;
   profession?: string;
+  approvedGoals?: readonly WorksheetGoalContext[];
   initialGoalId?: string;
   interestTopic?: WorksheetInterestId;
   sessions?: readonly Session[];
@@ -59,6 +62,7 @@ interface VisualWorksheetDocxDialogProps {
 export function VisualWorksheetDocxDialog({
   child,
   profession,
+  approvedGoals,
   initialGoalId,
   interestTopic,
   sessions = EMPTY_SESSIONS,
@@ -88,23 +92,42 @@ export function VisualWorksheetDocxDialog({
     [child.age, professionModule],
   );
   const recommendation = useMemo(
-    () => recommendWorksheetFromProfile({ child, profession, sessions, explicitGoalId: initialGoalId, explicitInterestId: interestTopic }),
-    [child, initialGoalId, interestTopic, profession, sessions],
+    () => recommendWorksheetFromProfile({
+      child,
+      profession,
+      approvedGoals,
+      sessions,
+      explicitGoalId: initialGoalId,
+      explicitInterestId: interestTopic,
+    }),
+    [approvedGoals, child, initialGoalId, interestTopic, profession, sessions],
   );
   const activeGoals = useMemo(
-    () => (child.yearlyGoals || []).flatMap((goal, index) => {
-      if (!goal.description?.trim() || goal.status === "achieved") return [];
-      return [{
-        id: goal.id?.trim() || `legacy-goal-${index}`,
-        description: goal.description.trim(),
-        category: goal.category,
-      }];
-    }),
-    [child.yearlyGoals],
+    () => {
+      const goals: readonly WorksheetGoalContext[] = approvedGoals ?? child.yearlyGoals ?? [];
+      const professionKey = resolveWorksheetProfession(profession);
+      return goals.flatMap((goal, index) => {
+        if (!goal.description?.trim() || goal.status === "achieved") return [];
+        if (
+          goal.profession &&
+          professionKey &&
+          resolveWorksheetProfession(goal.profession) !== professionKey
+        ) return [];
+        return [{
+          ...goal,
+          id: goal.id?.trim() || `legacy-goal-${index}`,
+          description: goal.description.trim(),
+        }];
+      });
+    },
+    [approvedGoals, child.yearlyGoals, profession],
   );
   const [goalId, setGoalId] = useState(initialGoalId || "");
   const selectedGoal = activeGoals.find((goal) => goal.id === goalId);
   const initiallySelectedGoal = activeGoals.find((goal) => goal.id === initialGoalId);
+  const goalContextLabel = activeGoals.some((goal) => goal.sourceLabel === "תל״א אישית")
+    ? "מטרות פעילות בתל״א"
+    : "מטרות פעילות שנשמרו בתיק";
   const preferredTemplateId = useMemo(() => {
     const goalTemplateId = initiallySelectedGoal
       ? getWorksheetGoalTemplateIds(profession, initiallySelectedGoal)
@@ -241,7 +264,7 @@ export function VisualWorksheetDocxDialog({
         <DialogHeader className="text-right">
           <DialogTitle>יצירת דף עבודה להדפסה</DialogTitle>
           <DialogDescription>
-            הבחירה מתחשבת בפרופיל, במקצוע ובמידע זמין מהתקדמות וממפגשים. אין צורך בתל״א, במטרה או במפגש מתוזמן.
+            מטרות פעילות מהתל״א והתקדמות שתועדה מקבלות עדיפות בהתאמה. אם אין תל״א או מטרה זמינה, הפרופיל המעודכן מספיק; מפגש והערות אינם תנאי.
           </DialogDescription>
         </DialogHeader>
 
@@ -391,8 +414,19 @@ export function VisualWorksheetDocxDialog({
           <div className="rounded-md border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950" data-testid="worksheet-tailoring-context">
             {selectedGoal && <p><strong>המטרה שנבחרה:</strong> {selectedGoal.description}</p>}
             {selectedInterestLabel && <p className={selectedGoal ? "mt-1" : ""}><strong>תחום עניין לשילוב:</strong> {selectedInterestLabel}</p>}
-            <p className="mt-1 text-xs text-slate-600">הבחירה הראשונית מתחשבת בפרופיל ובמידע זמין מהתקדמות וממפגשים. אפשר לשנות את התבנית. מטרה מסייעת לבחירה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם נכללים בקובץ או במייל.</p>
+            <p className="mt-1 text-xs text-slate-600">אפשר לשנות את התבנית. המטרה מסייעת לבחירה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם נכללים בקובץ או במייל.</p>
           </div>
+        )}
+        {activeGoals.length > 0 && (
+          <p
+            className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-900"
+            data-testid="text-worksheet-ila-context"
+          >
+            {recommendation?.goalAligned
+              ? `התבנית המומלצת נבחרה מתוך ${goalContextLabel} ובהתאם להתקדמות המתועדת.`
+              : `${goalContextLabel} נבדקו; לא נמצאה להן התאמה ישירה לתבנית זמינה, ולכן ההמלצה נשענת על הפרופיל.`}
+            {" "}אפשר להפיק גם בלי לקשר מטרה. פרטי התל״א וההתקדמות נשארים מחוץ לקובץ ולמייל.
+          </p>
         )}
 
         {imageSpec && (

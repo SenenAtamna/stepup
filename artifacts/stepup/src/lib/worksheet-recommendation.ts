@@ -3,6 +3,7 @@ import {
   getWorksheetGoalTemplateIds,
   getWorksheetInterestFallbackTemplateId,
   getWorksheetProfessionModule,
+  resolveWorksheetProfession,
   type WorksheetDifficulty,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import type { WorksheetGoalSkill } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
@@ -17,7 +18,18 @@ import {
 export interface WorksheetRecommendation {
   templateId: string;
   difficulty: WorksheetDifficulty;
+  goalAligned: boolean;
   interestId?: WorksheetInterestId;
+}
+
+export interface WorksheetGoalContext {
+  id?: string;
+  description: string;
+  category?: string;
+  profession?: string;
+  status?: "not_started" | "in_progress" | "achieved";
+  successIndicator?: string;
+  sourceLabel?: string;
 }
 
 function worksheetChildAge(child: Child): number | null {
@@ -148,6 +160,7 @@ function practicedGoalDates(sessions: readonly Session[]): Map<string, number> {
 export function recommendWorksheetFromProfile(input: {
   child: Child;
   profession?: string;
+  approvedGoals?: readonly WorksheetGoalContext[];
   sessions?: readonly Session[];
   explicitGoalId?: string;
   explicitInterestId?: WorksheetInterestId;
@@ -168,10 +181,16 @@ export function recommendWorksheetFromProfile(input: {
     age <= Number(template.ageRange.split(/[–-]/)[1]),
   );
   if (!candidates.length) return null;
-  const yearlyGoals = Array.isArray(child.yearlyGoals) ? child.yearlyGoals : [];
-  const explicitGoal = yearlyGoals.find(
-    (goal) => goal.id === input.explicitGoalId && goal.status !== "achieved",
+  const sourceGoals: readonly WorksheetGoalContext[] = input.approvedGoals ??
+    (Array.isArray(child.yearlyGoals) ? child.yearlyGoals : []);
+  const currentGoals = sourceGoals.filter(
+    (goal): goal is WorksheetGoalContext & { id: string } => {
+    if (!goal.id?.trim() || !goal.description?.trim() || goal.status === "achieved") return false;
+    if (!goal.profession) return true;
+    return resolveWorksheetProfession(goal.profession) === module.key;
+    },
   );
+  const explicitGoal = currentGoals.find((goal) => goal.id === input.explicitGoalId);
 
   const text = profileText(child);
   const sessionText = textOf(...(input.sessions ?? []).slice(0, 3).map((session) => session.observations));
@@ -183,12 +202,8 @@ export function recommendWorksheetFromProfile(input: {
   const now = (input.now ?? new Date()).getTime();
   const scores = new Map(candidates.map((template, index) => [
     template.templateId,
-    !explicitGoal && template.templateId === module.defaultFallbackTemplateId ? 1 : 0,
+    !currentGoals.length && template.templateId === module.defaultFallbackTemplateId ? 1 : 0,
   ]));
-
-  if (!explicitGoal && interestTemplate && scores.has(interestTemplate)) {
-    scores.set(interestTemplate, (scores.get(interestTemplate) ?? 0) + 8);
-  }
 
   for (const signal of PROFILE_SKILL_SIGNALS) {
     const profileMatch = signal.pattern.test(text);
@@ -208,7 +223,8 @@ export function recommendWorksheetFromProfile(input: {
 
   const goalsToConsider = explicitGoal
     ? [explicitGoal]
-    : yearlyGoals.filter((goal) => goal.status !== "achieved");
+    : currentGoals;
+  const goalTemplateIds = new Set<string>();
   for (const goal of goalsToConsider) {
     const mappedTemplateIds = getWorksheetGoalTemplateIds(profession, goal);
     const practicedAt = goalDates.get(goal.id);
@@ -220,9 +236,11 @@ export function recommendWorksheetFromProfile(input: {
     const explicitBonus = goal.id === input.explicitGoalId ? 20 : 0;
     for (const [templateIndex, templateId] of mappedTemplateIds.entries()) {
       if (!scores.has(templateId)) continue;
+      goalTemplateIds.add(templateId);
       scores.set(
         templateId,
         (scores.get(templateId) ?? 0) +
+          8 +
           progressBonus +
           spacingBonus +
           explicitBonus +
@@ -231,12 +249,16 @@ export function recommendWorksheetFromProfile(input: {
     }
   }
 
-  const explicitGoalTemplates = explicitGoal
+  if (!goalTemplateIds.size && interestTemplate && scores.has(interestTemplate)) {
+    scores.set(interestTemplate, (scores.get(interestTemplate) ?? 0) + 8);
+  }
+
+  const matchedGoalTemplates = explicitGoal
     ? getWorksheetGoalTemplateIds(profession, explicitGoal)
         .filter((templateId) => candidates.some((candidate) => candidate.templateId === templateId))
-    : [];
-  const selectionCandidates = explicitGoalTemplates.length > 0
-    ? candidates.filter((candidate) => explicitGoalTemplates.includes(candidate.templateId))
+    : [...goalTemplateIds];
+  const selectionCandidates = matchedGoalTemplates.length > 0
+    ? candidates.filter((candidate) => matchedGoalTemplates.includes(candidate.templateId))
     : candidates;
   const selected = selectionCandidates.reduce((best, candidate) =>
     (scores.get(candidate.templateId) ?? 0) > (scores.get(best.templateId) ?? 0)
@@ -249,6 +271,7 @@ export function recommendWorksheetFromProfile(input: {
   return {
     templateId: selected.templateId,
     difficulty,
+    goalAligned: matchedGoalTemplates.length > 0,
     ...(inferredInterest ? { interestId: inferredInterest } : {}),
   };
 }

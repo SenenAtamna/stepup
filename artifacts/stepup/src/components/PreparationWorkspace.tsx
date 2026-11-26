@@ -34,12 +34,14 @@ import {
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import type { WorksheetGoalContext } from "@/lib/worksheet-recommendation";
 
 const EMPTY_SESSIONS: readonly Session[] = [];
 
 interface PreparationWorkspaceProps {
   child: Child;
   profession?: string;
+  approvedGoals?: readonly WorksheetGoalContext[];
   sessions?: readonly Session[];
   onCompleteProfile?: () => void;
 }
@@ -145,6 +147,7 @@ function resolveChildWorksheetAge(child: Child): number | null {
 export default function PreparationWorkspace({
   child,
   profession,
+  approvedGoals,
   sessions = EMPTY_SESSIONS,
   onCompleteProfile,
 }: PreparationWorkspaceProps) {
@@ -298,6 +301,10 @@ export default function PreparationWorkspace({
   const currentLinkedGoal = current?.goal_links?.[0];
   const selectedWorksheetGoalId = activeTargetGoalId || currentLinkedGoal?.id || "";
   const selectedWorksheetGoal = eligibleGoals.find((goal) => goal.id === selectedWorksheetGoalId);
+  const selectedWorksheetGoalForDialog = approvedGoals
+    ? approvedGoals.find((goal) => goal.id === selectedWorksheetGoalId)
+    : selectedWorksheetGoal;
+  const initialWorksheetGoalId = selectedWorksheetGoalForDialog?.id;
   const currentVisualValue = current?.worksheet?.visual;
   const currentVisual = isVisualWorksheetData(currentVisualValue)
     ? currentVisualValue
@@ -1144,9 +1151,9 @@ export default function PreparationWorkspace({
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap gap-2 text-xs">
-          {selectedWorksheetGoal && (
+          {selectedWorksheetGoalForDialog && (
             <span className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-sky-900" data-testid="worksheet-selected-goal">
-              מטרה: {selectedWorksheetGoal.description}
+              מטרה: {selectedWorksheetGoalForDialog.description}
             </span>
           )}
           {quickThemeInterest && (
@@ -1154,14 +1161,15 @@ export default function PreparationWorkspace({
               עניין: {WORKSHEET_INTEREST_LABELS[quickThemeInterest]}
             </span>
           )}
-          {!selectedWorksheetGoal && !quickThemeInterest && (
+          {!selectedWorksheetGoalForDialog && !quickThemeInterest && (
             <span className="text-slate-500">לא נבחרו כרגע מטרה או תחום עניין — אפשר לבחור אותם בחלון דף העבודה.</span>
           )}
         </div>
         <VisualWorksheetDocxDialog
           child={child}
           profession={profession}
-          initialGoalId={selectedWorksheetGoalId}
+          approvedGoals={approvedGoals}
+          initialGoalId={initialWorksheetGoalId}
           interestTopic={quickThemeInterest || undefined}
           sessions={sessions}
           onCompleteProfile={onCompleteProfile}

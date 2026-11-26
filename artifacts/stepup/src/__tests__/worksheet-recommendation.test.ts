@@ -75,6 +75,58 @@ describe("profile-driven worksheet recommendation", () => {
     expect(JSON.stringify(result)).not.toContain("מיון והתאמת צורות");
   });
 
+  it("prioritizes current ILA goals over conflicting profile cues without requiring child yearlyGoals", () => {
+    const childWithoutSavedGoals = child({
+      yearlyGoals: [],
+      motorFineNotes: "מוטוריקה עדינה ואחיזת עיפרון",
+      cognitiveNotes: "מסלול ומעקב חזותי",
+    });
+    const planGoals = [{
+      id: "ila-sequencing-goal",
+      description: "יתכנן וישלים רצף חזותי",
+      category: "תכנון וארגון",
+      profession: "ריפוי בעיסוק",
+      status: "in_progress" as const,
+      sourceLabel: "תל״א אישית",
+    }];
+    const result = recommendWorksheetFromProfile({
+      child: childWithoutSavedGoals,
+      profession: "occupational_therapy",
+      approvedGoals: planGoals,
+      sessions: [],
+    });
+
+    expect(result?.goalAligned).toBe(true);
+    expect(["cut-paste-pattern", "maze-garden"]).toContain(result?.templateId);
+  });
+
+  it("ignores achieved or other-profession ILA goals and falls back to the current profile", () => {
+    const result = recommendWorksheetFromProfile({
+      child: child({
+        yearlyGoals: [],
+        cognitiveNotes: "מסלול ומעקב חזותי",
+      }),
+      profession: "occupational_therapy",
+      approvedGoals: [{
+        id: "other-profession-goal",
+        description: "תרגול אוצר מילים",
+        category: "אוצר מילים",
+        profession: "קלינאות תקשורת",
+        status: "in_progress",
+      }, {
+        id: "completed-goal",
+        description: "רצף חזותי",
+        category: "תכנון וארגון",
+        profession: "ריפוי בעיסוק",
+        status: "achieved",
+      }],
+      sessions: [],
+    });
+
+    expect(result?.goalAligned).toBe(false);
+    expect(result?.templateId).toBe("maze-garden");
+  });
+
   it("prioritizes an explicitly selected goal over an unrelated interest template", () => {
     const childWithGoal = child({
       yearlyGoals: [{

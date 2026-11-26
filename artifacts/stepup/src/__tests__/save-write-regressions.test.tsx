@@ -45,7 +45,7 @@ import SessionDialog from "@/components/SessionDialog";
 import { saveTemplateRow } from "@/utils/template-save";
 
 const CHILD_ID = "save-regression-child";
-const GOAL = { id: "goal-1", description: "להשתתף בפעילות משותפת", status: "not_started" };
+const GOAL = { id: "goal-1", description: "להשתתף בפעילות משותפת", status: "not_started" as const };
 
 function makeSessionTable() {
   return {

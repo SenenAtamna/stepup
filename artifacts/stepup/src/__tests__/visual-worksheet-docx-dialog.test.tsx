@@ -100,6 +100,42 @@ describe("standalone worksheet DOCX dialog", () => {
     }));
   });
 
+  it("uses the current ILA goal to tune the recommendation without exporting goal text", async () => {
+    const ilaGoalText = "ישלים רצף חזותי בתכנון הפעילות";
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild({
+          yearlyGoals: [],
+          cognitiveNotes: "מסלול ומעקב חזותי",
+        })}
+        profession="ריפוי בעיסוק"
+        approvedGoals={[{
+          id: "ila-sequence-goal",
+          description: ilaGoalText,
+          category: "תכנון וארגון",
+          profession: "ריפוי בעיסוק",
+          status: "in_progress",
+          sourceLabel: "תל״א אישית",
+        }]}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    expect(screen.getByTestId("select-visual-worksheet-goal").textContent).toContain(ilaGoalText);
+    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty(
+      "value",
+      "cut-paste-pattern",
+    );
+    expect(screen.getByTestId("text-worksheet-ila-context").textContent)
+      .toContain("מטרות פעילות בתל״א");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledOnce());
+    const payload = JSON.stringify(downloadMock.mock.calls[0][0]);
+    expect(payload).not.toContain(ilaGoalText);
+    expect(payload).not.toContain("שם מטופל חסוי");
+  });
+
   it("shows only speech-language templates and downloads an SLP-matched worksheet", async () => {
     const speechChild = makeChild({
       yearlyGoals: [{

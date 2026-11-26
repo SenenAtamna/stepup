@@ -14,11 +14,15 @@ describe("agreed goals", () => {
       id: "goal-1",
       description: "ישתתף במפגש קבוצתי",
       profession: "גננת",
+      category: "תכנון וארגון",
+      status: "in_progress",
       environment: "מפגש קבוצתי",
       successIndicator: "ב־4 מתוך 5 הזדמנויות, במשך שלושה שבועות רצופים, ללא תזכורת",
       sourceLabel: "תל״א אקולוגית",
     }]);
 
+    expect(goals[0].category).toBe("תכנון וארגון");
+    expect(goals[0].status).toBe("in_progress");
     render(<AgreedGoalsSummary goals={goals} />);
 
     expect(screen.getByText("המטרות המוסכמות לתקופה הנוכחית")).toBeTruthy();

@@ -511,6 +511,19 @@ const ChildProfile = () => {
     ...latestGoalStatuses(agreedGoals, sessions, "private"),
   };
   const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "private");
+  const worksheetGoalStatuses = latestGoalStatuses(
+    agreedGoals,
+    sessionsForWorksheet,
+    "private",
+  );
+  const worksheetApprovedGoals = agreedGoals.map((goal) => ({
+    ...goal,
+    status:
+      worksheetGoalStatuses[goal.id] ||
+      goal.status ||
+      storedGoalStatuses[goal.id] ||
+      "not_started",
+  }));
   const openQuickSession = (goal?: AgreedGoal) => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
@@ -657,6 +670,7 @@ const ChildProfile = () => {
                 <VisualWorksheetDocxDialog
                   child={child}
                   profession={therapist?.profession}
+                  approvedGoals={worksheetApprovedGoals}
                   sessions={sessionsForWorksheet}
                   onCompleteProfile={() => launchWizard("profile")}
                 />
@@ -956,6 +970,7 @@ const ChildProfile = () => {
               <PreparationWorkspace
                 child={child}
                 profession={therapist?.profession}
+                approvedGoals={worksheetApprovedGoals}
                 sessions={sessionsForWorksheet}
                 onCompleteProfile={() => launchWizard("profile")}
               />

@@ -1165,6 +1165,37 @@ describe("authenticated therapist routes at responsive viewports", () => {
     },
   );
 
+  it("feeds the active private ILA goals into the standalone worksheet recommendation", () => {
+    profileReports.current = [{
+      id: "current-iep",
+      type: "iep",
+      title: "תוכנית שנתית",
+      therapist_id: therapist.id,
+      created_at: "2026-09-01T00:00:00.000Z",
+      content: {
+        goals: [{
+          id: "ila-sequence-goal",
+          description: "יתכנן וישלים רצף חזותי",
+          category: "תכנון וארגון",
+          status: "in_progress",
+        }],
+      },
+      is_read: true,
+    }];
+
+    renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
+    fireEvent.click(screen.getAllByTestId("button-open-visual-worksheet-docx")[0]);
+
+    const goalPicker = screen.getByTestId("select-visual-worksheet-goal");
+    expect(goalPicker.textContent).toContain("יתכנן וישלים רצף חזותי");
+    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty(
+      "value",
+      "cut-paste-pattern",
+    );
+    expect(screen.getByTestId("text-worksheet-ila-context").textContent)
+      .toContain("מטרות פעילות בתל״א");
+  });
+
   it("opens a prefilled calendar event from the private child dossier", async () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
 
