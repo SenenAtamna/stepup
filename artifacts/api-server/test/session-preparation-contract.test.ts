@@ -6,7 +6,9 @@ import {
   classifySessionPreparationContractFailure,
   finalizeSessionPreparationResult,
   generateSessionPreparationWithQualityRetry,
+  isClinicalAgeInRange,
   isUsableSessionPreparationResult,
+  normalizeProfession,
   normalizeSessionPreparationResult,
   persistUsableSessionPreparation,
   salvageJsonResponse,
@@ -423,21 +425,67 @@ describe("session preparation contract", () => {
       ))).toBe(true);
     }
 
-    // Kindergarten has a distinct goals bank but no approved activity engine.
+    // Kindergarten has its own visual-work sheet catalog, limited to ages 3–6.
     // Do not borrow special-education or another profession's activities.
     const kindergarten = selectClinicalDecisionEngineKnowledge(
+      { ...sparseProfile, age: 5 } as any,
+      "גננת",
+      [],
+    );
+    expect(kindergarten.professionKey).toBe("kindergarten_teacher");
+    expect(kindergarten.domains.length).toBeGreaterThan(0);
+    expect(kindergarten.domains.every((domain) => domain.domain_id.startsWith("kindergarten_"))).toBe(true);
+    const kindergartenOutsideRange = selectClinicalDecisionEngineKnowledge(
       sparseProfile as any,
       "גננת",
       [],
     );
-    expect(kindergarten.professionKey).toBe("generic");
-    expect(kindergarten.domains).toEqual([]);
+    expect(kindergartenOutsideRange.professionKey).toBe("kindergarten_teacher");
+    expect(kindergartenOutsideRange.domains).toEqual([]);
     const tooYoungForClassTeacherBank = selectClinicalDecisionEngineKnowledge(
       { ...sparseProfile, age: 4 } as any,
       "חינוך (חינוך מיוחד)",
       [],
     );
     expect(tooYoungForClassTeacherBank.domains).toEqual([]);
+  });
+
+  it("normalizes profession IDs and stored age variants before choosing a bank", () => {
+    const professionCases = [
+      ["occupational_therapy", "ריפוי בעיסוק", "occupational_therapist", 8],
+      ["speech_language_pathology", "קלינאית תקשורת", "speech_language_pathologist", 8],
+      ["physical_therapy", "פיזיותרפיה", "physical_therapist", 8],
+      ["emotional_therapy", "טיפול רגשי", "emotional_therapist", 8],
+      ["behavior_analysis", "מנתח/ת התנהגות", "behavior_analyst", 8],
+      ["special_education", "חינוך (חינוך מיוחד)", "class_teacher", 8],
+      ["emotional_therapist", "טיפול רגשי", "emotional_therapist_adolescent", 14],
+    ] as const;
+
+    for (const [professionId, label, bankKey, age] of professionCases) {
+      expect(normalizeProfession(professionId)).toBe(label);
+      const selected = selectClinicalDecisionEngineKnowledge(
+        { ...child, age: String(age) } as any,
+        professionId,
+        [],
+      );
+      expect(selected.professionKey).toBe(bankKey);
+      expect(selected.childAge).toBe(age);
+      expect(selected.domains.length).toBeGreaterThan(0);
+    }
+
+    expect(normalizeProfession("kindergarten_teacher")).toBe("גננת");
+    const kindergarten = selectClinicalDecisionEngineKnowledge(
+      { ...child, age: "5" } as any,
+      "kindergarten_teacher",
+      [],
+    );
+    expect(kindergarten.professionKey).toBe("kindergarten_teacher");
+    expect(kindergarten.domains.length).toBeGreaterThan(0);
+    expect(kindergarten.domains.every((domain) => domain.domain_id.startsWith("kindergarten_"))).toBe(true);
+
+    expect(isClinicalAgeInRange("5,5", "4–8")).toBe(true);
+    expect(isClinicalAgeInRange("5.5", "4 עד 8")).toBe(true);
+    expect(isClinicalAgeInRange("גיל 5", "4-8")).toBe(false);
   });
 
   it("keeps the reviewed clinical fields useful across all six professions", () => {

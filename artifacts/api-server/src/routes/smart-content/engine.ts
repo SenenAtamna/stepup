@@ -13,10 +13,12 @@ import {
   getLibrarySessionNoteTemplate,
   getLibraryClinicalDecisionEngine,
   type LibraryClinicalDomain,
+  type LibraryClinicalProfessionKnowledge,
 } from "./library";
 import { redactText, restorePatientName, type RedactionContext } from "./redaction";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
 import { recordAIUsage, type AIUsageContext } from "../../lib/ai-usage";
+import { VISUAL_WORKSHEET_CATALOG } from "../../lib/visual-worksheets";
 
 // ==================== TYPES ====================
 
@@ -113,7 +115,34 @@ function serializeUntrustedData(value: unknown): string {
 
 export function normalizeProfession(profession?: string): string {
   if (!profession?.trim()) return 'כללי';
-  if (profession.includes('גננ') || profession.toLocaleLowerCase().includes('kindergarten_teacher')) return 'גננת';
+  const key = profession.trim().toLocaleLowerCase("en-US").replace(/[\s-]+/g, "_");
+  const professionKeyLabels: Record<string, string> = {
+    kindergarten: "גננת",
+    kindergarten_teacher: "גננת",
+    occupational_therapist: "ריפוי בעיסוק",
+    occupational_therapy: "ריפוי בעיסוק",
+    speech_language_pathologist: "קלינאית תקשורת",
+    speech_language_pathology: "קלינאית תקשורת",
+    speech_language_therapist: "קלינאית תקשורת",
+    speech_language_therapy: "קלינאית תקשורת",
+    physical_therapist: "פיזיותרפיה",
+    physical_therapy: "פיזיותרפיה",
+    physiotherapy: "פיזיותרפיה",
+    emotional_therapist: "טיפול רגשי",
+    emotional_therapist_adolescent: "טיפול רגשי",
+    emotional_therapy: "טיפול רגשי",
+    behavior_analyst: "מנתח/ת התנהגות",
+    behavioral_analyst: "מנתח/ת התנהגות",
+    behavior_analysis: "מנתח/ת התנהגות",
+    behavioral_analysis: "מנתח/ת התנהגות",
+    aba: "מנתח/ת התנהגות",
+    class_teacher: "חינוך (חינוך מיוחד)",
+    special_education: "חינוך (חינוך מיוחד)",
+    special_education_teacher: "חינוך (חינוך מיוחד)",
+    adapted_education: "חינוך (חינוך מיוחד)",
+  };
+  if (professionKeyLabels[key]) return professionKeyLabels[key];
+  if (profession.includes('גננ')) return 'גננת';
   if (profession.includes('קלינאי') || profession.includes('תקשורת')) return 'קלינאית תקשורת';
   if (profession.includes('פיזיו')) return 'פיזיותרפיה';
   if (profession.includes('ריפוי') || profession.includes('עיסוק')) return 'ריפוי בעיסוק';
@@ -1201,7 +1230,7 @@ function fallbackSessionActivities(
     .toLocaleLowerCase();
 
   const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
-    { ...(child || {}), age: typeof child?.age === "number" ? child.age : 8 } as ChildProfile,
+    { ...(child || {}), age: normalizeClinicalAge(child?.age) ?? Number.NaN } as ChildProfile,
     profession || "כללי",
     sessions,
   );
@@ -1212,7 +1241,10 @@ function fallbackSessionActivities(
       steps: [],
       goal_links: [],
       materials: [activity.materials],
-      age_adaptation: ageAdaptation(activity.variations, selectedKnowledge.childAge),
+      age_adaptation: ageAdaptation(
+        activity.variations,
+        selectedKnowledge.childAge ?? undefined,
+      ),
       environmental_adaptations: domain.environmental_adaptations,
       scaffolding: domain.scaffolding,
     })),
@@ -1443,9 +1475,27 @@ function domainMatchesEvidence(domain: LibraryClinicalDomain, evidence: string):
   return overlap.length >= 2 ? [`תחום תועד לפי מונחים: ${overlap.slice(0, 3).join(", ")}`] : [];
 }
 
-function ageInRange(age: number, ageGroup: string): boolean {
-  const [min, max] = ageGroup.split("-").map(Number);
-  return Number.isFinite(age) && Number.isFinite(min) && Number.isFinite(max) && age >= min && age <= max;
+function normalizeClinicalAge(age: unknown): number | null {
+  if (typeof age === "number") {
+    return Number.isFinite(age) && age >= 0 && age <= 120 ? age : null;
+  }
+  if (typeof age !== "string") return null;
+  const normalized = age.trim().replace(",", ".");
+  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 120 ? parsed : null;
+}
+
+export function isClinicalAgeInRange(age: unknown, ageGroup: string): boolean {
+  const normalizedAge = normalizeClinicalAge(age);
+  const range = ageGroup.trim().match(
+    /^(\d+(?:[.,]\d+)?)\s*(?:-|–|—|−|עד|to)\s*(\d+(?:[.,]\d+)?)$/i,
+  );
+  if (normalizedAge === null || !range) return false;
+  const min = Number(range[1].replace(",", "."));
+  const max = Number(range[2].replace(",", "."));
+  return Number.isFinite(min) && Number.isFinite(max) && min <= max &&
+    normalizedAge >= min && normalizedAge <= max;
 }
 
 function ageAdaptation(
@@ -1468,7 +1518,7 @@ function ageAdaptation(
 export interface SelectedClinicalKnowledge {
   professionKey: string;
   professionLabel: string;
-  childAge: number;
+  childAge: number | null;
   domains: Array<{
     domain_id: string;
     domain_name: string;
@@ -1486,6 +1536,45 @@ export interface SelectedClinicalKnowledge {
   }>;
 }
 
+function getKindergartenWorksheetKnowledge(
+  age: number | null,
+): LibraryClinicalProfessionKnowledge {
+  const clinicalDomains = Object.entries(VISUAL_WORKSHEET_CATALOG)
+    .filter(
+      ([, template]) =>
+        "professionKey" in template &&
+        template.professionKey === "kindergarten_teacher" &&
+        isClinicalAgeInRange(age, template.ageRange),
+    )
+    .map(([templateId, template]) => ({
+      domain_id: `kindergarten_${templateId}`,
+      domain_name: template.skill,
+      triggers: [...template.goalSkills, template.skill],
+      activities: [
+        {
+          name: template.title,
+          age_group: template.ageRange.replace(/[–—−]/g, "-"),
+          materials: `תבנית חזותית: ${template.title}`,
+          goal: template.skill,
+          variations: { template_instructions: template.instructions },
+        },
+      ],
+      scaffolding: {
+        if_too_hard: "להציג צעד אחד בכל פעם, להציע בחירה או הפסקה ולעצור אם הפעילות אינה מתאימה.",
+        if_too_easy: "להוסיף צעד אחד בלבד, ורק אם הוא מתאים למטרה ולתגובה בפועל.",
+      },
+      environmental_adaptations: [],
+      ai_decision_rule:
+        "להשתמש בהנחיות התבנית כפי שהן; לוודא שסמלים או פריטים חדשים מוכרים לילד/ה.",
+    }));
+
+  return {
+    key: "kindergarten_teacher",
+    profession_label: "גננת",
+    clinical_domains: clinicalDomains,
+  };
+}
+
 /**
  * Selects source knowledge before it reaches the prompt. It is intentionally
  * deterministic and profession-scoped. Profile/session evidence prioritizes
@@ -1499,7 +1588,14 @@ export function selectClinicalDecisionEngineKnowledge(
   targetGoal?: { description?: string; category?: string; domain?: string },
 ): SelectedClinicalKnowledge {
   const normalizedProfession = normalizeProfession(profession);
-  const source = getLibraryClinicalDecisionEngine(normalizedProfession, child.age);
+  const childAge = normalizeClinicalAge(child.age);
+  const source =
+    normalizedProfession === "גננת"
+      ? getKindergartenWorksheetKnowledge(childAge)
+      : getLibraryClinicalDecisionEngine(
+          normalizedProfession,
+          childAge ?? undefined,
+        );
   const evidence = normalizeKnowledgeText(
     [
       child.background,
@@ -1545,7 +1641,7 @@ export function selectClinicalDecisionEngineKnowledge(
     const matchedTriggers = domainMatchesEvidence(domain, evidence);
     if (matchedTriggers.length === 0) return [];
     const activities = domain.activities.filter((activity) =>
-      ageInRange(child.age, activity.age_group),
+      isClinicalAgeInRange(childAge, activity.age_group),
     );
     if (activities.length === 0) return [];
     return [{
@@ -1571,7 +1667,7 @@ export function selectClinicalDecisionEngineKnowledge(
     ? matchedDomains
     : source.clinical_domains.flatMap((domain) => {
       const activities = domain.activities.filter((activity) =>
-        ageInRange(child.age, activity.age_group),
+        isClinicalAgeInRange(childAge, activity.age_group),
       );
       if (activities.length === 0) return [];
       return [{
@@ -1594,7 +1690,7 @@ export function selectClinicalDecisionEngineKnowledge(
   return {
     professionKey: source.key,
     professionLabel: source.profession_label,
-    childAge: child.age,
+    childAge,
     domains,
   };
 }
@@ -1672,7 +1768,7 @@ export function normalizeSessionPreparationResult(
           if (boundedGoalLinks.length === 0) return null;
           const sourceAgeAdaptation = ageAdaptation(
             knowledgeActivity.variations,
-            selectedKnowledge?.childAge,
+            selectedKnowledge?.childAge ?? undefined,
           );
           const linkedGoal = boundedGoalLinks[0]?.description || "";
           const professionFallback = item?._professionFallback === true;

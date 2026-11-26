@@ -258,6 +258,40 @@ describe("worksheet selection and editing", () => {
     expect(panel.textContent).toContain("שירות יצירת ההצעות אינו זמין כרגע");
   });
 
+  it("sends the normalized profession label and explains a genuinely missing bank", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: Object.assign(new Error("לא נמצאה במאגר המאושר פעילות"), {
+        code: "session_preparation_contract_no_supported_activities",
+      }),
+    });
+    render(
+      <PreparationWorkspace
+        profession="speech_language_pathology"
+        child={{
+          id: "child-1",
+          name: "ילד",
+          age: 5,
+          schedule: null,
+          yearlyGoals: [{
+            id: "goal-1",
+            description: "יתרגל אוצר מילים",
+            profession: "speech_language_pathology",
+            status: "in_progress",
+          }],
+        } as any}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    const panel = await screen.findByTestId("preparation-recovery-panel");
+    expect(panel.textContent).toContain("לא נמצאה פעילות מאושרת למקצוע ולגיל שבתיק");
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      profession: "קלינאות תקשורת",
+      targetGoalId: "goal-1",
+    }));
+  });
+
   it("asks the therapist to refresh when the previously selected goal is no longer active", async () => {
     mocks.generate.mockResolvedValueOnce({
       data: null,

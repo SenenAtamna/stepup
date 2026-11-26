@@ -123,9 +123,10 @@ describe("session preparation generation route", () => {
   });
 
   it("saves an approved-goal preparation with blank options and no scheduled session", async () => {
+    fixtures.child.age = "8";
     const knowledge = selectClinicalDecisionEngineKnowledge(
       fixtures.child as any,
-      "ריפוי בעיסוק",
+      "occupational_therapy",
       [],
     );
     fixtures.aiContent = JSON.stringify({
@@ -138,7 +139,7 @@ describe("session preparation generation route", () => {
       {
         type: "session_preparation",
         childId: "child-1",
-        profession: "ריפוי בעיסוק",
+        profession: "occupational_therapy",
         sessionDate: "2026-11-26",
         targetGoalId: "goal-1",
         therapistInstruction: "",
@@ -167,6 +168,54 @@ describe("session preparation generation route", () => {
     });
   });
 
+  it("saves an age-matched kindergarten preparation from kindergarten-only templates", async () => {
+    fixtures.child = {
+      ...fixtures.child,
+      age: "5",
+      yearly_goals: [{
+        id: "kindergarten-goal",
+        description: "ישתתף ברצף פעילות מובנית בגן",
+        category: "השתתפות בגן",
+        status: "in_progress",
+      }],
+    };
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      fixtures.child as any,
+      "kindergarten_teacher",
+      [],
+    );
+    expect(knowledge.professionKey).toBe("kindergarten_teacher");
+    expect(knowledge.domains.every((domain) =>
+      domain.domain_id.startsWith("kindergarten_"),
+    )).toBe(true);
+    fixtures.aiContent = JSON.stringify({
+      activities: [{ name: knowledge.domains[0].activities[0].name }],
+    });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "kindergarten_teacher",
+        sessionDate: "2026-11-26",
+        targetGoalId: "kindergarten-goal",
+        therapistInstruction: "",
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.success).toBe(true);
+    expect(result.payload.data.activities[0].name).toBe(
+      knowledge.domains[0].activities[0].name,
+    );
+    expect(fixtures.insertedRows).toHaveLength(1);
+    expect(fixtures.insertedRows[0].activities[0].knowledge_domain_id).toMatch(
+      /^kindergarten_/,
+    );
+  });
+
   it("rejects an unsupported model activity without persisting it", async () => {
     fixtures.aiContent = JSON.stringify({ activities: [{ name: "פעילות לא מאושרת" }] });
 
@@ -188,7 +237,7 @@ describe("session preparation generation route", () => {
     expect(fixtures.insertedRows).toEqual([]);
   });
 
-  it("reports a missing profession bank instead of borrowing another profession's activities", async () => {
+  it("does not borrow kindergarten activities outside their supported age range", async () => {
     fixtures.aiContent = JSON.stringify({ activities: [] });
     const result = await executeSmartContent(
       makeSupabaseFixture(),

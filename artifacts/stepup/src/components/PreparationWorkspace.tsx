@@ -71,13 +71,13 @@ const SCAFFOLDING_OPTIONS = [
 
 const PROFESSION_ALIASES: Array<{ key: string; label: string; aliases: string[] }> = [
   { key: "ot", label: "ריפוי בעיסוק", aliases: ["occupational_therapist", "occupational_therapy", "occupational therapy", "ריפוי בעיסוק", "מרפאה בעיסוק"] },
-  { key: "slp", label: "קלינאות תקשורת", aliases: ["speech_language_pathologist", "speech_language_therapy", "speech_language_therapist", "קלינאות תקשורת", "קלינאית תקשורת"] },
+  { key: "slp", label: "קלינאות תקשורת", aliases: ["speech_language_pathologist", "speech_language_pathology", "speech_language_therapy", "speech_language_therapist", "קלינאות תקשורת", "קלינאית תקשורת"] },
   { key: "pt", label: "פיזיותרפיה", aliases: ["physical_therapist", "physical_therapy", "physiotherapy", "פיזיותרפיה", "פיזיותרפיסט"] },
   { key: "psychology", label: "פסיכולוגיה / טיפול רגשי", aliases: ["psychologist", "psychology", "פסיכולוג", "פסיכולוגיה", "טיפול רגשי", "emotional_therapist", "emotional_therapy"] },
   { key: "social_work", label: "עבודה סוציאלית", aliases: ["social_worker", "social_work", "social work", "עבודה סוציאלית", "עובד סוציאלי"] },
   { key: "education", label: "חינוך מיוחד / הוראה מותאמת", aliases: ["class_teacher", "special_education", "special_education_teacher", "adapted_education", "חינוך מיוחד", "הוראה מותאמת", "מחנכת", "מורה"] },
   { key: "kindergarten", label: "גננת", aliases: ["kindergarten_teacher", "kindergarten", "גננת", "גנן"] },
-  { key: "behavior", label: "ניתוח התנהגות", aliases: ["behavior_analyst", "behavioral_analyst", "aba", "ניתוח התנהגות", "מנתח התנהגות"] },
+  { key: "behavior", label: "ניתוח התנהגות", aliases: ["behavior_analyst", "behavioral_analyst", "behavior_analysis", "behavioral_analysis", "aba", "ניתוח התנהגות", "מנתח התנהגות"] },
 ];
 
 function professionKey(value?: string) {
@@ -310,7 +310,7 @@ export default function PreparationWorkspace({
     generateSessionPreparation({
       childId: child.id,
       sessionDate: next.date,
-      profession,
+      profession: professionLabel(profession),
       targetGoalId: activeTargetGoalId,
       quickThemeInterest: quickThemeInterest || undefined,
       difficultyScaffoldingLevel,
@@ -353,7 +353,7 @@ export default function PreparationWorkspace({
       const { error: generationError } = await generateSessionPreparation({
         childId: child.id,
         sessionDate: manualDate,
-        profession,
+        profession: professionLabel(profession),
         therapistInstruction: instruction,
         targetGoalId: activeTargetGoalId,
         quickThemeInterest: quickThemeInterest || undefined,
@@ -491,6 +491,8 @@ export default function PreparationWorkspace({
       ? "שירות יצירת ההצעות אינו זמין"
       : recoveryErrorCode === "save_failed"
         ? "ההכנה לא נשמרה"
+        : recoveryErrorCode === "session_preparation_contract_no_supported_activities"
+          ? "לא נמצאה פעילות מאושרת למקצוע ולגיל שבתיק"
         : selectedGoalInvalid
           ? "המטרה שנבחרה אינה זמינה"
           : "יצירת ההכנה לא הצליחה";
