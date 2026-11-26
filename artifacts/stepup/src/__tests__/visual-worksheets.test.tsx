@@ -41,4 +41,21 @@ describe("original visual worksheet templates", () => {
     const challengeCards = challenge.container.querySelectorAll('[data-testid="matching-activity-items"] > .contents');
     expect(challengeCards.length).toBeGreaterThan(easyCards.length);
   });
+
+  it("previews physical-therapy tracing as visual midline tracking", () => {
+    const { container } = render(
+      <VisualWorksheetCanvas
+        professionKey="physical_therapy"
+        visual={{
+          templateId: "tracing-curves",
+          activityType: "tracing",
+          skill: "מעקב חזותי",
+          difficulty: "easy",
+          ageRange: "3–6",
+        }}
+      />,
+    );
+    expect(screen.getByTestId("pt-visual-tracking-preview")).toBeTruthy();
+    expect(container.textContent).toContain("מעקב חזותי");
+  });
 });

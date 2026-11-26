@@ -10,7 +10,7 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 
 describe("profession-isolated worksheet specifications", () => {
-  it("registers seven isolated professions with occupational therapy and SLP implemented", () => {
+  it("registers seven isolated professions with OT, SLP, and PT implemented", () => {
     expect(WORKSHEET_PROFESSION_KEYS).toEqual([
       "occupational_therapy",
       "speech_language_pathology",
@@ -25,10 +25,13 @@ describe("profession-isolated worksheet specifications", () => {
       .map((module) => module.key)).toEqual([
         "occupational_therapy",
         "speech_language_pathology",
+        "physical_therapy",
       ]);
 
     for (const key of WORKSHEET_PROFESSION_KEYS.filter((key) =>
-      key !== "occupational_therapy" && key !== "speech_language_pathology",
+      key !== "occupational_therapy" &&
+      key !== "speech_language_pathology" &&
+      key !== "physical_therapy",
     )) {
       const module = WORKSHEET_PROFESSION_MODULES[key];
       expect(module.templateIds).toEqual([]);
@@ -113,6 +116,30 @@ describe("profession-isolated worksheet specifications", () => {
     })).toEqual([]);
   });
 
+  it("maps only visual PT supplements and leaves hands-on motor goals unmapped", () => {
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "ביצוע רצף תנועתי מורכב במסלול מכשולים",
+    })).toEqual(["maze-garden", "maze-home", "tracing-paths"]);
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "שיפור מודעות גוף ותכנון תנועה במרחב",
+    })).toEqual(["maze-garden", "maze-home", "tracing-paths"]);
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "חיזוק קו האמצע ויישור הגו",
+    })).toEqual(["tracing-curves", "tracing-paths"]);
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "מעבר מעלייה בצעד רודף לעלייה לסירוגין במדרגות",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "ייצוב מפרקי הליבה והגפיים באמצעות נשיאת משקל דינמית",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "שיפור תגובות שיווי משקל והגנה בעת הפרעה ליציבה",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("physical_therapy", {
+      description: "שיפור תבנית ההליכה והימנעות מנפילות",
+    })).toEqual([]);
+  });
+
   it("keeps both implemented modules and every placeholder isolated", () => {
     expect(getWorksheetInterestFallbackTemplateId("occupational_therapy", "dinosaurs"))
       .toBe("maze-garden");
@@ -149,6 +176,16 @@ describe("profession-isolated worksheet specifications", () => {
     })).toBeNull();
     expect(buildWorksheetImageSpec({
       profession: "physical_therapy",
+      templateId: "tracing-curves",
+      difficulty: "easy",
+    })?.prompt).toContain("does not replace physical movement practice");
+    expect(buildWorksheetImageSpec({
+      profession: "physical_therapy",
+      templateId: "tracing-curves",
+      difficulty: "easy",
+    })?.prompt).toContain("cross a subtle vertical center guide");
+    expect(buildWorksheetImageSpec({
+      profession: "physical_therapy",
       templateId: "cut-paste-shapes",
       difficulty: "easy",
     })).toBeNull();
@@ -160,11 +197,13 @@ describe("profession-isolated worksheet specifications", () => {
     })).toBeNull();
   });
 
-  it("keeps a separate empty module for each non-OT profession", () => {
+  it("keeps a separate empty module for each unimplemented profession", () => {
     const keys = WORKSHEET_PROFESSION_KEYS.filter((key) =>
-      key !== "occupational_therapy" && key !== "speech_language_pathology",
+      key !== "occupational_therapy" &&
+      key !== "speech_language_pathology" &&
+      key !== "physical_therapy",
     );
-    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(5);
+    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(4);
     expect(keys.every((key) => getWorksheetProfessionModule(key)?.implementation === "placeholder"))
       .toBe(true);
   });

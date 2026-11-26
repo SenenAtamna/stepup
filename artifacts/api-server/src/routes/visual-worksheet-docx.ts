@@ -149,11 +149,15 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
 
     const template =
       VISUAL_WORKSHEET_CATALOG[parsed.data.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
-    if (
-      !template ||
-      !professionModule.templateIds.includes(parsed.data.templateId) ||
-      !templateMatchesAge(parsed.data.templateId, Number(child.age))
-    ) {
+    if (!template) {
+      res.status(422).json({ error: "התבנית שנבחרה אינה זמינה" });
+      return;
+    }
+    if (!professionModule.templateIds.includes(parsed.data.templateId)) {
+      res.status(422).json({ error: "לא נשתמש בתבנית של מקצוע אחר. יש לבחור פעילות המותאמת למקצוע." });
+      return;
+    }
+    if (!templateMatchesAge(parsed.data.templateId, Number(child.age))) {
       res.status(422).json({ error: "התבנית שנבחרה אינה מתאימה לטווח הגיל של התיק" });
       return;
     }
@@ -303,9 +307,13 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       ageRange: template.ageRange,
     };
 
-    // The email variant intentionally receives no child, goal, or profession
-    // data. It renders the exact selected standalone activity as a generic DOCX.
-    const docx = await createStandaloneWorksheetDocx({ worksheet, visualSpec });
+    // The email variant intentionally receives no child or goal data. Curated
+    // profession-specific instructions are static module data, never profile text.
+    const docx = await createStandaloneWorksheetDocx({
+      worksheet,
+      instructions: professionModule.templateInstructions?.[parsed.data.templateId],
+      visualSpec,
+    });
     const filename = `STEPUP-worksheet-${worksheet.templateId}.docx`;
     const requestId =
       typeof req.get("Idempotency-Key") === "string" &&

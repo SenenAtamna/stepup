@@ -141,6 +141,49 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(emailMock).not.toHaveBeenCalled();
   });
 
+  it("offers PT visual-tracking templates and keeps hands-on motor goals unlinked", async () => {
+    const physicalTherapyChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-pt-midline",
+        description: "חיזוק קו האמצע ויישור הגו",
+        category: "יציבה ויישור",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={physicalTherapyChild}
+        profession="פיזיותרפיה"
+        initialGoalId="goal-pt-midline"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    const select = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    const options = [...select.options];
+    expect(options.map((option) => option.value)).toEqual([
+      "maze-garden",
+      "tracing-curves",
+      "tracing-paths",
+    ]);
+    expect(select.value).toBe("tracing-curves");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("מנח נוח ונתמך");
+    expect(screen.getByTestId("worksheet-image-spec").textContent)
+      .toContain("Do not depict or instruct stair climbing");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
+      childId: "child-safe-id",
+      templateId: "tracing-curves",
+      difficulty: "easy",
+      goalId: "goal-pt-midline",
+      instructions: "עקבו בעיניים או בכלי כתיבה אחר הקו החזותי, החוצה את מרכז הדף, במנח נוח ונתמך לפי הנחיית הפיזיותרפיסט/ית.",
+    }));
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(emailMock).not.toHaveBeenCalled();
+  });
+
   it("does not offer an unrelated SLP worksheet for an unmapped goal", () => {
     render(
       <VisualWorksheetDocxDialog
@@ -257,7 +300,6 @@ describe("standalone worksheet DOCX dialog", () => {
   });
 
   it.each([
-    "פיזיותרפיה",
     "טיפול רגשי",
     "ניתוח התנהגות",
     "חינוך מיוחד",

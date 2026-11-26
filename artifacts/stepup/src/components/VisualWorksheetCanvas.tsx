@@ -6,6 +6,7 @@ import {
   type VisualWorksheetData,
 } from "@/lib/visual-worksheets";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import type { WorksheetProfessionKey } from "@workspace/stepup-catalog/worksheet-professions";
 
 function SymbolDrawing({ name, size = 56 }: { name: string; size?: number }) {
   const common = {
@@ -328,14 +329,53 @@ function TracingScene({ templateId, difficulty }: { templateId: string; difficul
   );
 }
 
+function PhysicalTherapyTrackingScene({
+  difficulty,
+}: {
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const count = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
+  return (
+    <svg
+      viewBox="0 0 475 330"
+      className="w-full max-w-2xl"
+      role="img"
+      aria-label="מסלולים חזותיים החוצים קו אמצע לתרגול מעקב"
+      data-testid="pt-visual-tracking-preview"
+    >
+      <path d="M237 10v310" fill="none" stroke="#cbd5e1" strokeWidth="2" strokeDasharray="6 8" />
+      {Array.from({ length: count }, (_, index) => {
+        const y = 50 + index * 76;
+        const control = index % 2 === 0 ? 20 : 80;
+        return (
+          <g key={index}>
+            <circle cx="20" cy={y} r="8" fill="white" stroke="#334155" strokeWidth="2" />
+            <path
+              d={`M32 ${y} C120 ${y - control}, 165 ${y + control}, 237 ${y} S355 ${y - control}, 443 ${y}`}
+              fill="none"
+              stroke="#64748b"
+              strokeWidth="4"
+              strokeDasharray="5 8"
+              strokeLinecap="round"
+            />
+            <circle cx="455" cy={y} r="8" fill="white" stroke="#334155" strokeWidth="2" />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function VisualWorksheetCanvas({
   visual,
   title,
   instructions,
+  professionKey,
 }: {
   visual: VisualWorksheetData;
   title?: string;
   instructions?: string;
+  professionKey?: WorksheetProfessionKey;
 }) {
   const template = VISUAL_WORKSHEET_TEMPLATES.find((item) => item.templateId === visual.templateId);
   if (!template || template.activityType !== visual.activityType) return null;
@@ -354,7 +394,11 @@ export function VisualWorksheetCanvas({
         {visual.activityType === "cut-paste" && <CutPasteScene templateId={visual.templateId} difficulty={visual.difficulty} />}
         {visual.activityType === "maze" && <MazeScene difficulty={visual.difficulty} />}
         {visual.activityType === "matching" && <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />}
-        {visual.activityType === "tracing" && <TracingScene templateId={visual.templateId} difficulty={visual.difficulty} />}
+        {visual.activityType === "tracing" && (
+          professionKey === "physical_therapy"
+            ? <PhysicalTherapyTrackingScene difficulty={visual.difficulty} />
+            : <TracingScene templateId={visual.templateId} difficulty={visual.difficulty} />
+        )}
       </div>
       <div className="mt-4 border-t border-dashed border-slate-300 pt-3">
         <p className="mb-2 text-xs font-bold text-slate-600">אפשר לכתוב או לצייר כאן:</p>

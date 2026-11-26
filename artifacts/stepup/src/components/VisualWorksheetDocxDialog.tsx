@@ -55,6 +55,10 @@ export function VisualWorksheetDocxDialog({
   interestTopic,
 }: VisualWorksheetDocxDialogProps) {
   const professionModule = getWorksheetProfessionModule(profession);
+  const getTemplateInstructions = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
+    template
+      ? professionModule?.templateInstructions?.[template.templateId] || template.instructions
+      : "";
   const templates = useMemo(
     () => professionModule?.implementation === "implemented"
       ? VISUAL_WORKSHEET_TEMPLATES.filter((template) =>
@@ -93,7 +97,7 @@ export function VisualWorksheetDocxDialog({
   }, [initialGoalId, initiallySelectedGoal, interestTopic, profession, professionModule, templates]);
   const [open, setOpen] = useState(false);
   const [templateId, setTemplateId] = useState("");
-  const [instructions, setInstructions] = useState(templates[0]?.instructions || "");
+  const [instructions, setInstructions] = useState(getTemplateInstructions(templates[0]));
   const [difficulty, setDifficulty] = useState<WorksheetDifficulty>(getWorksheetDifficultyForAge(child.age));
   const [isDownloading, setIsDownloading] = useState(false);
   const [isEmailing, setIsEmailing] = useState(false);
@@ -106,9 +110,9 @@ export function VisualWorksheetDocxDialog({
       templates.find((template) => template.templateId === preferredTemplateId) ||
       templates[0];
     setTemplateId(initialTemplate?.templateId || "");
-    setInstructions(initialTemplate?.instructions || "");
+    setInstructions(getTemplateInstructions(initialTemplate));
     setDifficulty(initialTemplate ? getWorksheetDifficultyForAge(child.age) : "easy");
-  }, [child.age, preferredTemplateId, templates]);
+  }, [child.age, preferredTemplateId, templates, professionModule]);
 
   useEffect(() => {
     setGoalId(initialGoalId && activeGoals.some((goal) => goal.id === initialGoalId)
@@ -233,7 +237,7 @@ export function VisualWorksheetDocxDialog({
               onChange={(event) => {
                 const next = templates.find((template) => template.templateId === event.target.value);
                 setTemplateId(next?.templateId || "");
-                setInstructions(next?.instructions || "");
+                setInstructions(getTemplateInstructions(next));
                 setDifficulty(next?.difficulty || "easy");
                 setEmailError("");
                 setEmailSent(false);
@@ -342,6 +346,7 @@ export function VisualWorksheetDocxDialog({
                 visual={preview}
                 title={selectedTemplate.title}
                 instructions={instructions}
+                professionKey={professionModule?.key}
               />
             </div>
           </section>

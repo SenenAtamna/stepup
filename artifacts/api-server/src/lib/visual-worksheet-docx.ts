@@ -307,22 +307,36 @@ export function renderWorksheetArtworkSvg(
   if (!template) throw new Error("תבנית דף העבודה אינה זמינה");
 
   let artwork = "";
-  switch (template.activityType) {
-    case "coloring":
-      artwork = buildColoringArt(worksheet.templateId, worksheet.difficulty);
-      break;
-    case "cut-paste":
-      artwork = buildCutPasteArt(worksheet.difficulty, worksheet.templateId);
-      break;
-    case "maze":
-      artwork = buildMazeArt(worksheet.difficulty);
-      break;
-    case "matching":
-      artwork = buildMatchingArt(worksheet.difficulty, worksheet.templateId);
-      break;
-    case "tracing":
-      artwork = buildTracingArt(worksheet.difficulty);
-      break;
+  if (
+    imageSpec?.professionKey === "physical_therapy" &&
+    (worksheet.templateId === "tracing-curves" || worksheet.templateId === "tracing-paths")
+  ) {
+    const rows = worksheet.difficulty === "easy" ? 2 : worksheet.difficulty === "medium" ? 3 : 4;
+    const paths = Array.from({ length: rows }, (_, index) => {
+      const y = 205 + index * 205;
+      const offset = index % 2 === 0 ? 0 : 70;
+      return `<circle cx="155" cy="${y}" r="24"/><path d="M 195 ${y} C ${370 + offset} ${y - 75}, ${510 + offset} ${y + 75}, 760 ${y} S ${1120 - offset} ${y - 75}, 1425 ${y}" stroke-dasharray="18 15"/><circle cx="1500" cy="${y}" r="24"/>`;
+    }).join("");
+    artwork = `<path d="M 825 95 V 935" stroke="#CBD5E1" stroke-dasharray="12 18"/>${paths}`;
+  }
+  if (!artwork) {
+    switch (template.activityType) {
+      case "coloring":
+        artwork = buildColoringArt(worksheet.templateId, worksheet.difficulty);
+        break;
+      case "cut-paste":
+        artwork = buildCutPasteArt(worksheet.difficulty, worksheet.templateId);
+        break;
+      case "maze":
+        artwork = buildMazeArt(worksheet.difficulty);
+        break;
+      case "matching":
+        artwork = buildMatchingArt(worksheet.difficulty, worksheet.templateId);
+        break;
+      case "tracing":
+        artwork = buildTracingArt(worksheet.difficulty);
+        break;
+    }
   }
   return svgRoot(artwork, imageSpec);
 }
@@ -382,6 +396,12 @@ export async function createStandaloneWorksheetDocx(
     }));
   }
   if (instructions) children.push(paragraph(instructions, { size: 24 }));
+  if (data.visualSpec?.professionKey === "physical_therapy") {
+    children.push(paragraph(
+      "הבהרה: זהו תרגול חזותי משלים בלבד. הוא אינו מחליף הליכה, מדרגות, שיווי משקל או נשיאת משקל בפועל; יש לפעול לפי תוכנית הפיזיותרפיסט/ית.",
+      { size: 18, color: "475569" },
+    ));
+  }
   if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
   if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
   if (interestLabel) {

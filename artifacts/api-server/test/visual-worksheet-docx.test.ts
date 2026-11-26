@@ -220,6 +220,63 @@ describe("standalone printable worksheet DOCX", () => {
     }
   });
 
+  it("includes the physical-therapy scope notice and a center-crossing SVG worksheet", async () => {
+    const template = VISUAL_WORKSHEET_CATALOG["tracing-curves"];
+    const visualSpec = {
+      professionKey: "physical_therapy" as const,
+      templateId: "tracing-curves",
+      difficulty: "easy" as const,
+      prompt: "Synthetic physical therapy visual tracking specification",
+      altDescription: "פיזיותרפיה · מעקב חזותי",
+    };
+    const svg = renderWorksheetArtworkSvg(
+      { templateId: "tracing-curves", difficulty: "easy" },
+      visualSpec,
+    );
+    expect(svg).toContain("M 825 95 V 935");
+    expect(svg).toContain("Synthetic physical therapy visual tracking specification");
+    expect(svg).not.toContain("שם חסוי");
+
+    const docx = await createStandaloneWorksheetDocx({
+      worksheet: {
+        templateId: "tracing-curves",
+        activityType: template.activityType,
+        skill: template.skill,
+        difficulty: "easy",
+        ageRange: template.ageRange,
+      },
+      visualSpec,
+    });
+    const archive = await JSZip.loadAsync(docx);
+    const documentXml = await archive.file("word/document.xml")!.async("string");
+    const mediaFiles = Object.keys(archive.files).filter((name) => name.startsWith("word/media/"));
+    expect(mediaFiles.some((name) => name.endsWith(".svg"))).toBe(true);
+    expect(mediaFiles.some((name) => name.endsWith(".png"))).toBe(true);
+    expect(documentXml).toContain("תרגול חזותי משלים בלבד");
+    expect(documentXml).toContain("אינו מחליף הליכה");
+
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-pt-worksheet-"));
+    try {
+      const docxPath = path.join(tempDir, "physical-therapy.docx");
+      const pdfPath = path.join(tempDir, "physical-therapy.pdf");
+      writeFileSync(docxPath, docx);
+      execFileSync("libreoffice", [
+        "--headless",
+        `-env:UserInstallation=${pathToFileURL(path.join(tempDir, "lo-profile")).href}`,
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        tempDir,
+        docxPath,
+      ], { stdio: "ignore", timeout: 60_000 });
+      const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+      expect(pdfInfo).toMatch(/Pages:\s+1\b/);
+      expect(pdfInfo).toMatch(/Page size:\s+[\d.]+ x [\d.]+ pts \(A4\)/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it.each(Object.entries(VISUAL_WORKSHEET_CATALOG))(
     "prints %s as a readable single A4 page in LibreOffice",
     async (templateId, template) => {
