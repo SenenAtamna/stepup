@@ -86,7 +86,12 @@ const PROFESSION_ALIASES: Array<{ key: string; label: string; aliases: string[] 
 
 function professionKey(value?: string) {
   const catalogProfession = resolveWorksheetProfession(value);
-  if (catalogProfession) return catalogProfession;
+  if (catalogProfession) {
+    const alias = PROFESSION_ALIASES.find(({ aliases }) =>
+      aliases.some((item) => resolveWorksheetProfession(item) === catalogProfession),
+    );
+    if (alias) return alias.key;
+  }
   const normalized = (value || "").trim().toLocaleLowerCase().replace(/[\s-]+/g, "_");
   if (!normalized) return "";
   return PROFESSION_ALIASES.find(({ key, aliases }) =>
@@ -350,7 +355,7 @@ export default function PreparationWorkspace({
 
   useEffect(() => {
     const attemptKey = next ? `${child.id}:${next.date}` : "";
-    if (isLoading || error || !next || attemptedAuto.current === attemptKey) return;
+    if (isLoading || error || !next || !activeTargetGoalId || attemptedAuto.current === attemptKey) return;
     const hasPreparation = preparations.some(
       (item) => item.session_date === next.date && ["ready", "generating"].includes(item.status),
     );
@@ -364,8 +369,7 @@ export default function PreparationWorkspace({
       childId: child.id,
       sessionDate: next.date,
       profession: professionLabel(profession),
-      targetGoalId: activeTargetGoalId || undefined,
-      noGoalSelected: !activeTargetGoalId,
+      targetGoalId: activeTargetGoalId,
       quickThemeInterest: quickThemeInterest || undefined,
       difficultyScaffoldingLevel,
       automatic: true,

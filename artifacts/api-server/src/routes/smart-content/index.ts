@@ -968,7 +968,6 @@ export async function executeSmartContent(
           .from("sessions")
           .select("*")
           .eq("child_id", childId)
-          .eq("therapist_id", user.id)
           .order("date", { ascending: false })
           .limit(8);
         parentSessions = sessionsData || [];
@@ -1281,6 +1280,7 @@ export async function executeSmartContent(
           .from("sessions")
           .select("*")
           .eq("child_id", childId)
+          .eq("therapist_id", user.id)
           .order("date", { ascending: false })
           .limit(8);
         parentSessions = sessionsData || [];

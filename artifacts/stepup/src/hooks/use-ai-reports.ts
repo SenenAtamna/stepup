@@ -10,6 +10,7 @@ export interface AIReport {
   title: string;
   content: unknown;
   ai_model: string;
+  therapist_profession?: string | null;
   created_at: string;
   is_read: boolean;
 }

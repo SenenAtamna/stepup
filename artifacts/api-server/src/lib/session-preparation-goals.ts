@@ -32,11 +32,12 @@ function normalizeGoals(
     if (!description) return [];
 
     const explicitProfession = cleanText(
-      goal?.profession ?? goal?.discipline ?? goal?.profession_label,
+      goal?.profession ?? goal?.discipline ?? goal?.professionLabel ?? goal?.profession_label,
       120,
     );
     const category = cleanText(
-      goal?.category ?? goal?.domain ?? goal?.area ?? goal?.category_label,
+      goal?.category ?? goal?.domain ?? goal?.area ?? goal?.categoryLabel ??
+        goal?.domainLabel ?? goal?.category_label ?? goal?.domain_label,
       160,
     );
     const status = cleanText(goal?.status, 40);
@@ -71,7 +72,7 @@ export async function loadSessionPreparationGoals(
   try {
     const { data, error } = await supabase
       .from("ai_reports")
-      .select("id, content, therapist_profession")
+      .select("*")
       .eq("child_id", childId)
       .eq("type", "iep")
       .order("created_at", { ascending: false })

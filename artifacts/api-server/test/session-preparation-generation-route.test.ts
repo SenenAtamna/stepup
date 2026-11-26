@@ -7,7 +7,7 @@ const fixtures = vi.hoisted(() => ({
   aiContent: JSON.stringify({ activities: [{ name: "עבודה על כוח גזירה" }] }),
   child: {
     id: "child-1",
-    name: "דניאל",
+    name: "Synthetic child",
     gender: "זכר",
     age: 8,
     motor_fine_notes: "קושי באחיזת מספריים",
@@ -19,9 +19,13 @@ const fixtures = vi.hoisted(() => ({
     }],
     schedule: null,
   } as any,
+  iepReport: null as any,
+  sessions: [] as any[],
   profile: null as { profession?: string } | null,
   insertedRows: [] as any[],
   queryCounts: {} as Record<string, number>,
+  queryFilters: [] as Array<{ table: string; column: string; value: unknown }>,
+  lastPrompt: "",
   insertError: null as { message: string } | null,
   providerFailure: false,
 }));
@@ -34,8 +38,9 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
   openai: {
     chat: {
       completions: {
-        create: async () => {
+        create: async (request: any) => {
           if (fixtures.providerFailure) throw new Error("simulated provider outage");
+          fixtures.lastPrompt = String(request?.messages?.[1]?.content || "");
           return { choices: [{ message: { content: fixtures.aiContent } }] };
         },
       },
@@ -51,13 +56,21 @@ function makeSupabaseFixture() {
   return {
     from(table: string) {
       const query: any = { table, action: "select" };
+      query.filters = [] as Array<{ column: string; value: unknown }>;
       const count = () => {
         fixtures.queryCounts[table] = (fixtures.queryCounts[table] || 0) + 1;
       };
       query.select = () => query;
-      query.eq = () => query;
+      query.eq = (column: string, value: unknown) => {
+        query.filters.push({ column, value });
+        fixtures.queryFilters.push({ table, column, value });
+        return query;
+      };
       query.order = () => query;
-      query.limit = () => query;
+      query.limit = (value: number) => {
+        query.limitValue = value;
+        return query;
+      };
       query.not = () => query;
       query.insert = (rows: any[]) => {
         query.action = "insert";
@@ -72,6 +85,12 @@ function makeSupabaseFixture() {
         count();
         if (table === "profiles") return { data: fixtures.profile, error: null };
         if (table === "system_settings") return { data: null, error: null };
+        if (table === "sessions") {
+          const match = fixtures.sessions.find((row) =>
+            query.filters.every((filter: any) => row[filter.column] === filter.value),
+          );
+          return { data: match ? { id: match.id } : null, error: null };
+        }
         if (table === "session_preparations") {
           return {
             data: fixtures.insertedRows.at(-1)
@@ -86,8 +105,17 @@ function makeSupabaseFixture() {
         Promise.resolve()
           .then(() => {
             count();
+            const matchingSessions = fixtures.sessions.filter((row) =>
+              query.filters.every((filter: any) => row[filter.column] === filter.value),
+            );
             return resolve({
-              data: table === "sessions" || table === "child_files" ? [] : null,
+              data: table === "sessions"
+                ? matchingSessions.slice(0, query.limitValue)
+                : table === "ai_reports"
+                  ? fixtures.iepReport ? [fixtures.iepReport] : []
+                  : table === "child_files"
+                    ? []
+                    : null,
               error: table === "session_preparations" && query.action === "insert"
                 ? fixtures.insertError
                 : null,
@@ -105,7 +133,7 @@ describe("session preparation generation route", () => {
   beforeEach(() => {
     fixtures.child = {
       id: "child-1",
-      name: "דניאל",
+      name: "Synthetic child",
       gender: "זכר",
       age: 8,
       motor_fine_notes: "קושי באחיזת מספריים",
@@ -118,9 +146,13 @@ describe("session preparation generation route", () => {
       schedule: null,
     };
     fixtures.profile = null;
+    fixtures.iepReport = null;
+    fixtures.sessions = [];
     fixtures.aiContent = JSON.stringify({ activities: [{ name: "עבודה על כוח גזירה" }] });
     fixtures.insertedRows = [];
     fixtures.queryCounts = {};
+    fixtures.queryFilters = [];
+    fixtures.lastPrompt = "";
     fixtures.insertError = null;
     fixtures.providerFailure = false;
   });
@@ -158,6 +190,11 @@ describe("session preparation generation route", () => {
     ]);
     expect(result.payload.data.activities[0].goal_links).toEqual(["ישפר אחיזת מספריים"]);
     expect(fixtures.queryCounts.sessions).toBe(1);
+    expect(fixtures.queryFilters).toContainEqual({
+      table: "sessions",
+      column: "therapist_id",
+      value: "therapist-1",
+    });
     expect(fixtures.insertedRows).toHaveLength(1);
     expect(fixtures.insertedRows[0]).toMatchObject({
       session_id: null,
@@ -169,6 +206,131 @@ describe("session preparation generation route", () => {
         difficulty_scaffolding_level: null,
       },
     });
+  });
+
+  it("uses active private IEP goals when they are not copied into the child profile", async () => {
+    fixtures.child.yearly_goals = [];
+    fixtures.iepReport = {
+      id: "active-private-iep",
+      therapist_profession: "occupational_therapy",
+      content: {
+        goals: [{
+          id: "iep-goal-1",
+          description: "ישפר תכנון ואחיזת מספריים",
+          category: "מוטוריקה עדינה",
+          profession: "ריפוי בעיסוק",
+          status: "in_progress",
+        }],
+      },
+    };
+    const profile = {
+      ...fixtures.child,
+      yearly_goals: fixtures.iepReport.content.goals,
+    };
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      profile as any,
+      "occupational_therapy",
+      [],
+      fixtures.iepReport.content.goals[0],
+    );
+    fixtures.aiContent = JSON.stringify({
+      activities: [{ name: knowledge.domains[0].activities[0].name }],
+    });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-26",
+        targetGoalId: "iep-goal-1",
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.data.goal_links).toEqual([
+      { id: "iep-goal-1", description: "ישפר תכנון ואחיזת מספריים" },
+    ]);
+    expect(fixtures.insertedRows[0].generation_metadata.selected_goal_id).toBe("iep-goal-1");
+  });
+
+  it("does not use another therapist's session notes as preparation context", async () => {
+    fixtures.sessions = [
+      {
+        id: "own-session",
+        child_id: "child-1",
+        therapist_id: "therapist-1",
+        date: "2026-11-25",
+        observations: "הערות נוספות:\nOWN-THERAPIST-SESSION-NOTE",
+      },
+      {
+        id: "other-session",
+        child_id: "child-1",
+        therapist_id: "therapist-2",
+        date: "2026-11-24",
+        observations: "הערות נוספות:\nOTHER-THERAPIST-PRIVATE-NOTE",
+      },
+    ];
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      fixtures.child as any,
+      "occupational_therapy",
+      [],
+    );
+    fixtures.aiContent = JSON.stringify({
+      activities: [{ name: knowledge.domains[0].activities[0].name }],
+    });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-26",
+        targetGoalId: "goal-1",
+        sessionId: "other-session",
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(fixtures.lastPrompt).toContain("OWN-THERAPIST-SESSION-NOTE");
+    expect(fixtures.lastPrompt).not.toContain("OTHER-THERAPIST-PRIVATE-NOTE");
+    expect(fixtures.insertedRows[0].therapist_id).toBe("therapist-1");
+    expect(fixtures.insertedRows[0].session_id).toBeNull();
+  });
+
+  it("rejects a selected goal explicitly assigned to a different profession", async () => {
+    fixtures.iepReport = {
+      id: "speech-iep",
+      therapist_profession: "speech_language_pathology",
+      content: {
+        goals: [{
+          id: "speech-goal",
+          description: "ירחיב אוצר מילים",
+          profession: "speech_language_pathology",
+          status: "in_progress",
+        }],
+      },
+    };
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-26",
+        targetGoalId: "speech-goal",
+      },
+    );
+
+    expect(result.status).toBe(422);
+    expect(result.payload.code).toBe("session_preparation_goal_invalid");
+    expect(fixtures.insertedRows).toEqual([]);
   });
 
   it("uses authenticated profession and birth-date age for a goalless private-style child", async () => {

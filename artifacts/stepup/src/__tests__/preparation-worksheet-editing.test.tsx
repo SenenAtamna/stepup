@@ -185,6 +185,94 @@ describe("worksheet selection and editing", () => {
     })));
   });
 
+  it("uses an active IEP goal passed from the child profile when it is absent from yearly goals", async () => {
+    render(
+      <PreparationWorkspace
+        child={{
+          id: "child-1",
+          name: "Synthetic child",
+          age: 5,
+          schedule: null,
+          yearlyGoals: [],
+        } as any}
+        profession="ריפוי בעיסוק"
+        approvedGoals={[{
+          id: "iep-goal-1",
+          description: "ישפר תכנון ואחיזת מספריים",
+          category: "מוטוריקה עדינה",
+          profession: "occupational_therapy",
+          status: "in_progress",
+          sourceLabel: "תל״א אישית",
+        }]}
+      />,
+    );
+
+    expect((screen.getByTestId("select-preparation-target-goal") as HTMLSelectElement).value)
+      .toBe("iep-goal-1");
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+
+    await waitFor(() => expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      targetGoalId: "iep-goal-1",
+      noGoalSelected: false,
+    })));
+  });
+
+  it("does not let a goal from another profession enter the preparation request", async () => {
+    render(
+      <PreparationWorkspace
+        child={{
+          id: "child-1",
+          name: "Synthetic child",
+          age: 5,
+          schedule: null,
+          yearlyGoals: [],
+        } as any}
+        profession="occupational_therapy"
+        approvedGoals={[{
+          id: "slp-goal",
+          description: "ירחיב אוצר מילים",
+          profession: "speech_language_pathology",
+          status: "in_progress",
+        }]}
+      />,
+    );
+
+    const foreignGoalOption = screen.getByRole("option", { name: /ירחיב אוצר מילים/ });
+    expect(foreignGoalOption).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+
+    await waitFor(() => expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      targetGoalId: undefined,
+      noGoalSelected: true,
+    })));
+  });
+
+  it("selects the newly saved preparation after generation returns its ID", async () => {
+    const newPreparation = {
+      ...mocks.preparation,
+      id: "prep-new",
+      session_date: "2026-11-27",
+      therapist_plan: { focus: "NEW-SAVED-FOCUS" },
+    };
+    mocks.history = [mocks.preparation];
+    mocks.generate.mockImplementationOnce(async () => {
+      mocks.history = [newPreparation, mocks.preparation];
+      return { data: { preparationId: "prep-new" }, error: null };
+    });
+    render(
+      <PreparationWorkspace
+        child={{ id: "child-1", name: "Synthetic child", age: 5, schedule: null } as any}
+        profession="ריפוי בעיסוק"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("session-tailoring-summary").textContent).toContain("NEW-SAVED-FOCUS"),
+    );
+  });
+
   it("creates a manual preparation without a schedule, session, notes, or chosen interest", async () => {
     render(<PreparationWorkspace child={{
       id: "child-1",
@@ -481,7 +569,7 @@ describe("worksheet selection and editing", () => {
     const groups = [...select.querySelectorAll("optgroup")];
     expect(groups[0]?.label).toContain("ריפוי בעיסוק");
     expect(groups[0]?.querySelector("option")?.value).toBe("ot-goal");
-    expect(groups.map((group) => group.label)).toContain("מטרות ממקצוע אחר — יש לוודא התאמה");
+    expect(groups.map((group) => group.label)).toContain("מטרות ממקצוע אחר — אינן זמינות להכנה זו");
   });
 
   it("separates child fit from the current session and keeps rationale behind disclosure", () => {
