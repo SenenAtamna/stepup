@@ -295,6 +295,10 @@ describeIf("session preparation history (live integration)", () => {
         id: "goal-1",
         description: "שיפור אחיזת עיפרון ותכנון מוטורי",
         category: "מוטוריקה עדינה",
+      }, {
+        id: "goal-2",
+        description: "שיפור אחיזת עיפרון",
+        category: "מוטוריקה עדינה",
       }],
     })).id;
     unrelatedChildId = (await serviceInsert("children", {
@@ -497,7 +501,7 @@ describeIf("session preparation history (live integration)", () => {
           childId,
           sessionDate: "2026-09-06",
           templateId: "maze-home",
-          targetGoalId: "goal-1",
+          targetGoalId: "goal-2",
           scaffoldingLevel: "partial_support",
         }),
       },

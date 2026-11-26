@@ -13,6 +13,8 @@ const organizationId = "66666666-6666-4666-8666-666666666666";
 const organizationChildId = "77777777-7777-4777-8777-777777777777";
 const privateEventId = "88888888-8888-4888-8888-888888888888";
 const organizationEventId = "99999999-9999-4999-8999-999999999999";
+const privateUpdatedEventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const organizationUpdatedEventId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 
 function createPort() {
   return new Promise((resolve, reject) => {
@@ -216,7 +218,7 @@ async function waitForExpression(client, expression, label) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   const diagnostics = await client.evaluate(
-    "JSON.stringify({ url: location.href, text: document.body?.innerText?.slice(0, 1600) || '' })",
+    "JSON.stringify({ url: location.href, text: document.body?.innerText?.slice(0, 5000) || '', dialog: document.querySelector('[role=dialog]')?.innerText || '' })",
   ).catch(() => "{}");
   throw new Error(`Timed out waiting for ${label}; browser=${diagnostics}`);
 }
@@ -230,6 +232,8 @@ function fixtureBootstrap() {
     organizationChildId,
     privateEventId,
     organizationEventId,
+    privateUpdatedEventId,
+    organizationUpdatedEventId,
     dbKey,
   };
   return `(() => {
@@ -337,6 +341,26 @@ function fixtureBootstrap() {
               seed.organizationId,
             ),
           },
+          {
+            id: seed.privateUpdatedEventId,
+            therapist_id: seed.userId,
+            title: "פגישה פרטית מעודכנת",
+            type: "family",
+            date: privateMeetingDate.toISOString(),
+            description: eventMetadata(seed.childId, "private", null),
+          },
+          {
+            id: seed.organizationUpdatedEventId,
+            therapist_id: seed.userId,
+            title: "פגישה ארגונית מעודכנת",
+            type: "family",
+            date: organizationMeetingDate.toISOString(),
+            description: eventMetadata(
+              seed.organizationChildId,
+              "organization",
+              seed.organizationId,
+            ),
+          },
         ],
         organizationLinkedCalendarEventIds: [seed.organizationEventId],
         occurrences: [],
@@ -366,7 +390,8 @@ function fixtureBootstrap() {
     window.fetch = async (input, init = {}) => {
       const request = input instanceof Request ? input : null;
       const url = new URL(typeof input === "string" ? input : input.url, location.href);
-      if (url.pathname === "/api/school-clinic/calendar-children") {
+      const method = (init.method || request?.method || "GET").toUpperCase();
+      if (url.pathname === "/api/school-clinic/calendar-children" && method === "GET") {
         window.__calendarSmokeRequests.push({ method: "GET", path: url.pathname });
         const db = JSON.parse(localStorage.getItem(seed.dbKey));
         return jsonResponse({
@@ -375,7 +400,7 @@ function fixtureBootstrap() {
           linkedCalendarEventIds: db.organizationLinkedCalendarEventIds,
         });
       }
-      if (url.pathname === "/api/generate-smart-content") {
+      if (url.pathname === "/api/generate-smart-content" && method === "POST") {
         let bodyText = init.body;
         if (bodyText == null && request) bodyText = await request.clone().text();
         const payload = JSON.parse(bodyText || "{}");
@@ -385,7 +410,6 @@ function fixtureBootstrap() {
       if (url.hostname !== "calendar-smoke.supabase.co") {
         return globalThis.__calendarSmokeOriginalFetch(input, init);
       }
-      const method = (init.method || request?.method || "GET").toUpperCase();
       let bodyText = init.body;
       if (bodyText == null && request) bodyText = await request.clone().text();
       window.__calendarSmokeRequests.push({ method, path: url.pathname });
@@ -407,6 +431,7 @@ function fixtureBootstrap() {
       if (url.pathname === "/rest/v1/profiles") return singleOrList([db.profile]);
       if (url.pathname === "/rest/v1/organization_memberships") {
         return jsonResponse([{
+          user_id: seed.userId,
           organization_id: seed.organizationId,
           organization_role: "therapist",
           status: "approved",
@@ -550,6 +575,9 @@ async function run() {
         Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]'))`,
       "private and organization meeting links",
     );
+    const documentBeforeDisconnect = await browser.client.evaluate(
+      "JSON.stringify({ href: location.href, timeOrigin: performance.timeOrigin })",
+    );
     const requestsBeforeReconnect = await browser.client.evaluate(`JSON.stringify(
       window.__calendarSmokeRequests.reduce((counts, request) => {
         counts[request.path] = (counts[request.path] || 0) + 1;
@@ -564,12 +592,33 @@ async function run() {
       connectionType: "none",
     });
     await waitForExpression(browser.client, "navigator.onLine === false", "browser offline state");
+    assert(
+      await browser.client.evaluate(`(async () => {
+        try {
+          await window.__calendarSmokeOriginalFetch(location.origin + "/calendar?offline-probe");
+          return false;
+        } catch {
+          return true;
+        }
+      })()`),
+      "The browser's real fetch did not fail while network emulation was offline",
+    );
     await browser.client.evaluate(`(() => {
       const db = JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)}));
-      db.sessions = db.sessions.map((session) => ({ ...session, calendar_event_id: null }));
-      db.organizationLinkedCalendarEventIds = [];
+      db.sessions = db.sessions.map((session) => ({
+        ...session,
+        calendar_event_id: ${JSON.stringify(privateUpdatedEventId)},
+      }));
+      db.organizationLinkedCalendarEventIds = [${JSON.stringify(organizationUpdatedEventId)}];
       localStorage.setItem(${JSON.stringify(dbKey)}, JSON.stringify(db));
     })()`);
+    assert(
+      await browser.client.evaluate(`Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]'))
+        && Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]'))
+        && !document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]')
+        && !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]')`),
+      "Cached private and organization links changed while the browser was offline",
+    );
     await browser.client.send("Network.emulateNetworkConditions", {
       offline: false,
       latency: 0,
@@ -580,8 +629,10 @@ async function run() {
     await waitForExpression(browser.client, "navigator.onLine === true", "browser online state");
     await waitForExpression(
       browser.client,
-      `Boolean(document.querySelector('[data-testid="button-calendar-record-session-${privateEventId}"]')) &&
-        Boolean(document.querySelector('[data-testid="button-calendar-record-session-${organizationEventId}"]'))`,
+      `Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]')) &&
+        Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]')) &&
+        !document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]') &&
+        !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]')`,
       "both meeting-link sources after reconnect",
     );
     const requestsAfterReconnect = await browser.client.evaluate(`JSON.stringify(
@@ -600,6 +651,13 @@ async function run() {
       (afterCounts["/api/school-clinic/calendar-children"] || 0) >
         (beforeCounts["/api/school-clinic/calendar-children"] || 0),
       "Organization meeting links were not fetched again after the browser reconnected",
+    );
+    const documentAfterReconnect = await browser.client.evaluate(
+      "JSON.stringify({ href: location.href, timeOrigin: performance.timeOrigin })",
+    );
+    assert(
+      documentAfterReconnect === documentBeforeDisconnect,
+      "The calendar reloaded while recovering meeting links",
     );
     await browser.client.evaluate(`(() => {
       const db = JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)}));
