@@ -21,6 +21,13 @@ import {
   isWorksheetTemplateCompatibleForProfession,
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
+import {
+  WORKSHEET_DAILY_LIMIT,
+  WorksheetQuotaExceededError,
+  WorksheetQuotaReservation,
+  WorksheetQuotaUnavailableError,
+  worksheetQuota,
+} from "../lib/worksheet-usage-quota";
 
 const router: IRouter = Router();
 const DOCX_MIME =
@@ -72,7 +79,7 @@ function safeLabel(value: unknown): string | undefined {
   return label ? label.slice(0, 80) : undefined;
 }
 
-function emailHtml(templateTitle: string): string {
+function emailHtml(templateTitle: string, interestLabel?: string): string {
   const safeTitle = templateTitle.replace(/[<>&"]/g, (character) => ({
     "<": "&lt;",
     ">": "&gt;",
@@ -82,10 +89,68 @@ function emailHtml(templateTitle: string): string {
   return buildEmailDocument(`
     ${buildEmailBrandHeader()}
     <h1 style="margin:0 0 16px;font-size:22px;line-height:1.4;color:#172033;">דף העבודה שלך מוכן להדפסה</h1>
-    <p style="margin:0 0 12px;">מצורף דף העבודה ״${safeTitle}״ בפורמט Word.</p>
+    <p style="margin:0 0 12px;">מצורף דף העבודה ״${safeTitle}״ בפורמט Word.${interestLabel ? ` נושא הפעילות: ${interestLabel}.` : ""}</p>
     <p style="margin:0;color:#475569;font-size:14px;">הקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.</p>
     <p style="margin:24px 0 0;color:#475569;">בברכה,<br>צוות STEPUP</p>
   `);
+}
+
+const PROFILE_STATUS_FIELDS = [
+  "sensory_status",
+  "motor_gross_status",
+  "motor_fine_status",
+  "social_status",
+  "cognitive_status",
+  "adl_status",
+] as const;
+
+function hasCompleteWorksheetProfile(child: Record<string, unknown>): boolean {
+  const age = Number(child.age);
+  const filledAreas = PROFILE_STATUS_FIELDS.filter((field) =>
+    typeof child[field] === "string" && Boolean((child[field] as string).trim()),
+  ).length;
+  return Number.isFinite(age) && filledAreas >= 3;
+}
+
+async function reserveWorksheetQuota(
+  req: Parameters<Parameters<typeof router.post>[1]>[0],
+  res: Parameters<Parameters<typeof router.post>[1]>[1],
+  therapistId: string,
+  childId: string,
+): Promise<WorksheetQuotaReservation | null> {
+  try {
+    return await worksheetQuota.reserve(therapistId, childId);
+  } catch (error) {
+    if (error instanceof WorksheetQuotaExceededError) {
+      res.status(429).json({
+        error: `הגעת למכסה של ${WORKSHEET_DAILY_LIMIT} דפי עבודה לתיק הזה להיום. אפשר לנסות שוב מחר.`,
+      });
+      return null;
+    }
+    req.log?.warn(
+      { code: "worksheet_quota_check_failed" },
+      "Standalone worksheet quota could not be checked",
+    );
+    res.status(503).json({ error: "לא ניתן לבדוק כרגע את מכסת דפי העבודה. אפשר לנסות שוב." });
+    return null;
+  }
+}
+
+async function releaseWorksheetQuota(
+  req: Parameters<Parameters<typeof router.post>[1]>[0],
+  therapistId: string,
+  childId: string,
+  reservation: WorksheetQuotaReservation | null,
+): Promise<void> {
+  if (!reservation) return;
+  try {
+    await worksheetQuota.release(therapistId, childId, reservation);
+  } catch {
+    req.log?.error(
+      { code: "worksheet_quota_release_failed" },
+      "Standalone worksheet quota reservation could not be released",
+    );
+  }
 }
 
 router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
@@ -101,6 +166,8 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     return;
   }
 
+  let userId = "";
+  let reservation: WorksheetQuotaReservation | null = null;
   try {
     const supabase = callerClient(authHeader);
     const {
@@ -111,6 +178,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
       return;
     }
+    userId = user.id;
 
     const subscription = await checkSubscriptionAccess(supabase, user.id);
     if (!subscription.allowed) {
@@ -122,7 +190,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     // child's name or profile/clinical narrative for artwork generation.
     const { data: child, error: childError } = await supabase
       .from("children")
-      .select("id, age, yearly_goals")
+      .select("id, age, yearly_goals, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
       .eq("id", parsed.data.childId)
       .maybeSingle();
     if (childError) {
@@ -132,6 +200,12 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     }
     if (!child) {
       res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
+      return;
+    }
+    if (!hasCompleteWorksheetProfile(child as Record<string, unknown>)) {
+      res.status(422).json({
+        error: "כדי ליצור דף עבודה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
+      });
       return;
     }
 
@@ -179,6 +253,9 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       }
     }
 
+    reservation = await reserveWorksheetQuota(req, res, user.id, child.id);
+    if (!reservation) return;
+
     const worksheet: SafeVisualWorksheet = {
       templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
       activityType: template.activityType,
@@ -203,13 +280,10 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       worksheet,
       templateTitle: professionModule.templateTitles?.[parsed.data.templateId],
       skill: professionModule.templateSkills?.[parsed.data.templateId],
-      instructions: parsed.data.instructions,
-      goalDescription:
-        professionKey === "behavior_analysis" ||
-        professionKey === "special_education" ||
-        professionKey === "kindergarten_teacher"
-        ? undefined
-        : selectedGoal?.description,
+      // Use only curated instructions. Arbitrary request text or clinical goal
+      // descriptions must never be copied into a child-facing worksheet.
+      instructions: professionModule.templateInstructions?.[parsed.data.templateId] || template.instructions,
+      goalDescription: undefined,
       professionLabel: safeLabel(professionModule.label),
       interestLabel,
       visualSpec,
@@ -223,21 +297,28 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     );
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.status(200).send(docx);
+    reservation = null;
   } catch (error) {
+    await releaseWorksheetQuota(req, userId, parsed.data.childId, reservation);
+    if (error instanceof WorksheetQuotaUnavailableError) {
+      req.log?.warn({ code: "worksheet_quota_check_failed" }, "Standalone worksheet quota is unavailable");
+      res.status(503).json({ error: "לא ניתן לבדוק כרגע את מכסת דפי העבודה. אפשר לנסות שוב." });
+      return;
+    }
     req.log?.error({ code: "worksheet_docx_generation_failed" }, "Standalone worksheet DOCX generation failed");
     res.status(500).json({ error: "לא ניתן ליצור את קובץ ה-Word כרגע. אפשר לנסות שוב." });
   }
 });
 
 router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
-  const allowedInputKeys = new Set(["templateId", "difficulty"]);
+  const allowedInputKeys = new Set(["childId", "templateId", "difficulty", "themeInterest"]);
   if (
     !req.body ||
     typeof req.body !== "object" ||
     Array.isArray(req.body) ||
     Object.keys(req.body).some((key) => !allowedInputKeys.has(key))
   ) {
-    res.status(400).json({ error: "ניתן לבחור תבנית ורמת קושי בלבד" });
+      res.status(400).json({ error: "יש לבחור תיק, תבנית ורמת קושי בלבד" });
     return;
   }
 
@@ -253,6 +334,8 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     return;
   }
 
+  let userId = "";
+  let reservation: WorksheetQuotaReservation | null = null;
   try {
     const supabase = callerClient(authHeader);
     const {
@@ -263,6 +346,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
       return;
     }
+    userId = user.id;
 
     if (!(user.email_confirmed_at || user.confirmed_at) || !user.email) {
       res.status(403).json({ error: "יש לאמת את כתובת המייל בחשבון לפני השליחה" });
@@ -272,6 +356,28 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     const subscription = await checkSubscriptionAccess(supabase, user.id);
     if (!subscription.allowed) {
       res.status(subscription.status).json(subscription.payload);
+      return;
+    }
+
+    // This lookup is RLS-scoped and selects no name or clinical narrative.
+    const { data: child, error: childError } = await supabase
+      .from("children")
+      .select("id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
+      .eq("id", parsed.data.childId)
+      .maybeSingle();
+    if (childError) {
+      req.log?.warn({ code: "worksheet_child_lookup_failed" }, "Standalone worksheet access lookup failed");
+      res.status(503).json({ error: "לא ניתן לבדוק כרגע את הגישה לתיק. אפשר לנסות שוב." });
+      return;
+    }
+    if (!child) {
+      res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
+      return;
+    }
+    if (!hasCompleteWorksheetProfile(child as Record<string, unknown>)) {
+      res.status(422).json({
+        error: "כדי ליצור דף עבודה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
+      });
       return;
     }
 
@@ -297,15 +403,22 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       res.status(400).json({ error: "התבנית שנבחרה אינה זמינה" });
       return;
     }
+    if (!templateMatchesAge(parsed.data.templateId, Number(child.age))) {
+      res.status(422).json({ error: "התבנית שנבחרה אינה מתאימה לטווח הגיל של התיק" });
+      return;
+    }
     const visualSpec = buildWorksheetImageSpec({
       profession: professionKey,
       templateId: parsed.data.templateId,
       difficulty: parsed.data.difficulty,
+      ...(parsed.data.themeInterest ? { interestId: parsed.data.themeInterest } : {}),
     });
     if (!visualSpec) {
       res.status(422).json({ error: "לא ניתן לבנות מפרט חזותי בטוח לבחירה הזאת." });
       return;
     }
+    reservation = await reserveWorksheetQuota(req, res, user.id, child.id);
+    if (!reservation) return;
     const worksheet: SafeVisualWorksheet = {
       templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
       activityType: template.activityType,
@@ -316,11 +429,15 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
 
     // The email variant intentionally receives no child or goal data. Curated
     // profession-specific instructions are static module data, never profile text.
+    const interestLabel = parsed.data.themeInterest
+      ? professionModule.interestThemes[parsed.data.themeInterest]?.label
+      : undefined;
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
       templateTitle: professionModule.templateTitles?.[parsed.data.templateId],
       skill: professionModule.templateSkills?.[parsed.data.templateId],
       instructions: professionModule.templateInstructions?.[parsed.data.templateId],
+      interestLabel,
       visualSpec,
     });
     const templateTitle = professionModule.templateTitles?.[parsed.data.templateId] || template.title;
@@ -338,7 +455,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
         to: [user.email],
         subject: `דף עבודה להדפסה · STEPUP — ${templateTitle}`,
         text: `שלום,\n\nמצורף דף העבודה ״${templateTitle}״ בפורמט Word.\nהקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.\n\nבברכה,\nצוות STEPUP`,
-        html: emailHtml(templateTitle),
+        html: emailHtml(templateTitle, interestLabel),
         attachments: [{
           filename,
           content: docx.toString("base64"),
@@ -348,6 +465,8 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     });
 
     if (!response.ok) {
+      await releaseWorksheetQuota(req, user.id, child.id, reservation);
+      reservation = null;
       req.log?.warn(
         { providerStatus: response.status },
         "Standalone visual worksheet email was rejected by provider",
@@ -357,7 +476,9 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     }
 
     res.status(200).json({ success: true });
+    reservation = null;
   } catch {
+    await releaseWorksheetQuota(req, userId, parsed.data.childId, reservation);
     req.log?.error(
       { code: "worksheet_email_delivery_failed" },
       "Standalone visual worksheet email failed",
