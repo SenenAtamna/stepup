@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { once } from "node:events";
 import { JSDOM } from "jsdom";
 import { createStepUpServer } from "../server.mjs";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@workspace/stepup-catalog/free-limits";
+
+test("loading fallback uses the current StepUp app logo", async () => {
+  const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  assert.match(indexHtml, /class="stepup-fallback-mark"[\s\S]*?src="\/favicon\.png\?v=stepup-heart-v2"/);
+  assert.doesNotMatch(indexHtml, /class="stepup-fallback-mark"[^>]*>♥/);
+});
 
 // Run after the production build so these assertions exercise actual served SSG,
 // not a second hand-written rendering of the public copy.

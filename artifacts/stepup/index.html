@@ -96,15 +96,11 @@
         font-size: 18px;
       }
       .stepup-fallback-mark {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
+        display: block;
         width: 28px;
         height: 28px;
         border-radius: 9px;
-        color: white;
-        background: #0f172a;
-        font-size: 14px;
+        object-fit: cover;
       }
       .stepup-fallback-status {
         display: inline-flex;
@@ -200,7 +196,15 @@
       <main id="crawler-fallback" lang="he" dir="rtl" aria-busy="true">
         <div class="stepup-fallback-nav">
           <div class="stepup-fallback-brand">
-            <span class="stepup-fallback-mark" aria-hidden="true">♥</span>
+            <img
+              class="stepup-fallback-mark"
+              src="/favicon.png?v=stepup-heart-v2"
+              alt=""
+              aria-hidden="true"
+              width="28"
+              height="28"
+              decoding="async"
+            />
             <span>StepUp</span>
           </div>
           <div class="stepup-fallback-status" role="status">
