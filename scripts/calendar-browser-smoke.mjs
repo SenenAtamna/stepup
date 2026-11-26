@@ -9,6 +9,10 @@ const dbKey = "__stepupCalendarSmokeDb";
 const userId = "calendar-smoke-therapist";
 const childId = "calendar-smoke-child";
 const occurrenceId = "calendar-smoke-occurrence";
+const organizationId = "66666666-6666-4666-8666-666666666666";
+const organizationChildId = "77777777-7777-4777-8777-777777777777";
+const privateEventId = "88888888-8888-4888-8888-888888888888";
+const organizationEventId = "99999999-9999-4999-8999-999999999999";
 
 function createPort() {
   return new Promise((resolve, reject) => {
@@ -222,6 +226,10 @@ function fixtureBootstrap() {
     userId,
     childId,
     occurrenceId,
+    organizationId,
+    organizationChildId,
+    privateEventId,
+    organizationEventId,
     dbKey,
   };
   return `(() => {
@@ -234,6 +242,21 @@ function fixtureBootstrap() {
     ].join("-");
     const pastDate = new Date();
     pastDate.setDate(pastDate.getDate() - 3);
+    const privateMeetingDate = new Date(pastDate);
+    privateMeetingDate.setHours(11, 0, 0, 0);
+    const organizationMeetingDate = new Date(pastDate);
+    organizationMeetingDate.setHours(12, 0, 0, 0);
+    const eventMetadata = (eventChildId, childType, eventOrganizationId) =>
+      "__STEPUP_CALENDAR_EVENT_V1__:" + JSON.stringify({
+        durationMinutes: 45,
+        eventMode: "meeting",
+        eventCategory: "family",
+        childId: eventChildId,
+        childType,
+        organizationId: eventOrganizationId,
+        participants: [],
+        note: "",
+      });
     const profile = {
       id: seed.userId,
       full_name: "מטפלת בדיקת יומן",
@@ -241,8 +264,8 @@ function fixtureBootstrap() {
       subscription_status: "active",
       payment_exempt: false,
       is_admin: false,
-      organization_id: null,
-      organization_role: null,
+      organization_id: seed.organizationId,
+      organization_role: "therapist",
     };
     const child = {
       id: seed.childId,
@@ -286,9 +309,48 @@ function fixtureBootstrap() {
       localStorage.setItem(seed.dbKey, JSON.stringify({
         profile,
         child,
+        organizationChild: {
+          id: seed.organizationChildId,
+          name: "ילד ארגוני לבדיקת יומן",
+          age: 6,
+          created_at: new Date().toISOString(),
+        },
         occurrenceDate: dateKey(pastDate),
+        calendarEvents: [
+          {
+            id: seed.privateEventId,
+            therapist_id: seed.userId,
+            title: "פגישת בדיקה פרטית",
+            type: "family",
+            date: privateMeetingDate.toISOString(),
+            description: eventMetadata(seed.childId, "private", null),
+          },
+          {
+            id: seed.organizationEventId,
+            therapist_id: seed.userId,
+            title: "פגישת בדיקה ארגונית",
+            type: "family",
+            date: organizationMeetingDate.toISOString(),
+            description: eventMetadata(
+              seed.organizationChildId,
+              "organization",
+              seed.organizationId,
+            ),
+          },
+        ],
+        organizationLinkedCalendarEventIds: [seed.organizationEventId],
         occurrences: [],
-        sessions: [],
+        sessions: [{
+          id: "calendar-smoke-linked-private-session",
+          child_id: seed.childId,
+          therapist_id: seed.userId,
+          date: privateMeetingDate.toISOString(),
+          observations: "תיעוד בדיקה",
+          is_locked: false,
+          calendar_event_id: seed.privateEventId,
+          calendar_occurrence_id: null,
+          children: { name: child.name },
+        }],
         attendanceWrites: 0,
         sessionInsertCount: 0,
         sessionUpdateCount: 0,
@@ -304,6 +366,15 @@ function fixtureBootstrap() {
     window.fetch = async (input, init = {}) => {
       const request = input instanceof Request ? input : null;
       const url = new URL(typeof input === "string" ? input : input.url, location.href);
+      if (url.pathname === "/api/school-clinic/calendar-children") {
+        window.__calendarSmokeRequests.push({ method: "GET", path: url.pathname });
+        const db = JSON.parse(localStorage.getItem(seed.dbKey));
+        return jsonResponse({
+          organization: { id: seed.organizationId, name: "מסגרת בדיקה" },
+          children: [db.organizationChild],
+          linkedCalendarEventIds: db.organizationLinkedCalendarEventIds,
+        });
+      }
       if (url.hostname !== "calendar-smoke.supabase.co") {
         return globalThis.__calendarSmokeOriginalFetch(input, init);
       }
@@ -327,7 +398,13 @@ function fixtureBootstrap() {
         return jsonResponse({ disable_signup: true, external: {} });
       }
       if (url.pathname === "/rest/v1/profiles") return singleOrList([db.profile]);
-      if (url.pathname === "/rest/v1/organization_memberships") return jsonResponse([]);
+      if (url.pathname === "/rest/v1/organization_memberships") {
+        return jsonResponse([{
+          organization_id: seed.organizationId,
+          organization_role: "therapist",
+          status: "approved",
+        }]);
+      }
       if (url.pathname === "/rest/v1/children") {
         if (method === "GET") {
           const rows = eqValue("id") && eqValue("id") !== seed.childId ? [] : [db.child];
@@ -335,7 +412,7 @@ function fixtureBootstrap() {
         }
         return jsonResponse([], 200);
       }
-      if (url.pathname === "/rest/v1/calendar_events") return jsonResponse([]);
+      if (url.pathname === "/rest/v1/calendar_events") return jsonResponse(db.calendarEvents);
       if (url.pathname === "/rest/v1/calendar_treatment_occurrences") {
         if (method === "GET") {
           const rows = db.occurrences.filter((row) =>
@@ -458,6 +535,77 @@ async function run() {
       browser.client,
       'document.body.innerText.includes("יומן פגישות") && document.body.innerText.includes("ילד בדיקת יומן")',
       "authenticated calendar fixture",
+    );
+    await browser.client.send("Network.enable");
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]')) &&
+        Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]'))`,
+      "private and organization meeting links",
+    );
+    const requestsBeforeReconnect = await browser.client.evaluate(`JSON.stringify(
+      window.__calendarSmokeRequests.reduce((counts, request) => {
+        counts[request.path] = (counts[request.path] || 0) + 1;
+        return counts;
+      }, {}),
+    )`);
+    await browser.client.send("Network.emulateNetworkConditions", {
+      offline: true,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+      connectionType: "none",
+    });
+    await waitForExpression(browser.client, "navigator.onLine === false", "browser offline state");
+    await browser.client.evaluate(`(() => {
+      const db = JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)}));
+      db.sessions = db.sessions.map((session) => ({ ...session, calendar_event_id: null }));
+      db.organizationLinkedCalendarEventIds = [];
+      localStorage.setItem(${JSON.stringify(dbKey)}, JSON.stringify(db));
+    })()`);
+    await browser.client.send("Network.emulateNetworkConditions", {
+      offline: false,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+      connectionType: "wifi",
+    });
+    await waitForExpression(browser.client, "navigator.onLine === true", "browser online state");
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="button-calendar-record-session-${privateEventId}"]')) &&
+        Boolean(document.querySelector('[data-testid="button-calendar-record-session-${organizationEventId}"]'))`,
+      "both meeting-link sources after reconnect",
+    );
+    const requestsAfterReconnect = await browser.client.evaluate(`JSON.stringify(
+      window.__calendarSmokeRequests.reduce((counts, request) => {
+        counts[request.path] = (counts[request.path] || 0) + 1;
+        return counts;
+      }, {}),
+    )`);
+    const beforeCounts = JSON.parse(requestsBeforeReconnect);
+    const afterCounts = JSON.parse(requestsAfterReconnect);
+    assert(
+      (afterCounts["/rest/v1/sessions"] || 0) > (beforeCounts["/rest/v1/sessions"] || 0),
+      "Private session links were not fetched again after the browser reconnected",
+    );
+    assert(
+      (afterCounts["/api/school-clinic/calendar-children"] || 0) >
+        (beforeCounts["/api/school-clinic/calendar-children"] || 0),
+      "Organization meeting links were not fetched again after the browser reconnected",
+    );
+    await browser.client.evaluate(`(() => {
+      const db = JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)}));
+      db.calendarEvents = [];
+      db.organizationLinkedCalendarEventIds = [];
+      db.sessions = [];
+      localStorage.setItem(${JSON.stringify(dbKey)}, JSON.stringify(db));
+    })()`);
+    await browser.client.send("Page.navigate", { url: `http://127.0.0.1:${port}/calendar` });
+    await waitForExpression(
+      browser.client,
+      'document.body.innerText.includes("יומן פגישות") && document.body.innerText.includes("ילד בדיקת יומן")',
+      "reset calendar fixture after network test",
     );
     assert(
       await browser.client.evaluate('document.body.innerText.includes("טרם תועד")'),
@@ -660,7 +808,7 @@ async function run() {
     );
     assert(mobileLayout.actionVisible, "Save action is not visible in the mobile editor");
 
-    console.log("[calendar-browser-smoke] PASS fixture authentication, past occurrence, attendance, profession-aware note create/edit, reload persistence, single linked card, and mobile layout");
+    console.log("[calendar-browser-smoke] PASS real browser offline/online recovery for private and organization meeting links; fixture authentication, attendance, session create/edit, reload persistence, and mobile layout");
   } finally {
     await browser?.close();
     await stopProcessGroup(server);
