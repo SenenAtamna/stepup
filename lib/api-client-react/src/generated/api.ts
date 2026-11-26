@@ -68,6 +68,8 @@ import type {
   OrganizationReportGenerateInput,
   OrganizationReportResponse,
   OrganizationReportsResponse,
+  SessionPreparationDocxEmailResponse,
+  SessionPreparationDocxRedeemInput,
   SessionPreparationTemplateFallbackInput,
   SessionPreparationTemplateFallbackResponse,
   StandaloneVisualWorksheetDocxInput,
@@ -3165,7 +3167,7 @@ export const getCreateSessionPreparationTemplateFallbackUrl = () => {
 }
 
 /**
- * Requires an accessible child, an active approved goal, and a template whose age range includes the child's age. The therapist reviews and adapts the result.
+ * Requires an accessible child with a complete profile and a profession/age-matched template. An active approved goal is selected when available; otherwise the template provides one provisional work focus for therapist review.
  * @summary Save a selected age-matched StepUp worksheet template as a session preparation
  */
 export const createSessionPreparationTemplateFallback = async (sessionPreparationTemplateFallbackInput: SessionPreparationTemplateFallbackInput, options?: Parameters<typeof customFetch>[1]): Promise<SessionPreparationTemplateFallbackResponse> => {
@@ -3243,6 +3245,245 @@ export const useCreateSessionPreparationTemplateFallback = <TError = ErrorType<v
         TContext
       > => {
       return useMutation(getCreateSessionPreparationTemplateFallbackMutationOptions(options));
+    }
+
+export const getDownloadSessionPreparationDocxUrl = (id: string,) => {
+
+
+
+
+  return `/api/session-preparations/${id}/docx`
+}
+
+/**
+ * Generates an A4 RTL DOCX from one active approved goal or one profession-library work focus. A compatible reviewed visual template is included when available; otherwise the guide is instructions-only. The existing five-per-child daily worksheet quota is shared with standalone downloads and email sends.
+ * @summary Download a preparation guide and compatible visual worksheet as Word
+ */
+export const downloadSessionPreparationDocx = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadSessionPreparationDocxUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadSessionPreparationDocxMutationKey = () => ['downloadSessionPreparationDocx'] as const;
+
+export const getDownloadSessionPreparationDocxMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadSessionPreparationDocx>>, TError,DownloadSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof downloadSessionPreparationDocx>>, TError,DownloadSessionPreparationDocxMutationVariables, TContext> => {
+
+const mutationKey = getDownloadSessionPreparationDocxMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof downloadSessionPreparationDocx>>, DownloadSessionPreparationDocxMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  downloadSessionPreparationDocx(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DownloadSessionPreparationDocxMutationResult = NonNullable<Awaited<ReturnType<typeof downloadSessionPreparationDocx>>>
+
+    export type DownloadSessionPreparationDocxMutationError = ErrorType<void>
+    export type DownloadSessionPreparationDocxMutationVariables = {id: string}
+
+    /**
+ * @summary Download a preparation guide and compatible visual worksheet as Word
+ */
+export const useDownloadSessionPreparationDocx = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadSessionPreparationDocx>>, TError,DownloadSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof downloadSessionPreparationDocx>>,
+        TError,
+        DownloadSessionPreparationDocxMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDownloadSessionPreparationDocxMutationOptions(options));
+    }
+
+export const getEmailSessionPreparationDocxUrl = (id: string,) => {
+
+
+
+
+  return `/api/session-preparations/${id}/docx/email`
+}
+
+/**
+ * Sends only a generic one-time authenticated download link to the signed-in therapist's verified email. No child name, goal, clinical notes, or file attachment is sent by email. The daily worksheet quota is shared with downloads.
+ * @summary Email a secure link to the combined preparation DOCX
+ */
+export const emailSessionPreparationDocx = async (id: string, options?: Parameters<typeof customFetch>[1]): Promise<SessionPreparationDocxEmailResponse> => {
+
+  return customFetch<SessionPreparationDocxEmailResponse>(getEmailSessionPreparationDocxUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getEmailSessionPreparationDocxMutationKey = () => ['emailSessionPreparationDocx'] as const;
+
+export const getEmailSessionPreparationDocxMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof emailSessionPreparationDocx>>, TError,EmailSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof emailSessionPreparationDocx>>, TError,EmailSessionPreparationDocxMutationVariables, TContext> => {
+
+const mutationKey = getEmailSessionPreparationDocxMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof emailSessionPreparationDocx>>, EmailSessionPreparationDocxMutationVariables> = (props) => {
+          const {id} = props ?? {};
+
+          return  emailSessionPreparationDocx(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type EmailSessionPreparationDocxMutationResult = NonNullable<Awaited<ReturnType<typeof emailSessionPreparationDocx>>>
+
+    export type EmailSessionPreparationDocxMutationError = ErrorType<void>
+    export type EmailSessionPreparationDocxMutationVariables = {id: string}
+
+    /**
+ * @summary Email a secure link to the combined preparation DOCX
+ */
+export const useEmailSessionPreparationDocx = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof emailSessionPreparationDocx>>, TError,EmailSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof emailSessionPreparationDocx>>,
+        TError,
+        EmailSessionPreparationDocxMutationVariables,
+        TContext
+      > => {
+      return useMutation(getEmailSessionPreparationDocxMutationOptions(options));
+    }
+
+export const getRedeemSessionPreparationDocxUrl = () => {
+
+
+
+
+  return `/api/session-preparation-docx/redeem`
+}
+
+/**
+ * Requires the therapist's authenticated account and a valid unexpired link token. The DOCX is generated at redemption; file bytes are not stored.
+ * @summary Redeem a one-time authenticated preparation DOCX link
+ */
+export const redeemSessionPreparationDocx = async (sessionPreparationDocxRedeemInput: SessionPreparationDocxRedeemInput, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<Blob>(getRedeemSessionPreparationDocxUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(sessionPreparationDocxRedeemInput)
+  }
+);}
+
+
+
+
+
+export const getRedeemSessionPreparationDocxMutationKey = () => ['redeemSessionPreparationDocx'] as const;
+
+export const getRedeemSessionPreparationDocxMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof redeemSessionPreparationDocx>>, TError,RedeemSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof redeemSessionPreparationDocx>>, TError,RedeemSessionPreparationDocxMutationVariables, TContext> => {
+
+const mutationKey = getRedeemSessionPreparationDocxMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof redeemSessionPreparationDocx>>, RedeemSessionPreparationDocxMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  redeemSessionPreparationDocx(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RedeemSessionPreparationDocxMutationResult = NonNullable<Awaited<ReturnType<typeof redeemSessionPreparationDocx>>>
+    export type RedeemSessionPreparationDocxMutationBody = BodyType<SessionPreparationDocxRedeemInput>
+    export type RedeemSessionPreparationDocxMutationError = ErrorType<void>
+    export type RedeemSessionPreparationDocxMutationVariables = {data: BodyType<SessionPreparationDocxRedeemInput>}
+
+    /**
+ * @summary Redeem a one-time authenticated preparation DOCX link
+ */
+export const useRedeemSessionPreparationDocx = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof redeemSessionPreparationDocx>>, TError,RedeemSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof redeemSessionPreparationDocx>>,
+        TError,
+        RedeemSessionPreparationDocxMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRedeemSessionPreparationDocxMutationOptions(options));
     }
 
 export const getDownloadStandaloneVisualWorksheetDocxUrl = () => {

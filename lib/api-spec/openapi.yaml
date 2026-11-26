@@ -936,7 +936,7 @@ paths:
         "401": { description: Missing or invalid session }
         "403": { description: Subscription or access is not permitted }
         "404": { description: Preparation is unavailable to this therapist }
-        "422": { description: Complete profile, valid focus, or profession-compatible content is unavailable }
+        "422": { description: "Complete profile, valid focus, or profession-compatible content is unavailable" }
         "429": { description: Daily worksheet limit for this child has been reached }
         "503": { description: Worksheet quota or preparation lookup is unavailable }
   /session-preparations/{id}/docx/email:

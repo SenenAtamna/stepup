@@ -2,11 +2,28 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import PreparationWorkspace from "@/components/PreparationWorkspace";
+import PreparationWorkspaceComponent from "@/components/PreparationWorkspace";
+
+function PreparationWorkspace(props: any) {
+  const child = Object.assign({
+    age: 5,
+    sensoryStatus: "נבדק",
+    motorGrossStatus: "נבדק",
+    motorFineStatus: "נבדק",
+  }, props.child);
+  return (
+    <PreparationWorkspaceComponent
+      {...props}
+      child={child}
+    />
+  );
+}
 
 const mocks = vi.hoisted(() => ({
   update: vi.fn(async (_id: string, _patch: unknown) => undefined),
   generate: vi.fn(async (_input: unknown): Promise<{ data: any; error: any }> => ({ data: {}, error: null })),
+  downloadDocx: vi.fn(async (_id: string) => undefined),
+  emailDocx: vi.fn(async (_id: string) => undefined),
   createTemplateFallback: vi.fn(async (_input: unknown) => ({
     id: "prep-fallback",
     generation_metadata: { fallback_source: "stepup_visual_worksheet_library" },
@@ -35,6 +52,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/session-preparations", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/session-preparations")>()),
   generateSessionPreparation: mocks.generate,
+  downloadSessionPreparationDocx: mocks.downloadDocx,
+  emailSessionPreparationDocx: mocks.emailDocx,
 }));
 
 vi.mock("@/hooks/use-session-preparations", () => ({
@@ -56,6 +75,8 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.generate.mockResolvedValue({ data: {}, error: null });
+  mocks.downloadDocx.mockResolvedValue(undefined);
+  mocks.emailDocx.mockResolvedValue(undefined);
   mocks.preparationLoadError = false;
   mocks.preparation = {
     id: "prep-1",
@@ -76,6 +97,55 @@ beforeEach(() => {
 });
 
 describe("worksheet selection and editing", () => {
+  it("downloads the combined Word guide and reports secure email delivery", async () => {
+    render(<PreparationWorkspace child={{ id: "child-1", name: "Synthetic child", schedule: null } as any} />);
+
+    fireEvent.click(screen.getByTestId("button-download-preparation-docx"));
+    await waitFor(() => expect(mocks.downloadDocx).toHaveBeenCalledWith("prep-1"));
+    expect(screen.getByTestId("preparation-docx-status").textContent).toContain("מוכן להורדה");
+
+    fireEvent.click(screen.getByTestId("button-email-preparation-docx"));
+    await waitFor(() => expect(mocks.emailDocx).toHaveBeenCalledWith("prep-1"));
+    expect(screen.getByTestId("preparation-docx-status").textContent).toContain("קישור מאובטח");
+  });
+
+  it("requires a complete profile before preparation documents can be created", () => {
+    const onCompleteProfile = vi.fn();
+    render(<PreparationWorkspace
+      child={{
+        id: "child-incomplete",
+        name: "Synthetic child",
+        age: null,
+        sensoryStatus: "",
+        motorGrossStatus: "",
+        motorFineStatus: "",
+        socialStatus: "",
+        cognitiveStatus: "",
+        adlStatus: "",
+        schedule: null,
+      } as any}
+      onCompleteProfile={onCompleteProfile}
+    />);
+
+    expect(screen.getByTestId("preparation-profile-required").textContent).toContain("פרופיל מלא");
+    expect((screen.getByRole("button", { name: /צור \/ רענן הכנה/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByTestId("button-download-preparation-docx") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "השלמת פרופיל" }));
+    expect(onCompleteProfile).toHaveBeenCalledOnce();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.downloadDocx).not.toHaveBeenCalled();
+  });
+
+  it("shows a clear document-generation error", async () => {
+    mocks.downloadDocx.mockRejectedValueOnce(new Error("המכסה היומית נוצלה"));
+    render(<PreparationWorkspace child={{ id: "child-1", name: "Synthetic child", schedule: null } as any} />);
+
+    fireEvent.click(screen.getByTestId("button-download-preparation-docx"));
+    await waitFor(() =>
+      expect(screen.getByTestId("preparation-docx-status").textContent).toContain("המכסה היומית נוצלה"),
+    );
+  });
+
   it("labels AI and StepUp-template history while preserving revision and automatic labels", () => {
     const basePreparation = {
       ...mocks.preparation,
@@ -173,6 +243,7 @@ describe("worksheet selection and editing", () => {
       }],
     } as any} />);
 
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
     fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
     fireEvent.click(screen.getByTestId("chip-preparation-support-full_support"));
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
@@ -208,12 +279,12 @@ describe("worksheet selection and editing", () => {
     );
 
     expect((screen.getByTestId("select-preparation-target-goal") as HTMLSelectElement).value)
-      .toBe("iep-goal-1");
+      .toBe("");
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "iep-goal-1" } });
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
 
     await waitFor(() => expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
       targetGoalId: "iep-goal-1",
-      noGoalSelected: false,
     })));
   });
 
@@ -243,7 +314,6 @@ describe("worksheet selection and editing", () => {
 
     await waitFor(() => expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
       targetGoalId: undefined,
-      noGoalSelected: true,
     })));
   });
 
@@ -288,6 +358,7 @@ describe("worksheet selection and editing", () => {
     } as any} />);
 
     expect(screen.getByTestId("chip-preparation-theme-none").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
     const dateInput = document.querySelector<HTMLInputElement>('input[type="date"]');
     expect(dateInput?.value).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
@@ -371,6 +442,7 @@ describe("worksheet selection and editing", () => {
       />,
     );
 
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
     expect(panel.textContent).toContain("לא נמצאה פעילות מאושרת למקצוע ולגיל שבתיק");
@@ -442,6 +514,7 @@ describe("worksheet selection and editing", () => {
       }],
     } as any} profession="ריפוי בעיסוק" />);
 
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "visual-goal" } });
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
 
@@ -469,6 +542,7 @@ describe("worksheet selection and editing", () => {
       }],
     } as any} profession="ריפוי בעיסוק" />);
 
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "communication-goal" } });
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
 
@@ -537,7 +611,7 @@ describe("worksheet selection and editing", () => {
     />);
     const goalSelect = screen.getByTestId("select-preparation-target-goal") as HTMLSelectElement;
     expect(goalSelect.value).toBe("");
-    expect(screen.getByText(/אפשר ליצור הכנה מקצועית גם ללא קישור למטרה/)).toBeTruthy();
+    expect(screen.getByText(/המערכת תבחר מטרה פעילה אחת לפי ההתקדמות/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     await waitFor(() => expect(mocks.generate).toHaveBeenCalledOnce());
@@ -545,7 +619,6 @@ describe("worksheet selection and editing", () => {
       childId: "private-child",
       targetGoalId: undefined,
       therapistInstruction: "",
-      noGoalSelected: true,
     }));
   });
 
@@ -670,6 +743,7 @@ describe("worksheet selection and editing", () => {
       }],
     } as any} profession="ריפוי בעיסוק" />);
 
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const fallbackButton = await screen.findByTestId("button-use-fallback-template-coloring-garden");
     expect(screen.getByTestId("preparation-recovery-panel").textContent).toContain(
@@ -733,6 +807,7 @@ describe("worksheet selection and editing", () => {
       }],
     } as any} profession="ריפוי בעיסוק" />);
 
+    fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
 

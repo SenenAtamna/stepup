@@ -124,6 +124,51 @@ export async function createSessionPreparationTemplateFallback(
   return json.preparation as unknown as SessionPreparation;
 }
 
+async function authenticatedDocxRequest(url: string): Promise<{ blob: Blob; fileName: string }> {
+  const token = await getAccessToken();
+  if (!token) throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
+  const response = await fetch(`${import.meta.env.BASE_URL}api${url}`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    let message = "";
+    try {
+      const json = await response.json();
+      message = typeof json?.error === "string" ? json.error : "";
+    } catch {
+      // Use a clear fallback for non-JSON proxy errors.
+    }
+    throw new Error(message || "לא ניתן להפיק כרגע את קובץ ההכנה");
+  }
+  const fileName =
+    response.headers.get("content-disposition")?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1] ||
+    "STEPUP-session-preparation.docx";
+  return { blob: await response.blob(), fileName };
+}
+
+export async function downloadSessionPreparationDocx(preparationId: string): Promise<void> {
+  const { blob, fileName } = await authenticatedDocxRequest(
+    `/session-preparations/${encodeURIComponent(preparationId)}/docx`,
+  );
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function emailSessionPreparationDocx(preparationId: string): Promise<void> {
+  await request(`/session-preparations/${encodeURIComponent(preparationId)}/docx/email`, {
+    method: "POST",
+    body: "{}",
+  });
+}
+
 export async function generateSessionPreparation(input: {
   childId: string;
   sessionDate: string;
@@ -143,7 +188,6 @@ export async function generateSessionPreparation(input: {
     sessionDate: input.sessionDate,
     therapistInstruction: input.therapistInstruction || "",
     targetGoalId: input.targetGoalId,
-    noGoalSelected: input.noGoalSelected === true,
     quickThemeInterest: input.quickThemeInterest,
     difficultyScaffoldingLevel: input.difficultyScaffoldingLevel,
     automatic: input.automatic === true,

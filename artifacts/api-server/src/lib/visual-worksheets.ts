@@ -246,7 +246,7 @@ export function buildTemplatePreparationFallback(input: {
             origin: "approved_goal",
             id: goal.id,
             description: goal.description,
-            category: goal.category || null,
+            category: "category" in goal && typeof goal.category === "string" ? goal.category : null,
           }
         : {
             origin: "profession_library",

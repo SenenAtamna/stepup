@@ -316,6 +316,39 @@ export async function redeemOrganizationEcologicalDocumentDownload(token: string
   return { blob: await response.blob(), fileName };
 }
 
+export async function redeemSessionPreparationDocx(token: string): Promise<{
+  blob: Blob;
+  fileName: string;
+}> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
+  const response = await fetch(
+    `${import.meta.env.BASE_URL}api/session-preparation-docx/redeem`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ token }),
+    },
+  );
+  if (!response.ok) {
+    let message = "";
+    try {
+      const data = await response.json();
+      message = typeof data?.error === "string" ? data.error : "";
+    } catch {
+      // Use the generic secure-link error when a proxy returns non-JSON.
+    }
+    throw new Error(message || "לא ניתן לפתוח את מסמך ההכנה המאובטח");
+  }
+  const fileName =
+    response.headers.get("content-disposition")?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1] ||
+    "STEPUP-session-preparation.docx";
+  return { blob: await response.blob(), fileName };
+}
+
 async function fetchJson(
   url: string,
   init: RequestInit,

@@ -122,6 +122,18 @@ export interface StandaloneVisualWorksheetEmailResponse {
   success: boolean;
 }
 
+export interface SessionPreparationDocxRedeemInput {
+  /**
+     * @minLength 24
+     * @maxLength 160
+     */
+  token: string;
+}
+
+export interface SessionPreparationDocxEmailResponse {
+  success: boolean;
+}
+
 export type SessionPreparationTemplateFallbackInputTemplateId = typeof SessionPreparationTemplateFallbackInputTemplateId[keyof typeof SessionPreparationTemplateFallbackInputTemplateId];
 
 
@@ -177,8 +189,9 @@ export interface SessionPreparationTemplateFallbackInput {
   /**
      * @minLength 1
      * @maxLength 100
+     * @nullable
      */
-  targetGoalId: string;
+  targetGoalId?: string | null;
   themeInterest?: SessionPreparationTemplateFallbackInputThemeInterest;
   scaffoldingLevel: SessionPreparationTemplateFallbackInputScaffoldingLevel;
   /** @maxLength 1000 */

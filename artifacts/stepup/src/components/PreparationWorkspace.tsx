@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Calendar, Edit3, Eye, FileText, Loader2, Printer, Save, Search, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, Calendar, Edit3, Eye, FileDown, FileText, Loader2, Mail, Printer, Save, Search, Sparkles, Wand2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useSessionPreparations } from "@/hooks/use-session-preparations";
 import {
   generateSessionPreparation,
+  downloadSessionPreparationDocx,
+  emailSessionPreparationDocx,
   sessionPreparationSourceLabel,
   type SessionPreparation,
 } from "@/lib/session-preparations";
@@ -35,7 +37,7 @@ import {
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
-import type { WorksheetGoalContext } from "@/lib/worksheet-recommendation";
+import { isWorksheetProfileComplete, type WorksheetGoalContext } from "@/lib/worksheet-recommendation";
 
 const EMPTY_SESSIONS: readonly Session[] = [];
 
@@ -186,6 +188,7 @@ export default function PreparationWorkspace({
   }, [approvedGoals, child.yearlyGoals, profession]);
   const eligibleGoals = goalGroups.all;
   const worksheetAge = resolveChildWorksheetAge(child);
+  const profileComplete = isWorksheetProfileComplete(child);
   const preparationTemplates = useMemo(() => {
     const professionModule = getWorksheetProfessionModule(profession);
     const allowedTemplates = new Set(professionModule?.templateIds || []);
@@ -195,14 +198,12 @@ export default function PreparationWorkspace({
   }, [profession]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [targetGoalChildId, setTargetGoalChildId] = useState(child.id);
-  const [targetGoalId, setTargetGoalId] = useState(
-    () => eligibleGoals[0]?.id || "",
-  );
+  const [targetGoalId, setTargetGoalId] = useState("");
   const activeTargetGoalId =
     targetGoalChildId === child.id &&
     (targetGoalId === "" || eligibleGoals.some((goal) => goal.id === targetGoalId))
       ? targetGoalId
-      : eligibleGoals[0]?.id || "";
+      : "";
   const activeTargetGoal = eligibleGoals.find((goal) => goal.id === activeTargetGoalId);
   const [quickThemeInterest, setQuickThemeInterest] = useState<
     SessionPreparationTemplateFallbackInput["themeInterest"] | ""
@@ -217,6 +218,9 @@ export default function PreparationWorkspace({
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryErrorCode, setRecoveryErrorCode] = useState("");
   const [saving, setSaving] = useState(false);
+  const [docxDownloading, setDocxDownloading] = useState(false);
+  const [docxEmailSending, setDocxEmailSending] = useState(false);
+  const [docxStatus, setDocxStatus] = useState("");
   const attemptedAuto = useRef<string | null>(null);
   const [focus, setFocus] = useState("");
   const [structure, setStructure] = useState("");
@@ -238,18 +242,19 @@ export default function PreparationWorkspace({
   const [builderAge, setBuilderAge] = useState("5–8");
   const worksheetLibraryRef = useRef<HTMLDetailsElement>(null);
   const compatibleFallbackTemplates = useMemo(() => {
-    if (worksheetAge === null || !activeTargetGoal) return [];
+    if (worksheetAge === null) return [];
     return preparationTemplates.filter((template) => {
       const match = template.ageRange.match(/^(\d+)[–-](\d+)$/);
       return Boolean(
         match &&
           worksheetAge >= Number(match[1]) &&
           worksheetAge <= Number(match[2]) &&
-          isWorksheetTemplateCompatibleForProfession(
-            profession,
-            template.templateId,
-            activeTargetGoal,
-          ),
+          (!activeTargetGoal ||
+            isWorksheetTemplateCompatibleForProfession(
+              profession,
+              template.templateId,
+              activeTargetGoal,
+            )),
       );
     });
   }, [activeTargetGoal, preparationTemplates, profession, worksheetAge]);
@@ -265,11 +270,11 @@ export default function PreparationWorkspace({
   useEffect(() => {
     if (targetGoalChildId !== child.id) {
       setTargetGoalChildId(child.id);
-      setTargetGoalId(eligibleGoals[0]?.id || "");
+      setTargetGoalId("");
       return;
     }
     if (!eligibleGoals.some((goal) => goal.id === targetGoalId)) {
-      setTargetGoalId(eligibleGoals[0]?.id || "");
+      setTargetGoalId("");
     }
   }, [child.id, eligibleGoals, targetGoalChildId, targetGoalId]);
 
@@ -307,7 +312,18 @@ export default function PreparationWorkspace({
     null;
   const currentPrimaryActivity = current?.activities?.[0];
   const currentLinkedGoal = current?.goal_links?.[0];
-  const selectedWorksheetGoalId = activeTargetGoalId || currentLinkedGoal?.id || "";
+  const currentSingleGoalFocus =
+    current?.generation_metadata?.single_goal_focus &&
+    typeof current.generation_metadata.single_goal_focus === "object"
+      ? current.generation_metadata.single_goal_focus as { description?: unknown; origin?: unknown }
+      : null;
+  const currentProvisionalFocus =
+    currentSingleGoalFocus?.origin === "profession_library" &&
+    typeof currentSingleGoalFocus.description === "string"
+      ? currentSingleGoalFocus.description
+      : "";
+  const selectedWorksheetGoalId =
+    activeTargetGoalId || currentLinkedGoal?.id || eligibleGoals[0]?.id || "";
   const selectedWorksheetGoal = eligibleGoals.find((goal) => goal.id === selectedWorksheetGoalId);
   const selectedWorksheetGoalForDialog = approvedGoals
     ? approvedGoals.find((goal) => goal.id === selectedWorksheetGoalId)
@@ -355,7 +371,7 @@ export default function PreparationWorkspace({
 
   useEffect(() => {
     const attemptKey = next ? `${child.id}:${next.date}` : "";
-    if (isLoading || error || !next || !activeTargetGoalId || attemptedAuto.current === attemptKey) return;
+    if (isLoading || error || !next || !profileComplete || attemptedAuto.current === attemptKey) return;
     const hasPreparation = preparations.some(
       (item) => item.session_date === next.date && ["ready", "generating"].includes(item.status),
     );
@@ -369,7 +385,7 @@ export default function PreparationWorkspace({
       childId: child.id,
       sessionDate: next.date,
       profession: professionLabel(profession),
-      targetGoalId: activeTargetGoalId,
+      ...(activeTargetGoalId ? { targetGoalId: activeTargetGoalId } : {}),
       quickThemeInterest: quickThemeInterest || undefined,
       difficultyScaffoldingLevel,
       automatic: true,
@@ -397,10 +413,16 @@ export default function PreparationWorkspace({
     quickThemeInterest,
     refetch,
     activeTargetGoalId,
+    profileComplete,
   ]);
 
   const generate = async () => {
     if (!manualDate || generating) return;
+    if (!profileComplete) {
+      showError("כדי ליצור הכנה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.");
+      onCompleteProfile?.();
+      return;
+    }
     setRecoveryError("");
     setRecoveryErrorCode("");
     setGenerating(true);
@@ -411,7 +433,6 @@ export default function PreparationWorkspace({
         profession: professionLabel(profession),
         therapistInstruction: instruction,
         targetGoalId: activeTargetGoalId || undefined,
-        noGoalSelected: !activeTargetGoalId,
         quickThemeInterest: quickThemeInterest || undefined,
         difficultyScaffoldingLevel,
         automatic: false,
@@ -435,14 +456,14 @@ export default function PreparationWorkspace({
   const useTemplateFallback = async (
     templateId: SessionPreparationTemplateFallbackInput["templateId"],
   ) => {
-    if (!manualDate || !activeTargetGoalId || fallbackSaving) return;
+    if (!manualDate || !profileComplete || fallbackSaving) return;
     setFallbackSaving(true);
     try {
       const created = await saveTemplateFallback({
         childId: child.id,
         sessionDate: manualDate,
         templateId,
-        targetGoalId: activeTargetGoalId,
+        ...(activeTargetGoalId ? { targetGoalId: activeTargetGoalId } : {}),
         ...(quickThemeInterest ? { themeInterest: quickThemeInterest } : {}),
         scaffoldingLevel: difficultyScaffoldingLevel,
         therapistInstruction: instruction,
@@ -542,6 +563,45 @@ export default function PreparationWorkspace({
       navigate(`/child/${child.id}/preparation/${current!.id}/worksheet`);
     }
   };
+  const downloadPreparationDocx = async () => {
+    if (!current || docxDownloading || docxEmailSending) return;
+    if (!profileComplete) {
+      showError("כדי להפיק את המסמך יש להשלים את פרופיל הילד/ה.");
+      onCompleteProfile?.();
+      return;
+    }
+    setDocxDownloading(true);
+    setDocxStatus("");
+    try {
+      if (!(await save())) return;
+      await downloadSessionPreparationDocx(current.id);
+      setDocxStatus("קובץ ההכנה המשולב מוכן להורדה.");
+    } catch (error: any) {
+      setDocxStatus(error?.message || "לא ניתן להפיק את קובץ ההכנה כרגע.");
+    } finally {
+      setDocxDownloading(false);
+    }
+  };
+  const emailPreparationDocx = async () => {
+    if (!current || docxDownloading || docxEmailSending) return;
+    if (!profileComplete) {
+      showError("כדי לשלוח את המסמך יש להשלים את פרופיל הילד/ה.");
+      onCompleteProfile?.();
+      return;
+    }
+    setDocxEmailSending(true);
+    setDocxStatus("");
+    try {
+      if (!(await save())) return;
+      await emailSessionPreparationDocx(current.id);
+      setDocxStatus("קישור מאובטח להורדת קובץ ההכנה נשלח לכתובת המייל המאומתת בחשבון.");
+      showSuccess("קישור מאובטח נשלח למייל שלך");
+    } catch (error: any) {
+      setDocxStatus(error?.message || "שליחת הקישור נכשלה. אפשר לנסות שוב או להוריד את הקובץ.");
+    } finally {
+      setDocxEmailSending(false);
+    }
+  };
   const selectedGoalInvalid = recoveryErrorCode === "session_preparation_goal_invalid";
   const recoveryTitle =
     recoveryErrorCode === "session_preparation_provider_failure"
@@ -576,6 +636,16 @@ export default function PreparationWorkspace({
           <p className="text-[11px] text-slate-500">
             {next ? "הכנה תיווצר אוטומטית פעם אחת לכל תאריך. אפשר לבקש מיקוד אחר וליצור גרסה חדשה." : "אפשר ליצור הכנה גם לילד ללא לוח שבועי, בלי ליצור מפגש ביומן."}
           </p>
+          {!profileComplete && (
+            <div className="flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between" role="status" data-testid="preparation-profile-required">
+              <span>נדרש פרופיל מלא: גיל ולפחות 3 מתוך 6 תחומי תפקוד.</span>
+              {onCompleteProfile && (
+                <Button type="button" size="sm" variant="outline" onClick={onCompleteProfile}>
+                  השלמת פרופיל
+                </Button>
+              )}
+            </div>
+          )}
           <div className="space-y-3 rounded-xl border border-white/80 bg-white/80 p-3">
             <label className="block space-y-1 text-xs font-semibold text-slate-700">
               מטרה מאושרת למפגש
@@ -589,7 +659,7 @@ export default function PreparationWorkspace({
                 disabled={generating || autoGenerating}
                 className="h-11 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal disabled:bg-slate-50"
               >
-                <option value="">ללא קישור למטרה</option>
+                <option value="">בחירה אוטומטית לפי התקדמות</option>
                 {goalGroups.matching.length > 0 && (
                       <optgroup label={profession ? `מטרות מאושרות למקצוע ${professionLabel(profession)}` : "מטרות מאושרות עם שיוך מקצוע"}>
                         {goalGroups.matching.map((goal) => (
@@ -622,7 +692,7 @@ export default function PreparationWorkspace({
             )}
             {!activeTargetGoalId && (
               <p className="text-xs text-slate-600">
-                אפשר ליצור הכנה מקצועית גם ללא קישור למטרה. אם תבחרו מטרה, ההכנה תתמקד בה.
+                אם לא תיבחר מטרה, המערכת תבחר מטרה פעילה אחת לפי ההתקדמות האחרונה; אם אין תל״א פעילה, יוצע מיקוד מקצועי אחד לבדיקה.
               </p>
             )}
             <div>
@@ -690,7 +760,7 @@ export default function PreparationWorkspace({
               placeholder="מה השתנה או במה תרצו להתמקד במפגש?"
               className="bg-white"
             />
-            <Button onClick={generate} disabled={generating || !manualDate} className="w-full gap-2 md:w-auto">
+            <Button onClick={generate} disabled={generating || !manualDate || !profileComplete} className="w-full gap-2 md:w-auto">
               {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
               {generating ? "יוצר..." : "צור / רענן הכנה"}
             </Button>
@@ -734,7 +804,7 @@ export default function PreparationWorkspace({
             )}
             {selectedGoalInvalid ? null : !eligibleGoals.length ? (
               <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
-                אפשר לנסות שוב יצירה מקצועית גם ללא מטרה. יצירה ידנית מתוך תבנית דורשת מטרה מאושרת מתאימה.
+                אפשר לנסות שוב יצירה גם בלי לבחור מטרה; המערכת תבחר מיקוד מקצועי אחד. אפשר גם להשתמש בתבנית מתאימה לגיל ולמקצוע.
               </p>
             ) : compatibleFallbackTemplates.length ? (
               <div className="space-y-2">
@@ -752,7 +822,7 @@ export default function PreparationWorkspace({
                       key={template.templateId}
                       type="button"
                       variant="outline"
-                      disabled={fallbackSaving || generating || autoGenerating}
+                      disabled={fallbackSaving || generating || autoGenerating || !profileComplete}
                       data-testid={`button-use-fallback-template-${template.templateId}`}
                       className="h-auto min-h-11 justify-between whitespace-normal bg-white px-3 py-2 text-right"
                       onClick={() =>
@@ -775,10 +845,10 @@ export default function PreparationWorkspace({
               </div>
             ) : (
               <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
-                {!activeTargetGoal
-                  ? "יש לבחור מטרה מאושרת לפני שאפשר לבדוק התאמה לתבנית."
-                  : ageMatchedFallbackTemplateCount === 0
-                    ? "לא נמצאה כרגע תבנית מוכנה לגיל הרשום בתיק. אין בכך כדי לחסום יצירת הכנה חדשה."
+                {ageMatchedFallbackTemplateCount === 0
+                  ? "לא נמצאה כרגע תבנית מוכנה לגיל הרשום בתיק. אין בכך כדי לחסום יצירת הכנה חדשה."
+                  : !activeTargetGoal
+                    ? "לא נמצאה תבנית תואמת לגיל ולמקצוע. עדיין אפשר ליצור הכנה עם מיקוד מקצועי וללא דף עבודה."
                     : "לא נמצאה תבנית מוכנה שמותאמת אוטומטית למטרה. אפשר לנסות שוב את יצירת ההכנה או לבחור תבנית ולבדוק אותה ידנית."}
               </p>
             )}
@@ -815,11 +885,42 @@ export default function PreparationWorkspace({
                 <Button variant="outline" size="sm" className="min-w-0 flex-1 gap-1 sm:flex-none" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>
                   <FileText className="w-3.5 h-3.5" /> דף עבודה לילד
                 </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-w-0 flex-1 gap-1 sm:flex-none"
+                  onClick={downloadPreparationDocx}
+                  disabled={docxDownloading || docxEmailSending || saving || !profileComplete}
+                  data-testid="button-download-preparation-docx"
+                >
+                  {docxDownloading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileDown className="h-3.5 w-3.5" />}
+                  הכנה ודף עבודה (Word)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="min-w-0 flex-1 gap-1 sm:flex-none"
+                  onClick={emailPreparationDocx}
+                  disabled={docxDownloading || docxEmailSending || saving || !profileComplete}
+                  data-testid="button-email-preparation-docx"
+                >
+                  {docxEmailSending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Mail className="h-3.5 w-3.5" />}
+                  שליחה למייל שלי
+                </Button>
                 <Button size="sm" className="min-w-0 flex-1 gap-1 sm:flex-none" onClick={save} disabled={saving}>
                   {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />} שמור עריכה
                 </Button>
               </div>
             </div>
+            <p
+              className={`rounded-lg px-3 py-2 text-xs ${docxStatus.includes("נכשלה") || docxStatus.includes("לא ניתן") ? "bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-600"}`}
+              role="status"
+              aria-live="polite"
+              data-testid="preparation-docx-status"
+            >
+              {docxStatus || "אפשר להפיק מסמך Word ממוקד הכולל הנחיות ודף פעילות תואם, או הנחיות בלבד כשאין תבנית מתאימה."}
+            </p>
             <section
               className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-2"
               aria-label="הצעות מותאמות לילד ולמפגש"
@@ -832,7 +933,10 @@ export default function PreparationWorkspace({
                 </p>
                 <p className="break-words text-xs leading-5 text-slate-700">
                   <strong>מטרה מאושרת: </strong>
-                  {currentLinkedGoal?.description || "לא קושרה מטרה מאושרת להצעה זו"}
+                  {currentLinkedGoal?.description ||
+                    (currentProvisionalFocus
+                      ? `מיקוד מוצע — לא מטרה מאושרת בתל״א: ${currentProvisionalFocus}`
+                      : "לא קושרה מטרה מאושרת להצעה זו")}
                 </p>
                 <p className="text-xs leading-5 text-slate-700">
                   <strong>פעילות / דף: </strong>
@@ -1116,7 +1220,7 @@ export default function PreparationWorkspace({
             <div className="border-t pt-4">
               <h3 className="font-bold text-sm mb-2">מטרות מקושרות</h3>
               <div className="flex flex-wrap gap-2">
-                {(current.goal_links || []).length ? current.goal_links.map((goal) => (
+                {(current.goal_links || []).length ? current.goal_links.slice(0, 1).map((goal) => (
                   <span key={goal.id || goal.description} className="text-xs rounded-full bg-emerald-50 text-emerald-700 px-3 py-1">{goal.description}</span>
                 )) : <span className="text-xs text-slate-400">לא קושרו מטרות מאושרות להכנה זו.</span>}
               </div>

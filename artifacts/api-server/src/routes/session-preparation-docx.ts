@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { RedeemSessionPreparationDocxBody } from "@workspace/api-zod";
-import { z } from "zod";
 import {
   buildWorksheetImageSpec,
   getWorksheetGoalTemplateIds,
@@ -38,6 +37,7 @@ const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_KEY = "session_preparation_docx_delivery";
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function callerClient(authHeader: string) {
   const url = process.env.VITE_SUPABASE_URL ?? "";
@@ -317,7 +317,7 @@ async function buildPreparationDocx(
   const template = selectedVisual
     ? VISUAL_WORKSHEET_CATALOG[selectedVisual.templateId]
     : null;
-  const worksheet = selectedVisual && template
+  const worksheet = selectedVisual && template && visualSpec
     ? {
         worksheet: selectedVisual,
         templateTitle: professionModule.templateTitles?.[selectedVisual.templateId] || template.title,
@@ -365,8 +365,8 @@ function sendDocx(res: Response, docx: Buffer) {
 }
 
 router.post("/session-preparations/:id/docx", async (req, res): Promise<void> => {
-  const params = z.string().uuid().safeParse(req.params.id);
-  if (!params.success) {
+  const id = req.params.id;
+  if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
     res.status(400).json({ error: "מזהה ההכנה אינו תקין" });
     return;
   }
@@ -379,7 +379,7 @@ router.post("/session-preparations/:id/docx", async (req, res): Promise<void> =>
     const auth = await authenticate(authHeader, res);
     if (!auth) return;
     userId = auth.user.id;
-    const { data: preparation, error } = await getPreparation(auth.supabase, userId, params.data);
+    const { data: preparation, error } = await getPreparation(auth.supabase, userId, id);
     if (error) {
       req.log?.warn({ code: "session_preparation_docx_lookup_failed" }, "Preparation document lookup failed");
       res.status(503).json({ error: "לא ניתן לטעון כרגע את ההכנה. אפשר לנסות שוב." });
@@ -405,8 +405,8 @@ router.post("/session-preparations/:id/docx", async (req, res): Promise<void> =>
 });
 
 router.post("/session-preparations/:id/docx/email", async (req, res): Promise<void> => {
-  const params = z.string().uuid().safeParse(req.params.id);
-  if (!params.success) {
+  const id = req.params.id;
+  if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
     res.status(400).json({ error: "מזהה ההכנה אינו תקין" });
     return;
   }
@@ -431,7 +431,7 @@ router.post("/session-preparations/:id/docx/email", async (req, res): Promise<vo
       res.status(503).json({ error: "שליחת מייל אינה זמינה כרגע. אפשר להוריד את קובץ ה-Word." });
       return;
     }
-    const lookup = await getPreparation(supabase, userId, params.data);
+    const lookup = await getPreparation(supabase, userId, id);
     if (lookup.error) {
       res.status(503).json({ error: "לא ניתן לטעון כרגע את ההכנה. אפשר לנסות שוב." });
       return;

@@ -8,6 +8,7 @@ import { checkSubscriptionAccess } from "../lib/subscription";
 import {
   buildTemplatePreparationFallback,
   normalizeWorksheetInput,
+  VISUAL_WORKSHEET_CATALOG,
 } from "../lib/visual-worksheets";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";

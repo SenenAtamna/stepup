@@ -161,6 +161,7 @@ function AppRoutes() {
                 <Route path="/document-download" element={<DocumentDownload />} />
                 <Route path="/organization-document-download" element={<DocumentDownload organization />} />
                 <Route path="/organization-ecological-download" element={<DocumentDownload ecological />} />
+                <Route path="/session-preparation-docx-download" element={<DocumentDownload preparation />} />
                 <Route path="/child-share" element={<ChildShare />} />
                 <Route path="/report-share" element={<ReportShare />} />
                 <Route path="/pricing" element={<PricingPage />} />

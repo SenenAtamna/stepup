@@ -11,27 +11,40 @@ import {
   ecologicalDocumentDownloadReturnPath,
   ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY,
   organizationDocumentDownloadReturnPath,
+  SESSION_PREPARATION_DOCX_TOKEN_KEY,
+  sessionPreparationDocxDownloadReturnPath,
 } from "@/lib/document-delivery";
 import {
   redeemDocumentDownload,
   redeemOrganizationDocumentDownload,
   redeemOrganizationEcologicalDocumentDownload,
+  redeemSessionPreparationDocx,
 } from "@/lib/smartContent";
 
-type DocumentDownloadProps = { organization?: boolean; ecological?: boolean };
+type DocumentDownloadProps = { organization?: boolean; ecological?: boolean; preparation?: boolean };
 
-const DocumentDownload = ({ organization = false, ecological = false }: DocumentDownloadProps) => {
+const DocumentDownload = ({ organization = false, ecological = false, preparation = false }: DocumentDownloadProps) => {
   const { session, loading } = useAuth();
   const navigate = useNavigate();
-  const tokenStorageKey = ecological
+  const tokenStorageKey = preparation
+    ? SESSION_PREPARATION_DOCX_TOKEN_KEY
+    : ecological
     ? ECOLOGICAL_DOCUMENT_DOWNLOAD_TOKEN_KEY
     : organization ? ORGANIZATION_DOCUMENT_DOWNLOAD_TOKEN_KEY : DOCUMENT_DOWNLOAD_TOKEN_KEY;
-  const returnPath = ecological
+  const returnPath = preparation
+    ? sessionPreparationDocxDownloadReturnPath()
+    : ecological
     ? ecologicalDocumentDownloadReturnPath()
     : organization ? organizationDocumentDownloadReturnPath() : documentDownloadReturnPath();
-  const documentLabel = ecological ? "התל״א האקולוגית" : organization ? "הדוח הארגוני" : "המסמך";
-  const missingLinkTitle = ecological ? "לא נמצא קישור לתל״א האקולוגית" : organization ? "לא נמצא קישור לדוח הארגוני" : "לא נמצא קישור למסמך";
-  const preparingTarget = ecological ? "לתל״א האקולוגית" : organization ? "לדוח הארגוני" : "למסמך";
+  const documentLabel = preparation
+    ? "הכנת המפגש"
+    : ecological ? "התל״א האקולוגית" : organization ? "הדוח הארגוני" : "המסמך";
+  const missingLinkTitle = preparation
+    ? "לא נמצא קישור להכנת המפגש"
+    : ecological ? "לא נמצא קישור לתל״א האקולוגית" : organization ? "לא נמצא קישור לדוח הארגוני" : "לא נמצא קישור למסמך";
+  const preparingTarget = preparation
+    ? "להכנת המפגש"
+    : ecological ? "לתל״א האקולוגית" : organization ? "לדוח הארגוני" : "למסמך";
   const [token, setToken] = useState<string | null>(null);
   const [tokenReady, setTokenReady] = useState(false);
   const [error, setError] = useState("");
@@ -83,7 +96,9 @@ const DocumentDownload = ({ organization = false, ecological = false }: Document
     setPreviewWarning("");
     setDocumentBlob(null);
     try {
-      const result = ecological
+      const result = preparation
+        ? await redeemSessionPreparationDocx(token)
+        : ecological
         ? await redeemOrganizationEcologicalDocumentDownload(token)
         : await (organization
           ? redeemOrganizationDocumentDownload(token)
@@ -133,7 +148,7 @@ const DocumentDownload = ({ organization = false, ecological = false }: Document
     if (session && token) void redeem();
     // redeem is intentionally triggered when auth/token availability changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, token, organization, tokenStorageKey]);
+  }, [session, token, organization, ecological, preparation, tokenStorageKey]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
   if (!tokenReady) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;

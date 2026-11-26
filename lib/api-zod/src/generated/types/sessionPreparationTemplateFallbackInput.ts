@@ -17,8 +17,9 @@ export interface SessionPreparationTemplateFallbackInput {
   /**
      * @minLength 1
      * @maxLength 100
+     * @nullable
      */
-  targetGoalId: string;
+  targetGoalId?: string | null;
   themeInterest?: SessionPreparationTemplateFallbackInputThemeInterest;
   scaffoldingLevel: SessionPreparationTemplateFallbackInputScaffoldingLevel;
   /** @maxLength 1000 */

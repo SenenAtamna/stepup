@@ -13,24 +13,36 @@ export function chooseSessionPreparationGoal(
   recentSessions: readonly { observations?: unknown }[],
 ): SessionPreparationGoal | null {
   if (!goals.length) return null;
-  const workedGoalIds = new Set<string>();
-  for (const session of recentSessions.slice(0, 8)) {
+  const workedAt = new Map<string, number>();
+  for (const [sessionIndex, session] of recentSessions.slice(0, 8).entries()) {
     const observations =
       typeof session.observations === "string" ? session.observations : "";
     const match = observations.match(/\*\*מטרות שנעבדו:\*\*\s*([^\n]+)/);
     if (!match) continue;
     for (const id of match[1].split(";").map((value) => value.trim()).filter(Boolean)) {
-      workedGoalIds.add(id);
+      if (!workedAt.has(id)) workedAt.set(id, sessionIndex);
     }
   }
 
-  // Prefer a goal not recorded in the recent history; otherwise revisit the
-  // least-recently worked goal. Keep the approved-goal order as a stable tie-break.
+  // Prefer a goal not recorded in recent history; otherwise revisit the goal
+  // furthest back in the current therapist's recent session sequence.
   return goals
-    .map((goal, index) => ({ goal, index, worked: workedGoalIds.has(goal.id) }))
+    .map((goal, index) => ({
+      goal,
+      index,
+      lastWorkedAt: workedAt.get(goal.id),
+    }))
     .sort((left, right) => {
-      if (left.worked !== right.worked) return left.worked ? 1 : -1;
-      return left.worked ? right.index - left.index : left.index - right.index;
+      if (left.lastWorkedAt === undefined && right.lastWorkedAt !== undefined) return -1;
+      if (right.lastWorkedAt === undefined && left.lastWorkedAt !== undefined) return 1;
+      if (
+        left.lastWorkedAt !== undefined &&
+        right.lastWorkedAt !== undefined &&
+        left.lastWorkedAt !== right.lastWorkedAt
+      ) {
+        return right.lastWorkedAt - left.lastWorkedAt;
+      }
+      return left.index - right.index;
     })[0]?.goal ?? null;
 }
 

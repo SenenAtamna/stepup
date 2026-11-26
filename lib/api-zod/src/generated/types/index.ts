@@ -111,6 +111,8 @@ export * from './organizationReportGenerateInputType';
 export * from './organizationReportResponse';
 export * from './organizationReportsResponse';
 export * from './organizationReportType';
+export * from './sessionPreparationDocxEmailResponse';
+export * from './sessionPreparationDocxRedeemInput';
 export * from './sessionPreparationTemplateFallbackInput';
 export * from './sessionPreparationTemplateFallbackInputScaffoldingLevel';
 export * from './sessionPreparationTemplateFallbackInputTemplateId';

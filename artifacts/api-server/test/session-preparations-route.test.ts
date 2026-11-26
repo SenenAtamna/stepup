@@ -5,11 +5,18 @@ import { CreateSessionPreparationTemplateFallbackBody } from "@workspace/api-zod
 import { SQL_SETUP_SCRIPT } from "../../stepup/src/utils/sql-templates";
 import { publicPreparation } from "../src/routes/session-preparations";
 import { buildTemplatePreparationFallback } from "../src/lib/visual-worksheets";
+import { assertIsolatedTestProject } from "../../../scripts/sync-test-supabase-schema.mjs";
 
-const SUPABASE_URL = process.env.VITE_SUPABASE_URL ?? "";
-const ANON_KEY = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-const hasEnv = Boolean(SUPABASE_URL && ANON_KEY && SERVICE_KEY);
+const SUPABASE_URL = process.env.SUPABASE_TEST_URL ?? "";
+const ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY ?? "";
+const SERVICE_KEY = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
+const APPLICATION_URL =
+  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const TEST_PROJECT_REF = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
+const hasEnv = Boolean(
+  SUPABASE_URL && ANON_KEY && SERVICE_KEY && APPLICATION_URL && TEST_PROJECT_REF,
+);
+if (hasEnv) assertIsolatedTestProject(SUPABASE_URL, APPLICATION_URL, TEST_PROJECT_REF);
 const skipAuthBanWrites = process.env.SKIP_AUTH_BAN_INTEGRATION === "1";
 const RUN_TAG = `preparation_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
 
@@ -280,6 +287,9 @@ describeIf("session preparation history (live integration)", () => {
       name: `ילד הכנות ${RUN_TAG}`,
       gender: "זכר",
       age: 8,
+      sensory_status: "תקין",
+      motor_gross_status: "תקין",
+      motor_fine_status: "נדרש תרגול",
       background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
       yearly_goals: [{
         id: "goal-1",
@@ -292,6 +302,9 @@ describeIf("session preparation history (live integration)", () => {
       name: `ילד לא קשור ${RUN_TAG}`,
       gender: "נקבה",
       age: 7,
+      sensory_status: "תקין",
+      motor_gross_status: "תקין",
+      motor_fine_status: "נדרש תרגול",
       background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
     })).id;
 

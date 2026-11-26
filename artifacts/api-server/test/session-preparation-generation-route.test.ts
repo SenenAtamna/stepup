@@ -10,6 +10,9 @@ const fixtures = vi.hoisted(() => ({
     name: "Synthetic child",
     gender: "זכר",
     age: 8,
+    sensory_status: "תקין",
+    motor_gross_status: "תקין",
+    motor_fine_status: "נדרש תרגול",
     motor_fine_notes: "קושי באחיזת מספריים",
     yearly_goals: [{
       id: "goal-1",
@@ -136,6 +139,9 @@ describe("session preparation generation route", () => {
       name: "Synthetic child",
       gender: "זכר",
       age: 8,
+      sensory_status: "תקין",
+      motor_gross_status: "תקין",
+      motor_fine_status: "נדרש תרגול",
       motor_fine_notes: "קושי באחיזת מספריים",
       yearly_goals: [{
         id: "goal-1",
@@ -206,6 +212,59 @@ describe("session preparation generation route", () => {
         difficulty_scaffolding_level: null,
       },
     });
+  });
+
+  it("automatically chooses one least-recently-worked approved goal for this therapist", async () => {
+    fixtures.child.yearly_goals = [
+      {
+        id: "goal-1",
+        description: "ישפר אחיזת מספריים",
+        category: "מוטוריקה עדינה",
+        status: "in_progress",
+      },
+      {
+        id: "goal-2",
+        description: "יתכנן מסלול חזותי",
+        category: "תכנון חזותי",
+        status: "in_progress",
+      },
+    ];
+    fixtures.sessions = [{
+      id: "recent-session",
+      child_id: "child-1",
+      therapist_id: "therapist-1",
+      date: "2026-11-25",
+      observations: "**מטרות שנעבדו:** goal-1",
+    }];
+    const goalTwoProfile = { ...fixtures.child, yearly_goals: [fixtures.child.yearly_goals[1]] };
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      goalTwoProfile as any,
+      "occupational_therapy",
+      [],
+      fixtures.child.yearly_goals[1],
+    );
+    fixtures.aiContent = JSON.stringify({
+      activities: [{ name: knowledge.domains[0].activities[0].name }],
+    });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-26",
+        therapistInstruction: "",
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.data.goal_links).toEqual([
+      { id: "goal-2", description: "יתכנן מסלול חזותי" },
+    ]);
+    expect(result.payload.data.activities).toHaveLength(1);
+    expect(fixtures.insertedRows[0].generation_metadata.selected_goal_id).toBe("goal-2");
   });
 
   it("uses active private IEP goals when they are not copied into the child profile", async () => {
@@ -341,6 +400,9 @@ describe("session preparation generation route", () => {
       gender: "לא צוין",
       age: null,
       date_of_birth: "2023-11-26",
+      sensory_status: "תקין",
+      motor_gross_status: "תקין",
+      motor_fine_status: "נדרש תרגול",
       yearly_goals: [],
       schedule: null,
     };
@@ -474,6 +536,9 @@ describe("session preparation generation route", () => {
       name: "דניאל",
       gender: "זכר",
       age: 8,
+      sensory_status: "תקין",
+      motor_gross_status: "תקין",
+      motor_fine_status: "נדרש תרגול",
       yearly_goals: [goal],
       schedule: null,
     };

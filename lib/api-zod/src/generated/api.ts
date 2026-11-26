@@ -994,7 +994,7 @@ export const GetOrganizationIepDraftJobResponse = zod.object({
 
 
 /**
- * Requires an accessible child, an active approved goal, and a template whose age range includes the child's age. The therapist reviews and adapts the result.
+ * Requires an accessible child with a complete profile and a profession/age-matched template. An active approved goal is selected when available; otherwise the template provides one provisional work focus for therapist review.
  * @summary Save a selected age-matched StepUp worksheet template as a session preparation
  */
 
@@ -1008,7 +1008,7 @@ export const CreateSessionPreparationTemplateFallbackBody = zod.object({
   "childId": zod.string().min(1),
   "sessionDate": zod.coerce.date(),
   "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board', 'kt-transition-board', 'kt-activity-steps', 'kt-choice-board', 'kt-turn-taking', 'kt-personal-routine']),
-  "targetGoalId": zod.string().min(1).max(createSessionPreparationTemplateFallbackBodyTargetGoalIdMax),
+  "targetGoalId": zod.string().min(1).max(createSessionPreparationTemplateFallbackBodyTargetGoalIdMax).nullish(),
   "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional(),
   "scaffoldingLevel": zod.enum(['full_support', 'partial_support', 'mostly_independent']),
   "therapistInstruction": zod.string().max(createSessionPreparationTemplateFallbackBodyTherapistInstructionMax).optional()
@@ -1036,6 +1036,46 @@ export const CreateSessionPreparationTemplateFallbackResponse = zod.object({
   "updated_at": zod.coerce.date()
 })
 })
+
+
+/**
+ * Generates an A4 RTL DOCX from one active approved goal or one profession-library work focus. A compatible reviewed visual template is included when available; otherwise the guide is instructions-only. The existing five-per-child daily worksheet quota is shared with standalone downloads and email sends.
+ * @summary Download a preparation guide and compatible visual worksheet as Word
+ */
+export const DownloadSessionPreparationDocxParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const DownloadSessionPreparationDocxResponse = zod.unknown()
+
+
+/**
+ * Sends only a generic one-time authenticated download link to the signed-in therapist's verified email. No child name, goal, clinical notes, or file attachment is sent by email. The daily worksheet quota is shared with downloads.
+ * @summary Email a secure link to the combined preparation DOCX
+ */
+export const EmailSessionPreparationDocxParams = zod.object({
+  "id": zod.uuid()
+})
+
+export const EmailSessionPreparationDocxResponse = zod.object({
+  "success": zod.boolean()
+})
+
+
+/**
+ * Requires the therapist's authenticated account and a valid unexpired link token. The DOCX is generated at redemption; file bytes are not stored.
+ * @summary Redeem a one-time authenticated preparation DOCX link
+ */
+export const redeemSessionPreparationDocxBodyTokenMin = 24;
+export const redeemSessionPreparationDocxBodyTokenMax = 160;
+
+
+
+export const RedeemSessionPreparationDocxBody = zod.object({
+  "token": zod.string().min(redeemSessionPreparationDocxBodyTokenMin).max(redeemSessionPreparationDocxBodyTokenMax)
+})
+
+export const RedeemSessionPreparationDocxResponse = zod.unknown()
 
 
 /**
