@@ -7,8 +7,11 @@
  */
 import type { StandaloneVisualWorksheetEmailInputDifficulty } from './standaloneVisualWorksheetEmailInputDifficulty';
 import type { StandaloneVisualWorksheetEmailInputTemplateId } from './standaloneVisualWorksheetEmailInputTemplateId';
+import type { StandaloneVisualWorksheetEmailInputThemeInterest } from './standaloneVisualWorksheetEmailInputThemeInterest';
 
 export interface StandaloneVisualWorksheetEmailInput {
+  childId: string;
   templateId: StandaloneVisualWorksheetEmailInputTemplateId;
   difficulty: StandaloneVisualWorksheetEmailInputDifficulty;
+  themeInterest?: StandaloneVisualWorksheetEmailInputThemeInterest;
 }

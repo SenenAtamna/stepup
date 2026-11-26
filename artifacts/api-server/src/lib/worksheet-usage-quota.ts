@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
 
 export const WORKSHEET_DAILY_LIMIT = 5;
 export const WORKSHEET_USAGE_TASK_TYPE = "visual_worksheet";
@@ -11,15 +12,15 @@ export interface WorksheetQuotaReservation {
 
 export interface WorksheetQuotaStore {
   countSince(input: {
-    therapistId: string;
     childId: string;
     since: string;
   }): Promise<number>;
   reserve(input: {
+    reservationId: string;
     therapistId: string;
     childId: string;
     createdAt: string;
-  }): Promise<string>;
+  }): Promise<void>;
   release(input: {
     therapistId: string;
     childId: string;
@@ -109,29 +110,49 @@ export function createWorksheetQuotaService(
   return {
     async reserve(therapistId: string, childId: string): Promise<WorksheetQuotaReservation> {
       const currentTime = now();
-      const lockKey = `${therapistId}:${childId}:${startOfWorksheetQuotaDay(currentTime).toISOString()}`;
+      const lockKey = `${childId}:${startOfWorksheetQuotaDay(currentTime).toISOString()}`;
       return withChildLock(lockKey, async () => {
+        let reservationId: string | null = null;
         try {
           const used = await store.countSince({
-            therapistId,
             childId,
             since: startOfWorksheetQuotaDay(currentTime).toISOString(),
           });
           if (used >= WORKSHEET_DAILY_LIMIT) {
             throw new WorksheetQuotaExceededError(used);
           }
-          const id = await store.reserve({
+          reservationId = randomUUID();
+          await store.reserve({
+            reservationId,
             therapistId,
             childId,
             createdAt: currentTime.toISOString(),
           });
+          // Recount after reserving so concurrent API instances cannot each
+          // claim the last slot based on the same earlier count.
+          const confirmedUsed = await store.countSince({
+            childId,
+            since: startOfWorksheetQuotaDay(currentTime).toISOString(),
+          });
+          if (confirmedUsed > WORKSHEET_DAILY_LIMIT) {
+            await store.release({ therapistId, childId, reservationId });
+            throw new WorksheetQuotaExceededError(confirmedUsed - 1);
+          }
           return {
-            id,
-            used: used + 1,
-            remaining: Math.max(0, WORKSHEET_DAILY_LIMIT - used - 1),
+            id: reservationId,
+            used: confirmedUsed,
+            remaining: Math.max(0, WORKSHEET_DAILY_LIMIT - confirmedUsed),
           };
         } catch (error) {
           if (error instanceof WorksheetQuotaExceededError) throw error;
+          if (reservationId) {
+            try {
+              await store.release({ therapistId, childId, reservationId });
+            } catch {
+              // Fail closed. A reservation that could not be reconciled still
+              // counts toward the limit and cannot grant an extra worksheet.
+            }
+          }
           throw new WorksheetQuotaUnavailableError();
         }
       });
@@ -161,21 +182,21 @@ function createUsageStore(): WorksheetQuotaStore {
   });
 
   return {
-    async countSince({ therapistId, childId, since }) {
+    async countSince({ childId, since }) {
       const { count, error } = await supabase
         .from("ai_usage_events")
         .select("id", { count: "exact", head: true })
-        .eq("therapist_id", therapistId)
         .eq("child_id", childId)
         .eq("task_type", WORKSHEET_USAGE_TASK_TYPE)
         .gte("created_at", since);
       if (error) throw error;
       return count ?? 0;
     },
-    async reserve({ therapistId, childId, createdAt }) {
-      const { data, error } = await supabase
+    async reserve({ reservationId, therapistId, childId, createdAt }) {
+      const { error } = await supabase
         .from("ai_usage_events")
         .insert({
+          id: reservationId,
           therapist_id: therapistId,
           child_id: childId,
           task_type: WORKSHEET_USAGE_TASK_TYPE,
@@ -187,10 +208,7 @@ function createUsageStore(): WorksheetQuotaStore {
           estimated_cost_usd: 0,
           created_at: createdAt,
         })
-        .select("id")
-        .single();
-      if (error || !data?.id) throw error ?? new Error("worksheet usage event was not created");
-      return data.id as string;
+      if (error) throw error;
     },
     async release({ therapistId, childId, reservationId }) {
       const { error } = await supabase

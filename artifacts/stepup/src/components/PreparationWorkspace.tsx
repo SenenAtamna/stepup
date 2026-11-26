@@ -14,6 +14,7 @@ import {
 import type { SessionPreparationTemplateFallbackInput } from "@workspace/api-client-react";
 import { nextScheduledSession, localDateInput } from "@/lib/therapist-work";
 import type { Child } from "@/lib/models";
+import type { Session } from "@/lib/models";
 import { showError, showSuccess } from "@/utils/toast";
 import {
   isWorksheetTemplateCompatibleWithGoal,
@@ -33,9 +34,13 @@ import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
+const EMPTY_SESSIONS: readonly Session[] = [];
+
 interface PreparationWorkspaceProps {
   child: Child;
   profession?: string;
+  sessions?: readonly Session[];
+  onCompleteProfile?: () => void;
 }
 
 const dateLabel = (date: string) =>
@@ -103,7 +108,12 @@ function templateFitsAge(age: number, ageRange: string) {
   return Boolean(range && age >= Number(range[1]) && age <= Number(range[2]));
 }
 
-export default function PreparationWorkspace({ child, profession }: PreparationWorkspaceProps) {
+export default function PreparationWorkspace({
+  child,
+  profession,
+  sessions = EMPTY_SESSIONS,
+  onCompleteProfile,
+}: PreparationWorkspaceProps) {
   const navigate = useNavigate();
   const {
     preparations,
@@ -1117,6 +1127,8 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
           profession={profession}
           initialGoalId={selectedWorksheetGoalId}
           interestTopic={quickThemeInterest || undefined}
+          sessions={sessions}
+          onCompleteProfile={onCompleteProfile}
         />
       </CardContent>
     </Card>

@@ -156,6 +156,11 @@ const TEMPLATE_SKILLS: Record<string, readonly WorksheetGoalSkill[]> = {
   "slp-listening-sequence": ["visual_sequencing", "visual_planning"],
   "slp-dialogue-turns": ["visual_matching", "visual_attention"],
   "slp-aac-choice-board": ["visual_matching", "visual_categorization"],
+  "kt-transition-board": ["visual_sequencing"],
+  "kt-activity-steps": ["visual_sequencing", "visual_planning"],
+  "kt-choice-board": ["visual_matching"],
+  "kt-turn-taking": ["visual_sequencing"],
+  "kt-personal-routine": ["visual_sequencing", "visual_planning"],
 };
 
 export function getWorksheetTemplateSkills(

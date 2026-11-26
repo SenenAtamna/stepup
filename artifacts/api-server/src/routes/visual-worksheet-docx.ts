@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient } from "@supabase/supabase-js";
 import {
   DownloadStandaloneVisualWorksheetDocxBody,
@@ -18,15 +18,14 @@ import {
 import {
   buildWorksheetImageSpec,
   getWorksheetProfessionModule,
-  isWorksheetTemplateCompatibleForProfession,
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import {
   WORKSHEET_DAILY_LIMIT,
   WorksheetQuotaExceededError,
-  WorksheetQuotaReservation,
   WorksheetQuotaUnavailableError,
   worksheetQuota,
+  type WorksheetQuotaReservation,
 } from "../lib/worksheet-usage-quota";
 
 const router: IRouter = Router();
@@ -41,28 +40,6 @@ function callerClient(authHeader: string) {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-}
-
-function activeGoalForChild(yearlyGoals: unknown, goalId: string) {
-  if (!Array.isArray(yearlyGoals)) return null;
-  for (let index = 0; index < yearlyGoals.length; index += 1) {
-    const rawGoal = yearlyGoals[index];
-    const goal = rawGoal && typeof rawGoal === "object" && !Array.isArray(rawGoal)
-      ? rawGoal as Record<string, unknown>
-      : {};
-    const id = typeof goal.id === "string" && goal.id.trim()
-      ? goal.id.trim()
-      : `legacy-goal-${index}`;
-    if (id !== goalId || goal.status === "achieved") continue;
-    const description = typeof rawGoal === "string"
-      ? rawGoal.trim()
-      : typeof goal.description === "string"
-        ? goal.description.trim()
-        : "";
-    const category = typeof goal.category === "string" ? goal.category : undefined;
-    return description ? { description, category } : null;
-  }
-  return null;
 }
 
 function templateMatchesAge(templateId: string, age: number): boolean {
@@ -105,16 +82,19 @@ const PROFILE_STATUS_FIELDS = [
 ] as const;
 
 function hasCompleteWorksheetProfile(child: Record<string, unknown>): boolean {
-  const age = Number(child.age);
+  const hasAge =
+    typeof child.age === "number" ||
+    (typeof child.age === "string" && child.age.trim().length > 0);
+  const ageIsValid = hasAge && Number.isFinite(Number(child.age));
   const filledAreas = PROFILE_STATUS_FIELDS.filter((field) =>
     typeof child[field] === "string" && Boolean((child[field] as string).trim()),
   ).length;
-  return Number.isFinite(age) && filledAreas >= 3;
+  return ageIsValid && filledAreas >= 3;
 }
 
 async function reserveWorksheetQuota(
-  req: Parameters<Parameters<typeof router.post>[1]>[0],
-  res: Parameters<Parameters<typeof router.post>[1]>[1],
+  req: Request,
+  res: Response,
   therapistId: string,
   childId: string,
 ): Promise<WorksheetQuotaReservation | null> {
@@ -137,7 +117,7 @@ async function reserveWorksheetQuota(
 }
 
 async function releaseWorksheetQuota(
-  req: Parameters<Parameters<typeof router.post>[1]>[0],
+  req: Request,
   therapistId: string,
   childId: string,
   reservation: WorksheetQuotaReservation | null,
@@ -154,6 +134,16 @@ async function releaseWorksheetQuota(
 }
 
 router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
+  const allowedInputKeys = new Set(["childId", "templateId", "difficulty", "goalId", "themeInterest"]);
+  if (
+    !req.body ||
+    typeof req.body !== "object" ||
+    Array.isArray(req.body) ||
+    Object.keys(req.body).some((key) => !allowedInputKeys.has(key))
+  ) {
+    res.status(400).json({ error: "יש לבחור תיק, תבנית, רמת קושי ואפשרות תחום עניין בלבד" });
+    return;
+  }
   const parsed = DownloadStandaloneVisualWorksheetDocxBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "בחירת דף העבודה אינה תקינה" });
@@ -190,7 +180,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     // child's name or profile/clinical narrative for artwork generation.
     const { data: child, error: childError } = await supabase
       .from("children")
-      .select("id, age, yearly_goals, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
+      .select("id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
       .eq("id", parsed.data.childId)
       .maybeSingle();
     if (childError) {
@@ -236,26 +226,6 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       return;
     }
 
-    let selectedGoal: ReturnType<typeof activeGoalForChild> = null;
-    if (parsed.data.goalId) {
-      selectedGoal = activeGoalForChild(child.yearly_goals, parsed.data.goalId);
-      if (!selectedGoal) {
-        res.status(422).json({ error: "המטרה אינה פעילה או שאינה משויכת לתיק הזה" });
-        return;
-      }
-      if (!isWorksheetTemplateCompatibleForProfession(
-        professionKey,
-        parsed.data.templateId,
-        selectedGoal,
-      )) {
-        res.status(422).json({ error: "התבנית אינה מותאמת למטרה שנבחרה. אפשר להסיר את קישור המטרה או לבחור תבנית תואמת." });
-        return;
-      }
-    }
-
-    reservation = await reserveWorksheetQuota(req, res, user.id, child.id);
-    if (!reservation) return;
-
     const worksheet: SafeVisualWorksheet = {
       templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
       activityType: template.activityType,
@@ -276,6 +246,8 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       res.status(422).json({ error: "לא ניתן לבנות מפרט חזותי בטוח לבחירה הזאת." });
       return;
     }
+    reservation = await reserveWorksheetQuota(req, res, user.id, child.id);
+    if (!reservation) return;
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
       templateTitle: professionModule.templateTitles?.[parsed.data.templateId],

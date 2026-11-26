@@ -62,8 +62,6 @@ export interface StandaloneVisualWorksheetDocxInput {
      */
   goalId?: string | null;
   themeInterest?: StandaloneVisualWorksheetDocxInputThemeInterest;
-  /** @maxLength 500 */
-  instructions?: string;
 }
 
 export type StandaloneVisualWorksheetEmailInputTemplateId = typeof StandaloneVisualWorksheetEmailInputTemplateId[keyof typeof StandaloneVisualWorksheetEmailInputTemplateId];
@@ -101,9 +99,23 @@ export const StandaloneVisualWorksheetEmailInputDifficulty = {
   challenge: 'challenge',
 } as const;
 
+export type StandaloneVisualWorksheetEmailInputThemeInterest = typeof StandaloneVisualWorksheetEmailInputThemeInterest[keyof typeof StandaloneVisualWorksheetEmailInputThemeInterest];
+
+
+export const StandaloneVisualWorksheetEmailInputThemeInterest = {
+  vehicles: 'vehicles',
+  dinosaurs: 'dinosaurs',
+  animals: 'animals',
+  nature: 'nature',
+  music: 'music',
+  building: 'building',
+} as const;
+
 export interface StandaloneVisualWorksheetEmailInput {
+  childId: string;
   templateId: StandaloneVisualWorksheetEmailInputTemplateId;
   difficulty: StandaloneVisualWorksheetEmailInputDifficulty;
+  themeInterest?: StandaloneVisualWorksheetEmailInputThemeInterest;
 }
 
 export interface StandaloneVisualWorksheetEmailResponse {

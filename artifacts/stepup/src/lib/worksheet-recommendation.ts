@@ -20,6 +20,22 @@ export interface WorksheetRecommendation {
   interestId?: WorksheetInterestId;
 }
 
+export function isWorksheetProfileComplete(child: Child): boolean {
+  const hasAge = typeof child.age === "number" && Number.isFinite(child.age);
+  const statusFields = [
+    child.sensoryStatus,
+    child.motorGrossStatus,
+    child.motorFineStatus,
+    child.socialStatus,
+    child.cognitiveStatus,
+    child.adlStatus,
+  ];
+  return (
+    hasAge &&
+    statusFields.filter((value) => typeof value === "string" && value.trim().length > 0).length >= 3
+  );
+}
+
 const PROFILE_SKILL_SIGNALS: Array<{
   skills: WorksheetGoalSkill[];
   pattern: RegExp;

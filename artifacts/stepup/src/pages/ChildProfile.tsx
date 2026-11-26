@@ -158,6 +158,10 @@ const ChildProfile = () => {
     ),
     [agreedGoals, sessions, user?.id],
   );
+  const sessionsForWorksheet = React.useMemo(
+    () => user?.id ? sessions.filter((session) => session.therapist_id === user.id) : [],
+    [sessions, user?.id],
+  );
 
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
@@ -650,7 +654,12 @@ const ChildProfile = () => {
                 )}
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
-                <VisualWorksheetDocxDialog child={child} profession={therapist?.profession} />
+                <VisualWorksheetDocxDialog
+                  child={child}
+                  profession={therapist?.profession}
+                  sessions={sessionsForWorksheet}
+                  onCompleteProfile={() => launchWizard("profile")}
+                />
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <InitialObservationDialog
@@ -944,7 +953,12 @@ const ChildProfile = () => {
               )}
             </div>
             <div>
-              <PreparationWorkspace child={child} profession={therapist?.profession} />
+              <PreparationWorkspace
+                child={child}
+                profession={therapist?.profession}
+                sessions={sessionsForWorksheet}
+                onCompleteProfile={() => launchWizard("profile")}
+              />
             </div>
             <section className="space-y-3 md:space-y-4">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">

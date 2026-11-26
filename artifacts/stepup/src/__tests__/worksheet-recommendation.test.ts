@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import type { Child, Session } from "@/lib/models";
+import {
+  isWorksheetProfileComplete,
+  recommendWorksheetFromProfile,
+} from "@/lib/worksheet-recommendation";
+import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
+
+function child(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "synthetic-child-id",
+    name: "Synthetic Child Name",
+    age: 5,
+    sensoryStatus: "תקין",
+    motorGrossStatus: "תקין",
+    motorFineStatus: "נדרש תרגול",
+    socialStatus: "",
+    cognitiveStatus: "",
+    adlStatus: "",
+    yearlyGoals: [],
+    ...overrides,
+  } as unknown as Child;
+}
+
+describe("profile-driven worksheet recommendation", () => {
+  it("requires age and three functional status fields, not a goal or a session", () => {
+    expect(isWorksheetProfileComplete(child({ yearlyGoals: [], motorFineNotes: "" }))).toBe(true);
+    expect(isWorksheetProfileComplete(child({ age: null }))).toBe(false);
+    expect(isWorksheetProfileComplete(child({
+      sensoryStatus: "",
+      motorGrossStatus: "",
+      motorFineStatus: "",
+    }))).toBe(false);
+  });
+
+  it("uses profile cues to choose a fitting activity without requiring a linked goal", () => {
+    const result = recommendWorksheetFromProfile({
+      child: child({
+        yearlyGoals: [],
+        cognitiveNotes: "מסלול ומעקב חזותי",
+      }),
+      profession: "occupational_therapy",
+      sessions: [],
+    });
+    expect(result?.templateId).toBe("maze-garden");
+  });
+
+  it("uses session and goal-progress context only when available", () => {
+    const childWithGoal = child({
+      yearlyGoals: [{
+        id: "synthetic-goal-id",
+        description: "מיון והתאמת צורות",
+        category: "הבחנה חזותית",
+        status: "in_progress",
+      }],
+      cognitiveNotes: "",
+      motorFineNotes: "",
+    });
+    const recentSession = {
+      id: "synthetic-session-id",
+      date: "2026-11-25",
+      therapist_id: "current-therapist",
+      observations: { workedGoalIds: ["synthetic-goal-id"], note: "תרגול מיון צורות" },
+    } as unknown as Session;
+    const result = recommendWorksheetFromProfile({
+      child: childWithGoal,
+      profession: "occupational_therapy",
+      sessions: [recentSession],
+      now: new Date("2026-11-26T12:00:00.000Z"),
+    });
+    expect(result?.templateId).toBeTruthy();
+    expect(getWorksheetProfessionModule("occupational_therapy")?.templateIds)
+      .toContain(result?.templateId);
+    expect(JSON.stringify(result)).not.toContain("Synthetic Child Name");
+    expect(JSON.stringify(result)).not.toContain("מיון והתאמת צורות");
+  });
+
+  it.each([
+    "occupational_therapy",
+    "speech_language_pathology",
+    "physical_therapy",
+    "emotional_therapy",
+    "behavior_analysis",
+    "special_education",
+    "kindergarten_teacher",
+  ])("keeps recommendations inside the %s template set", (profession) => {
+    const result = recommendWorksheetFromProfile({
+      child: child({ yearlyGoals: [] }),
+      profession,
+      sessions: [],
+    });
+    expect(result).not.toBeNull();
+    expect(getWorksheetProfessionModule(profession)?.templateIds).toContain(result?.templateId);
+  });
+});

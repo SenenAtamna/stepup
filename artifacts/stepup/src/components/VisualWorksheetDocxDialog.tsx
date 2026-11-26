@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Download, FileDown, Loader2, Mail } from "lucide-react";
-import type { Child } from "@/lib/models";
+import type { Child, Session } from "@/lib/models";
 import {
   ACTIVITY_TYPE_LABELS,
   DIFFICULTY_LABELS,
@@ -18,7 +18,6 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -32,9 +31,16 @@ import {
   emailVisualWorksheetDocx,
 } from "@/utils/visual-worksheet-docx";
 import { showSuccess } from "@/utils/toast";
-import type { StandaloneVisualWorksheetDocxInput } from "@workspace/api-client-react";
+import type {
+  StandaloneVisualWorksheetDocxInput,
+  StandaloneVisualWorksheetEmailInput,
+} from "@workspace/api-client-react";
+import {
+  isWorksheetProfileComplete,
+  recommendWorksheetFromProfile,
+} from "@/lib/worksheet-recommendation";
 
-const MAX_WORKSHEET_INSTRUCTIONS_LENGTH = 500;
+const EMPTY_SESSIONS: readonly Session[] = [];
 
 function templateFitsAge(age: number, ageRange: string): boolean {
   const match = ageRange.match(/^(\d+)[–-](\d+)$/);
@@ -46,6 +52,8 @@ interface VisualWorksheetDocxDialogProps {
   profession?: string;
   initialGoalId?: string;
   interestTopic?: WorksheetInterestId;
+  sessions?: readonly Session[];
+  onCompleteProfile?: () => void;
 }
 
 export function VisualWorksheetDocxDialog({
@@ -53,8 +61,11 @@ export function VisualWorksheetDocxDialog({
   profession,
   initialGoalId,
   interestTopic,
+  sessions = EMPTY_SESSIONS,
+  onCompleteProfile,
 }: VisualWorksheetDocxDialogProps) {
   const professionModule = getWorksheetProfessionModule(profession);
+  const profileComplete = isWorksheetProfileComplete(child);
   const getTemplateTitle = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
     template
       ? professionModule?.templateTitles?.[template.templateId] || template.title
@@ -75,6 +86,10 @@ export function VisualWorksheetDocxDialog({
       )
       : [],
     [child.age, professionModule],
+  );
+  const recommendation = useMemo(
+    () => recommendWorksheetFromProfile({ child, profession, sessions, explicitGoalId: initialGoalId, explicitInterestId: interestTopic }),
+    [child, initialGoalId, interestTopic, profession, sessions],
   );
   const activeGoals = useMemo(
     () => (child.yearlyGoals || []).flatMap((goal, index) => {
@@ -105,7 +120,7 @@ export function VisualWorksheetDocxDialog({
   }, [initialGoalId, initiallySelectedGoal, interestTopic, profession, professionModule, templates]);
   const [open, setOpen] = useState(false);
   const [templateId, setTemplateId] = useState("");
-  const [instructions, setInstructions] = useState(getTemplateInstructions(templates[0]));
+  const [interestId, setInterestId] = useState<WorksheetInterestId | "">(interestTopic || "");
   const [difficulty, setDifficulty] = useState<WorksheetDifficulty>(getWorksheetDifficultyForAge(child.age));
   const [isDownloading, setIsDownloading] = useState(false);
   const [isEmailing, setIsEmailing] = useState(false);
@@ -115,12 +130,13 @@ export function VisualWorksheetDocxDialog({
 
   useEffect(() => {
     const initialTemplate =
+      templates.find((template) => template.templateId === recommendation?.templateId) ||
       templates.find((template) => template.templateId === preferredTemplateId) ||
       templates[0];
     setTemplateId(initialTemplate?.templateId || "");
-    setInstructions(getTemplateInstructions(initialTemplate));
-    setDifficulty(initialTemplate ? getWorksheetDifficultyForAge(child.age) : "easy");
-  }, [child.age, preferredTemplateId, templates, professionModule]);
+    setInterestId(recommendation?.interestId || interestTopic || "");
+    setDifficulty(recommendation?.difficulty || (initialTemplate ? getWorksheetDifficultyForAge(child.age) : "easy"));
+  }, [child.age, interestTopic, preferredTemplateId, recommendation, templates, professionModule]);
 
   useEffect(() => {
     setGoalId(initialGoalId && activeGoals.some((goal) => goal.id === initialGoalId)
@@ -131,26 +147,30 @@ export function VisualWorksheetDocxDialog({
   const selectedTemplate = templates.find((template) => template.templateId === templateId);
   const selectedGoalFitsTemplate = !selectedGoal ||
     isWorksheetTemplateCompatibleForProfession(profession, templateId, selectedGoal);
-  const canGenerate = Boolean(selectedTemplate && selectedGoalFitsTemplate);
+  const canGenerate = Boolean(profileComplete && selectedTemplate);
   const imageSpec = selectedTemplate
     ? buildWorksheetImageSpec({
       profession,
       templateId: selectedTemplate.templateId,
       difficulty,
-      ...(interestTopic ? { interestId: interestTopic } : {}),
+      ...(interestId ? { interestId } : {}),
     })
     : null;
+  const selectedInterestLabel = interestId
+    ? professionModule?.interestThemes[interestId]?.label
+    : undefined;
+  const selectedInstructions = getTemplateInstructions(selectedTemplate);
   const preview = selectedTemplate ? {
     templateId: selectedTemplate.templateId,
     activityType: selectedTemplate.activityType,
     skill: getTemplateSkill(selectedTemplate),
     difficulty,
     ageRange: selectedTemplate.ageRange,
-    ...(goalId ? { approvedGoalId: goalId } : {}),
+    ...(goalId && selectedGoalFitsTemplate ? { approvedGoalId: goalId } : {}),
   } : null;
 
   const download = async () => {
-    if (!selectedTemplate || !selectedGoalFitsTemplate || isDownloading) return;
+    if (!profileComplete || !selectedTemplate || isDownloading) return;
     setIsDownloading(true);
     setDownloadError("");
     try {
@@ -158,9 +178,7 @@ export function VisualWorksheetDocxDialog({
         childId: child.id,
         templateId: selectedTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
         difficulty,
-        goalId: goalId || null,
-        instructions,
-        ...(interestTopic ? { themeInterest: interestTopic } : {}),
+        ...(interestId ? { themeInterest: interestId } : {}),
       });
       showSuccess("קובץ ה-Word ירד למכשיר");
       setOpen(false);
@@ -172,15 +190,17 @@ export function VisualWorksheetDocxDialog({
   };
 
   const sendToMyEmail = async () => {
-    if (!selectedTemplate || isEmailing) return;
+    if (!profileComplete || !selectedTemplate || isEmailing) return;
     setIsEmailing(true);
     setEmailError("");
     setEmailSent(false);
     try {
       await emailVisualWorksheetDocx({
+        childId: child.id,
         templateId: selectedTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
         difficulty,
-      });
+        ...(interestId ? { themeInterest: interestId } : {}),
+      } satisfies StandaloneVisualWorksheetEmailInput);
       setEmailSent(true);
       showSuccess("דף העבודה נשלח למייל המאומת של החשבון");
     } catch (error) {
@@ -221,7 +241,7 @@ export function VisualWorksheetDocxDialog({
         <DialogHeader className="text-right">
           <DialogTitle>יצירת דף עבודה להדפסה</DialogTitle>
           <DialogDescription>
-            בוחרים פעילות ורמת קושי ומורידים קובץ Word. אפשר לקשר מטרה פעילה ולשלב תחום עניין, בלי להכין או לשמור מפגש.
+            הבחירה מתחשבת בפרופיל, במקצוע ובמידע זמין מהתקדמות וממפגשים. אין צורך בתל״א, במטרה או במפגש מתוזמן.
           </DialogDescription>
         </DialogHeader>
 
@@ -237,6 +257,36 @@ export function VisualWorksheetDocxDialog({
           </p>
         )}
 
+        {!profileComplete && (
+          <section
+            className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
+            data-testid="worksheet-incomplete-profile"
+            role="alert"
+          >
+            <p>כדי ליצור דף עבודה יש להשלים גיל ולפחות 3 מתוך 6 תחומי התפקוד בפרופיל הילד/ה. תל״א, מטרה, מפגש והערות אינם נדרשים.</p>
+            {onCompleteProfile && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 bg-white"
+                onClick={() => {
+                  setOpen(false);
+                  onCompleteProfile();
+                }}
+                data-testid="button-complete-worksheet-profile"
+              >
+                להשלמת הפרופיל
+              </Button>
+            )}
+          </section>
+        )}
+
+        {profileComplete && (
+          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="text-worksheet-daily-limit">
+            אפשר ליצור עד 5 דפי עבודה לכל תיק ביום. המכסה משותפת להורדה ולשליחה למייל.
+          </p>
+        )}
+
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-sm font-medium text-slate-700">
             סוג פעילות
@@ -245,14 +295,13 @@ export function VisualWorksheetDocxDialog({
               onChange={(event) => {
                 const next = templates.find((template) => template.templateId === event.target.value);
                 setTemplateId(next?.templateId || "");
-                setInstructions(getTemplateInstructions(next));
                 setDifficulty(next?.difficulty || "easy");
                 setEmailError("");
                 setEmailSent(false);
               }}
               className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
               data-testid="select-visual-worksheet-template"
-              disabled={!templates.length}
+              disabled={!profileComplete || !templates.length}
             >
               {templates.map((template) => (
                 <option key={template.templateId} value={template.templateId}>
@@ -273,7 +322,7 @@ export function VisualWorksheetDocxDialog({
               }}
               className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
               data-testid="select-visual-worksheet-difficulty"
-              disabled={!selectedTemplate}
+              disabled={!profileComplete || !selectedTemplate}
             >
               {Object.entries(DIFFICULTY_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>
@@ -282,12 +331,42 @@ export function VisualWorksheetDocxDialog({
           </label>
 
           <label className="text-sm font-medium text-slate-700 sm:col-span-2">
+            תחום עניין לשילוב (רשות)
+            <select
+              value={interestId}
+              onChange={(event) => {
+                setInterestId(event.target.value as WorksheetInterestId | "");
+                setEmailError("");
+                setEmailSent(false);
+              }}
+              className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
+              data-testid="select-visual-worksheet-interest"
+              disabled={!profileComplete || !selectedTemplate}
+            >
+              <option value="">ללא תחום עניין</option>
+              {Object.entries(professionModule?.interestThemes || {}).map(([id, theme]) => (
+                <option key={id} value={id}>{theme.label}</option>
+              ))}
+            </select>
+          </label>
+
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">
             קישור למטרה מאושרת (רשות)
             <select
               value={goalId}
-              onChange={(event) => setGoalId(event.target.value)}
+              onChange={(event) => {
+                const nextGoalId = event.target.value;
+                setGoalId(nextGoalId);
+                const nextGoal = activeGoals.find((goal) => goal.id === nextGoalId);
+                const goalTemplateId = nextGoal
+                  ? getWorksheetGoalTemplateIds(profession, nextGoal)
+                    .find((id) => templates.some((template) => template.templateId === id))
+                  : undefined;
+                if (goalTemplateId) setTemplateId(goalTemplateId);
+              }}
               className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
               data-testid="select-visual-worksheet-goal"
+              disabled={!profileComplete}
             >
               <option value="">ללא קישור למטרה</option>
               {activeGoals.map((goal) => (
@@ -296,47 +375,23 @@ export function VisualWorksheetDocxDialog({
             </select>
           </label>
 
-          <label className="text-sm font-medium text-slate-700 sm:col-span-2">
-            הנחיות בדף העבודה
-            <Textarea
-              value={instructions}
-              onChange={(event) => setInstructions(event.target.value.slice(0, MAX_WORKSHEET_INSTRUCTIONS_LENGTH))}
-              maxLength={MAX_WORKSHEET_INSTRUCTIONS_LENGTH}
-              rows={3}
-              className="mt-1 min-h-20 w-full"
-              data-testid="input-visual-worksheet-instructions"
-              disabled={!selectedTemplate}
-              aria-describedby="visual-worksheet-instructions-count"
-            />
-            <span
-              id="visual-worksheet-instructions-count"
-              className="mt-1 block text-xs font-normal text-slate-500"
-            >
-              עד {MAX_WORKSHEET_INSTRUCTIONS_LENGTH} תווים · {instructions.length}/{MAX_WORKSHEET_INSTRUCTIONS_LENGTH}
-            </span>
-          </label>
+          {selectedTemplate && (
+            <div className="rounded-md border bg-white px-3 py-2 text-sm leading-6 text-slate-700 sm:col-span-2" data-testid="text-worksheet-curated-instructions">
+              <strong>הנחיות הפעילות:</strong> {selectedInstructions}
+            </div>
+          )}
         </div>
 
-        {profession && (
+        {profileComplete && profession && (
           <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600" data-testid="text-worksheet-profession">
             מקצוע המטפל/ת: {profession}
           </p>
         )}
-        {selectedGoal && !selectedGoalFitsTemplate && (
-          <p
-            role="alert"
-            className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950"
-            data-testid="text-worksheet-goal-mapping-unavailable"
-          >
-            לא נמצאה התאמת דף מאושרת למטרה שנבחרה. אפשר לבחור מטרה אחרת או להסיר את הקישור כדי להוריד דף עבודה כללי למקצוע {professionModule?.label}.
-          </p>
-        )}
-
-        {(selectedGoal || interestTopic) && (
+        {(selectedGoal || interestId) && (
           <div className="rounded-md border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950" data-testid="worksheet-tailoring-context">
             {selectedGoal && <p><strong>המטרה שנבחרה:</strong> {selectedGoal.description}</p>}
-            {interestTopic && professionModule?.interestThemes[interestTopic] && <p className={selectedGoal ? "mt-1" : ""}><strong>תחום עניין לשילוב:</strong> {professionModule.interestThemes[interestTopic].label}</p>}
-            <p className="mt-1 text-xs text-slate-600">המטרה מסייעת לבחירה בתוך מקצוע המטפל/ת בלבד; תחום העניין נכלל במפרט החזותי כהנחיה דקורטיבית בלבד. המייל נשאר כללי ואינו כולל מידע מהתיק.</p>
+            {selectedInterestLabel && <p className={selectedGoal ? "mt-1" : ""}><strong>תחום עניין לשילוב:</strong> {selectedInterestLabel}</p>}
+            <p className="mt-1 text-xs text-slate-600">הבחירה הראשונית מתחשבת בפרופיל ובמידע זמין מהתקדמות וממפגשים. אפשר לשנות את התבנית. מטרה מסייעת לבחירה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם נכללים בקובץ או במייל.</p>
           </div>
         )}
 
@@ -353,7 +408,7 @@ export function VisualWorksheetDocxDialog({
               <VisualWorksheetCanvas
                 visual={preview}
                 title={getTemplateTitle(selectedTemplate)}
-                instructions={instructions}
+                instructions={selectedInstructions}
                 professionKey={professionModule?.key}
               />
             </div>
@@ -371,7 +426,7 @@ export function VisualWorksheetDocxDialog({
         )}
 
         <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
-          שליחה למייל כוללת את דף העבודה הכללי בלבד — ללא שם הילד/ה, מטרה מהתיק או תחום עניין.
+          המייל כולל את דף העבודה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם מצורפים. ניתן לכלול נושא עניין כללי שנבחר.
         </p>
 
         {emailError && (
@@ -400,7 +455,7 @@ export function VisualWorksheetDocxDialog({
             type="button"
             variant="outline"
             onClick={() => void sendToMyEmail()}
-            disabled={!selectedTemplate || isEmailing || isDownloading}
+            disabled={!canGenerate || isEmailing || isDownloading}
             className="min-h-11"
             data-testid="button-email-visual-worksheet-docx"
           >

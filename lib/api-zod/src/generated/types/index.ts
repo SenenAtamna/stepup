@@ -129,6 +129,7 @@ export * from './standaloneVisualWorksheetDocxInputThemeInterest';
 export * from './standaloneVisualWorksheetEmailInput';
 export * from './standaloneVisualWorksheetEmailInputDifficulty';
 export * from './standaloneVisualWorksheetEmailInputTemplateId';
+export * from './standaloneVisualWorksheetEmailInputThemeInterest';
 export * from './standaloneVisualWorksheetEmailResponse';
 export * from './updateEcologicalWorkspaceParams';
 export * from './updateEcologicalWorkspacePeriod';

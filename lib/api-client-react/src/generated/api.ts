@@ -3343,7 +3343,7 @@ export const getEmailStandaloneVisualWorksheetDocxUrl = () => {
 }
 
 /**
- * Sends the selected generic worksheet DOCX to the authenticated account's verified email. The request cannot supply a recipient or child/goal data.
+ * Sends a generic worksheet DOCX to the authenticated account's verified email. Child ID is used only for access, profile-completeness, and daily quota checks; no child profile data is included in the email or document.
  * @summary Email a generic printable visual worksheet to the authenticated therapist
  */
 export const emailStandaloneVisualWorksheetDocx = async (standaloneVisualWorksheetEmailInput: StandaloneVisualWorksheetEmailInput, options?: Parameters<typeof customFetch>[1]): Promise<StandaloneVisualWorksheetEmailResponse> => {

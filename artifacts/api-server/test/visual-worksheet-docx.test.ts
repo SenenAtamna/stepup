@@ -13,13 +13,22 @@ import {
   sanitizeWorksheetInstructions,
 } from "../src/lib/visual-worksheet-docx";
 import { VISUAL_WORKSHEET_CATALOG } from "../src/lib/visual-worksheets";
-import { buildWorksheetImageSpec } from "@workspace/stepup-catalog/worksheet-professions";
+import {
+  buildWorksheetImageSpec,
+  WORKSHEET_PROFESSION_MODULES,
+} from "@workspace/stepup-catalog/worksheet-professions";
 
 const fixtures = vi.hoisted(() => ({
   child: {
     id: "4a448e27-5e77-4dd3-a94a-1b2f28f0b111",
     name: "שם חסוי שלא מיוצא",
     age: 5,
+    sensory_status: "תקין",
+    motor_gross_status: "תקין",
+    motor_fine_status: "נדרש תרגול",
+    social_status: "",
+    cognitive_status: "",
+    adl_status: "",
     yearly_goals: [{ id: "approved-goal-1", category: "מוטוריקה עדינה", description: "תרגול מוטוריקה עדינה", status: "in_progress" }],
   },
   user: {
@@ -30,10 +39,21 @@ const fixtures = vi.hoisted(() => ({
   profile: { profession: "ריפוי בעיסוק" },
   selections: [] as string[],
   writes: 0,
+  quotaCounts: new Map<string, number>(),
+  quotaReservations: new Map<string, string>(),
+  nextQuotaReservation: 0,
+  QuotaExceeded: class extends Error {},
+  QuotaUnavailable: class extends Error {},
 }));
 const emailMocks = vi.hoisted(() => ({
   sendEmailViaProvider: vi.fn(),
 }));
+
+function visualSpecFor(templateId: string, difficulty: "easy" | "medium" | "challenge") {
+  const profession = Object.entries(WORKSHEET_PROFESSION_MODULES)
+    .find(([, module]) => module.templateIds.includes(templateId))?.[0];
+  return profession ? buildWorksheetImageSpec({ profession, templateId, difficulty }) : null;
+}
 
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
@@ -85,6 +105,27 @@ vi.mock("../src/lib/subscription", () => ({
   checkSubscriptionAccess: async () => ({ allowed: true }),
 }));
 
+vi.mock("../src/lib/worksheet-usage-quota", () => ({
+  WORKSHEET_DAILY_LIMIT: 5,
+  WorksheetQuotaExceededError: fixtures.QuotaExceeded,
+  WorksheetQuotaUnavailableError: fixtures.QuotaUnavailable,
+  worksheetQuota: {
+    reserve: async (_therapistId: string, childId: string) => {
+      const used = fixtures.quotaCounts.get(childId) || 0;
+      if (used >= 5) throw new fixtures.QuotaExceeded("worksheet_quota_exceeded");
+      const reservationId = `quota-reservation-${++fixtures.nextQuotaReservation}`;
+      fixtures.quotaCounts.set(childId, used + 1);
+      fixtures.quotaReservations.set(reservationId, childId);
+      return { id: reservationId, used: used + 1, remaining: 5 - used - 1 };
+    },
+    release: async (_therapistId: string, childId: string, reservation: { id: string }) => {
+      if (!fixtures.quotaReservations.has(reservation.id)) return;
+      fixtures.quotaReservations.delete(reservation.id);
+      fixtures.quotaCounts.set(childId, Math.max(0, (fixtures.quotaCounts.get(childId) || 0) - 1));
+    },
+  },
+}));
+
 vi.mock("../src/lib/email-delivery", () => ({
   isEmailDeliveryDisabled: () => process.env.EMAIL_DELIVERY_DISABLED === "1",
   sendEmailViaProvider: emailMocks.sendEmailViaProvider,
@@ -103,6 +144,16 @@ describe("standalone printable worksheet DOCX", () => {
   beforeEach(async () => {
     fixtures.selections = [];
     fixtures.writes = 0;
+    fixtures.quotaCounts.clear();
+    fixtures.quotaReservations.clear();
+    fixtures.nextQuotaReservation = 0;
+    fixtures.child.age = 5;
+    fixtures.child.sensory_status = "תקין";
+    fixtures.child.motor_gross_status = "תקין";
+    fixtures.child.motor_fine_status = "נדרש תרגול";
+    fixtures.child.social_status = "";
+    fixtures.child.cognitive_status = "";
+    fixtures.child.adl_status = "";
     fixtures.child.yearly_goals = [
       { id: "approved-goal-1", category: "מוטוריקה עדינה", description: "תרגול מוטוריקה עדינה", status: "in_progress" },
     ];
@@ -450,6 +501,7 @@ describe("standalone printable worksheet DOCX", () => {
         goalDescription: "מטרה סינתטית לתרגול התאמה חזותית, מיון ותכנון. ".repeat(8).slice(0, 300),
         professionLabel: "ריפוי בעיסוק — נתון סינתטי לבדיקת פריסה ".repeat(2).slice(0, 80),
         interestLabel: "נושא סינתטי לבדיקת פריסה ".repeat(2).slice(0, 40),
+        visualSpec: visualSpecFor(templateId, template.difficulty) || undefined,
       });
 
       const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-worksheet-print-"));
@@ -566,7 +618,6 @@ describe("standalone printable worksheet DOCX", () => {
         difficulty: "easy",
         goalId: "approved-goal-1",
         themeInterest: "dinosaurs",
-        instructions: "הנחיה מותאמת <script>מסוכנת</script>\u202E נשארת ברורה",
       }),
     });
     const buffer = Buffer.from(await response.arrayBuffer());
@@ -580,8 +631,9 @@ describe("standalone printable worksheet DOCX", () => {
     const archive = await JSZip.loadAsync(buffer);
     const documentXml = await archive.file("word/document.xml")?.async("string");
     expect(documentXml).toContain("אפשר לשלב בתרגול נושא עניין: דינוזאורים");
-    expect(documentXml).toContain("הנחיה מותאמת scriptמסוכנת/script נשארת ברורה");
-    expect(documentXml).not.toContain("<script>");
+    expect(documentXml).not.toContain("הנחיה מותאמת");
+    expect(documentXml).not.toContain("שם חסוי שלא מיוצא");
+    expect(documentXml).not.toContain("תרגול מוטוריקה עדינה");
     const svgPath = Object.keys(archive.files).find((name) => name.endsWith(".svg"));
     expect(svgPath).toBeTruthy();
     const svg = await archive.file(svgPath!)?.async("string");
@@ -589,14 +641,16 @@ describe("standalone printable worksheet DOCX", () => {
     expect(svg).toContain("Do not include child records");
     expect(svg).not.toContain("שם חסוי שלא מיוצא");
     expect(svg).not.toContain("תרגול מוטוריקה עדינה");
-    expect(fixtures.selections).toContain("children:id, age, yearly_goals");
+    expect(fixtures.selections).toContain(
+      "children:id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status",
+    );
     expect(fixtures.selections).toContain("profiles:profession");
-    expect(fixtures.selections).not.toContain("children:name, age, yearly_goals");
+    expect(fixtures.selections).not.toContain("children:name");
     expect(fixtures.writes).toBe(0);
     expect(fixtures.selections.some((selection) => selection.includes("session_preparations"))).toBe(false);
   });
 
-  it("caps instructions in the generated DOCX and rejects oversized request bodies", async () => {
+  it("rejects freeform instructions and oversized request bodies", async () => {
     const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
       method: "POST",
       headers: {
@@ -614,7 +668,7 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.writes).toBe(0);
   });
 
-  it("rejects an unavailable child, mismatched age, or a goal not on the active goal list", async () => {
+  it("rejects an unavailable child or mismatched age without requiring any goal", async () => {
     const unavailableChild = await fetch(`${baseUrl}/visual-worksheets/docx`, {
       method: "POST",
       headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
@@ -637,35 +691,67 @@ describe("standalone printable worksheet DOCX", () => {
     });
     expect(ageMismatch.status).toBe(422);
 
-    const wrongGoal = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+    const withoutGoal = await fetch(`${baseUrl}/visual-worksheets/docx`, {
       method: "POST",
       headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
       body: JSON.stringify({
         childId: fixtures.child.id,
-        templateId: "matching-shapes",
+        templateId: "cut-paste-shapes",
         difficulty: "easy",
-        goalId: "another-child-goal",
       }),
     });
-    expect(wrongGoal.status).toBe(422);
-
-    fixtures.child.yearly_goals.push({
-      id: "achieved-goal",
-      description: "מטרה שהושלמה",
-      status: "achieved",
-    });
-    const achievedGoal = await fetch(`${baseUrl}/visual-worksheets/docx`, {
-      method: "POST",
-      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
-      body: JSON.stringify({
-        childId: fixtures.child.id,
-        templateId: "matching-shapes",
-        difficulty: "easy",
-        goalId: "achieved-goal",
-      }),
-    });
-    expect(achievedGoal.status).toBe(422);
+    expect(withoutGoal.status).toBe(200);
     expect(fixtures.writes).toBe(0);
+  });
+
+  it("requires only the complete profile, not a TALA, goal, session, or notes", async () => {
+    fixtures.child.yearly_goals = [];
+    fixtures.child.sensory_status = "";
+    fixtures.child.motor_gross_status = "";
+    fixtures.child.motor_fine_status = "";
+    fixtures.child.social_status = "";
+    fixtures.child.cognitive_status = "";
+    fixtures.child.adl_status = "";
+    const incomplete = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+      }),
+    });
+    expect(incomplete.status).toBe(422);
+    expect(await incomplete.json()).toMatchObject({
+      error: expect.stringContaining("לפחות 3 מתוך 6"),
+    });
+    expect(fixtures.quotaCounts.get(fixtures.child.id) || 0).toBe(0);
+    const incompleteEmail = await fetch(`${baseUrl}/visual-worksheets/email`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+      }),
+    });
+    expect(incompleteEmail.status).toBe(422);
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+
+    fixtures.child.sensory_status = "תקין";
+    fixtures.child.motor_gross_status = "תקין";
+    fixtures.child.motor_fine_status = "נדרש תרגול";
+    const completeWithoutTala = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+      }),
+    });
+    expect(completeWithoutTala.status).toBe(200);
+    expect(fixtures.quotaCounts.get(fixtures.child.id)).toBe(1);
   });
 
   it("blocks occupational-therapy worksheets for another profession", async () => {
@@ -707,7 +793,6 @@ describe("standalone printable worksheet DOCX", () => {
         difficulty: "medium",
         goalId: "approved-slp-goal",
         themeInterest: "music",
-        instructions: "בחרו צליל יעד לתרגול",
       }),
     });
     expect(response.status).toBe(200);
@@ -724,8 +809,10 @@ describe("standalone printable worksheet DOCX", () => {
     expect(svg).not.toContain("הפקת הגה יציב");
     expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
     expect(fixtures.writes).toBe(0);
-    expect(fixtures.selections).toContain("children:id, age, yearly_goals");
-    expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");
+    expect(fixtures.selections).toContain(
+      "children:id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status",
+    );
+    expect(fixtures.selections).not.toContain("children:id, name");
   });
 
   it("rejects an OT template when the signed-in therapist is SLP", async () => {
@@ -1054,7 +1141,7 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.writes).toBe(0);
   });
 
-  it("rejects a linked OT goal when no OT worksheet mapping exists", async () => {
+  it("does not block a worksheet when the optional goal has no template mapping", async () => {
     fixtures.child.yearly_goals.push({
       id: "daily-living-goal",
       category: "עצמאות (ADL)",
@@ -1071,10 +1158,7 @@ describe("standalone printable worksheet DOCX", () => {
         goalId: "daily-living-goal",
       }),
     });
-    expect(response.status).toBe(422);
-    expect(await response.json()).toMatchObject({
-      error: expect.stringContaining("התבנית אינה מותאמת למטרה שנבחרה"),
-    });
+    expect(response.status).toBe(200);
     expect(fixtures.writes).toBe(0);
   });
 
@@ -1087,8 +1171,10 @@ describe("standalone printable worksheet DOCX", () => {
         "Idempotency-Key": "worksheet-test-run-01",
       },
       body: JSON.stringify({
+        childId: fixtures.child.id,
         templateId: "cut-paste-shapes",
         difficulty: "challenge",
+        themeInterest: "dinosaurs",
       }),
     });
 
@@ -1120,6 +1206,47 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.writes).toBe(0);
   });
 
+  it("shares one five-per-child daily limit across downloads and email generation", async () => {
+    for (let index = 0; index < 4; index += 1) {
+      const download = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+        method: "POST",
+        headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          childId: fixtures.child.id,
+          templateId: "cut-paste-shapes",
+          difficulty: "easy",
+        }),
+      });
+      expect(download.status).toBe(200);
+    }
+
+    const email = await fetch(`${baseUrl}/visual-worksheets/email`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+      }),
+    });
+    expect(email.status).toBe(200);
+
+    const sixth = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "cut-paste-shapes",
+        difficulty: "easy",
+      }),
+    });
+    expect(sixth.status).toBe(429);
+    expect(await sixth.json()).toMatchObject({
+      error: expect.stringContaining("5 דפי עבודה"),
+    });
+    expect(fixtures.quotaCounts.get(fixtures.child.id)).toBe(5);
+  });
+
   it("rejects unverified accounts and recipient overrides without sending", async () => {
     fixtures.user.email_confirmed_at = null;
     const unverified = await fetch(`${baseUrl}/visual-worksheets/email`, {
@@ -1128,7 +1255,7 @@ describe("standalone printable worksheet DOCX", () => {
         Authorization: "Bearer synthetic-test-token",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ templateId: "cut-paste-shapes", difficulty: "easy" }),
+      body: JSON.stringify({ childId: fixtures.child.id, templateId: "cut-paste-shapes", difficulty: "easy" }),
     });
     expect(unverified.status).toBe(403);
 
@@ -1140,6 +1267,7 @@ describe("standalone printable worksheet DOCX", () => {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        childId: fixtures.child.id,
         templateId: "cut-paste-shapes",
         difficulty: "easy",
         to: "someone.else@example.test",
@@ -1158,11 +1286,12 @@ describe("standalone printable worksheet DOCX", () => {
         Authorization: "Bearer synthetic-test-token",
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ templateId: "coloring-garden", difficulty: "easy" }),
+      body: JSON.stringify({ childId: fixtures.child.id, templateId: "coloring-garden", difficulty: "easy" }),
     });
     expect(response.status).toBe(502);
     expect(await response.json()).toEqual({
       error: "שליחת דף העבודה נכשלה. אפשר לנסות שוב או להוריד את הקובץ.",
     });
+    expect(fixtures.quotaCounts.get(fixtures.child.id) || 0).toBe(0);
   });
 });

@@ -1044,8 +1044,6 @@ export const CreateSessionPreparationTemplateFallbackResponse = zod.object({
  */
 export const downloadStandaloneVisualWorksheetDocxBodyGoalIdMax = 100;
 
-export const downloadStandaloneVisualWorksheetDocxBodyInstructionsMax = 500;
-
 
 
 export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
@@ -1053,20 +1051,21 @@ export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
   "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board', 'kt-transition-board', 'kt-activity-steps', 'kt-choice-board', 'kt-turn-taking', 'kt-personal-routine']),
   "difficulty": zod.enum(['easy', 'medium', 'challenge']),
   "goalId": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyGoalIdMax).nullish(),
-  "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional(),
-  "instructions": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyInstructionsMax).optional()
+  "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional()
 })
 
 export const DownloadStandaloneVisualWorksheetDocxResponse = zod.unknown()
 
 
 /**
- * Sends the selected generic worksheet DOCX to the authenticated account's verified email. The request cannot supply a recipient or child/goal data.
+ * Sends a generic worksheet DOCX to the authenticated account's verified email. Child ID is used only for access, profile-completeness, and daily quota checks; no child profile data is included in the email or document.
  * @summary Email a generic printable visual worksheet to the authenticated therapist
  */
 export const EmailStandaloneVisualWorksheetDocxBody = zod.object({
+  "childId": zod.uuid(),
   "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board', 'kt-transition-board', 'kt-activity-steps', 'kt-choice-board', 'kt-turn-taking', 'kt-personal-routine']),
-  "difficulty": zod.enum(['easy', 'medium', 'challenge'])
+  "difficulty": zod.enum(['easy', 'medium', 'challenge']),
+  "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional()
 })
 
 export const EmailStandaloneVisualWorksheetDocxResponse = zod.object({

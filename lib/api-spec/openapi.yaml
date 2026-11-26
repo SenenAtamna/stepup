@@ -945,12 +945,16 @@ paths:
         "404":
           description: Child record is unavailable to this user
         "422":
-          description: Selected template is not age-matched or goal is not active
+          description: Child profile is incomplete, selected template is not age-matched, or goal is not active
+        "429":
+          description: Daily worksheet limit for this child has been reached
+        "503":
+          description: Worksheet usage limit could not be checked
   /visual-worksheets/email:
     post:
       operationId: emailStandaloneVisualWorksheetDocx
       summary: Email a generic printable visual worksheet to the authenticated therapist
-      description: Sends the selected generic worksheet DOCX to the authenticated account's verified email. The request cannot supply a recipient or child/goal data.
+      description: Sends a generic worksheet DOCX to the authenticated account's verified email. Child ID is used only for access, profile-completeness, and daily quota checks; no child profile data is included in the email or document.
       requestBody:
         required: true
         content:
@@ -970,12 +974,18 @@ paths:
           description: Missing or invalid session or unverified email
         "403":
           description: Subscription or access is not permitted
+        "404":
+          description: Child record is unavailable to this user
+        "422":
+          description: Child profile is incomplete or selected template is not age-matched
+        "429":
+          description: Daily worksheet limit for this child has been reached
         "500":
           description: Could not generate or deliver the worksheet
         "502":
           description: Email provider rejected the worksheet message
         "503":
-          description: Email delivery is unavailable
+          description: Email delivery or worksheet quota check is unavailable
 components:
   schemas:
     StandaloneVisualWorksheetDocxInput:
@@ -1014,12 +1024,12 @@ components:
         themeInterest:
           type: string
           enum: [vehicles, dinosaurs, animals, nature, music, building]
-        instructions: { type: string, maxLength: 500 }
     StandaloneVisualWorksheetEmailInput:
       type: object
       additionalProperties: false
-      required: [templateId, difficulty]
+      required: [childId, templateId, difficulty]
       properties:
+        childId: { type: string, format: uuid }
         templateId:
           type: string
           enum:
@@ -1046,6 +1056,9 @@ components:
         difficulty:
           type: string
           enum: [easy, medium, challenge]
+        themeInterest:
+          type: string
+          enum: [vehicles, dinosaurs, animals, nature, music, building]
     StandaloneVisualWorksheetEmailResponse:
       type: object
       additionalProperties: false
