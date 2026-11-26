@@ -10,7 +10,7 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 
 describe("profession-isolated worksheet specifications", () => {
-  it("registers seven isolated professions with OT, SLP, and PT implemented", () => {
+  it("registers seven isolated professions with OT, SLP, PT, and emotional therapy implemented", () => {
     expect(WORKSHEET_PROFESSION_KEYS).toEqual([
       "occupational_therapy",
       "speech_language_pathology",
@@ -26,12 +26,14 @@ describe("profession-isolated worksheet specifications", () => {
         "occupational_therapy",
         "speech_language_pathology",
         "physical_therapy",
+        "emotional_therapy",
       ]);
 
     for (const key of WORKSHEET_PROFESSION_KEYS.filter((key) =>
       key !== "occupational_therapy" &&
       key !== "speech_language_pathology" &&
-      key !== "physical_therapy",
+      key !== "physical_therapy" &&
+      key !== "emotional_therapy",
     )) {
       const module = WORKSHEET_PROFESSION_MODULES[key];
       expect(module.templateIds).toEqual([]);
@@ -140,6 +142,31 @@ describe("profession-isolated worksheet specifications", () => {
     })).toEqual([]);
   });
 
+  it("maps calm, open-ended emotional creative goals and excludes goals needing therapy", () => {
+    expect(getWorksheetGoalTemplateIds("emotional_therapy", {
+      description: "חוויית עשייה שאין בה נכון או לא נכון לשחרור צורך בשליטה וביקורת",
+    })).toEqual(["coloring-garden"]);
+    expect(getWorksheetGoalTemplateIds("טיפול רגשי", {
+      description: "שימוש מבוקר בחומרים לצורך ויסות רגשי והפחתת הצפה",
+    })).toEqual(["coloring-garden"]);
+    expect(getWorksheetGoalTemplateIds("emotional_therapy", {
+      description: "חיזוק תחושת המסוגלות ועגינת נקודות חוזק",
+    })).toEqual(["coloring-garden"]);
+
+    expect(getWorksheetGoalTemplateIds("emotional_therapy", {
+      description: "זיהוי סימנים גופניים של כעס לפני התפרצות ובחירת אסטרטגיית ויסות",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("emotional_therapy", {
+      description: "חוויית תסכול מבוקר בתוך מרחב מוגן עם ליווי המטפל",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("emotional_therapy", {
+      description: "גיבוש תוכנית פעולה עצמאית ליישום ברגעי מתח והצפה",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("emotional_therapy", {
+      description: "זיהוי עמדות של ביקורת עצמית ותרגול חמלה עצמית",
+    })).toEqual([]);
+  });
+
   it("keeps both implemented modules and every placeholder isolated", () => {
     expect(getWorksheetInterestFallbackTemplateId("occupational_therapy", "dinosaurs"))
       .toBe("maze-garden");
@@ -169,6 +196,17 @@ describe("profession-isolated worksheet specifications", () => {
     expect(slpSpec?.prompt).toContain("Do not include child records");
     expect(slpSpec?.prompt).not.toContain("שם חסוי");
     expect(slpSpec?.altDescription).toContain("קלינאות תקשורת");
+    const emotionalSpec = buildWorksheetImageSpec({
+      profession: "טיפול רגשי",
+      templateId: "coloring-garden",
+      difficulty: "easy",
+      interestId: "nature",
+    });
+    expect(emotionalSpec?.prompt).toContain("do not imply a right answer");
+    expect(emotionalSpec?.prompt).toContain("Do not guess, label, or represent the learner's feelings");
+    expect(emotionalSpec?.prompt).toContain("simple leaves and flowers");
+    expect(emotionalSpec?.prompt).toContain("does not replace therapy");
+    expect(emotionalSpec?.altDescription).toContain("טיפול רגשי");
     expect(buildWorksheetImageSpec({
       profession: "speech_language_pathology",
       templateId: "coloring-garden",
@@ -201,9 +239,10 @@ describe("profession-isolated worksheet specifications", () => {
     const keys = WORKSHEET_PROFESSION_KEYS.filter((key) =>
       key !== "occupational_therapy" &&
       key !== "speech_language_pathology" &&
-      key !== "physical_therapy",
+      key !== "physical_therapy" &&
+      key !== "emotional_therapy",
     );
-    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(4);
+    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(3);
     expect(keys.every((key) => getWorksheetProfessionModule(key)?.implementation === "placeholder"))
       .toBe(true);
   });

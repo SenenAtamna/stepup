@@ -58,4 +58,22 @@ describe("original visual worksheet templates", () => {
     expect(screen.getByTestId("pt-visual-tracking-preview")).toBeTruthy();
     expect(container.textContent).toContain("מעקב חזותי");
   });
+
+  it("previews emotional therapy as open-ended, non-evaluative creative work", () => {
+    render(
+      <VisualWorksheetCanvas
+        professionKey="emotional_therapy"
+        visual={{
+          templateId: "coloring-garden",
+          activityType: "coloring",
+          skill: "יצירה חופשית",
+          difficulty: "easy",
+          ageRange: "3–6",
+        }}
+        instructions="אין דרך נכונה או לא נכונה ליצור."
+      />,
+    );
+    expect(screen.getByTestId("emotional-open-creation-preview")).toBeTruthy();
+    expect(screen.getByText("אין דרך נכונה או לא נכונה ליצור.")).toBeTruthy();
+  });
 });

@@ -91,6 +91,37 @@ function ColoringScene({ templateId, difficulty }: { templateId: string; difficu
   );
 }
 
+function EmotionalCreativeScene({
+  difficulty,
+}: {
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  return (
+    <svg
+      viewBox="0 0 620 330"
+      className="w-full max-w-2xl"
+      role="img"
+      aria-label="צורות פתוחות ורגועות לצביעה או ליצירה חופשית"
+      data-testid="emotional-open-creation-preview"
+    >
+      <g fill="white" stroke="#475569" strokeWidth="3" strokeLinejoin="round">
+        {Array.from({ length: count }, (_, index) => {
+          const x = 95 + index * (430 / Math.max(1, count - 1));
+          const y = index % 2 === 0 ? 115 : 150;
+          return (
+            <g key={index}>
+              <path d={`M${x} ${y - 42}C${x + 52} ${y - 42} ${x + 52} ${y + 42} ${x} ${y + 42}C${x - 52} ${y + 42} ${x - 52} ${y - 42} ${x} ${y - 42}Z`} />
+              <circle cx={x} cy={y} r="13" />
+            </g>
+          );
+        })}
+        <path d="M45 255c100-30 155 22 265 0s180-28 265 0M55 288h510" fill="none" />
+      </g>
+    </svg>
+  );
+}
+
 function CutPasteScene({ templateId, difficulty }: { templateId: string; difficulty: VisualWorksheetData["difficulty"] }) {
   if (templateId === "slp-listening-sequence") {
     const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
@@ -390,7 +421,11 @@ export function VisualWorksheetCanvas({
       </div>
       <p className="mb-5 whitespace-pre-wrap text-sm font-semibold leading-relaxed text-slate-800">{instructions ?? template.instructions}</p>
       <div className="flex min-h-48 justify-center py-3">
-        {visual.activityType === "coloring" && <ColoringScene templateId={visual.templateId} difficulty={visual.difficulty} />}
+        {visual.activityType === "coloring" && (
+          professionKey === "emotional_therapy" && visual.templateId === "coloring-garden"
+            ? <EmotionalCreativeScene difficulty={visual.difficulty} />
+            : <ColoringScene templateId={visual.templateId} difficulty={visual.difficulty} />
+        )}
         {visual.activityType === "cut-paste" && <CutPasteScene templateId={visual.templateId} difficulty={visual.difficulty} />}
         {visual.activityType === "maze" && <MazeScene difficulty={visual.difficulty} />}
         {visual.activityType === "matching" && <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />}

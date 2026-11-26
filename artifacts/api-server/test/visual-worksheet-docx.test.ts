@@ -13,6 +13,7 @@ import {
   sanitizeWorksheetInstructions,
 } from "../src/lib/visual-worksheet-docx";
 import { VISUAL_WORKSHEET_CATALOG } from "../src/lib/visual-worksheets";
+import { buildWorksheetImageSpec } from "@workspace/stepup-catalog/worksheet-professions";
 
 const fixtures = vi.hoisted(() => ({
   child: {
@@ -259,6 +260,66 @@ describe("standalone printable worksheet DOCX", () => {
     try {
       const docxPath = path.join(tempDir, "physical-therapy.docx");
       const pdfPath = path.join(tempDir, "physical-therapy.pdf");
+      writeFileSync(docxPath, docx);
+      execFileSync("libreoffice", [
+        "--headless",
+        `-env:UserInstallation=${pathToFileURL(path.join(tempDir, "lo-profile")).href}`,
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        tempDir,
+        docxPath,
+      ], { stdio: "ignore", timeout: 60_000 });
+      const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+      expect(pdfInfo).toMatch(/Pages:\s+1\b/);
+      expect(pdfInfo).toMatch(/Page size:\s+[\d.]+ x [\d.]+ pts \(A4\)/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("includes the emotional-therapy creative scope notice in an A4 DOCX", async () => {
+    const template = VISUAL_WORKSHEET_CATALOG["coloring-garden"];
+    const visualSpec = buildWorksheetImageSpec({
+      profession: "emotional_therapy",
+      templateId: "coloring-garden",
+      difficulty: "easy",
+      interestId: "nature",
+    });
+    expect(visualSpec).toBeTruthy();
+    const svg = renderWorksheetArtworkSvg(
+      { templateId: "coloring-garden", difficulty: "easy" },
+      visualSpec!,
+    );
+    expect(svg).toContain("Gentle, inclusive");
+    expect(svg).toContain("Do not guess, label, or represent the learner&apos;s feelings");
+    expect(svg).toContain("<circle");
+    expect(svg).not.toContain("שם חסוי");
+
+    const docx = await createStandaloneWorksheetDocx({
+      worksheet: {
+        templateId: "coloring-garden",
+        activityType: template.activityType,
+        skill: template.skill,
+        difficulty: "easy",
+        ageRange: template.ageRange,
+      },
+      instructions:
+        "אפשר לבחור צבעים, להוסיף ציור או פרט משלכם, או להשאיר חלקים ריקים. אין דרך נכונה או לא נכונה ליצור.",
+      visualSpec: visualSpec!,
+    });
+    const archive = await JSZip.loadAsync(docx);
+    const mediaFiles = Object.keys(archive.files).filter((name) => name.startsWith("word/media/"));
+    expect(mediaFiles.some((name) => name.endsWith(".svg"))).toBe(true);
+    expect(mediaFiles.some((name) => name.endsWith(".png"))).toBe(true);
+    const documentXml = await archive.file("word/document.xml")!.async("string");
+    expect(documentXml).toContain("אינה תחליף לתהליך טיפולי");
+    expect(documentXml).toContain("אין תשובה נכונה או לא נכונה");
+
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-emotional-worksheet-"));
+    try {
+      const docxPath = path.join(tempDir, "emotional-therapy.docx");
+      const pdfPath = path.join(tempDir, "emotional-therapy.pdf");
       writeFileSync(docxPath, docx);
       execFileSync("libreoffice", [
         "--headless",

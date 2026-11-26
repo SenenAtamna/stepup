@@ -184,6 +184,48 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(emailMock).not.toHaveBeenCalled();
   });
 
+  it("offers an emotional-therapy creation sheet without forcing emotional disclosure", async () => {
+    const emotionalChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-emotional-creation",
+        description: "חוויית עשייה שאין בה נכון או לא נכון",
+        category: "דימוי עצמי, ביטחון והתמודדות עם פחד מכישלון",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={emotionalChild}
+        profession="טיפול רגשי"
+        initialGoalId="goal-emotional-creation"
+        interestTopic="nature"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    const select = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual(["coloring-garden"]);
+    expect(select.value).toBe("coloring-garden");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("אין דרך נכונה או לא נכונה");
+    expect(screen.getByTestId("worksheet-image-spec").textContent)
+      .toContain("do not imply a right answer");
+    expect(screen.getByTestId("worksheet-tailoring-context").textContent)
+      .toContain("טבע");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
+      childId: "child-safe-id",
+      templateId: "coloring-garden",
+      difficulty: "easy",
+      goalId: "goal-emotional-creation",
+      themeInterest: "nature",
+      instructions: "אפשר לבחור צבעים, להוסיף ציור או פרט משלכם, או להשאיר חלקים ריקים. אין דרך נכונה או לא נכונה ליצור; אפשר לבחור, לשנות או לעצור לפי הצורך.",
+    }));
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(emailMock).not.toHaveBeenCalled();
+  });
+
   it("does not offer an unrelated SLP worksheet for an unmapped goal", () => {
     render(
       <VisualWorksheetDocxDialog
@@ -300,7 +342,6 @@ describe("standalone worksheet DOCX dialog", () => {
   });
 
   it.each([
-    "טיפול רגשי",
     "ניתוח התנהגות",
     "חינוך מיוחד",
     "גננת",

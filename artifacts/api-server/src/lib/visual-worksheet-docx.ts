@@ -97,6 +97,17 @@ function buildColoringArt(templateId: string, difficulty: SafeVisualWorksheet["d
   return `${weather}${flowers}<path d="M 55 870 Q 820 805 1595 870"/><path d="M 70 925 H 1580"/>`;
 }
 
+function buildEmotionalCreativeArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const shapeCount = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
+  const forms = Array.from({ length: shapeCount }, (_, index) => {
+    const x = 275 + index * (1100 / Math.max(1, shapeCount - 1));
+    const y = index % 2 === 0 ? 430 : 510;
+    const radius = 90 + (index % 2) * 12;
+    return `<path d="M ${x} ${y - radius} C ${x + radius} ${y - radius}, ${x + radius} ${y + radius}, ${x} ${y + radius} C ${x - radius} ${y + radius}, ${x - radius} ${y - radius}, ${x} ${y - radius} Z"/><circle cx="${x}" cy="${y}" r="${Math.round(radius / 3)}"/>`;
+  }).join("");
+  return `${forms}<path d="M 120 790 C 440 730 570 850 825 790 S 1210 730 1480 790"/><path d="M 150 880 H 1450"/>`;
+}
+
 function plantStageSvg(stage: number, x: number, y: number): string {
   const ground = `<path d="M ${x - 55} ${y + 38} h 110"/>`;
   if (stage === 0) return `${ground}<ellipse cx="${x}" cy="${y + 20}" rx="20" ry="11"/>`;
@@ -308,6 +319,12 @@ export function renderWorksheetArtworkSvg(
 
   let artwork = "";
   if (
+    imageSpec?.professionKey === "emotional_therapy" &&
+    worksheet.templateId === "coloring-garden"
+  ) {
+    artwork = buildEmotionalCreativeArt(worksheet.difficulty);
+  }
+  if (
     imageSpec?.professionKey === "physical_therapy" &&
     (worksheet.templateId === "tracing-curves" || worksheet.templateId === "tracing-paths")
   ) {
@@ -399,6 +416,12 @@ export async function createStandaloneWorksheetDocx(
   if (data.visualSpec?.professionKey === "physical_therapy") {
     children.push(paragraph(
       "הבהרה: זהו תרגול חזותי משלים בלבד. הוא אינו מחליף הליכה, מדרגות, שיווי משקל או נשיאת משקל בפועל; יש לפעול לפי תוכנית הפיזיותרפיסט/ית.",
+      { size: 18, color: "475569" },
+    ));
+  }
+  if (data.visualSpec?.professionKey === "emotional_therapy") {
+    children.push(paragraph(
+      "הבהרה: זו פעילות יצירה תומכת בלבד ואינה תחליף לתהליך טיפולי או להתערבות רגשית מובנית. אין תשובה נכונה או לא נכונה; אפשר לבחור, לשנות, לעצור או להשאיר חלקים ריקים.",
       { size: 18, color: "475569" },
     ));
   }
