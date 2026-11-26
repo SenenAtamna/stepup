@@ -19,6 +19,7 @@ const fixtures = vi.hoisted(() => ({
     }],
     schedule: null,
   } as any,
+  profile: null as { profession?: string } | null,
   insertedRows: [] as any[],
   queryCounts: {} as Record<string, number>,
   insertError: null as { message: string } | null,
@@ -69,6 +70,7 @@ function makeSupabaseFixture() {
       };
       query.maybeSingle = async () => {
         count();
+        if (table === "profiles") return { data: fixtures.profile, error: null };
         if (table === "system_settings") return { data: null, error: null };
         if (table === "session_preparations") {
           return {
@@ -115,6 +117,7 @@ describe("session preparation generation route", () => {
       }],
       schedule: null,
     };
+    fixtures.profile = null;
     fixtures.aiContent = JSON.stringify({ activities: [{ name: "עבודה על כוח גזירה" }] });
     fixtures.insertedRows = [];
     fixtures.queryCounts = {};
@@ -166,6 +169,45 @@ describe("session preparation generation route", () => {
         difficulty_scaffolding_level: null,
       },
     });
+  });
+
+  it("uses authenticated profession and birth-date age for a goalless private-style child", async () => {
+    fixtures.profile = { profession: "קלינאות תקשורת" };
+    fixtures.child = {
+      id: "private-child-1",
+      name: "Synthetic child",
+      gender: "לא צוין",
+      age: null,
+      date_of_birth: "2023-11-26",
+      yearly_goals: [],
+      schedule: null,
+    };
+    fixtures.aiContent = JSON.stringify({ activities: [], goal_links: [] });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "private-child-1",
+        // Deliberately conflicting client value: authenticated profile wins.
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-27",
+        noGoalSelected: true,
+        therapistInstruction: "",
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.data.goal_links).toEqual([]);
+    expect(result.payload.data.activities).toHaveLength(1);
+    expect(result.payload.data.activities[0].goal_links).toEqual([]);
+    expect(result.payload.data.activities[0].knowledge_domain_id).toMatch(
+      /^speech_language_pathology_slp-/,
+    );
+    expect(fixtures.insertedRows).toHaveLength(1);
+    expect(fixtures.insertedRows[0].goal_links).toEqual([]);
+    expect(JSON.stringify(fixtures.insertedRows[0])).not.toContain("2023-11-26");
   });
 
   it("saves an age-matched kindergarten preparation from kindergarten-only templates", async () => {

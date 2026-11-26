@@ -1085,6 +1085,16 @@ components:
             - matching-objects
             - tracing-curves
             - tracing-paths
+            - slp-speech-sounds
+            - slp-vocabulary-network
+            - slp-listening-sequence
+            - slp-dialogue-turns
+            - slp-aac-choice-board
+            - kt-transition-board
+            - kt-activity-steps
+            - kt-choice-board
+            - kt-turn-taking
+            - kt-personal-routine
         targetGoalId: { type: string, minLength: 1, maxLength: 100 }
         themeInterest:
           type: string

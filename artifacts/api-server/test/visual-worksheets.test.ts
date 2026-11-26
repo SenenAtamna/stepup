@@ -54,6 +54,7 @@ describe("safe visual worksheet rendering", () => {
 
   it("builds a library fallback only for an age-matched template and an approved goal", () => {
     const fallback = buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "matching-shapes",
       childAge: 5,
       approvedGoal: { id: "goal-1", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
@@ -72,34 +73,62 @@ describe("safe visual worksheet rendering", () => {
     expect(fallback?.therapist_plan.therapist_notes).toContain("ללא יצירת תוכן באמצעות AI");
 
     expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "maze-home",
       childAge: 5,
       approvedGoal: { id: "goal-1", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "matching-shapes",
       childAge: 5,
       approvedGoal: { id: "goal-1", description: "ישפר אחיזת עיפרון", category: "מוטוריקה עדינה" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "slp-vocabulary-network",
       childAge: 5,
       approvedGoal: { id: "goal-slp", description: "הרחבת אוצר מילים בשגרות הגן" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "matching-shapes",
       childAge: 5,
       approvedGoal: { id: "", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "matching-shapes",
       childAge: 5,
       approvedGoal: { id: "goal-1", description: "ישפר הבחנה חזותית", category: "תפיסה חזותית" },
       themeInterest: "toString",
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+
+    expect(buildTemplatePreparationFallback({
+      profession: "speech_language_pathology",
+      templateId: "slp-vocabulary-network",
+      childAge: 5,
+      approvedGoal: {
+        id: "slp-goal",
+        description: "הרחבת אוצר מילים ושליפת מילים",
+        category: "slp_vocabulary_semantics",
+      },
+      scaffoldingLevel: "partial_support",
+    })).not.toBeNull();
+    expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
+      templateId: "slp-vocabulary-network",
+      childAge: 5,
+      approvedGoal: {
+        id: "slp-goal",
+        description: "הרחבת אוצר מילים ושליפת מילים",
+        category: "slp_vocabulary_semantics",
+      },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
   });

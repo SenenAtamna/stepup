@@ -17,6 +17,7 @@ import {
   validateSessionPreparationResponse,
 } from "../src/routes/smart-content/engine";
 import { PATIENT_NAME_TOKEN } from "../src/routes/smart-content/redaction";
+import { resolveClinicalAgeFromProfile } from "../src/lib/clinical-age";
 
 const child: any = {
   name: "דניאל",
@@ -258,6 +259,27 @@ describe("session preparation contract", () => {
     expect(isUsableSessionPreparationResult(finalized)).toBe(true);
   });
 
+  it("creates a source-backed preparation without a goal, notes, or scheduled session", () => {
+    const goallessProfile = { ...child, age: 5, yearly_goals: [] };
+    const knowledge = selectClinicalDecisionEngineKnowledge(
+      goallessProfile,
+      "occupational_therapy",
+      [],
+    );
+    const finalized = finalizeSessionPreparationResult(
+      { activities: [], goal_links: [] },
+      child.name,
+      [],
+      knowledge,
+    );
+
+    expect(finalized.goal_links).toEqual([]);
+    expect(finalized.activities).toHaveLength(1);
+    expect(finalized.activities[0].goal_links).toEqual([]);
+    expect(finalized.therapist_plan.focus).toContain("ריפוי בעיסוק");
+    expect(isUsableSessionPreparationResult(finalized)).toBe(true);
+  });
+
   it("classifies empty, unsupported, and unlinked response failures without exposing content", () => {
     const goal = { id: "goal-1", description: "ישפר אחיזת מספריים" };
     const knowledge = selectClinicalDecisionEngineKnowledge(
@@ -486,6 +508,67 @@ describe("session preparation contract", () => {
     expect(isClinicalAgeInRange("5,5", "4–8")).toBe(true);
     expect(isClinicalAgeInRange("5.5", "4 עד 8")).toBe(true);
     expect(isClinicalAgeInRange("גיל 5", "4-8")).toBe(false);
+  });
+
+  it("resolves age from supported child date fields without exposing the date", () => {
+    const today = new Date("2026-11-26T12:00:00.000Z");
+    expect(resolveClinicalAgeFromProfile({ age: "5,5" }, today)).toEqual({
+      age: 5.5,
+      source: "stored_age",
+    });
+    expect(resolveClinicalAgeFromProfile({ date_of_birth: "2023-11-27" }, today)).toEqual({
+      age: 2,
+      source: "birth_date",
+    });
+    expect(resolveClinicalAgeFromProfile({ dob: "2023-11-26" }, today)).toEqual({
+      age: 3,
+      source: "birth_date",
+    });
+    expect(resolveClinicalAgeFromProfile({ birth_date: "not-a-date" }, today)).toEqual({
+      age: null,
+      source: "unavailable",
+    });
+
+    const prompt = buildSessionPreparationPrompt(
+      { ...child, age: 3, birth_date: "2023-11-26" } as any,
+      "ריפוי בעיסוק",
+      "2026-11-27",
+      [],
+    );
+    expect(prompt).not.toContain("2023-11-26");
+  });
+
+  it("uses profession-scoped worksheet templates when the clinical bank has no age match", () => {
+    const cases = [
+      ["occupational_therapy", "occupational_therapy", 3, "occupational_therapy_"],
+      ["speech_language_pathology", "speech_language_pathology", 3, "speech_language_pathology_"],
+      ["physical_therapy", "physical_therapy", 3, "physical_therapy_"],
+      ["emotional_therapy", "emotional_therapy", 3, "emotional_therapy_"],
+      ["behavior_analysis", "behavior_analysis", 3, "behavior_analysis_"],
+      ["special_education", "special_education", 5, "special_education_"],
+      ["kindergarten_teacher", "kindergarten_teacher", 3, "kindergarten_teacher_"],
+    ] as const;
+
+    for (const [profession, expectedKey, age, domainPrefix] of cases) {
+      const selected = selectClinicalDecisionEngineKnowledge(
+        { gender: "לא צוין", age, yearly_goals: [] } as any,
+        profession,
+        [],
+      );
+      expect(selected.professionKey).toBe(expectedKey);
+      expect(selected.domains.length).toBeGreaterThan(0);
+      expect(selected.domains.every((domain) => domain.domain_id.startsWith(domainPrefix))).toBe(true);
+      expect(selected.domains.every((domain) =>
+        domain.activities.every((activity) => isClinicalAgeInRange(age, activity.age_group)),
+      )).toBe(true);
+    }
+
+    const missingAge = selectClinicalDecisionEngineKnowledge(
+      { gender: "לא צוין", yearly_goals: [] } as any,
+      "speech_language_pathology",
+      [],
+    );
+    expect(missingAge.domains).toEqual([]);
   });
 
   it("keeps the reviewed clinical fields useful across all six professions", () => {

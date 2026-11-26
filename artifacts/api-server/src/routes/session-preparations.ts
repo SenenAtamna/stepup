@@ -9,6 +9,8 @@ import {
   buildTemplatePreparationFallback,
   normalizeWorksheetInput,
 } from "../lib/visual-worksheets";
+import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
+import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
 
 const router: IRouter = Router();
 
@@ -66,6 +68,28 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
     }
     const body = parsedBody.data;
     const { childId, templateId, targetGoalId, scaffoldingLevel, themeInterest } = body;
+    const { data: profile, error: profileError } = await auth.supabase
+      .from("profiles")
+      .select("profession")
+      .eq("id", auth.user.id)
+      .maybeSingle();
+    if (profileError || !profile?.profession) {
+      req.log?.warn(
+        { failure: "template_fallback_profession_unavailable" },
+        "Template fallback profession lookup failed",
+      );
+      res.status(422).json({ error: "לא ניתן לאמת את המקצוע לצורך בחירת תבנית" });
+      return;
+    }
+    const professionModule = getWorksheetProfessionModule(profile.profession);
+    if (
+      !professionModule ||
+      professionModule.implementation !== "implemented" ||
+      !professionModule.templateIds.includes(templateId)
+    ) {
+      res.status(422).json({ error: "התבנית אינה מאושרת למקצוע שלך" });
+      return;
+    }
     const sessionDate =
       body.sessionDate instanceof Date
         ? body.sessionDate.toISOString().slice(0, 10)
@@ -80,7 +104,7 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
     }
     const { data: child, error: childError } = await auth.supabase
       .from("children")
-      .select("id, age, yearly_goals")
+      .select("*")
       .eq("id", childId)
       .maybeSingle();
     if (childError) {
@@ -111,9 +135,15 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       return;
     }
 
+    const age = resolveClinicalAgeFromProfile(child).age;
+    if (age === null) {
+      res.status(422).json({ error: "לא נמצא גיל תקין בתיק כדי לבחור תבנית מתאימה" });
+      return;
+    }
     const fallback = buildTemplatePreparationFallback({
+      profession: profile.profession,
       templateId,
-      childAge: Number(child.age),
+      childAge: age,
       approvedGoal: { id: targetGoalId, description: goalDescription, category: goalCategory },
       themeInterest,
       scaffoldingLevel,

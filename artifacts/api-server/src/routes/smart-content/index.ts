@@ -43,6 +43,8 @@ import {
 } from "./redaction";
 import { checkSubscriptionAccess } from "../../lib/subscription";
 import { normalizeAutismWording } from "../../lib/diagnosis";
+import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
+import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
 import {
   FALLBACK_THEME_INTERESTS,
   SESSION_SCAFFOLDING_LEVELS,
@@ -373,6 +375,7 @@ export async function executeSmartContent(
       therapistInstruction,
       automatic,
       targetGoalId,
+      noGoalSelected,
       quickThemeInterest,
       difficultyScaffoldingLevel,
     } = body;
@@ -418,6 +421,7 @@ export async function executeSmartContent(
     // Fetch child data only if childId is provided (types that need it)
     let childData: any = null;
     let childProfile: any = null;
+    let sessionPreparationProfile: any = null;
     let childFilesContext = "";
 
     if (childId) {
@@ -509,13 +513,25 @@ export async function executeSmartContent(
 
     // Fetch therapist profession if not provided
     let therapistProfession = profession;
-    if (!therapistProfession) {
-      const { data: profileData } = await supabaseClient
+    if (normalizedType === "session_preparation" || !therapistProfession) {
+      const { data: profileData, error: profileError } = await supabaseClient
         .from("profiles")
         .select("profession")
         .eq("id", user.id)
-        .single();
-      therapistProfession = profileData?.profession || "כללי";
+        .maybeSingle();
+      if (profileError) {
+        logger.warn(
+          { failure: "profession_lookup_failed" },
+          "Session preparation profession lookup failed",
+        );
+      }
+      if (normalizedType === "session_preparation") {
+        // The authenticated therapist profile is the source of truth; accept
+        // the request value only for older profiles without a saved profession.
+        therapistProfession = profileData?.profession || therapistProfession || "כללי";
+      } else if (!therapistProfession) {
+        therapistProfession = profileData?.profession || "כללי";
+      }
     }
 
     // Current Hebrew school year (rolls over in August). e.g. "תשפ\"ה / 2025-2026".
@@ -950,7 +966,6 @@ export async function executeSmartContent(
           .order("date", { ascending: false })
           .limit(8);
         parentSessions = sessionsData || [];
-
         const userPrompt =
           buildProgressPrompt(
             childProfile,
@@ -1192,6 +1207,26 @@ export async function executeSmartContent(
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for session preparation" } };
         }
+        const professionModule = getWorksheetProfessionModule(therapistProfession);
+        if (!professionModule || professionModule.implementation !== "implemented") {
+          return {
+            status: 422,
+            payload: {
+              error: "לא ניתן לזהות מקצוע נתמך בתיק המטפלת. יש לעדכן את המקצוע בפרופיל ולנסות שוב.",
+              code: "session_preparation_profession_unavailable",
+            },
+          };
+        }
+        const ageResolution = resolveClinicalAgeFromProfile(childData);
+        if (ageResolution.age === null) {
+          return {
+            status: 422,
+            payload: {
+              error: "לא נמצא בתיק גיל או תאריך לידה תקין להתאמת הפעילות. יש לעדכן את הגיל ולנסות שוב.",
+              code: "session_preparation_age_unavailable",
+            },
+          };
+        }
         const dateParts =
           typeof sessionDate === "string" ? sessionDate.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
         const parsedSessionDate = dateParts
@@ -1232,6 +1267,9 @@ export async function executeSmartContent(
         ) {
           return { status: 400, payload: { error: "המטרה שנבחרה אינה תקינה" } };
         }
+        if (noGoalSelected !== undefined && typeof noGoalSelected !== "boolean") {
+          return { status: 400, payload: { error: "בחירת קישור למטרה אינה תקינה" } };
+        }
 
         const { data: sessionsData } = await supabaseClient
           .from("sessions")
@@ -1240,6 +1278,10 @@ export async function executeSmartContent(
           .order("date", { ascending: false })
           .limit(8);
         parentSessions = sessionsData || [];
+        sessionPreparationProfile = {
+          ...childProfile,
+          age: ageResolution.age,
+        };
         const { data: requestedSession } = typeof body.sessionId === "string"
           ? await supabaseClient
               .from("sessions")
@@ -1263,6 +1305,10 @@ export async function executeSmartContent(
                   goal.status !== "achieved",
               )
           : [];
+        sessionPreparationProfile = {
+          ...sessionPreparationProfile,
+          yearly_goals: noGoalSelected === true ? [] : approved,
+        };
         if (typeof targetGoalId === "string" && targetGoalId.trim()) {
           selectedPreparationGoal =
             approved.find((goal: any) => String(goal.id || "") === targetGoalId.trim()) || null;
@@ -1281,7 +1327,7 @@ export async function executeSmartContent(
           }
         }
         const userPrompt = buildSessionPreparationPrompt(
-          childProfile,
+          sessionPreparationProfile,
           therapistProfession,
           sessionDate,
           sessionsData || [],
@@ -1308,7 +1354,7 @@ export async function executeSmartContent(
           },
         );
         sessionPreparationKnowledge = selectClinicalDecisionEngineKnowledge(
-          childProfile,
+          sessionPreparationProfile,
           therapistProfession,
           parentSessions,
           selectedPreparationGoal || undefined,
@@ -1336,7 +1382,7 @@ export async function executeSmartContent(
             finalizeSessionPreparationResult(
               value,
               childData?.name,
-              approved,
+              noGoalSelected === true ? [] : approved,
               sessionPreparationKnowledge,
               selectedPreparationGoal?.id,
             ),
@@ -1346,6 +1392,7 @@ export async function executeSmartContent(
               raw,
               finalized,
               sessionPreparationKnowledge,
+              Boolean(selectedPreparationGoal?.id),
             ),
         });
         result = preparationResult.result;
@@ -1513,7 +1560,7 @@ export async function executeSmartContent(
       const selectedKnowledge =
         sessionPreparationKnowledge ||
         selectClinicalDecisionEngineKnowledge(
-          childData,
+          sessionPreparationProfile || childData,
           therapistProfession,
           parentSessions,
           selectedPreparationGoal || undefined,
@@ -1521,7 +1568,11 @@ export async function executeSmartContent(
       const preparation = finalizeSessionPreparationResult(
         result,
         childData?.name,
-        selectedPreparationGoal ? [selectedPreparationGoal] : approved,
+        noGoalSelected === true
+          ? []
+          : selectedPreparationGoal
+            ? [selectedPreparationGoal]
+            : approved,
         selectedKnowledge,
         selectedPreparationGoal?.id,
         !sessionPreparationFailureCode,

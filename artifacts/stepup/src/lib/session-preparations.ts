@@ -130,6 +130,7 @@ export async function generateSessionPreparation(input: {
   profession?: string;
   therapistInstruction?: string;
   targetGoalId?: string;
+  noGoalSelected?: boolean;
   quickThemeInterest?: string;
   difficultyScaffoldingLevel?: string;
   automatic?: boolean;
@@ -142,6 +143,7 @@ export async function generateSessionPreparation(input: {
     sessionDate: input.sessionDate,
     therapistInstruction: input.therapistInstruction || "",
     targetGoalId: input.targetGoalId,
+    noGoalSelected: input.noGoalSelected === true,
     quickThemeInterest: input.quickThemeInterest,
     difficultyScaffoldingLevel: input.difficultyScaffoldingLevel,
     automatic: input.automatic === true,

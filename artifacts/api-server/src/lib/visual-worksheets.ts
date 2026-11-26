@@ -1,7 +1,8 @@
+import type { WorksheetGoalSkill } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 import {
-  isWorksheetTemplateCompatibleWithGoal,
-  type WorksheetGoalSkill,
-} from "@workspace/stepup-catalog/worksheet-goal-compatibility";
+  getWorksheetProfessionModule,
+  isWorksheetTemplateCompatibleForProfession,
+} from "@workspace/stepup-catalog/worksheet-professions";
 
 export const VISUAL_WORKSHEET_CATALOG = {
   "coloring-garden": { activityType: "coloring", title: "בגינה שלי", instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.", skill: "מוטוריקה עדינה וצביעה", goalSkills: ["fine_motor", "visual_motor"], difficulty: "easy", ageRange: "3–6" },
@@ -103,12 +104,14 @@ export function normalizeWorksheetInput(value: unknown): Record<string, unknown>
 }
 
 export function buildTemplatePreparationFallback(input: {
+  profession: string;
   templateId: string;
   childAge: number;
   approvedGoal: { id: string; description: string; category?: string };
   themeInterest?: string;
   scaffoldingLevel: string;
 }) {
+  const professionModule = getWorksheetProfessionModule(input.profession);
   const template = VISUAL_WORKSHEET_CATALOG[
     input.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG
   ];
@@ -128,13 +131,19 @@ export function buildTemplatePreparationFallback(input: {
 
   if (
     !template ||
-    ("professionKey" in template && template.professionKey) ||
-    !Number.isInteger(input.childAge) ||
+    !professionModule ||
+    professionModule.implementation !== "implemented" ||
+    !professionModule.templateIds.includes(input.templateId) ||
+    !Number.isFinite(input.childAge) ||
     input.childAge < minimumAge ||
     input.childAge > maximumAge ||
     !input.approvedGoal.id ||
     !input.approvedGoal.description.trim() ||
-    !isWorksheetTemplateCompatibleWithGoal(input.templateId, input.approvedGoal) ||
+    !isWorksheetTemplateCompatibleForProfession(
+      input.profession,
+      input.templateId,
+      input.approvedGoal,
+    ) ||
     !selectedLevel ||
     (input.themeInterest && !selectedTheme)
   ) {

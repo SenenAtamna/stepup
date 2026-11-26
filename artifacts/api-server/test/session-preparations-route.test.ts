@@ -38,6 +38,7 @@ async function createConfirmedUser(label: string): Promise<User> {
     body: JSON.stringify({
       email,
       full_name: `בדיקת הכנות ${label}`,
+      profession: "occupational_therapy",
       subscription_status: "active",
       payment_exempt: false,
       subscription_expires_at: new Date(Date.now() + 86400000).toISOString(),
@@ -191,6 +192,7 @@ describe("session preparation route safeguards", () => {
 
   it("builds a labeled curated fallback linked to the selected goal and enforces template age", () => {
     const fallback = buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "matching-shapes",
       childAge: 5,
       approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות", category: "תפיסה חזותית" },
@@ -207,6 +209,7 @@ describe("session preparation route safeguards", () => {
       expect.objectContaining({ templateId: "matching-shapes" }),
     );
     expect(buildTemplatePreparationFallback({
+      profession: "occupational_therapy",
       templateId: "matching-shapes",
       childAge: 11,
       approvedGoal: { id: "goal-approved", description: "ישפר התאמת צורות", category: "תפיסה חזותית" },

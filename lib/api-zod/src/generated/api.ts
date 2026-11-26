@@ -1007,7 +1007,7 @@ export const createSessionPreparationTemplateFallbackBodyTherapistInstructionMax
 export const CreateSessionPreparationTemplateFallbackBody = zod.object({
   "childId": zod.string().min(1),
   "sessionDate": zod.coerce.date(),
-  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths']),
+  "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board', 'kt-transition-board', 'kt-activity-steps', 'kt-choice-board', 'kt-turn-taking', 'kt-personal-routine']),
   "targetGoalId": zod.string().min(1).max(createSessionPreparationTemplateFallbackBodyTargetGoalIdMax),
   "themeInterest": zod.enum(['vehicles', 'dinosaurs', 'animals', 'nature', 'music', 'building']).optional(),
   "scaffoldingLevel": zod.enum(['full_support', 'partial_support', 'mostly_independent']),

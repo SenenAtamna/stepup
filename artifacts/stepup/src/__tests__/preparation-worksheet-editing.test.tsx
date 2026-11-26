@@ -113,7 +113,7 @@ describe("worksheet selection and editing", () => {
     expect(screen.getByTestId("preparation-history-prep-template").textContent).toContain("תבנית StepUp");
   });
   it("creates a requested activity from type, skill, age, and difficulty", () => {
-    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} profession="ריפוי בעיסוק" />);
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
     expect(
       [...(screen.getByTestId("select-worksheet-builder-activity") as HTMLSelectElement).options]
@@ -132,7 +132,7 @@ describe("worksheet selection and editing", () => {
   });
 
   it("copies an original template into the preparation and saves edits as structured visuals", async () => {
-    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} />);
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} profession="ריפוי בעיסוק" />);
 
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
     fireEvent.click(screen.getByTestId("button-worksheet-template-coloring-garden"));
@@ -352,7 +352,7 @@ describe("worksheet selection and editing", () => {
         category: "תפיסה חזותית",
         status: "in_progress",
       }],
-    } as any} />);
+    } as any} profession="ריפוי בעיסוק" />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
@@ -379,7 +379,7 @@ describe("worksheet selection and editing", () => {
         category: "תקשורת",
         status: "in_progress",
       }],
-    } as any} />);
+    } as any} profession="ריפוי בעיסוק" />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     await waitFor(() => expect(screen.getByTestId("preparation-recovery-panel")).toBeTruthy());
@@ -440,6 +440,25 @@ describe("worksheet selection and editing", () => {
     fireEvent.click(full);
     expect(full.getAttribute("aria-pressed")).toBe("true");
     expect(partial.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("allows a manual preparation with no goal, notes, or scheduled session", async () => {
+    render(<PreparationWorkspace
+      child={{ id: "private-child", name: "Synthetic child", age: 5, schedule: null, yearlyGoals: [] } as any}
+      profession="ריפוי בעיסוק"
+    />);
+    const goalSelect = screen.getByTestId("select-preparation-target-goal") as HTMLSelectElement;
+    expect(goalSelect.value).toBe("");
+    expect(screen.getByText(/אפשר ליצור הכנה מקצועית גם ללא קישור למטרה/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    await waitFor(() => expect(mocks.generate).toHaveBeenCalledOnce());
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({
+      childId: "private-child",
+      targetGoalId: undefined,
+      therapistInstruction: "",
+      noGoalSelected: true,
+    }));
   });
 
   it("keeps profession-matched approved goals first and labels goals from another profession", () => {
@@ -524,24 +543,24 @@ describe("worksheet selection and editing", () => {
   });
 
   it("shows age-compatible worksheet templates first by default", () => {
-    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", age: 5, schedule: null } as any} />);
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", age: 5, yearlyGoals: [], schedule: null } as any} profession="ריפוי בעיסוק" />);
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
 
     expect(screen.getByTestId("button-worksheet-template-coloring-garden")).toBeTruthy();
     expect(screen.queryByTestId("button-worksheet-template-maze-home")).toBeNull();
   });
 
-  it("keeps standalone SLP templates out of the shared session-preparation library", () => {
+  it("shows only SLP templates in the session-preparation library for an SLP therapist", () => {
     render(
       <PreparationWorkspace
-        child={{ id: "child-1", name: "ילד", age: 5, schedule: null } as any}
+        child={{ id: "child-1", name: "ילד", age: 5, yearlyGoals: [], schedule: null } as any}
         profession="קלינאות תקשורת"
       />,
     );
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
 
-    expect(screen.getByTestId("button-worksheet-template-coloring-garden")).toBeTruthy();
-    expect(screen.queryByTestId(/^button-worksheet-template-slp-/)).toBeNull();
+    expect(screen.getByTestId("button-worksheet-template-slp-vocabulary-network")).toBeTruthy();
+    expect(screen.queryByTestId("button-worksheet-template-coloring-garden")).toBeNull();
     expect(screen.getByTestId("button-open-visual-worksheet-docx")).toBeTruthy();
   });
 
@@ -561,7 +580,7 @@ describe("worksheet selection and editing", () => {
         category: "מוטוריקה עדינה",
         status: "in_progress",
       }],
-    } as any} />);
+    } as any} profession="ריפוי בעיסוק" />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const fallbackButton = await screen.findByTestId("button-use-fallback-template-coloring-garden");
@@ -597,7 +616,7 @@ describe("worksheet selection and editing", () => {
         category: "מוטוריקה עדינה",
         status: "in_progress",
       }],
-    } as any} />);
+    } as any} profession="ריפוי בעיסוק" />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
@@ -624,7 +643,7 @@ describe("worksheet selection and editing", () => {
         category: "מיומנויות חברתיות",
         status: "in_progress",
       }],
-    } as any} />);
+    } as any} profession="ריפוי בעיסוק" />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");

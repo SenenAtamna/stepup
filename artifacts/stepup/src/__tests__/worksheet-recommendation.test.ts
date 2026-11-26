@@ -75,6 +75,26 @@ describe("profile-driven worksheet recommendation", () => {
     expect(JSON.stringify(result)).not.toContain("מיון והתאמת צורות");
   });
 
+  it("prioritizes an explicitly selected goal over an unrelated interest template", () => {
+    const childWithGoal = child({
+      yearlyGoals: [{
+        id: "fine-motor-goal",
+        description: "ישפר אחיזת עיפרון ותיאום עין־יד",
+        status: "in_progress",
+      }],
+      motorFineNotes: "",
+      cognitiveNotes: "",
+    });
+    const result = recommendWorksheetFromProfile({
+      child: childWithGoal,
+      profession: "occupational_therapy",
+      sessions: [],
+      explicitGoalId: "fine-motor-goal",
+      explicitInterestId: "dinosaurs",
+    });
+    expect(result?.templateId).toBe("cut-paste-shapes");
+  });
+
   it.each([
     "occupational_therapy",
     "speech_language_pathology",

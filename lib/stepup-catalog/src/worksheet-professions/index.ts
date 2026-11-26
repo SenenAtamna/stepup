@@ -50,7 +50,7 @@ const PROFESSION_ALIASES: Readonly<Record<WorksheetProfessionKey, readonly strin
   ],
   special_education: [
     "special_ed", "special_education_teacher", "class_teacher", "education",
-    "חינוך מיוחד", "חינוך מיוחד והוראה מותאמת", "הוראה מותאמת", "מחנכת", "מחנך",
+    "חינוך מיוחד", "חינוך (חינוך מיוחד)", "חינוך מיוחד והוראה מותאמת", "הוראה מותאמת", "מחנכת", "מחנך",
   ],
   kindergarten_teacher: ["kindergarten", "גננת", "גנן"],
 };

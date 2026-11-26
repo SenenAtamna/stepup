@@ -20,8 +20,37 @@ export interface WorksheetRecommendation {
   interestId?: WorksheetInterestId;
 }
 
+function worksheetChildAge(child: Child): number | null {
+  if (typeof child.age === "number" && Number.isFinite(child.age) && child.age >= 0 && child.age <= 120) {
+    return child.age;
+  }
+  const birthDateValue = child.birthDate;
+  const match = typeof birthDateValue === "string"
+    ? birthDateValue.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+    : null;
+  if (!match) return null;
+  const [year, month, day] = match.slice(1).map(Number);
+  const birthDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    birthDate.getUTCFullYear() !== year ||
+    birthDate.getUTCMonth() !== month - 1 ||
+    birthDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  const today = new Date();
+  let age = today.getUTCFullYear() - year;
+  if (
+    today.getUTCMonth() < month - 1 ||
+    (today.getUTCMonth() === month - 1 && today.getUTCDate() < day)
+  ) {
+    age -= 1;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+}
+
 export function isWorksheetProfileComplete(child: Child): boolean {
-  const hasAge = typeof child.age === "number" && Number.isFinite(child.age);
+  const hasAge = worksheetChildAge(child) !== null;
   const statusFields = [
     child.sensoryStatus,
     child.motorGrossStatus,
@@ -128,15 +157,21 @@ export function recommendWorksheetFromProfile(input: {
   const { child, profession } = input;
   const module = getWorksheetProfessionModule(profession);
   if (!module || module.implementation !== "implemented") return null;
+  const age = worksheetChildAge(child);
+  if (age === null) return null;
 
   const allTemplates = input.templates ?? VISUAL_WORKSHEET_TEMPLATES;
   const candidates = allTemplates.filter((template) =>
     module.templateIds.includes(template.templateId) &&
     template.ageRange.match(/^(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)$/) &&
-    child.age >= Number(template.ageRange.split(/[–-]/)[0]) &&
-    child.age <= Number(template.ageRange.split(/[–-]/)[1]),
+    age >= Number(template.ageRange.split(/[–-]/)[0]) &&
+    age <= Number(template.ageRange.split(/[–-]/)[1]),
   );
   if (!candidates.length) return null;
+  const yearlyGoals = Array.isArray(child.yearlyGoals) ? child.yearlyGoals : [];
+  const explicitGoal = yearlyGoals.find(
+    (goal) => goal.id === input.explicitGoalId && goal.status !== "achieved",
+  );
 
   const text = profileText(child);
   const sessionText = textOf(...(input.sessions ?? []).slice(0, 3).map((session) => session.observations));
@@ -148,10 +183,10 @@ export function recommendWorksheetFromProfile(input: {
   const now = (input.now ?? new Date()).getTime();
   const scores = new Map(candidates.map((template, index) => [
     template.templateId,
-    template.templateId === module.defaultFallbackTemplateId ? 1 : 0,
+    !explicitGoal && template.templateId === module.defaultFallbackTemplateId ? 1 : 0,
   ]));
 
-  if (interestTemplate && scores.has(interestTemplate)) {
+  if (!explicitGoal && interestTemplate && scores.has(interestTemplate)) {
     scores.set(interestTemplate, (scores.get(interestTemplate) ?? 0) + 8);
   }
 
@@ -171,12 +206,9 @@ export function recommendWorksheetFromProfile(input: {
     }
   }
 
-  const explicitGoal = child.yearlyGoals.find(
-    (goal) => goal.id === input.explicitGoalId && goal.status !== "achieved",
-  );
   const goalsToConsider = explicitGoal
     ? [explicitGoal]
-    : child.yearlyGoals.filter((goal) => goal.status !== "achieved");
+    : yearlyGoals.filter((goal) => goal.status !== "achieved");
   for (const goal of goalsToConsider) {
     const mappedTemplateIds = getWorksheetGoalTemplateIds(profession, goal);
     const practicedAt = goalDates.get(goal.id);
@@ -186,23 +218,34 @@ export function recommendWorksheetFromProfile(input: {
     const progressBonus = goal.status === "in_progress" ? 3 : 1;
     const spacingBonus = daysSincePractice >= 14 ? 3 : daysSincePractice >= 7 ? 1 : 0;
     const explicitBonus = goal.id === input.explicitGoalId ? 20 : 0;
-    for (const templateId of mappedTemplateIds) {
+    for (const [templateIndex, templateId] of mappedTemplateIds.entries()) {
       if (!scores.has(templateId)) continue;
       scores.set(
         templateId,
-        (scores.get(templateId) ?? 0) + progressBonus + spacingBonus + explicitBonus,
+        (scores.get(templateId) ?? 0) +
+          progressBonus +
+          spacingBonus +
+          explicitBonus +
+          (mappedTemplateIds.length - templateIndex) / 100,
       );
     }
   }
 
-  const selected = candidates.reduce((best, candidate) =>
+  const explicitGoalTemplates = explicitGoal
+    ? getWorksheetGoalTemplateIds(profession, explicitGoal)
+        .filter((templateId) => candidates.some((candidate) => candidate.templateId === templateId))
+    : [];
+  const selectionCandidates = explicitGoalTemplates.length > 0
+    ? candidates.filter((candidate) => explicitGoalTemplates.includes(candidate.templateId))
+    : candidates;
+  const selected = selectionCandidates.reduce((best, candidate) =>
     (scores.get(candidate.templateId) ?? 0) > (scores.get(best.templateId) ?? 0)
       ? candidate
       : best,
   );
   const difficulty = /תיווך מלא|זקוק לעזרה רבה|סיוע משמעותי|קושי ניכר/.test(text)
     ? "easy"
-    : getWorksheetDifficultyForAge(child.age);
+    : getWorksheetDifficultyForAge(age);
   return {
     templateId: selected.templateId,
     difficulty,

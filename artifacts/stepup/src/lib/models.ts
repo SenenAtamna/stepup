@@ -353,6 +353,7 @@ export class Child {
   name: string;
   gender: 'זכר' | 'נקבה';
   age: number;
+  birthDate?: string;
   diagnosis: string;
   background: string;
   initialObservation: string;
@@ -389,6 +390,8 @@ export class Child {
     this.name = data.name;
     this.gender = data.gender || 'זכר';
     this.age = data.age;
+    this.birthDate =
+      data.birth_date || data.birthDate || data.date_of_birth || data.dateOfBirth || data.dob || undefined;
     this.diagnosis = data.diagnosis || "";
     this.background = data.background || "";
     this.initialObservation = data.initial_observation || "";
