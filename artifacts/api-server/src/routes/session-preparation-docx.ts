@@ -30,7 +30,10 @@ import {
   worksheetQuota,
   type WorksheetQuotaReservation,
 } from "../lib/worksheet-usage-quota";
-import { selectClinicalDecisionEngineKnowledge } from "./smart-content/engine";
+import {
+  selectClinicalDecisionEngineKnowledge,
+  selectGoalAlignedKnowledgeActivity,
+} from "./smart-content/engine";
 
 const router: IRouter = Router();
 const DOCX_MIME =
@@ -229,10 +232,20 @@ async function buildPreparationDocx(
     typeof preparation.activities?.[0]?.name === "string"
       ? preparation.activities[0].name
       : "";
-  const activity =
-    knowledgeActivities.find((item: any) => item.name === savedActivityName) ||
-    knowledgeActivities[0] ||
-    null;
+  const activity = approvedGoal
+    ? (() => {
+        const aligned = selectGoalAlignedKnowledgeActivity(knowledge, approvedGoal);
+        if (!aligned) return null;
+        return {
+          ...aligned.activity,
+          domain: aligned.domain.domain_name,
+          scaffolding: aligned.domain.scaffolding,
+        };
+      })()
+    : knowledgeActivities.find((item: any) =>
+        item.name === savedActivityName ||
+        item.name === savedFocus.activity,
+      ) || null;
 
   const focusDescription = approvedGoal?.description ||
     (savedFocus.origin === "profession_library" && typeof savedFocus.description === "string"
@@ -246,10 +259,6 @@ async function buildPreparationDocx(
   if (!focusDescription) {
     throw new Error("לא נמצא מיקוד יחיד ומאומת בהכנה. צרו הכנה חדשה לפני הפקת הקובץ.");
   }
-  if (!activity && !preparation.worksheet?.visual) {
-    throw new Error("לא נמצאה פעילות מאושרת במאגר המקצועי עבור הגיל והמקצוע.");
-  }
-
   const goalForMatching = {
     description: focusDescription,
     category: approvedGoal?.category ||
@@ -299,24 +308,35 @@ async function buildPreparationDocx(
   if (selectedVisual && !visualSpec) {
     selectedVisual = null;
   }
-  const activityName = activity?.name || selectedVisual?.skill || "פעילות מקצועית מותאמת";
+  const template = selectedVisual
+    ? VISUAL_WORKSHEET_CATALOG[selectedVisual.templateId]
+    : null;
+  const activityName =
+    activity?.name ||
+    (template
+      ? professionModule.templateTitles?.[selectedVisual!.templateId] || template.title
+      : "בחירת פעילות לפי המטרה המאושרת ותוכנית הטיפול");
   const supportKey =
     typeof metadata.selected_scaffolding_level === "string" &&
     metadata.selected_scaffolding_level in SESSION_SCAFFOLDING_LEVELS
       ? metadata.selected_scaffolding_level as keyof typeof SESSION_SCAFFOLDING_LEVELS
       : "partial_support";
-  const points = [
-    `הציגו את הפעילות ״${activityName}״ כמיקוד אחד, והדגימו צעד ראשון לפני ניסיון עצמאי.`,
-    `רמת תיווך: ${SESSION_SCAFFOLDING_LEVELS[supportKey]}.`,
-    "אם נדרש, צמצמו את מספר השלבים והוסיפו רמז; אם הפעילות מתאימה, הרחיבו בהדרגה תוך שמירה על אותו מיקוד.",
-    "אפשרו הפסקה או דרך תגובה חלופית בהתאם לצורך ולמקצוע.",
-  ];
+  const points = activity || template
+    ? [
+        `הציגו את הפעילות ״${activityName}״ כמיקוד אחד, והדגימו צעד ראשון לפני ניסיון עצמאי.`,
+        `רמת תיווך: ${SESSION_SCAFFOLDING_LEVELS[supportKey]}.`,
+        "אם נדרש, צמצמו את מספר השלבים והוסיפו רמז; אם הפעילות מתאימה, הרחיבו בהדרגה תוך שמירה על אותו מיקוד.",
+        "אפשרו הפסקה או דרך תגובה חלופית בהתאם לצורך ולמקצוע.",
+      ]
+    : [
+        `שמרו על המטרה המאושרת כמיקוד יחיד: ${focusDescription}.`,
+        "בחרו פעילות רק מתוך תוכנית הטיפול/ההוראה המקצועית המתאימה למטרה; אין להחליף אותה בפעילות מתחום אחר.",
+        `רמת תיווך: ${SESSION_SCAFFOLDING_LEVELS[supportKey]}; התאימו אותה לפי התקדמות מתועדת ושיקול דעת מקצועי.`,
+        "בדקו התאמה ובטיחות לפני הפעילות, ושנו או עצרו לפי הצורך.",
+      ];
   const materials = Array.isArray(activity?.materials)
     ? activity.materials.filter((value: unknown) => typeof value === "string").slice(0, 8)
     : [];
-  const template = selectedVisual
-    ? VISUAL_WORKSHEET_CATALOG[selectedVisual.templateId]
-    : null;
   const worksheet = selectedVisual && template && visualSpec
     ? {
         worksheet: selectedVisual,

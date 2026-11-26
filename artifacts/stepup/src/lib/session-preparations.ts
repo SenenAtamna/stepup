@@ -50,6 +50,7 @@ export interface SessionPreparationGenerationMetadata extends Record<string, unk
   source?: "ai" | "stepup_template" | string;
   fallback_source?: string;
   automatic?: boolean;
+  instructions_only?: boolean;
 }
 
 export function sessionPreparationSourceLabel(

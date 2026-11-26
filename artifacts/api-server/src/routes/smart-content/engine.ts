@@ -1401,6 +1401,12 @@ const EVIDENCE_STOP_WORDS = new Set([
   "קושי",
   "קיימת",
   "קיים",
+  "שיפור",
+  "לשפר",
+  "ישפר",
+  "יפתח",
+  "יחזק",
+  "ישפרו",
 ]);
 
 function normalizeKnowledgeText(value: unknown): string {
@@ -1420,6 +1426,68 @@ function meaningfulKnowledgeTerms(value: string): string[] {
     .filter((term) => term.length >= 2 && !EVIDENCE_STOP_WORDS.has(term));
 }
 
+function knowledgeActivityGoalScore(
+  goal: { description?: string; category?: string },
+  domain: SelectedClinicalKnowledge["domains"][number],
+  activity: SelectedClinicalKnowledge["domains"][number]["activities"][number],
+): number {
+  const goalText = [goal.category, goal.description].filter(Boolean).join(" ");
+  const goalTerms = meaningfulKnowledgeTerms(goalText);
+  if (goalTerms.length === 0) return 0;
+
+  const searchable = normalizeKnowledgeText(
+    `${domain.domain_name} ${activity.name} ${activity.goal} ${activity.materials || ""}`,
+  );
+  const categoryTerms = meaningfulKnowledgeTerms(goal.category || "");
+  const specificCategoryTerms = categoryTerms.filter(
+    (term) => !["מוטוריקה", "מיומנות", "תפקוד"].includes(term),
+  );
+  const categoryScore = specificCategoryTerms.filter((term) =>
+    knowledgeTermMatchesEvidence(term, searchable),
+  ).length;
+  const descriptionScore = meaningfulKnowledgeTerms(goal.description || "").filter((term) =>
+    knowledgeTermMatchesEvidence(term, searchable),
+  ).length;
+
+  // A broad shared word such as "תנועה" is not enough to make a gross-motor
+  // goal look like an unrelated sensory or tabletop activity.
+  const hasGrossMotorFocus = /שיווי\s*משקל|מוטוריקה\s*גסה|gross[\s-]*motor|balance/i.test(goalText);
+  if (hasGrossMotorFocus && categoryScore === 0 && descriptionScore < 2) {
+    return 0;
+  }
+  return categoryScore * 3 + descriptionScore;
+}
+
+export function selectGoalAlignedKnowledgeActivity(
+  selectedKnowledge: SelectedClinicalKnowledge | undefined,
+  goal: { description?: string; category?: string },
+): {
+  domain: SelectedClinicalKnowledge["domains"][number];
+  activity: SelectedClinicalKnowledge["domains"][number]["activities"][number];
+} | null {
+  if (!selectedKnowledge?.domains.length) return null;
+  const candidates = selectedKnowledge.domains.flatMap((domain) =>
+    domain.activities.map((activity) => ({
+      domain,
+      activity,
+      score: knowledgeActivityGoalScore(goal, domain, activity),
+    })),
+  );
+  candidates.sort((left, right) => right.score - left.score);
+  const selected = candidates[0];
+  return selected && selected.score > 0
+    ? { domain: selected.domain, activity: selected.activity }
+    : null;
+}
+
+function isKnowledgeActivityAlignedToGoal(
+  goal: { description?: string; category?: string },
+  domain: SelectedClinicalKnowledge["domains"][number],
+  activity: SelectedClinicalKnowledge["domains"][number]["activities"][number],
+): boolean {
+  return knowledgeActivityGoalScore(goal, domain, activity) > 0;
+}
+
 function pickProfessionActivityFallback(
   selectedKnowledge: SelectedClinicalKnowledge | undefined,
   goalLinks: Array<{ id?: string; description: string }>,
@@ -1428,20 +1496,15 @@ function pickProfessionActivityFallback(
   activity: SelectedClinicalKnowledge["domains"][number]["activities"][number];
 } | null {
   if (!selectedKnowledge?.domains.length) return null;
-  const goalTerms = meaningfulKnowledgeTerms(goalLinks.map((goal) => goal.description).join(" "));
+  const selectedGoal = goalLinks[0];
+  if (selectedGoal) {
+    return selectGoalAlignedKnowledgeActivity(selectedKnowledge, selectedGoal);
+  }
   const candidates = selectedKnowledge.domains.flatMap((domain) =>
     domain.activities.map((activity) => {
-      const searchable = normalizeKnowledgeText(
-        `${domain.domain_name} ${activity.name} ${activity.goal}`,
-      );
-      const score = goalTerms.reduce(
-        (total, term) => total + (knowledgeTermMatchesEvidence(term, searchable) ? 1 : 0),
-        0,
-      );
-      return { domain, activity, score };
+      return { domain, activity };
     }),
   );
-  candidates.sort((left, right) => right.score - left.score);
   const selected = candidates[0];
   return selected ? { domain: selected.domain, activity: selected.activity } : null;
 }
@@ -1740,7 +1803,7 @@ export function selectClinicalDecisionEngineKnowledge(
  */
 export function normalizeSessionPreparationResult(
   value: any,
-  approvedGoals: Array<{ id?: string; description: string }> = [],
+  approvedGoals: Array<{ id?: string; description: string; category?: string }> = [],
   selectedKnowledge?: SelectedClinicalKnowledge,
   selectedGoalId?: string,
   allowProfessionActivityFallback = true,
@@ -1748,7 +1811,11 @@ export function normalizeSessionPreparationResult(
 ): any {
   const raw = value && typeof value === "object" ? value : {};
   const approved = approvedGoals
-    .map((goal) => ({ id: cleanString(goal.id, 120), description: cleanString(goal.description, 500) }))
+    .map((goal) => ({
+      id: cleanString(goal.id, 120),
+      description: cleanString(goal.description, 500),
+      category: cleanString(goal.category, 160) || undefined,
+    }))
     .filter((goal) => goal.description);
   const selectedApprovedGoal = selectedGoalId
     ? approved.find((goal) => goal.id === selectedGoalId) || null
@@ -1799,6 +1866,13 @@ export function normalizeSessionPreparationResult(
             (activity) => activity.name === name,
           );
           if (!knowledgeDomain || !knowledgeActivity) return null;
+          const alignmentGoal = selectedApprovedGoal || goalLinks[0];
+          if (
+            alignmentGoal &&
+            !isKnowledgeActivityAlignedToGoal(alignmentGoal, knowledgeDomain, knowledgeActivity)
+          ) {
+            return null;
+          }
           const itemGoalLinks = cleanStringArray(item?.goal_links, 8)
             .map((description) => goalLinks.find((goal: any) => goal.description === description))
             .filter(Boolean);
@@ -1854,6 +1928,11 @@ export function normalizeSessionPreparationResult(
     });
   const hasBoundedContent =
     activities.length > 0 && (!selectedGoalId || goalLinks.length > 0);
+  const instructionsOnly =
+    allowProfessionActivityFallback &&
+    activities.length === 0 &&
+    goalLinks.length === 1 &&
+    Boolean(goalLinks[0]?.description);
   const primaryActivity = hasBoundedContent ? activities[0] : null;
   const fallbackFocus =
     cleanString(raw.therapist_plan?.focus, 1200) ===
@@ -1871,7 +1950,9 @@ export function normalizeSessionPreparationResult(
           : ""),
       session_structure: structure,
       therapist_notes:
-        goalLinks.length
+        instructionsOnly
+          ? "לא נמצאה פעילות מקצועית במאגר שמתאימה ישירות למטרה. המיקוד נשמר, והמסמך יכלול הנחיות בלבד."
+          : goalLinks.length
           ? "ההצעה מבוססת על ידע מקצועי מסונן ועל מטרות מאושרות; יש להתאים אותה לפי שיקול דעת מקצועי."
           : "ההצעה מבוססת על פעילות מאושרת למקצוע ולגיל, ללא קישור למטרה. יש לבדוק ולהתאים לפי שיקול דעת מקצועי.",
     },
@@ -1879,7 +1960,8 @@ export function normalizeSessionPreparationResult(
     materials: Array.from(
       new Set(activities.flatMap((item: any) => item.materials).filter(Boolean)),
     ).slice(0, 12),
-    goal_links: goalLinks,
+    goal_links: goalLinks.map(({ id, description }) => ({ id, description })),
+    instructions_only: instructionsOnly,
     profession_activity_fallback: Boolean(fallbackCandidate),
     worksheet: {
       title: primaryActivity ? `דף פעילות: ${primaryActivity.name}` : "דף פעילות למפגש",
@@ -1899,7 +1981,7 @@ export function normalizeSessionPreparationResult(
 export function finalizeSessionPreparationResult(
   value: unknown,
   patientName: string | null | undefined,
-  approvedGoals: Array<{ id?: string; description: string }> = [],
+  approvedGoals: Array<{ id?: string; description: string; category?: string }> = [],
   selectedKnowledge?: SelectedClinicalKnowledge,
   selectedGoalId?: string,
   allowProfessionActivityFallback = true,
@@ -2007,8 +2089,9 @@ export function isUsableSessionPreparationResult(value: any): boolean {
       typeof value.therapist_plan?.focus === "string" &&
       value.therapist_plan.focus.trim() &&
       Array.isArray(value.activities) &&
-      value.activities.length > 0 &&
       Array.isArray(value.goal_links) &&
+      (value.activities.length > 0 ||
+        (value.instructions_only === true && value.goal_links.length === 1)) &&
       value.activities.every(
         (activity: any) =>
           typeof activity?.name === "string" &&

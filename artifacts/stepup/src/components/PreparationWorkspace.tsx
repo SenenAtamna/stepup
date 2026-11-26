@@ -940,7 +940,9 @@ export default function PreparationWorkspace({
                 </p>
                 <p className="text-xs leading-5 text-slate-700">
                   <strong>פעילות / דף: </strong>
-                  {currentVisual?.skill || currentPrimaryActivity?.goal || currentPrimaryActivity?.name || "טרם נבחרה פעילות"}
+                  {current.generation_metadata?.instructions_only
+                    ? "לא נמצאה פעילות או תבנית שמתאימה ישירות למטרה; המסמך יכלול הנחיות ממוקדות בלבד."
+                    : currentVisual?.skill || currentPrimaryActivity?.goal || currentPrimaryActivity?.name || "טרם נבחרה פעילות"}
                   {currentVisual && (
                     <span className="text-slate-500">
                       {" "}· {DIFFICULTY_LABELS[currentVisual.difficulty]} · טווח גיל {currentVisual.ageRange}

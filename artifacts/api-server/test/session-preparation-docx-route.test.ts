@@ -221,6 +221,42 @@ describe("session preparation DOCX delivery routes", () => {
     expect(xml).not.toContain("הערת בדיקה פרטית");
   });
 
+  it("does not substitute a mismatched activity for a balance goal when no OT worksheet exists", async () => {
+    fixtures.child.yearly_goals = [{
+      id: "balance-goal-synthetic",
+      description: "שיפור שיווי משקל ותנועה במרחב",
+      category: "מוטוריקה גסה",
+      status: "in_progress",
+    }];
+    fixtures.preparation.goal_links = [{
+      id: "balance-goal-synthetic",
+      description: "שיפור שיווי משקל ותנועה במרחב",
+    }];
+    fixtures.preparation.activities = [{ name: "מתאימים צורות" }];
+    fixtures.preparation.generation_metadata = {
+      single_goal_focus: {
+        origin: "approved_goal",
+        id: "balance-goal-synthetic",
+        description: "שיפור שיווי משקל ותנועה במרחב",
+        domain: "מוטוריקה גסה",
+      },
+      selected_scaffolding_level: "partial_support",
+    };
+
+    const response = await fetch(`${baseUrl}/session-preparations/${fixtures.preparation.id}/docx`, {
+      method: "POST",
+      headers: { Authorization: "Bearer synthetic-test-token" },
+    });
+    const buffer = Buffer.from(await response.arrayBuffer());
+    expect(response.status).toBe(200);
+    const archive = await (await import("jszip")).default.loadAsync(buffer);
+    const xml = await archive.file("word/document.xml")!.async("string");
+    expect(xml).toContain("שיפור שיווי משקל ותנועה במרחב");
+    expect(xml).toContain("הקובץ כולל הנחיות בלבד");
+    expect(xml).not.toContain("מתאימים צורות");
+    expect(archive.file("word/media/")).toBeNull();
+  });
+
   it("sends a generic one-time secure link only to the authenticated verified email", async () => {
     const response = await fetch(`${baseUrl}/session-preparations/${fixtures.preparation.id}/docx/email`, {
       method: "POST",

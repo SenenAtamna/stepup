@@ -267,6 +267,67 @@ describe("session preparation generation route", () => {
     expect(fixtures.insertedRows[0].generation_metadata.selected_goal_id).toBe("goal-2");
   });
 
+  it("saves an instructions-only preparation instead of an unrelated activity when no goal match exists", async () => {
+    const balanceGoal = {
+      id: "balance-goal",
+      description: "שיפור שיווי משקל ותנועה במרחב",
+      category: "מוטוריקה גסה",
+      status: "in_progress",
+    };
+    fixtures.child.yearly_goals = [balanceGoal];
+    fixtures.aiContent = JSON.stringify({
+      activities: [{ name: "התאמת ישיבה דינמית" }],
+    });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-26",
+        targetGoalId: balanceGoal.id,
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.data.goal_links).toEqual([
+      { id: balanceGoal.id, description: balanceGoal.description },
+    ]);
+    expect(result.payload.data.activities).toEqual([]);
+    expect(result.payload.data.instructions_only).toBe(true);
+    expect(fixtures.insertedRows[0].generation_metadata.instructions_only).toBe(true);
+    expect(JSON.stringify(fixtures.insertedRows[0])).not.toContain("התאמת ישיבה דינמית");
+  });
+
+  it("uses a goal-aligned library activity when a compatible candidate exists", async () => {
+    fixtures.child.yearly_goals = [{
+      id: "scissors-goal",
+      description: "ישפר אחיזת מספריים",
+      category: "מוטוריקה עדינה",
+      status: "in_progress",
+    }];
+    fixtures.aiContent = JSON.stringify({ activities: [] });
+
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_preparation",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDate: "2026-11-26",
+        targetGoalId: "scissors-goal",
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.data.activities).toHaveLength(1);
+    expect(result.payload.data.activities[0].name).toBe("גזירה מדורגת בחומרים עמידים");
+    expect(result.payload.data.instructions_only).toBe(false);
+  });
+
   it("uses active private IEP goals when they are not copied into the child profile", async () => {
     fixtures.child.yearly_goals = [];
     fixtures.iepReport = {
@@ -473,16 +534,16 @@ describe("session preparation generation route", () => {
 
     expect(result.status).toBe(200);
     expect(result.payload.success).toBe(true);
-    expect(result.payload.data.activities[0].name).toBe(
-      knowledge.domains[0].activities[0].name,
-    );
+    expect(knowledge.domains.some((domain) =>
+      domain.activities.some((activity) => activity.name === result.payload.data.activities[0].name),
+    )).toBe(true);
     expect(fixtures.insertedRows).toHaveLength(1);
     expect(fixtures.insertedRows[0].activities[0].knowledge_domain_id).toMatch(
       /^kindergarten_/,
     );
   });
 
-  it("rejects an unsupported model activity without persisting it", async () => {
+  it("drops an unsupported model activity and saves the selected goal as instructions-only", async () => {
     fixtures.aiContent = JSON.stringify({ activities: [{ name: "פעילות לא מאושרת" }] });
 
     const result = await executeSmartContent(
@@ -497,10 +558,11 @@ describe("session preparation generation route", () => {
       },
     );
 
-    expect(result.status).toBe(503);
-    expect(result.payload.code).toBe("session_preparation_contract_unsupported_activity");
-    expect(result.payload.error).toContain("אינה מופיעה בידע המקצועי המסונן");
-    expect(fixtures.insertedRows).toEqual([]);
+    expect(result.status).toBe(200);
+    expect(result.payload.data.instructions_only).toBe(true);
+    expect(result.payload.data.activities).toEqual([]);
+    expect(JSON.stringify(fixtures.insertedRows)).not.toContain("פעילות לא מאושרת");
+    expect(fixtures.insertedRows).toHaveLength(1);
   });
 
   it("does not borrow kindergarten activities outside their supported age range", async () => {
@@ -517,10 +579,10 @@ describe("session preparation generation route", () => {
       },
     );
 
-    expect(result.status).toBe(503);
-    expect(result.payload.code).toBe("session_preparation_contract_no_supported_activities");
-    expect(result.payload.error).toContain("לא נמצאה במאגר המאושר");
-    expect(fixtures.insertedRows).toEqual([]);
+    expect(result.status).toBe(200);
+    expect(result.payload.data.instructions_only).toBe(true);
+    expect(result.payload.data.activities).toEqual([]);
+    expect(fixtures.insertedRows).toHaveLength(1);
   });
 
   it("saves a selected-goal preparation from a sparse profile without a matching skill or scheduled session", async () => {
@@ -570,8 +632,8 @@ describe("session preparation generation route", () => {
       expect(result.payload.data.goal_links).toEqual([
         { id: goal.id, description: goal.description },
       ]);
-      expect(result.payload.data.activities).toHaveLength(1);
-      expect(result.payload.data.activities[0].rationale).toContain("יש לבדוק התאמה למטרה");
+      expect(result.payload.data.activities).toEqual([]);
+      expect(result.payload.data.instructions_only).toBe(true);
       expect(fixtures.insertedRows).toHaveLength(1);
       expect(fixtures.insertedRows[0]).toMatchObject({
         session_id: null,
@@ -579,8 +641,7 @@ describe("session preparation generation route", () => {
         therapist_instruction: "",
         generation_metadata: {
           selected_goal_id: goal.id,
-          used_fallback: true,
-          activity_selection_fallback: true,
+          instructions_only: true,
         },
       });
     } finally {

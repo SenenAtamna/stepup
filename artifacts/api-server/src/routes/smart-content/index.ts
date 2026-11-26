@@ -1632,6 +1632,7 @@ export async function executeSmartContent(
             generation_metadata: {
               source: "ai",
               model: config.model,
+              instructions_only: preparation.instructions_only === true,
               used_fallback: usedFallback || preparation.profession_activity_fallback === true,
               activity_selection_fallback: preparation.profession_activity_fallback === true,
               automatic: automatic === true,
