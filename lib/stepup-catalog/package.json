@@ -17,6 +17,7 @@
     "./ecological-panel": "./src/ecological/EcologicalPanel.tsx",
     "./goal-selection": "./src/UnifiedGoalSelectionModal.tsx",
     "./smart-goal-recommender": "./src/smart-goal-recommender.ts",
+    "./worksheet-goal-compatibility": "./src/worksheet-goal-compatibility.ts",
     "./plan-documents": "./src/plan-documents/index.ts"
   },
   "peerDependencies": {

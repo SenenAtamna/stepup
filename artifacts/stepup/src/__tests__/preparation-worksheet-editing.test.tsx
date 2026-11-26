@@ -162,7 +162,7 @@ describe("worksheet selection and editing", () => {
       name: "ילד",
       age: 5,
       schedule: null,
-      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+       yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
     } as any} />);
 
     fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
@@ -281,7 +281,12 @@ describe("worksheet selection and editing", () => {
       name: "שם מלא שלא יוצג",
       age: 5,
       schedule: null,
-      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+      yearlyGoals: [{
+        id: "goal-1",
+        description: "ישפר אחיזת עיפרון",
+        category: "מוטוריקה עדינה",
+        status: "in_progress",
+      }],
     } as any} profession="קלינאות תקשורת" />);
 
     const childSummary = screen.getByTestId("child-tailoring-summary");
@@ -315,7 +320,12 @@ describe("worksheet selection and editing", () => {
       name: "ילד",
       age: 5,
       schedule: null,
-      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+      yearlyGoals: [{
+        id: "goal-1",
+        description: "ישפר אחיזת עיפרון",
+        category: "מוטוריקה עדינה",
+        status: "in_progress",
+      }],
     } as any} />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
@@ -346,13 +356,45 @@ describe("worksheet selection and editing", () => {
       name: "ילד",
       age: 12,
       schedule: null,
-      yearlyGoals: [{ id: "goal-1", description: "ישתתף בפעילות משותפת", status: "in_progress" }],
+      yearlyGoals: [{
+        id: "goal-1",
+        description: "ישתתף בפעילות משותפת",
+        category: "מיומנויות חברתיות",
+        status: "in_progress",
+      }],
     } as any} />);
 
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
     const panel = await screen.findByTestId("preparation-recovery-panel");
     expect(panel.textContent).toContain("לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק");
     expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
+    expect(mocks.createTemplateFallback).not.toHaveBeenCalled();
+  });
+
+  it("does not offer an age-matched fallback without a compatible goal skill", async () => {
+    mocks.generate.mockResolvedValueOnce({
+      data: null,
+      error: new Error("לא התקבלה פעילות מאושרת"),
+    });
+    render(<PreparationWorkspace child={{
+      id: "child-1",
+      name: "ילד",
+      age: 6,
+      schedule: null,
+      yearlyGoals: [{
+        id: "goal-1",
+        description: "ישתתף במשחק משותף",
+        category: "מיומנויות חברתיות",
+        status: "in_progress",
+      }],
+    } as any} />);
+
+    fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
+    const panel = await screen.findByTestId("preparation-recovery-panel");
+
+    expect(panel.textContent).toContain("לא נמצאה תבנית שמתאימה למיומנות");
+    expect(screen.queryByTestId("button-use-fallback-template-coloring-garden")).toBeNull();
+    expect(screen.queryByTestId("button-use-fallback-template-maze-garden")).toBeNull();
     expect(mocks.createTemplateFallback).not.toHaveBeenCalled();
   });
 });

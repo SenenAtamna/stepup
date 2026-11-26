@@ -375,6 +375,13 @@ function fixtureBootstrap() {
           linkedCalendarEventIds: db.organizationLinkedCalendarEventIds,
         });
       }
+      if (url.pathname === "/api/generate-smart-content") {
+        let bodyText = init.body;
+        if (bodyText == null && request) bodyText = await request.clone().text();
+        const payload = JSON.parse(bodyText || "{}");
+        window.__calendarSmokeRequests.push({ method: "POST", path: url.pathname });
+        return jsonResponse({ data: { note: payload.sessionDraft?.notes || "תיעוד בדיקת דפדפן" } });
+      }
       if (url.hostname !== "calendar-smoke.supabase.co") {
         return globalThis.__calendarSmokeOriginalFetch(input, init);
       }
@@ -699,11 +706,27 @@ async function run() {
       "textarea",
     );
     await browser.client.evaluate(`(() => {
-      const button = [...document.querySelectorAll('[role="dialog"] button')]
-        .find((item) => item.textContent?.includes("שמור תיעוד מפגש"));
+      const button = document.querySelector('[role="dialog"] button[type="submit"]');
       if (!button) throw new Error("Save note action not found");
       button.click();
     })()`);
+    await waitForExpression(
+      browser.client,
+      'document.querySelector(\'[role="dialog"] button[type="submit"]\')?.textContent.includes("שמור תיעוד מפגש")',
+      "reviewed session note before save",
+    );
+    await browser.client.evaluate(`[
+      "button-session-metric-cooperation-3",
+      "button-session-metric-focus-3",
+      "button-session-metric-progress-3",
+    ].forEach((testId) => {
+      const button = document.querySelector('[data-testid="' + testId + '"]');
+      if (!button) throw new Error("Session metric button not found: " + testId);
+      button.click();
+    })`);
+    await browser.client.evaluate(
+      'document.querySelector(\'[role="dialog"] button[type="submit"]\')?.click()',
+    );
     await waitForExpression(
       browser.client,
       'Boolean(document.querySelector(\'[aria-label="תיעוד טיפול: תועד"]\'))',
@@ -760,8 +783,21 @@ async function run() {
     })()`);
     await waitForExpression(
       browser.client,
-      'Boolean(document.querySelector(\'[aria-label="תיעוד טיפול: תועד"]\'))',
+      'document.querySelector(\'[role="dialog"] button[type="submit"]\')?.textContent.includes("שמור עדכון")',
+      "reviewed edited note before save",
+    );
+    await browser.client.evaluate(
+      'document.querySelector(\'[role="dialog"] button[type="submit"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)})).sessionUpdateCount === 1`,
       "edited note save",
+    );
+    await waitForExpression(
+      browser.client,
+      'Boolean(document.querySelector(\'[aria-label="תיעוד טיפול: תועד"]\'))',
+      "edited calendar state",
     );
     await browser.client.send("Page.navigate", { url: `http://127.0.0.1:${port}/calendar` });
     await waitForExpression(

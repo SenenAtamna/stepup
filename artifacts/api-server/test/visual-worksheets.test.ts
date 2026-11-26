@@ -5,6 +5,10 @@ import {
   normalizeVisualWorksheet,
 } from "../src/lib/visual-worksheets";
 import {
+  getWorksheetGoalSkills,
+  isWorksheetTemplateCompatibleWithGoal,
+} from "@workspace/stepup-catalog/worksheet-goal-compatibility";
+import {
   renderSafeWorksheetVisual,
   renderSessionPreparationWorksheetPdf,
 } from "../src/routes/generate-pdf";
@@ -22,12 +26,12 @@ describe("safe visual worksheet rendering", () => {
     const fallback = buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "goal-1", description: "השתתפות בפעילות" },
+      approvedGoal: { id: "goal-1", description: "ישפר התאמת צורות" },
       themeInterest: "animals",
       scaffoldingLevel: "partial_support",
     });
     expect(fallback?.goal_links).toEqual([
-      { id: "goal-1", description: "השתתפות בפעילות" },
+      { id: "goal-1", description: "ישפר התאמת צורות" },
     ]);
     expect(fallback?.worksheet.visual).toMatchObject({
       templateId: "matching-shapes",
@@ -40,22 +44,47 @@ describe("safe visual worksheet rendering", () => {
     expect(buildTemplatePreparationFallback({
       templateId: "maze-home",
       childAge: 5,
-      approvedGoal: { id: "goal-1", description: "השתתפות בפעילות" },
+      approvedGoal: { id: "goal-1", description: "ישפר התאמת צורות" },
+      scaffoldingLevel: "partial_support",
+    })).toBeNull();
+    expect(buildTemplatePreparationFallback({
+      templateId: "maze-home",
+      childAge: 7,
+      approvedGoal: { id: "goal-1", description: "ישפר אחיזת עיפרון" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "", description: "השתתפות בפעילות" },
+      approvedGoal: { id: "", description: "ישפר התאמת צורות" },
       scaffoldingLevel: "partial_support",
     })).toBeNull();
     expect(buildTemplatePreparationFallback({
       templateId: "matching-shapes",
       childAge: 5,
-      approvedGoal: { id: "goal-1", description: "השתתפות בפעילות" },
+      approvedGoal: { id: "goal-1", description: "ישפר התאמת צורות" },
       themeInterest: "toString",
       scaffoldingLevel: "partial_support",
     })).toBeNull();
+  });
+
+  it("matches curated fallback activities only to explicit goal skills", () => {
+    const fineMotorGoal = {
+      category: "מוטוריקה עדינה",
+      description: "ישפר אחיזת עיפרון",
+    };
+    const socialGoal = {
+      category: "מיומנויות חברתיות",
+      description: "ישתתף במשחק משותף",
+    };
+
+    expect([...getWorksheetGoalSkills(fineMotorGoal)]).toEqual(
+      expect.arrayContaining(["fine_motor", "visual_motor"]),
+    );
+    expect(isWorksheetTemplateCompatibleWithGoal("tracing-curves", fineMotorGoal)).toBe(true);
+    expect(isWorksheetTemplateCompatibleWithGoal("maze-home", fineMotorGoal)).toBe(false);
+    expect(isWorksheetTemplateCompatibleWithGoal("matching-shapes", socialGoal)).toBe(false);
+    expect(isWorksheetTemplateCompatibleWithGoal("unknown-template", fineMotorGoal)).toBe(false);
   });
 
   it.each(worksheets)("prints a real %s activity rather than only instructions", (templateId, activityType) => {

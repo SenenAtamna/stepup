@@ -26,6 +26,7 @@ import {
   type VisualWorksheetData,
   type WorksheetDifficulty,
 } from "@/lib/visual-worksheets";
+import { isWorksheetTemplateCompatibleWithGoal } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
@@ -130,6 +131,7 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
     eligibleGoals.some((goal) => goal.id === targetGoalId)
       ? targetGoalId
       : eligibleGoals[0]?.id || "";
+  const activeTargetGoal = eligibleGoals.find((goal) => goal.id === activeTargetGoalId);
   const [quickThemeInterest, setQuickThemeInterest] = useState<
     SessionPreparationTemplateFallbackInput["themeInterest"] | ""
   >("");
@@ -163,12 +165,25 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
   const [builderAge, setBuilderAge] = useState("5–8");
   const worksheetLibraryRef = useRef<HTMLDetailsElement>(null);
   const compatibleFallbackTemplates = useMemo(() => {
-    if (!Number.isFinite(child.age)) return [];
+    if (!Number.isFinite(child.age) || !activeTargetGoal) return [];
     return VISUAL_WORKSHEET_TEMPLATES.filter((template) => {
       const match = template.ageRange.match(/^(\d+)[–-](\d+)$/);
-      return Boolean(match && child.age >= Number(match[1]) && child.age <= Number(match[2]));
+      return Boolean(
+        match &&
+          child.age >= Number(match[1]) &&
+          child.age <= Number(match[2]) &&
+          isWorksheetTemplateCompatibleWithGoal(template.templateId, activeTargetGoal),
+      );
     });
-  }, [child.age]);
+  }, [activeTargetGoal, child.age]);
+  const ageMatchedFallbackTemplateCount = useMemo(
+    () =>
+      VISUAL_WORKSHEET_TEMPLATES.filter((template) => {
+        const match = template.ageRange.match(/^(\d+)[–-](\d+)$/);
+        return Boolean(match && child.age >= Number(match[1]) && child.age <= Number(match[2]));
+      }).length,
+    [child.age],
+  );
 
   useEffect(() => {
     if (targetGoalChildId !== child.id) {
@@ -623,8 +638,13 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
             ) : compatibleFallbackTemplates.length ? (
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-amber-950">
-                  תבניות שמתאימות לגיל {child.age}
+                  תבניות שמתאימות למטרה ולגיל {child.age}
                 </p>
+                {activeTargetGoal && (
+                  <p className="text-[11px] leading-5 text-amber-900">
+                    התאמה לפי המטרה: {activeTargetGoal.description}
+                  </p>
+                )}
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {compatibleFallbackTemplates.map((template) => (
                     <Button
@@ -654,7 +674,9 @@ export default function PreparationWorkspace({ child, profession }: PreparationW
               </div>
             ) : (
               <p className="rounded-lg bg-white/80 p-3 text-xs text-slate-700">
-                לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית.
+                {ageMatchedFallbackTemplateCount === 0
+                  ? "לא נמצאה בספרייה תבנית שמתאימה לגיל הרשום בתיק. אפשר להשלים את ההכנה ידנית."
+                  : "לא נמצאה תבנית שמתאימה למיומנות של המטרה המאושרת שנבחרה. אפשר לבחור מטרה אחרת או להכין את המפגש ידנית."}
               </p>
             )}
             {eligibleGoals.length > 0 && compatibleFallbackTemplates.length > 0 && (

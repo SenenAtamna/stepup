@@ -278,7 +278,11 @@ describeIf("session preparation history (live integration)", () => {
       gender: "זכר",
       age: 8,
       background: "נוצר על ידי בדיקת אינטגרציה ויימחק בסיומה",
-      yearly_goals: [{ id: "goal-1", description: "שיפור התארגנות" }],
+      yearly_goals: [{
+        id: "goal-1",
+        description: "שיפור התארגנות",
+        category: "מוטוריקה עדינה",
+      }],
     })).id;
     unrelatedChildId = (await serviceInsert("children", {
       therapist_id: owner.id,
@@ -448,6 +452,24 @@ describeIf("session preparation history (live integration)", () => {
       },
     );
     expect(mismatchedAge.response.status).toBe(422);
+
+    const mismatchedSkill = await callRoute(
+      "/session-preparations/template-fallback",
+      owner,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          childId,
+          sessionDate: "2026-09-06",
+          templateId: "maze-home",
+          targetGoalId: "goal-1",
+          scaffoldingLevel: "partial_support",
+        }),
+      },
+    );
+    expect(mismatchedSkill.response.status).toBe(422);
+    expect(mismatchedSkill.json.error).toContain("מיומנות המטרה");
   });
 
   it("keeps a legacy collaborator out of session preparations", async () => {

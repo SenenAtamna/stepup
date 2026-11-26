@@ -1,3 +1,5 @@
+import { isWorksheetTemplateCompatibleWithGoal } from "@workspace/stepup-catalog/worksheet-goal-compatibility";
+
 export const VISUAL_WORKSHEET_CATALOG = {
   "coloring-garden": { activityType: "coloring", title: "בגינה שלי", instructions: "צבעו את הפרחים, העלים והשמש. אפשר להוסיף ציור משלכם.", skill: "מוטוריקה עדינה וצביעה", difficulty: "easy", ageRange: "3–6" },
   "coloring-weather": { activityType: "coloring", title: "יום בשמש", instructions: "צבעו את השמש והעננים. הוסיפו בשמיים צורה אחת משלכם.", skill: "תיאום עין–יד וצביעה", difficulty: "medium", ageRange: "5–8" },
@@ -88,7 +90,7 @@ export function normalizeWorksheetInput(value: unknown): Record<string, unknown>
 export function buildTemplatePreparationFallback(input: {
   templateId: string;
   childAge: number;
-  approvedGoal: { id: string; description: string };
+  approvedGoal: { id: string; description: string; category?: string };
   themeInterest?: string;
   scaffoldingLevel: string;
 }) {
@@ -116,6 +118,7 @@ export function buildTemplatePreparationFallback(input: {
     input.childAge > maximumAge ||
     !input.approvedGoal.id ||
     !input.approvedGoal.description.trim() ||
+    !isWorksheetTemplateCompatibleWithGoal(input.templateId, input.approvedGoal) ||
     !selectedLevel ||
     (input.themeInterest && !selectedTheme)
   ) {

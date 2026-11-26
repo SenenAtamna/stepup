@@ -110,12 +110,19 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
     const fallback = buildTemplatePreparationFallback({
       templateId,
       childAge: Number(child.age),
-      approvedGoal: { id: targetGoalId, description: goalDescription },
+      approvedGoal: {
+        id: targetGoalId,
+        description: goalDescription,
+        category:
+          typeof selectedGoal?.category === "string" ? selectedGoal.category : undefined,
+      },
       themeInterest,
       scaffoldingLevel,
     });
     if (!fallback) {
-      res.status(422).json({ error: "התבנית אינה מתאימה לטווח הגיל או לבחירות שנשלחו" });
+      res.status(422).json({
+        error: "התבנית אינה מתאימה לגיל או למיומנות המטרה המאושרת שנבחרה",
+      });
       return;
     }
 
