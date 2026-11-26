@@ -46,6 +46,7 @@ const PROFESSION_ALIASES: Readonly<Record<WorksheetProfessionKey, readonly strin
   ],
   behavior_analysis: [
     "behavior_analyst", "behavioral_analyst", "aba", "ניתוח התנהגות", "מנתח התנהגות",
+    "מנתח/ת התנהגות",
   ],
   special_education: [
     "special_ed", "special_education_teacher", "class_teacher", "education",

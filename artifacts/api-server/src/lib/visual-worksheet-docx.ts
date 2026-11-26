@@ -26,6 +26,8 @@ const MAX_WORKSHEET_INSTRUCTIONS_LENGTH = 500;
 
 export type StandaloneWorksheetDocxData = {
   worksheet: SafeVisualWorksheet;
+  templateTitle?: string;
+  skill?: string;
   instructions?: string;
   goalDescription?: string;
   professionLabel?: string;
@@ -106,6 +108,45 @@ function buildEmotionalCreativeArt(difficulty: SafeVisualWorksheet["difficulty"]
     return `<path d="M ${x} ${y - radius} C ${x + radius} ${y - radius}, ${x + radius} ${y + radius}, ${x} ${y + radius} C ${x - radius} ${y + radius}, ${x - radius} ${y - radius}, ${x} ${y - radius} Z"/><circle cx="${x}" cy="${y}" r="${Math.round(radius / 3)}"/>`;
   }).join("");
   return `${forms}<path d="M 120 790 C 440 730 570 850 825 790 S 1210 730 1480 790"/><path d="M 150 880 H 1450"/>`;
+}
+
+function buildBehaviorChoiceArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const cardWidth = difficulty === "easy" ? 520 : 560;
+  const cardHeight = difficulty === "easy" ? 310 : 350;
+  const y = 210;
+  const left = 220;
+  const right = 1650 - left - cardWidth;
+  const smallCueY = y + cardHeight + 150;
+  return [
+    `<rect x="${left}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="32"/>`,
+    `<rect x="${right}" y="${y}" width="${cardWidth}" height="${cardHeight}" rx="32"/>`,
+    `<circle cx="${left + cardWidth / 2}" cy="${y + cardHeight / 2}" r="42"/>`,
+    `<circle cx="${right + cardWidth / 2}" cy="${y + cardHeight / 2}" r="42"/>`,
+    `<path d="M ${left + 44} ${smallCueY} H ${right + cardWidth - 44}" stroke-dasharray="16 22"/>`,
+  ].join("");
+}
+
+function buildBehaviorSequenceArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
+  const count = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
+  const width = count === 4 ? 300 : 360;
+  const gap = count === 4 ? 76 : 110;
+  const total = count * width + (count - 1) * gap;
+  const startX = Math.round((ART_WIDTH_PX - total) / 2);
+  const y = 290;
+  const height = 285;
+  const cards = Array.from({ length: count }, (_, index) => {
+    const x = startX + index * (width + gap);
+    const frame = `<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="28"/>`;
+    const arrow = index === count - 1
+      ? ""
+      : `<path d="M ${x + width + 15} ${y + height / 2} h ${gap - 30} m -24 -20 l 24 20 l -24 20"/>`;
+    return `${frame}${arrow}`;
+  }).join("");
+  const lowerCards = Array.from({ length: count }, (_, index) => {
+    const x = startX + index * (width + gap);
+    return `<rect x="${x + 18}" y="710" width="${width - 36}" height="160" rx="22" stroke-dasharray="14 12"/>`;
+  }).join("");
+  return `${cards}${lowerCards}`;
 }
 
 function plantStageSvg(stage: number, x: number, y: number): string {
@@ -336,6 +377,15 @@ export function renderWorksheetArtworkSvg(
     }).join("");
     artwork = `<path d="M 825 95 V 935" stroke="#CBD5E1" stroke-dasharray="12 18"/>${paths}`;
   }
+  if (imageSpec?.professionKey === "behavior_analysis" && worksheet.templateId === "matching-shapes") {
+    artwork = buildBehaviorChoiceArt(worksheet.difficulty);
+  }
+  if (
+    imageSpec?.professionKey === "behavior_analysis" &&
+    worksheet.templateId === "cut-paste-pattern"
+  ) {
+    artwork = buildBehaviorSequenceArt(worksheet.difficulty);
+  }
   if (!artwork) {
     switch (template.activityType) {
       case "coloring":
@@ -381,6 +431,8 @@ export async function createStandaloneWorksheetDocx(
 ): Promise<Buffer> {
   const template = VISUAL_WORKSHEET_CATALOG[data.worksheet.templateId];
   if (!template) throw new Error("תבנית דף העבודה אינה זמינה");
+  const templateTitle = data.templateTitle?.trim().slice(0, 100) || template.title;
+  const skill = data.skill?.trim().slice(0, 120) || template.skill;
 
   const svg = renderWorksheetArtworkSvg(data.worksheet, data.visualSpec);
   const png = new Resvg(svg, {
@@ -403,7 +455,7 @@ export async function createStandaloneWorksheetDocx(
     : [];
   const children: Paragraph[] = [
     paragraph("דף עבודה חזותי", { bold: true, size: 34, color: "17345C" }),
-    paragraph(template.title, { bold: true, size: 30 }),
+    paragraph(templateTitle, { bold: true, size: 30 }),
   ];
   if (data.demonstration) {
     children.push(paragraph("דוגמה סינתטית להמחשה בלבד — אינה מתייחסת לילד/ה אמיתי/ת.", {
@@ -425,7 +477,17 @@ export async function createStandaloneWorksheetDocx(
       { size: 18, color: "475569" },
     ));
   }
-  if (profession) children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
+  if (data.visualSpec?.professionKey === "behavior_analysis") {
+    children.push(paragraph(
+      "הבהרה: זהו כלי חזותי לבחירה או לרצף צעדים בלבד. הוא אינו מחליף הערכה תפקודית, איסוף נתונים או תוכנית התערבות אישית; אין להשתמש בו כטבלת חיזוק או לאכיפת היענות. אפשר לבקש עזרה או הפסקה.",
+      { size: 18, color: "475569" },
+    ));
+  }
+  if (data.visualSpec?.professionKey === "behavior_analysis") {
+    children.push(paragraph(`מיומנות: ${skill}`, { size: 20, color: "475569" }));
+  } else if (profession) {
+    children.push(paragraph(`מיומנות מקצועית: ${profession}`, { size: 20, color: "475569" }));
+  }
   if (goalDescription) children.push(paragraph(`מטרה מקושרת: ${goalDescription}`, { size: 20, color: "475569" }));
   if (interestLabel) {
     children.push(paragraph(`אפשר לשלב בתרגול נושא עניין: ${interestLabel}`, {
@@ -449,8 +511,8 @@ export async function createStandaloneWorksheetDocx(
         fallback: { type: "png", data: Buffer.from(png) },
         transformation: { width: DOCX_ART_WIDTH, height: DOCX_ART_HEIGHT },
         altText: {
-          name: template.title,
-          title: template.title,
+          name: templateTitle,
+          title: templateTitle,
           description: data.visualSpec?.altDescription || "איור פעילות שחור־לבן להדפסה",
         },
       }),
@@ -476,7 +538,7 @@ export async function createStandaloneWorksheetDocx(
 
   const document = new Document({
     creator: "STEPUP",
-    title: template.title,
+    title: templateTitle,
     description: "דף עבודה חזותי טיפולי להדפסה",
     styles: {
       default: {

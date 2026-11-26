@@ -76,4 +76,39 @@ describe("original visual worksheet templates", () => {
     expect(screen.getByTestId("emotional-open-creation-preview")).toBeTruthy();
     expect(screen.getByText("אין דרך נכונה או לא נכונה ליצור.")).toBeTruthy();
   });
+
+  it("previews behavior-analysis choice and short-step cards without reward scoring", () => {
+    const choice = render(
+      <VisualWorksheetCanvas
+        professionKey="behavior_analysis"
+        visual={{
+          templateId: "matching-shapes",
+          activityType: "matching",
+          skill: "בחירה חזותית בין אפשרויות",
+          difficulty: "easy",
+          ageRange: "3–6",
+        }}
+        title="בוחרים מה עכשיו"
+      />,
+    );
+    expect(screen.getByTestId("behavior-choice-preview")).toBeTruthy();
+    expect(screen.getByText("בוחרים מה עכשיו")).toBeTruthy();
+    choice.unmount();
+
+    render(
+      <VisualWorksheetCanvas
+        professionKey="behavior_analysis"
+        visual={{
+          templateId: "cut-paste-pattern",
+          activityType: "cut-paste",
+          skill: "רצף חזותי של שלבים",
+          difficulty: "medium",
+          ageRange: "5–9",
+        }}
+        title="רצף צעדים קצר"
+      />,
+    );
+    expect(screen.getByTestId("behavior-sequence-preview")).toBeTruthy();
+    expect(screen.getByText("רצף צעדים קצר")).toBeTruthy();
+  });
 });

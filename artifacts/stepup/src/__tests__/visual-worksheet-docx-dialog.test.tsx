@@ -226,6 +226,75 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(emailMock).not.toHaveBeenCalled();
   });
 
+  it("offers behavior-analysis choice and predictable-step sheets only", async () => {
+    const behaviorChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-transition",
+        description: "הכנה צפויה למעבר מפעילות מועדפת",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={behaviorChild}
+        profession="ניתוח התנהגות"
+        initialGoalId="goal-transition"
+        interestTopic="animals"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    const select = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    expect([...select.options].map((option) => option.value)).toEqual([
+      "cut-paste-pattern",
+      "matching-shapes",
+    ]);
+    expect(select.value).toBe("matching-shapes");
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("בוחרים מה עכשיו");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("אפשר לבחור, להצביע, לשנות בחירה או לבקש עזרה או הפסקה");
+    expect(screen.getByTestId("worksheet-image-spec").textContent).toContain("Do not show scores");
+    expect(screen.getByTestId("worksheet-image-spec").textContent)
+      .toContain("Do not imply that a worksheet replaces functional behavior assessment");
+    expect(screen.getByTestId("worksheet-tailoring-context").textContent).toContain("בעלי חיים");
+
+    fireEvent.click(screen.getByTestId("button-download-visual-worksheet-docx"));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith({
+      childId: "child-safe-id",
+      templateId: "matching-shapes",
+      difficulty: "easy",
+      goalId: "goal-transition",
+      themeInterest: "animals",
+      instructions: "הציגו שתי אפשרויות שוות וברורות. אפשר לבחור, להצביע, לשנות בחירה או לבקש עזרה או הפסקה; אין חובה לבחור או להשלים.",
+    }));
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("שם מטופל חסוי");
+    expect(JSON.stringify(downloadMock.mock.calls[0][0])).not.toContain("הכנה צפויה למעבר");
+  });
+
+  it("uses a short sequence sheet for an approved behavioral-momentum goal", async () => {
+    const behaviorChild = makeChild({
+      yearlyGoals: [{
+        id: "goal-momentum",
+        description: "יצירת מומנטום חיובי (3 בקשות קלות ומהנות לפני בקשת המטרה)",
+        status: "in_progress",
+      }],
+    });
+    render(
+      <VisualWorksheetDocxDialog
+        child={behaviorChild}
+        profession="behavior_analysis"
+        initialGoalId="goal-momentum"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+    const select = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    expect(select.value).toBe("cut-paste-pattern");
+    expect(screen.getByTestId("worksheet-preview").textContent).toContain("רצף צעדים קצר");
+    expect(screen.getByTestId("worksheet-preview-instructions").textContent)
+      .toContain("הדף אינו מחייב השלמה");
+    expect(screen.getByTestId("worksheet-image-spec").textContent).toContain("reward symbols");
+  });
+
   it("does not offer an unrelated SLP worksheet for an unmapped goal", () => {
     render(
       <VisualWorksheetDocxDialog
@@ -342,7 +411,6 @@ describe("standalone worksheet DOCX dialog", () => {
   });
 
   it.each([
-    "ניתוח התנהגות",
     "חינוך מיוחד",
     "גננת",
   ])("does not offer another profession's templates to %s", (profession) => {

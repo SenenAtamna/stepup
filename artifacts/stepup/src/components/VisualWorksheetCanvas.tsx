@@ -397,6 +397,58 @@ function PhysicalTherapyTrackingScene({
   );
 }
 
+function BehaviorChoiceScene() {
+  return (
+    <svg
+      data-testid="behavior-choice-preview"
+      viewBox="0 0 470 230"
+      role="img"
+      aria-label="שתי אפשרויות חזותיות שוות לבחירה"
+      className="h-auto w-full max-w-xl"
+    >
+      <rect x="28" y="22" width="190" height="128" rx="20" fill="white" stroke="#334155" strokeWidth="4" />
+      <rect x="252" y="22" width="190" height="128" rx="20" fill="white" stroke="#334155" strokeWidth="4" />
+      <circle cx="123" cy="86" r="24" fill="none" stroke="#94a3b8" strokeWidth="3" />
+      <circle cx="347" cy="86" r="24" fill="none" stroke="#94a3b8" strokeWidth="3" />
+      <path d="M55 190 H415" fill="none" stroke="#64748b" strokeWidth="3" strokeDasharray="8 10" />
+    </svg>
+  );
+}
+
+function BehaviorSequenceScene({
+  difficulty,
+}: {
+  difficulty: VisualWorksheetData["difficulty"];
+}) {
+  const count = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
+  return (
+    <svg
+      data-testid="behavior-sequence-preview"
+      viewBox="0 0 470 230"
+      role="img"
+      aria-label={`${count} כרטיסים לרצף חזותי קצר`}
+      className="h-auto w-full max-w-xl"
+    >
+      {Array.from({ length: count }, (_, index) => {
+        const width = count === 4 ? 82 : 112;
+        const gap = count === 4 ? 30 : 40;
+        const total = count * width + (count - 1) * gap;
+        const start = (470 - total) / 2;
+        const x = start + index * (width + gap);
+        return (
+          <g key={index}>
+            <rect x={x} y="28" width={width} height="105" rx="14" fill="white" stroke="#334155" strokeWidth="3" />
+            <rect x={x + 7} y="160" width={width - 14} height="44" rx="10" fill="white" stroke="#64748b" strokeWidth="2" strokeDasharray="6 5" />
+            {index < count - 1 && (
+              <path d={`M${x + width + 5} 80 h${gap - 10} m-10 -8 l10 8 l-10 8`} fill="none" stroke="#64748b" strokeWidth="3" />
+            )}
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 export function VisualWorksheetCanvas({
   visual,
   title,
@@ -426,9 +478,17 @@ export function VisualWorksheetCanvas({
             ? <EmotionalCreativeScene difficulty={visual.difficulty} />
             : <ColoringScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
-        {visual.activityType === "cut-paste" && <CutPasteScene templateId={visual.templateId} difficulty={visual.difficulty} />}
+        {visual.activityType === "cut-paste" && (
+          professionKey === "behavior_analysis" && visual.templateId === "cut-paste-pattern"
+            ? <BehaviorSequenceScene difficulty={visual.difficulty} />
+            : <CutPasteScene templateId={visual.templateId} difficulty={visual.difficulty} />
+        )}
         {visual.activityType === "maze" && <MazeScene difficulty={visual.difficulty} />}
-        {visual.activityType === "matching" && <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />}
+        {visual.activityType === "matching" && (
+          professionKey === "behavior_analysis" && visual.templateId === "matching-shapes"
+            ? <BehaviorChoiceScene />
+            : <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />
+        )}
         {visual.activityType === "tracing" && (
           professionKey === "physical_therapy"
             ? <PhysicalTherapyTrackingScene difficulty={visual.difficulty} />

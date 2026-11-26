@@ -10,7 +10,7 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 
 describe("profession-isolated worksheet specifications", () => {
-  it("registers seven isolated professions with OT, SLP, PT, and emotional therapy implemented", () => {
+  it("registers seven isolated professions with five implementations and two placeholders", () => {
     expect(WORKSHEET_PROFESSION_KEYS).toEqual([
       "occupational_therapy",
       "speech_language_pathology",
@@ -27,13 +27,15 @@ describe("profession-isolated worksheet specifications", () => {
         "speech_language_pathology",
         "physical_therapy",
         "emotional_therapy",
+        "behavior_analysis",
       ]);
 
     for (const key of WORKSHEET_PROFESSION_KEYS.filter((key) =>
       key !== "occupational_therapy" &&
       key !== "speech_language_pathology" &&
       key !== "physical_therapy" &&
-      key !== "emotional_therapy",
+      key !== "emotional_therapy" &&
+      key !== "behavior_analysis",
     )) {
       const module = WORKSHEET_PROFESSION_MODULES[key];
       expect(module.templateIds).toEqual([]);
@@ -167,7 +169,35 @@ describe("profession-isolated worksheet specifications", () => {
     })).toEqual([]);
   });
 
-  it("keeps both implemented modules and every placeholder isolated", () => {
+  it("maps only visual behavior choices and short steps, not outcome measurement or risk goals", () => {
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "הכנה צפויה למעבר מפעילות מועדפת",
+    })).toEqual(["matching-shapes"]);
+    expect(getWorksheetGoalTemplateIds("מנתח/ת התנהגות", {
+      description: "החלפת התנהגות מאתגרת בפנייה מילולית/חזותית תקנית לקבלת הפוגה",
+    })).toEqual(["matching-shapes"]);
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "יצירת מומנטום חיובי (3 בקשות קלות ומהנות לפני בקשת המטרה)",
+    })).toEqual(["cut-paste-pattern"]);
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "השלמת שני שלבים מוכרים לפני בחירה אם לנסות שלב נוסף",
+    })).toEqual(["cut-paste-pattern"]);
+
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "הפחתת תדירות התפרצויות הזעם והבכי במהלך היום",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "הפחתת גילויי אלימות פיזית מול אחרים",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "דחיית סיפוקים והמתנה לקבלת חיזוק למשך זמן מוגדר",
+    })).toEqual([]);
+    expect(getWorksheetGoalTemplateIds("behavior_analysis", {
+      description: "שיתוף פעולה במשחק משותף תוך קבלת כללי המשחק",
+    })).toEqual([]);
+  });
+
+  it("keeps implemented modules and every placeholder isolated", () => {
     expect(getWorksheetInterestFallbackTemplateId("occupational_therapy", "dinosaurs"))
       .toBe("maze-garden");
     expect(getWorksheetInterestFallbackTemplateId("speech_language_pathology", "music"))
@@ -196,6 +226,29 @@ describe("profession-isolated worksheet specifications", () => {
     expect(slpSpec?.prompt).toContain("Do not include child records");
     expect(slpSpec?.prompt).not.toContain("שם חסוי");
     expect(slpSpec?.altDescription).toContain("קלינאות תקשורת");
+    const behaviorChoiceSpec = buildWorksheetImageSpec({
+      profession: "behavior_analysis",
+      templateId: "matching-shapes",
+      difficulty: "easy",
+      interestId: "animals",
+    });
+    expect(behaviorChoiceSpec?.prompt).toContain("two equally prominent");
+    expect(behaviorChoiceSpec?.prompt).toContain("reward symbols");
+    expect(behaviorChoiceSpec?.prompt).toContain("Do not imply that a worksheet replaces functional behavior assessment");
+    expect(behaviorChoiceSpec?.prompt).toContain("friendly animal outlines as optional decoration");
+    expect(behaviorChoiceSpec?.altDescription).toContain("ניתוח התנהגות");
+    const behaviorSequenceSpec = buildWorksheetImageSpec({
+      profession: "behavior_analysis",
+      templateId: "cut-paste-pattern",
+      difficulty: "medium",
+    });
+    expect(behaviorSequenceSpec?.prompt).toContain("two or three large empty step cards");
+    expect(behaviorSequenceSpec?.prompt).not.toContain("child records");
+    expect(buildWorksheetImageSpec({
+      profession: "behavior_analysis",
+      templateId: "tracing-curves",
+      difficulty: "easy",
+    })).toBeNull();
     const emotionalSpec = buildWorksheetImageSpec({
       profession: "טיפול רגשי",
       templateId: "coloring-garden",
@@ -240,9 +293,10 @@ describe("profession-isolated worksheet specifications", () => {
       key !== "occupational_therapy" &&
       key !== "speech_language_pathology" &&
       key !== "physical_therapy" &&
-      key !== "emotional_therapy",
+      key !== "emotional_therapy" &&
+      key !== "behavior_analysis",
     );
-    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(3);
+    expect(new Set(keys.map((key) => getWorksheetProfessionModule(key)?.key)).size).toBe(2);
     expect(keys.every((key) => getWorksheetProfessionModule(key)?.implementation === "placeholder"))
       .toBe(true);
   });

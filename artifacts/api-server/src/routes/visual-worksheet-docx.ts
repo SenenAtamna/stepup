@@ -182,7 +182,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     const worksheet: SafeVisualWorksheet = {
       templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
       activityType: template.activityType,
-      skill: template.skill,
+      skill: professionModule.templateSkills?.[parsed.data.templateId] || template.skill,
       difficulty: parsed.data.difficulty,
       ageRange: template.ageRange,
     };
@@ -201,8 +201,12 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
     }
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
+      templateTitle: professionModule.templateTitles?.[parsed.data.templateId],
+      skill: professionModule.templateSkills?.[parsed.data.templateId],
       instructions: parsed.data.instructions,
-      goalDescription: selectedGoal?.description,
+      goalDescription: professionKey === "behavior_analysis"
+        ? undefined
+        : selectedGoal?.description,
       professionLabel: safeLabel(professionModule.label),
       interestLabel,
       visualSpec,
@@ -302,7 +306,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     const worksheet: SafeVisualWorksheet = {
       templateId: parsed.data.templateId as SafeVisualWorksheet["templateId"],
       activityType: template.activityType,
-      skill: template.skill,
+      skill: professionModule.templateSkills?.[parsed.data.templateId] || template.skill,
       difficulty: parsed.data.difficulty,
       ageRange: template.ageRange,
     };
@@ -311,9 +315,12 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     // profession-specific instructions are static module data, never profile text.
     const docx = await createStandaloneWorksheetDocx({
       worksheet,
+      templateTitle: professionModule.templateTitles?.[parsed.data.templateId],
+      skill: professionModule.templateSkills?.[parsed.data.templateId],
       instructions: professionModule.templateInstructions?.[parsed.data.templateId],
       visualSpec,
     });
+    const templateTitle = professionModule.templateTitles?.[parsed.data.templateId] || template.title;
     const filename = `STEPUP-worksheet-${worksheet.templateId}.docx`;
     const requestId =
       typeof req.get("Idempotency-Key") === "string" &&
@@ -326,9 +333,9 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       body: {
         from: process.env.MAIL_FROM,
         to: [user.email],
-        subject: `דף עבודה להדפסה · STEPUP — ${template.title}`,
-        text: `שלום,\n\nמצורף דף העבודה ״${template.title}״ בפורמט Word.\nהקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.\n\nבברכה,\nצוות STEPUP`,
-        html: emailHtml(template.title),
+        subject: `דף עבודה להדפסה · STEPUP — ${templateTitle}`,
+        text: `שלום,\n\nמצורף דף העבודה ״${templateTitle}״ בפורמט Word.\nהקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.\n\nבברכה,\nצוות STEPUP`,
+        html: emailHtml(templateTitle),
         attachments: [{
           filename,
           content: docx.toString("base64"),

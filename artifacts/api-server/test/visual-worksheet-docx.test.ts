@@ -338,6 +338,104 @@ describe("standalone printable worksheet DOCX", () => {
     }
   });
 
+  it("builds non-coercive behavior-analysis choice and short-step DOCX worksheets", async () => {
+    const cases = [
+      {
+        templateId: "matching-shapes" as const,
+        title: "בוחרים מה עכשיו",
+        skill: "בחירה חזותית בין אפשרויות",
+        visualSpec: buildWorksheetImageSpec({
+          profession: "behavior_analysis",
+          templateId: "matching-shapes",
+          difficulty: "easy",
+          interestId: "animals",
+        }),
+      },
+      {
+        templateId: "cut-paste-pattern" as const,
+        title: "רצף צעדים קצר",
+        skill: "רצף חזותי של שלבים",
+        visualSpec: buildWorksheetImageSpec({
+          profession: "behavior_analysis",
+          templateId: "cut-paste-pattern",
+          difficulty: "medium",
+        }),
+      },
+    ];
+
+    for (const testCase of cases) {
+      const template = VISUAL_WORKSHEET_CATALOG[testCase.templateId];
+      expect(testCase.visualSpec).toBeTruthy();
+      const svg = renderWorksheetArtworkSvg(
+        { templateId: testCase.templateId, difficulty: template.difficulty },
+        testCase.visualSpec!,
+      );
+      expect(svg).toContain("ניתוח התנהגות");
+      expect(svg).toContain("Do not show scores");
+      expect(svg).toContain("Do not render words, letters, numbers, names");
+      expect(svg).not.toContain("שם חסוי");
+
+      const docx = await createStandaloneWorksheetDocx({
+        worksheet: {
+          templateId: testCase.templateId,
+          activityType: template.activityType,
+          skill: testCase.skill,
+          difficulty: template.difficulty,
+          ageRange: template.ageRange,
+        },
+        templateTitle: testCase.title,
+        skill: testCase.skill,
+        instructions: "אפשר לבחור, לשנות, לבקש עזרה או הפסקה, ולעצור בכל שלב.",
+        visualSpec: testCase.visualSpec!,
+      });
+      const archive = await JSZip.loadAsync(docx);
+      const documentXml = await archive.file("word/document.xml")!.async("string");
+      expect(documentXml).toContain(testCase.title);
+      expect(documentXml).toContain(testCase.skill);
+      expect(documentXml).toContain("אינו מחליף הערכה תפקודית");
+      expect(documentXml).toContain("אין להשתמש בו כטבלת חיזוק");
+      expect(documentXml).not.toContain("שם חסוי שלא מיוצא");
+      expect(Object.keys(archive.files).some((name) => name.endsWith(".svg"))).toBe(true);
+      expect(Object.keys(archive.files).some((name) => name.endsWith(".png"))).toBe(true);
+    }
+
+    const testCase = cases[0];
+    const template = VISUAL_WORKSHEET_CATALOG[testCase.templateId];
+    const docx = await createStandaloneWorksheetDocx({
+      worksheet: {
+        templateId: testCase.templateId,
+        activityType: template.activityType,
+        skill: testCase.skill,
+        difficulty: template.difficulty,
+        ageRange: template.ageRange,
+      },
+      templateTitle: testCase.title,
+      skill: testCase.skill,
+      instructions: "אפשר לבחור, לשנות, לבקש עזרה או הפסקה, ולעצור בכל שלב.",
+      visualSpec: testCase.visualSpec!,
+    });
+    const tempDir = mkdtempSync(path.join(os.tmpdir(), "stepup-behavior-worksheet-"));
+    try {
+      const docxPath = path.join(tempDir, "behavior-choice.docx");
+      const pdfPath = path.join(tempDir, "behavior-choice.pdf");
+      writeFileSync(docxPath, docx);
+      execFileSync("libreoffice", [
+        "--headless",
+        `-env:UserInstallation=${pathToFileURL(path.join(tempDir, "lo-profile")).href}`,
+        "--convert-to",
+        "pdf",
+        "--outdir",
+        tempDir,
+        docxPath,
+      ], { stdio: "ignore", timeout: 60_000 });
+      const pdfInfo = execFileSync("pdfinfo", [pdfPath], { encoding: "utf8" });
+      expect(pdfInfo).toMatch(/Pages:\s+1\b/);
+      expect(pdfInfo).toMatch(/Page size:\s+[\d.]+ x [\d.]+ pts \(A4\)/);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
   it.each(Object.entries(VISUAL_WORKSHEET_CATALOG))(
     "prints %s as a readable single A4 page in LibreOffice",
     async (templateId, template) => {
@@ -649,13 +747,60 @@ describe("standalone printable worksheet DOCX", () => {
     expect(fixtures.writes).toBe(0);
   });
 
+  it("downloads a behavior-analysis choice worksheet using only synthetic profile context", async () => {
+    fixtures.profile.profession = "ניתוח התנהגות";
+    fixtures.child.yearly_goals = [{
+      id: "approved-transition-goal",
+      category: "היענות להוראות ומעברים חלקים בסדר היום",
+      description: "הכנה צפויה למעבר מפעילות מועדפת",
+      status: "in_progress",
+    }];
+    const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer synthetic-test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        childId: fixtures.child.id,
+        templateId: "matching-shapes",
+        difficulty: "easy",
+        goalId: "approved-transition-goal",
+        themeInterest: "animals",
+      }),
+    });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain(
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    );
+    expect(response.headers.get("content-disposition")).toContain("attachment");
+    const archive = await JSZip.loadAsync(await response.arrayBuffer());
+    const svgPath = Object.keys(archive.files).find((name) =>
+      name.startsWith("word/media/") && name.endsWith(".svg"),
+    );
+    const svg = svgPath ? await archive.file(svgPath)?.async("string") : undefined;
+    expect(svg).toContain("two equally prominent");
+    expect(svg).toContain("friendly animal outlines as optional decoration");
+    expect(svg).not.toContain(fixtures.child.name);
+    expect(svg).not.toContain("הכנה צפויה למעבר");
+    const documentXml = await archive.file("word/document.xml")!.async("string");
+    expect(documentXml).toContain("בוחרים מה עכשיו");
+    expect(documentXml).toContain("הבהרה");
+    expect(documentXml).toContain("אינו מחליף הערכה תפקודית");
+    expect(documentXml).not.toContain(fixtures.child.name);
+    expect(documentXml).not.toContain("הכנה צפויה למעבר מפעילות מועדפת");
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(fixtures.writes).toBe(0);
+    expect(fixtures.selections).not.toContain("children:id, name, age, yearly_goals");
+  });
+
   it.each([
     "פיזיותרפיה",
     "טיפול רגשי",
     "ניתוח התנהגות",
     "חינוך מיוחד",
     "גננת",
-  ])("rejects SLP templates for the placeholder profession %s", async (profession) => {
+  ])("rejects SLP templates for the non-SLP profession %s", async (profession) => {
     fixtures.profile.profession = profession;
     const response = await fetch(`${baseUrl}/visual-worksheets/docx`, {
       method: "POST",

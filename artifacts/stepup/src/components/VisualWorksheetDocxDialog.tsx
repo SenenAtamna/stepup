@@ -55,6 +55,14 @@ export function VisualWorksheetDocxDialog({
   interestTopic,
 }: VisualWorksheetDocxDialogProps) {
   const professionModule = getWorksheetProfessionModule(profession);
+  const getTemplateTitle = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
+    template
+      ? professionModule?.templateTitles?.[template.templateId] || template.title
+      : "";
+  const getTemplateSkill = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
+    template
+      ? professionModule?.templateSkills?.[template.templateId] || template.skill
+      : "";
   const getTemplateInstructions = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
     template
       ? professionModule?.templateInstructions?.[template.templateId] || template.instructions
@@ -135,7 +143,7 @@ export function VisualWorksheetDocxDialog({
   const preview = selectedTemplate ? {
     templateId: selectedTemplate.templateId,
     activityType: selectedTemplate.activityType,
-    skill: selectedTemplate.skill,
+    skill: getTemplateSkill(selectedTemplate),
     difficulty,
     ageRange: selectedTemplate.ageRange,
     ...(goalId ? { approvedGoalId: goalId } : {}),
@@ -248,7 +256,7 @@ export function VisualWorksheetDocxDialog({
             >
               {templates.map((template) => (
                 <option key={template.templateId} value={template.templateId}>
-                  {ACTIVITY_TYPE_LABELS[template.activityType]} · {template.title}
+                  {ACTIVITY_TYPE_LABELS[template.activityType]} · {getTemplateTitle(template)}
                 </option>
               ))}
             </select>
@@ -340,11 +348,11 @@ export function VisualWorksheetDocxDialog({
 
         {selectedTemplate && preview ? (
           <section className="space-y-2" aria-label="תצוגה מקדימה של דף העבודה">
-            <p className="text-sm font-semibold text-slate-700">{selectedTemplate.skill} · גיל {selectedTemplate.ageRange}</p>
+            <p className="text-sm font-semibold text-slate-700">{getTemplateSkill(selectedTemplate)} · גיל {selectedTemplate.ageRange}</p>
             <div className="max-h-[35dvh] overflow-auto rounded-lg border bg-white p-3">
               <VisualWorksheetCanvas
                 visual={preview}
-                title={selectedTemplate.title}
+                title={getTemplateTitle(selectedTemplate)}
                 instructions={instructions}
                 professionKey={professionModule?.key}
               />

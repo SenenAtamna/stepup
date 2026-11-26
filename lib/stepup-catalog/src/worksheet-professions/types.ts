@@ -29,6 +29,8 @@ export interface WorksheetProfessionModule {
   label: string;
   implementation: "implemented" | "placeholder";
   templateIds: readonly string[];
+  templateTitles?: Readonly<Record<string, string>>;
+  templateSkills?: Readonly<Record<string, string>>;
   templateInstructions?: Readonly<Record<string, string>>;
   defaultFallbackTemplateId: string | null;
   goalMappings: readonly WorksheetGoalMapping[];
