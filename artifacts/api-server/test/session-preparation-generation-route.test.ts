@@ -543,7 +543,7 @@ describe("session preparation generation route", () => {
     );
   });
 
-  it("drops an unsupported model activity and saves the selected goal as instructions-only", async () => {
+  it("replaces an unsupported model activity with a goal-aligned library fallback", async () => {
     fixtures.aiContent = JSON.stringify({ activities: [{ name: "פעילות לא מאושרת" }] });
 
     const result = await executeSmartContent(
@@ -559,8 +559,10 @@ describe("session preparation generation route", () => {
     );
 
     expect(result.status).toBe(200);
-    expect(result.payload.data.instructions_only).toBe(true);
-    expect(result.payload.data.activities).toEqual([]);
+    expect(result.payload.data.instructions_only).toBe(false);
+    expect(result.payload.data.activities.map((activity: any) => activity.name)).toEqual([
+      "גזירה מדורגת בחומרים עמידים",
+    ]);
     expect(JSON.stringify(fixtures.insertedRows)).not.toContain("פעילות לא מאושרת");
     expect(fixtures.insertedRows).toHaveLength(1);
   });

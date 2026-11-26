@@ -157,6 +157,21 @@ describe("session preparation DOCX delivery routes", () => {
     fixtures.quotaCount = 0;
     fixtures.lastEmail = null;
     fixtures.child.name = "שם ילד סינתטי";
+    fixtures.child.yearly_goals = [{
+      id: "approved-goal-synthetic",
+      description: "מטרה סינתטית: תרגול גזירה",
+      category: "מוטוריקה עדינה",
+      status: "in_progress",
+    }];
+    fixtures.preparation.activities = [{ name: "גזירה והתאמת צורות" }];
+    fixtures.preparation.goal_links = [{
+      id: "approved-goal-synthetic",
+      description: "מטרה סינתטית: תרגול גזירה",
+    }];
+    fixtures.preparation.therapist_plan = {
+      focus: "מיקוד סינתטי בגזירה",
+      therapist_notes: "הערת בדיקה פרטית",
+    };
     fixtures.user.email = "verified.therapist@example.test";
     fixtures.user.email_confirmed_at = "2026-01-01T00:00:00.000Z";
     fixtures.preparation.generation_metadata = {
@@ -215,8 +230,11 @@ describe("session preparation DOCX delivery routes", () => {
     const xml = await archive.file("word/document.xml")!.async("string");
     expect(xml).toContain("הכנה ממוקדת למפגש הבא");
     expect(xml).toContain("מטרה סינתטית");
+    expect(xml).toContain("גזירה מדורגת בחומרים עמידים");
+    expect(xml).not.toContain("גזירה והתאמת צורות");
     expect(xml).toContain("w:w=\"11905\"");
     expect(xml).toContain("<w:bidi w:val=\"1\"/>");
+    expect(Object.keys(archive.files).some((path) => path.startsWith("word/media/"))).toBe(true);
     expect(xml).not.toContain("שם ילד סינתטי");
     expect(xml).not.toContain("הערת בדיקה פרטית");
   });

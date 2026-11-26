@@ -1960,7 +1960,10 @@ export function normalizeSessionPreparationResult(
     materials: Array.from(
       new Set(activities.flatMap((item: any) => item.materials).filter(Boolean)),
     ).slice(0, 12),
-    goal_links: goalLinks.map(({ id, description }) => ({ id, description })),
+    goal_links: goalLinks.map((goal: { id?: string; description: string }) => ({
+      id: goal.id,
+      description: goal.description,
+    })),
     instructions_only: instructionsOnly,
     profession_activity_fallback: Boolean(fallbackCandidate),
     worksheet: {
