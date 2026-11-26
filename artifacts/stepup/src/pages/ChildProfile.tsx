@@ -54,6 +54,7 @@ import {
 } from '@/lib/generation-alerts';
 import SessionDialog from '@/components/SessionDialog';
 import AddEventDialog from '@/components/AddEventDialog';
+import { VisualWorksheetDocxDialog } from '@/components/VisualWorksheetDocxDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
@@ -647,6 +648,9 @@ const ChildProfile = () => {
                     אין הרשאת יומן
                   </Button>
                 )}
+              </div>
+              <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
+                <VisualWorksheetDocxDialog child={child} profession={therapist?.profession} />
               </div>
               <div className="min-w-0 [&_button]:h-auto [&_button]:min-h-11 [&_button]:w-full [&_button]:justify-center [&_button]:whitespace-normal [&_button]:px-2 [&_button]:text-center">
                 <InitialObservationDialog

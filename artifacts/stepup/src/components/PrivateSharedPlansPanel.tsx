@@ -667,15 +667,17 @@ export function PrivateSharedPlansPanel({
           יצירה ושליחה אפשריות רק לגננת או למחנכת כיתה מוסמכת. בעלות על התיק לבדה אינה מספיקה.
         </p>}
         {currentPlans.filter((plan) => plan.plan_type === supportedPlanType && plan.setting_type === selectedSetting.setting_type).map((plan) => (
-          <div key={plan.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-white p-3">
-            <div>
-              <strong>{plan.status === "approved" ? "אושרה" : plan.status === "submitted" ? "ממתינה לבדיקה" : plan.status === "returned" ? "הוחזרה לתיקון" : plan.status === "locked" ? "נעולה" : "טיוטה"} · גרסה {plan.version}</strong>
-              {(plan.status === "approved" || plan.status === "returned") && plan.reviewed_at && <span
-                className="mr-2 text-xs text-slate-600"
-                data-testid={`text-plan-review-date-${plan.id}`}
-              >
-                · תאריך בדיקה: <time dateTime={plan.reviewed_at}>{formatAppDate(plan.reviewed_at)}</time>
-              </span>}
+          <div key={plan.id} className="flex flex-col gap-3 rounded-xl border bg-white p-3 sm:flex-row sm:items-start sm:justify-between" data-testid={`card-private-plan-${plan.id}`}>
+            <div className="min-w-0">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+                <strong>{plan.status === "approved" ? "אושרה" : plan.status === "submitted" ? "ממתינה לבדיקה" : plan.status === "returned" ? "הוחזרה לתיקון" : plan.status === "locked" ? "נעולה" : "טיוטה"} · גרסה {plan.version}</strong>
+                {(plan.status === "approved" || plan.status === "returned") && plan.reviewed_at && <span
+                  className="text-xs text-slate-600"
+                  data-testid={`text-plan-review-date-${plan.id}`}
+                >
+                  · תאריך בדיקה: <time dateTime={plan.reviewed_at} dir="ltr">{formatAppDate(plan.reviewed_at)}</time>
+                </span>}
+              </div>
               <p className="mt-1 text-xs text-slate-500">
                 תורמים: {plan.contributors.map((item) => item.profile?.full_name || "איש/אשת צוות").join(" · ") || "טרם נשמרו תרומות"}
               </p>

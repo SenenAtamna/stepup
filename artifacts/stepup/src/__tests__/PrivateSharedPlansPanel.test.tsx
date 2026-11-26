@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { invokeApi, downloadApiBlob, showError, showSuccess } = vi.hoisted(() => ({
@@ -44,12 +44,18 @@ function useResponses(settingType: string | null, plans: Record<string, unknown>
 }
 
 describe("private shared plan setting gates", () => {
+  let originalInnerWidth = window.innerWidth;
+
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+    originalInnerWidth = window.innerWidth;
   });
 
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: originalInnerWidth });
+  });
 
   it("does not infer a plan when the annual setting is unspecified", async () => {
     useResponses(null);
@@ -67,6 +73,59 @@ describe("private shared plan setting gates", () => {
     expect(await screen.findByText(/המסגרת שנבחרה אינה נתמכת כרגע/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "יצירת טיוטה" })).toBeNull();
     expect(screen.queryByTestId("private-plan-tab-tala")).toBeNull();
+  });
+
+  it("keeps approved and returned review dates and plan actions readable at a narrow viewport", async () => {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 320 });
+    useResponses("mainstream_personal_eligibility", [
+      {
+        id: "narrow-approved-plan",
+        school_year: "2026-2027",
+        setting_type: "mainstream_personal_eligibility",
+        period: "beginning",
+        plan_type: "shared_tahi",
+        status: "approved",
+        content: { values: {} },
+        version: 2,
+        reviewed_at: "2026-06-09T12:00:00.000Z",
+        canEdit: false,
+        canManage: true,
+        contributors: [],
+      },
+      {
+        id: "narrow-returned-plan",
+        school_year: "2026-2027",
+        setting_type: "mainstream_personal_eligibility",
+        period: "beginning",
+        plan_type: "shared_tahi",
+        status: "returned",
+        content: { values: {} },
+        version: 3,
+        reviewed_at: "2026-06-10T12:00:00.000Z",
+        canEdit: true,
+        canManage: true,
+        contributors: [],
+      },
+    ]);
+    render(<PrivateSharedPlansPanel childId="child-1" childName="ילד/ה" therapistProfession="גננת" initialSchoolYear="2026-2027" />);
+
+    const approvedCard = await screen.findByTestId("card-private-plan-narrow-approved-plan");
+    const returnedCard = screen.getByTestId("card-private-plan-narrow-returned-plan");
+    expect(window.innerWidth).toBe(320);
+    for (const [card, dateId, status, dateText] of [
+      [approvedCard, "text-plan-review-date-narrow-approved-plan", "אושרה", "09/06/2026"],
+      [returnedCard, "text-plan-review-date-narrow-returned-plan", "הוחזרה לתיקון", "10/06/2026"],
+    ] as const) {
+      expect(card.className).toContain("flex-col");
+      expect(card.textContent).toContain(status);
+      expect(within(card).getByTestId(dateId).textContent).toContain(dateText);
+      expect(within(card).getByTestId(dateId).querySelector("time")?.getAttribute("dir")).toBe("ltr");
+      expect(within(card).getByRole("button", { name: "פתיחה" }).hasAttribute("disabled")).toBe(false);
+      expect(within(card).getByRole("button", { name: "הורדת Word" }).hasAttribute("disabled")).toBe(false);
+    }
+
+    fireEvent.click(within(approvedCard).getByRole("button", { name: "פתיחה" }));
+    expect(await screen.findByText("התוכנית אושרה ונשמרה כגרסה סופית.")).toBeTruthy();
   });
 
   it("shows reviewer details and return notes only for reviewed decisions", async () => {

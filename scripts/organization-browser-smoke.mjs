@@ -2425,13 +2425,14 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       `document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.click()`,
     );
     const observationDialog = visibleObservationDialogExpression();
+    const parentConversationDialog = visibleParentConversationDialogExpression();
     const selectedPatientDialogExpression = type === "observation"
       ? `Boolean(${observationDialog})`
         + ` && ${observationDialog}?.innerText.includes(${JSON.stringify(title)})`
         + ` && ${observationDialog}?.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`
-      : `Boolean(document.querySelector('[role="dialog"]'))`
-        + ` && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(title)})`
-        + ` && document.querySelector('[role="dialog"]')?.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`;
+      : `Boolean(${parentConversationDialog})`
+        + ` && ${parentConversationDialog}?.innerText.includes(${JSON.stringify(title)})`
+        + ` && ${parentConversationDialog}?.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`;
     await waitForExpression(
       browser,
       selectedPatientDialogExpression,
