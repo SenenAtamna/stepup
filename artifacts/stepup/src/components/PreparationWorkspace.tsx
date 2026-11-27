@@ -1169,8 +1169,16 @@ export default function PreparationWorkspace({
                 <label className="block text-xs font-semibold text-slate-600">הערות למטפל/ת בלבד</label>
                 <Textarea value={therapistNotes} onChange={(event) => setTherapistNotes(event.target.value)} className="bg-amber-50 border-amber-100" />
               </div>
-              <div className="space-y-3">
-                <h3 className="font-bold text-sm flex items-center gap-2"><FileText className="w-4 h-4 text-primary" /> דף עבודה לילד/ה</h3>
+              <details
+                className="min-w-0 rounded-xl border border-slate-200 bg-white px-3"
+                data-testid="child-worksheet-editor-disclosure"
+              >
+                <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold text-slate-800">
+                  <FileText className="h-4 w-4 text-primary" />
+                  דף עבודה לילד/ה
+                  <span className="text-xs font-normal text-slate-500">עריכה ותצוגה (רשות)</span>
+                </summary>
+                <div className="space-y-3 pb-3">
                 <p className="text-[11px] text-slate-500">התוכן כאן יוצג בדף נפרד בלי ההערות למטפל/ת.</p>
                 <label className="block text-xs font-semibold text-slate-600">כותרת</label>
                 <Input data-testid="input-worksheet-title" value={worksheetTitle} onChange={(event) => setWorksheetTitle(event.target.value)} />
@@ -1242,7 +1250,8 @@ export default function PreparationWorkspace({
                  <Button variant="outline" className="w-full gap-2" onClick={openWorksheet}>
                   <Printer className="w-4 h-4" /> צפייה והדפסה של דף העבודה
                 </Button>
-              </div>
+                </div>
+              </details>
             </div>
             <div className="border-t pt-4">
               <h3 className="font-bold text-sm mb-2">מטרות מקושרות</h3>

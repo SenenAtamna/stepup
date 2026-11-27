@@ -210,6 +210,11 @@ describe("worksheet selection and editing", () => {
   it("copies an original template into the preparation and saves edits as structured visuals", async () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", schedule: null } as any} profession="ריפוי בעיסוק" />);
 
+    const worksheetEditor = screen.getByTestId("child-worksheet-editor-disclosure") as HTMLDetailsElement;
+    expect(worksheetEditor.open).toBe(false);
+    fireEvent.click(worksheetEditor.querySelector("summary")!);
+    expect(worksheetEditor.open).toBe(true);
+
     fireEvent.click(screen.getByTestId("summary-worksheet-library"));
     fireEvent.click(screen.getByTestId("button-worksheet-template-coloring-garden"));
     fireEvent.change(screen.getByTestId("input-worksheet-title"), { target: { value: "צביעה מותאמת" } });
