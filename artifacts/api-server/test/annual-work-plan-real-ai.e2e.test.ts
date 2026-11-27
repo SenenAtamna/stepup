@@ -105,6 +105,14 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
 
       const app = express();
       app.use(express.json());
+      const routeErrors: Array<Record<string, unknown>> = [];
+      app.use((req: any, _res, next) => {
+        req.log = {
+          warn: () => undefined,
+          error: (fields: Record<string, unknown>) => routeErrors.push(fields),
+        };
+        next();
+      });
       app.use("/api", annualWorkPlansRouter);
       const response = await request(app)
         .post("/api/annual-work-plans/generate")
@@ -112,7 +120,7 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
         .send({ childId: synthetic.child.id, estimatedSessions: 35 })
         .timeout({ deadline: 300_000 });
 
-      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      expect(response.status, JSON.stringify({ response: response.body, routeErrors })).toBe(200);
       const plan = response.body.annualPlan;
       expect(plan.profession).toBe("ריפוי בעיסוק");
       expect(plan.principles.length).toBeGreaterThanOrEqual(3);

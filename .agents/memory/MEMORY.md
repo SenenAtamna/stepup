@@ -85,3 +85,4 @@
 - [Child track API compatibility](child-track-api-compatibility.md) — keep track fields optional for older child clients; default only on create and preserve the saved track on updates.
 - [One-off meeting session links](calendar-event-session-links.md) — link notes by an explicit event ID; keep meeting edits independent, but preserve the child identity while a note is linked.
 - [Private shared plan lock history](private-shared-plan-lock-history.md) — a locked plan's preceding version snapshot records whether it was approved, returned, or still a draft.
+- [Annual plan AI constraints](annual-plan-ai-constraints.md) — generation prompts must state per-item length and numeric-measurement rules as explicitly as the output validator.

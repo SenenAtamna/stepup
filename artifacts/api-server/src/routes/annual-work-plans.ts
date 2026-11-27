@@ -175,9 +175,9 @@ function buildPrompts(input: {
 החזר/י overview תמציתי אך מותאם, ועוד 3–4 עקרונות קליניים יישומיים. לפחות שני עקרונות יחברו במפורש חוזקה או תמיכה בפרופיל לאופן העבודה, ללא ניסוח גנרי.
 לכל מטרה החזר/י בדיוק שלוש תקופות בסדר קבוע: תחילת שנה, אמצע שנה, סוף שנה.
 בכל מטרה בנה/י התקדמות אמיתית: בתחילת השנה משימה פשוטה ומפורקת עם דיוק בסיסי; באמצע השנה הגדל/י מורכבות, דיוק או רצף והפחת/י חלק מהסיוע; בסוף השנה הצג/י הכללה למשימה/הקשר חדש וביצוע עצמאי יותר. אל תחזור/י על אותו ניסוח או אותה פעילות בין תקופות.
-לכל תקופה כתוב/י יעד אחד ספציפי, 2–3 אסטרטגיות מעשיות, 2–3 דרכי תיווך ו-2–3 פעילויות קונקרטיות שמתאמנות ישירות על המטרה ומותאמות לגיל. אסור להציע פעילות מתחום אחר רק כדי למלא מקום.
+לכל תקופה כתוב/י יעד אחד ספציפי באורך 30 תווים לפחות, 2–3 אסטרטגיות מעשיות, 2–3 דרכי תיווך ו-2–3 פעילויות קונקרטיות שמתאמנות ישירות על המטרה ומותאמות לגיל. כל אסטרטגיה, דרך תיווך ופעילות יהיו משפט תמציתי באורך 20 תווים לפחות. אסור להציע פעילות מתחום אחר רק כדי למלא מקום.
 דרכי התיווך חייבות לפחות להשתנות כך: תחילת שנה — הדגמה מלאה ותמיכה חזותית/פיזית מותאמת; אמצע שנה — רמז חלקי והפחתת סיוע; סוף שנה — בחירה/ביצוע עצמאי, משוב קצר והכללה.
-לכל תקופה כתוב/י 1–2 מדדי הצלחה נצפים. לפחות מדד אחד יכלול סף מספרי ברור (למשל 4 מתוך 5 הזדמנויות, 80%, או הצלחה בשלושה מפגשים רצופים), ולא הבטחה לתוצאה.
+לכל תקופה כתוב/י 1–2 מדדי הצלחה נצפים, כל אחד באורך 18 תווים לפחות. לפחות מדד אחד בכל תקופה יכלול ספרות או אחוז וסף מספרי ברור (למשל "ב־4 מתוך 5 הזדמנויות" או "80% מהניסיונות"), ולא הבטחה לתוצאה.
 בנוסף, החזר/י sessionBlocks עבור שלוש התקופות לפי הבלוקים שנמסרו בתגית session_blocks. לכל בלוק כתוב/י הנחיה מעשית קצרה (משפט או שניים), שמבדילה בין פתיחה וביסוס, תרגול והפחתת תיווך, והכללה והערכה. אסור לחזור על אסטרטגיות או דרכי תיווך באותו ניסוח; אסטרטגיה מתארת את ארגון העבודה, תיווך מתאר את רמת העזרה לילד/ה.
 הוסף/י 3–4 המלצות ביתיות מפורטות בשפה יומיומית: כל אחת תפרט מה עושים, איך לתווך בחיוב ובקצרה, ומתי לשלב בשגרה; קישור ישיר למטרות המאושרות, ללא ז׳רגון כבד וללא הנחיות טיפוליות.
 השתמש/י בפורמט הבא בדיוק:
@@ -327,14 +327,14 @@ function normalizeGeneratedPlan(
       activities: cleanGeneratedList(period?.activities, input.childName, input.identifiers, 2, 3, 20),
       successIndicators: cleanGeneratedList(period?.successIndicators, input.childName, input.identifiers, 1, 2, 18),
     }));
-    if (periods.some((period) =>
-      !period.objective ||
-      period.strategies.length < 2 ||
-      period.mediation.length < 2 ||
-      period.activities.length < 2 ||
-      !period.successIndicators.length ||
-      !period.successIndicators.some((indicator) => /\d|%/u.test(indicator))
-    )) return reject("incomplete_goal_period");
+    if (periods.some((period) => !period.objective)) return reject("missing_period_objective");
+    if (periods.some((period) => period.strategies.length < 2)) return reject("insufficient_period_strategies");
+    if (periods.some((period) => period.mediation.length < 2)) return reject("insufficient_period_mediation");
+    if (periods.some((period) => period.activities.length < 2)) return reject("insufficient_period_activities");
+    if (periods.some((period) => !period.successIndicators.length)) return reject("missing_success_indicator");
+    if (periods.some((period) => !period.successIndicators.some((indicator) => /\d|%/u.test(indicator)))) {
+      return reject("success_indicator_without_numeric_threshold");
+    }
     if (!distinctAcrossPeriods(periods, "objective")) return reject("repeated_objective");
     if (!distinctAcrossPeriods(periods, "strategies")) return reject("repeated_strategy");
     if (!distinctAcrossPeriods(periods, "mediation")) return reject("repeated_mediation");
