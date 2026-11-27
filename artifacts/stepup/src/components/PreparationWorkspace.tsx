@@ -28,14 +28,13 @@ import {
   DIFFICULTY_LABELS,
   isVisualWorksheetData,
   VISUAL_WORKSHEET_TEMPLATES,
-  WORKSHEET_INTEREST_LABELS,
   worksheetFromTemplate,
   type VisualActivityType,
   type VisualWorksheetData,
   type WorksheetDifficulty,
 } from "@/lib/visual-worksheets";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
-import { VisualWorksheetDocxDialog } from "@/components/VisualWorksheetDocxDialog";
+import { VisualWorksheetDocxPanel } from "@/components/VisualWorksheetDocxDialog";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 import { isWorksheetProfileComplete, type WorksheetGoalContext } from "@/lib/worksheet-recommendation";
 
@@ -1278,47 +1277,21 @@ export default function PreparationWorkspace({
         )}
       </CardContent>
     </Card>
-    <Card
-      className="min-w-0 border border-indigo-200 bg-gradient-to-br from-white to-indigo-50/60 shadow-sm"
+    <section
+      className="min-w-0 rounded-2xl border border-indigo-200 bg-gradient-to-br from-white to-indigo-50/60 p-4 shadow-sm"
       dir="rtl"
       data-testid="standalone-worksheet-section"
     >
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-lg text-indigo-950">
-          <Printer className="h-5 w-5 text-indigo-700" />
-          דף עבודה להדפסה
-        </CardTitle>
-        <p className="text-sm leading-6 text-slate-600">
-          אזור עצמאי: אפשר לבחור תבנית, לקשר מטרה ותחום עניין, להוריד DOCX או לשלוח עותק כללי למייל המאומת — גם אם הכנת המפגש לא נוצרה.
-        </p>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="flex flex-wrap gap-2 text-xs">
-          {selectedWorksheetGoalForDialog && (
-            <span className="rounded-full border border-sky-200 bg-white px-3 py-1.5 text-sky-900" data-testid="worksheet-selected-goal">
-              מטרה: {selectedWorksheetGoalForDialog.description}
-            </span>
-          )}
-          {quickThemeInterest && (
-            <span className="rounded-full border border-indigo-200 bg-white px-3 py-1.5 text-indigo-900" data-testid="worksheet-selected-interest">
-              עניין: {WORKSHEET_INTEREST_LABELS[quickThemeInterest]}
-            </span>
-          )}
-          {!selectedWorksheetGoalForDialog && !quickThemeInterest && (
-            <span className="text-slate-500">לא נבחרו כרגע מטרה או תחום עניין — אפשר לבחור אותם בחלון דף העבודה.</span>
-          )}
-        </div>
-        <VisualWorksheetDocxDialog
-          child={child}
-          profession={profession}
-          approvedGoals={approvedGoals}
-          initialGoalId={initialWorksheetGoalId}
-          interestTopic={quickThemeInterest || undefined}
-          sessions={sessions}
-          onCompleteProfile={onCompleteProfile}
-        />
-      </CardContent>
-    </Card>
+      <VisualWorksheetDocxPanel
+        child={child}
+        profession={profession}
+        approvedGoals={approvedGoals}
+        initialGoalId={initialWorksheetGoalId}
+        interestTopic={quickThemeInterest || undefined}
+        sessions={sessions}
+        onCompleteProfile={onCompleteProfile}
+      />
+    </section>
     </>
   );
 }

@@ -1122,7 +1122,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       const quickActions = screen.getByTestId("child-profile-actions");
       const moreActions = screen.getByTestId("child-profile-more-actions") as HTMLDetailsElement;
       expect(moreActions.open).toBe(false);
-      expectUsableControlWithin(quickActions, "דף עבודה להדפסה");
+      expectUsableControlWithin(quickActions, "הכנה למפגש ודף עבודה");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
       expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
@@ -1185,35 +1185,12 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.queryByRole("heading", { name: "מגמות התקדמות" })).toBeNull();
   });
 
-  it("feeds the active private ILA goals into the standalone worksheet recommendation", () => {
-    profileReports.current = [{
-      id: "current-iep",
-      type: "iep",
-      title: "תוכנית שנתית",
-      therapist_id: therapist.id,
-      created_at: "2026-09-01T00:00:00.000Z",
-      content: {
-        goals: [{
-          id: "ila-sequence-goal",
-          description: "יתכנן וישלים רצף חזותי",
-          category: "תכנון וארגון",
-          status: "in_progress",
-        }],
-      },
-      is_read: true,
-    }];
-
+  it("opens the inline preparation and worksheet section from the child quick action", async () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
-    fireEvent.click(screen.getAllByTestId("button-open-visual-worksheet-docx")[0]);
-
-    const goalPicker = screen.getByTestId("select-visual-worksheet-goal");
-    expect(goalPicker.textContent).toContain("יתכנן וישלים רצף חזותי");
-    expect(screen.getByTestId("select-visual-worksheet-template")).toHaveProperty(
-      "value",
-      "cut-paste-pattern",
-    );
-    expect(screen.getByTestId("text-worksheet-ila-context").textContent)
-      .toContain("מטרות פעילות בתל״א");
+    fireEvent.click(screen.getByTestId("button-open-preparation-and-worksheet"));
+    await waitFor(() => {
+      expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
+    });
   });
 
   it("opens a prefilled calendar event from the private child dossier", async () => {

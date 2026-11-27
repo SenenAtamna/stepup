@@ -20,14 +20,6 @@ import {
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import {
   downloadVisualWorksheetDocx,
   emailVisualWorksheetDocx,
 } from "@/utils/visual-worksheet-docx";
@@ -49,7 +41,7 @@ function templateFitsAge(age: number, ageRange: string): boolean {
   return Boolean(match && age >= Number(match[1]) && age <= Number(match[2]));
 }
 
-interface VisualWorksheetDocxDialogProps {
+interface VisualWorksheetDocxPanelProps {
   child: Child;
   profession?: string;
   approvedGoals?: readonly WorksheetGoalContext[];
@@ -59,7 +51,7 @@ interface VisualWorksheetDocxDialogProps {
   onCompleteProfile?: () => void;
 }
 
-export function VisualWorksheetDocxDialog({
+export function VisualWorksheetDocxPanel({
   child,
   profession,
   approvedGoals,
@@ -67,7 +59,7 @@ export function VisualWorksheetDocxDialog({
   interestTopic,
   sessions = EMPTY_SESSIONS,
   onCompleteProfile,
-}: VisualWorksheetDocxDialogProps) {
+}: VisualWorksheetDocxPanelProps) {
   const professionModule = getWorksheetProfessionModule(profession);
   const profileComplete = isWorksheetProfileComplete(child);
   const getTemplateTitle = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
@@ -141,7 +133,7 @@ export function VisualWorksheetDocxDialog({
         ? interestTemplateId
         : professionModule?.defaultFallbackTemplateId || "");
   }, [initialGoalId, initiallySelectedGoal, interestTopic, profession, professionModule, templates]);
-  const [open, setOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [templateId, setTemplateId] = useState("");
   const [interestId, setInterestId] = useState<WorksheetInterestId | "">(interestTopic || "");
   const [difficulty, setDifficulty] = useState<WorksheetDifficulty>(getWorksheetDifficultyForAge(child.age));
@@ -204,7 +196,6 @@ export function VisualWorksheetDocxDialog({
         ...(interestId ? { themeInterest: interestId } : {}),
       });
       showSuccess("קובץ ה-Word ירד למכשיר");
-      setOpen(false);
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : "לא ניתן להוריד את הקובץ כרגע.");
     } finally {
@@ -234,83 +225,94 @@ export function VisualWorksheetDocxDialog({
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(nextOpen) => {
-        setOpen(nextOpen);
-        if (nextOpen) {
-          setDownloadError("");
-          setEmailError("");
-          setEmailSent(false);
-        }
-      }}
+    <section
+      id="visual-worksheet-panel"
+      dir="rtl"
+      className="space-y-4"
+      data-testid="visual-worksheet-panel"
     >
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          className="h-auto min-h-11 w-full whitespace-normal px-2 text-center"
-          data-testid="button-open-visual-worksheet-docx"
-        >
-          <FileDown className="h-4 w-4 shrink-0" />
+      <div className="space-y-1">
+        <h3 className="flex items-center gap-2 text-base font-bold text-indigo-950">
+          <FileDown className="h-4 w-4 text-indigo-700" />
           דף עבודה להדפסה
-        </Button>
-      </DialogTrigger>
-      <DialogContent
-        dir="rtl"
-        className="max-h-[calc(100dvh-1rem)] overflow-y-auto sm:max-w-3xl"
-        data-testid="dialog-visual-worksheet-docx"
+        </h3>
+        <p className="text-xs leading-5 text-slate-600">
+          ההמלצה מתאימה את הדף לפרופיל ולמטרה שנבחרה, אם קיימת. הקובץ נוצר כאן ללא שם הילד/ה או פרטי התיק.
+        </p>
+      </div>
+
+      {professionModule?.implementation !== "implemented" && (
+        <p
+          className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
+          data-testid="text-worksheet-profession-unavailable"
+          role="status"
+        >
+          {professionModule
+            ? `דפי עבודה מותאמים למקצוע ${professionModule.label} יפותחו בנפרד. לא נשתמש בתבניות או בהתאמות של מקצוע אחר.`
+            : "יש להגדיר בחשבון מקצוע מוכר כדי לבחור דף עבודה מותאם. לא נשתמש בתבניות של מקצוע אחר."}
+        </p>
+      )}
+
+      {!profileComplete && (
+        <section
+          className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
+          data-testid="worksheet-incomplete-profile"
+          role="alert"
+        >
+          <p>כדי ליצור דף עבודה יש להשלים גיל ולפחות 3 מתוך 6 תחומי התפקוד בפרופיל הילד/ה. תל״א, מטרה, מפגש והערות אינם נדרשים.</p>
+          {onCompleteProfile && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 bg-white"
+              onClick={onCompleteProfile}
+              data-testid="button-complete-worksheet-profile"
+            >
+              להשלמת הפרופיל
+            </Button>
+          )}
+        </section>
+      )}
+
+      {profileComplete && (
+        <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="text-worksheet-daily-limit">
+          אפשר ליצור עד 5 דפי עבודה לכל תיק ביום. המכסה משותפת להורדה ולשליחה למייל.
+        </p>
+      )}
+
+      {selectedTemplate && (
+        <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 p-3 text-sm leading-6 text-indigo-950" data-testid="worksheet-recommendation-summary">
+          <p className="font-semibold">{getTemplateTitle(selectedTemplate)}</p>
+          <p className="text-xs text-indigo-900">{getTemplateSkill(selectedTemplate)} · {DIFFICULTY_LABELS[difficulty]}</p>
+          {selectedGoal && <p className="mt-1 text-xs" data-testid="worksheet-selected-goal">מטרה אחת שנבחרה: {selectedGoal.description}</p>}
+          {selectedInterestLabel && <p className="text-xs" data-testid="worksheet-selected-interest">תחום עניין: {selectedInterestLabel}</p>}
+          <p className="mt-1 text-[11px] leading-5 text-slate-600">
+            {recommendation?.goalAligned
+              ? `ההמלצה הותאמה למטרה הפעילה ול${goalContextLabel}.`
+              : "ההמלצה מבוססת על המקצוע והפרופיל; אפשר לקשר מטרה או לשנות התאמות."}
+          </p>
+        </div>
+      )}
+
+      <Button
+        type="button"
+        variant="outline"
+        className="min-h-10 w-full justify-between"
+        aria-expanded={optionsOpen}
+        aria-controls="visual-worksheet-options"
+        data-testid="button-open-visual-worksheet-docx"
+        onClick={() => setOptionsOpen((openOptions) => !openOptions)}
       >
-        <DialogHeader className="text-right">
-          <DialogTitle>יצירת דף עבודה להדפסה</DialogTitle>
-          <DialogDescription>
-            מטרות פעילות מהתל״א והתקדמות שתועדה מקבלות עדיפות בהתאמה. אם אין תל״א או מטרה זמינה, הפרופיל המעודכן מספיק; מפגש והערות אינם תנאי.
-          </DialogDescription>
-        </DialogHeader>
+        <span>{optionsOpen ? "הסתרת התאמות נוספות" : "התאמת דף (רשות)"}</span>
+        <span aria-hidden="true">{optionsOpen ? "−" : "+"}</span>
+      </Button>
 
-        {professionModule?.implementation !== "implemented" && (
-          <p
-            className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
-            data-testid="text-worksheet-profession-unavailable"
-            role="status"
-          >
-            {professionModule
-              ? `דפי עבודה מותאמים למקצוע ${professionModule.label} יפותחו בנפרד. לא נשתמש בתבניות או בהתאמות של מקצוע אחר.`
-              : "יש להגדיר בחשבון מקצוע מוכר כדי לבחור דף עבודה מותאם. לא נשתמש בתבניות של מקצוע אחר."}
-          </p>
-        )}
-
-        {!profileComplete && (
-          <section
-            className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-950"
-            data-testid="worksheet-incomplete-profile"
-            role="alert"
-          >
-            <p>כדי ליצור דף עבודה יש להשלים גיל ולפחות 3 מתוך 6 תחומי התפקוד בפרופיל הילד/ה. תל״א, מטרה, מפגש והערות אינם נדרשים.</p>
-            {onCompleteProfile && (
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 bg-white"
-                onClick={() => {
-                  setOpen(false);
-                  onCompleteProfile();
-                }}
-                data-testid="button-complete-worksheet-profile"
-              >
-                להשלמת הפרופיל
-              </Button>
-            )}
-          </section>
-        )}
-
-        {profileComplete && (
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="text-worksheet-daily-limit">
-            אפשר ליצור עד 5 דפי עבודה לכל תיק ביום. המכסה משותפת להורדה ולשליחה למייל.
-          </p>
-        )}
-
-        <div className="grid gap-3 sm:grid-cols-2">
+      {optionsOpen && (
+        <div
+          id="visual-worksheet-options"
+          className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2"
+          data-testid="visual-worksheet-options"
+        >
           <label className="text-sm font-medium text-slate-700">
             סוג פעילות
             <select
@@ -403,110 +405,101 @@ export function VisualWorksheetDocxDialog({
               <strong>הנחיות הפעילות:</strong> {selectedInstructions}
             </div>
           )}
-        </div>
-
-        {profileComplete && profession && (
-          <p className="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-600" data-testid="text-worksheet-profession">
-            מקצוע המטפל/ת: {profession}
-          </p>
-        )}
-        {(selectedGoal || interestId) && (
-          <div className="rounded-md border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950" data-testid="worksheet-tailoring-context">
-            {selectedGoal && <p><strong>המטרה שנבחרה:</strong> {selectedGoal.description}</p>}
-            {selectedInterestLabel && <p className={selectedGoal ? "mt-1" : ""}><strong>תחום עניין לשילוב:</strong> {selectedInterestLabel}</p>}
-            <p className="mt-1 text-xs text-slate-600">אפשר לשנות את התבנית. המטרה מסייעת לבחירה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם נכללים בקובץ או במייל.</p>
-          </div>
-        )}
-        {activeGoals.length > 0 && (
-          <p
-            className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-900"
-            data-testid="text-worksheet-ila-context"
-          >
-            {recommendation?.goalAligned
-              ? `התבנית המומלצת נבחרה מתוך ${goalContextLabel} ובהתאם להתקדמות המתועדת.`
-              : `${goalContextLabel} נבדקו; לא נמצאה להן התאמה ישירה לתבנית זמינה, ולכן ההמלצה נשענת על הפרופיל.`}
-            {" "}אפשר להפיק גם בלי לקשר מטרה. פרטי התל״א וההתקדמות נשארים מחוץ לקובץ ולמייל.
-          </p>
-        )}
-
-        {imageSpec && (
-          <p className="sr-only" data-testid="worksheet-image-spec">
-            {imageSpec.prompt}
-          </p>
-        )}
-
-        {selectedTemplate && preview ? (
-          <section className="space-y-2" aria-label="תצוגה מקדימה של דף העבודה">
-            <p className="text-sm font-semibold text-slate-700">{getTemplateSkill(selectedTemplate)} · גיל {selectedTemplate.ageRange}</p>
-            <div className="max-h-[35dvh] overflow-auto rounded-lg border bg-white p-3">
-              <VisualWorksheetCanvas
-                visual={preview}
-                title={getTemplateTitle(selectedTemplate)}
-                instructions={selectedInstructions}
-                professionKey={professionModule?.key}
-              />
+          {profileComplete && profession && (
+            <p className="rounded-md bg-white px-3 py-2 text-sm text-slate-600 sm:col-span-2" data-testid="text-worksheet-profession">
+              מקצוע המטפל/ת: {profession}
+            </p>
+          )}
+          {(selectedGoal || interestId) && (
+            <div className="rounded-md border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-950 sm:col-span-2" data-testid="worksheet-tailoring-context">
+              {selectedGoal && <p><strong>המטרה שנבחרה:</strong> {selectedGoal.description}</p>}
+              {selectedInterestLabel && <p className={selectedGoal ? "mt-1" : ""}><strong>תחום עניין לשילוב:</strong> {selectedInterestLabel}</p>}
+              <p className="mt-1 text-xs text-slate-600">המטרה מסייעת לבחירה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם נכללים בקובץ או במייל.</p>
             </div>
-          </section>
-        ) : (
-          <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="text-no-age-matched-worksheet">
-            לא נמצאה כרגע תבנית המתאימה לגיל שבתיק. לא נוצר קובץ.
-          </p>
-        )}
-
-        {downloadError && (
-          <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" data-testid="error-visual-worksheet-docx">
-            {downloadError}
-          </p>
-        )}
-
-        <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
-          המייל כולל את דף העבודה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם מצורפים. ניתן לכלול נושא עניין כללי שנבחר.
-        </p>
-
-        {emailError && (
-          <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" data-testid="error-email-visual-worksheet">
-            {emailError}
-          </p>
-        )}
-        {emailSent && (
-          <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="success-email-visual-worksheet">
-            דף העבודה נשלח לכתובת המייל המאומתת של החשבון.
-          </p>
-        )}
-
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-          <Button
-            type="button"
-            onClick={() => void download()}
-            disabled={!canGenerate || isDownloading || isEmailing}
-            className="min-h-11"
-            data-testid="button-download-visual-worksheet-docx"
-          >
-            {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-            הורדת קובץ Word
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => void sendToMyEmail()}
-            disabled={!canGenerate || isEmailing || isDownloading}
-            className="min-h-11"
-            data-testid="button-email-visual-worksheet-docx"
-          >
-            {isEmailing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
-            {isEmailing ? "שולח למייל..." : "שליחה למייל שלי"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11"
-            onClick={() => setOpen(false)}
-            data-testid="button-close-visual-worksheet-docx"
-          >
-            סגירה
-          </Button>
+          )}
+          {activeGoals.length > 0 && (
+            <p
+              className="rounded-md border border-emerald-100 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-900 sm:col-span-2"
+              data-testid="text-worksheet-ila-context"
+            >
+              {recommendation?.goalAligned
+                ? `התבנית המומלצת נבחרה מתוך ${goalContextLabel} ובהתאם להתקדמות המתועדת.`
+                : `${goalContextLabel} נבדקו; לא נמצאה להן התאמה ישירה לתבנית זמינה, ולכן ההמלצה נשענת על הפרופיל.`}
+              {" "}אפשר להפיק גם בלי לקשר מטרה. פרטי התל״א וההתקדמות נשארים מחוץ לקובץ ולמייל.
+            </p>
+          )}
         </div>
-      </DialogContent>
-    </Dialog>
+      )}
+
+      {imageSpec && (
+        <p className="sr-only" data-testid="worksheet-image-spec">
+          {imageSpec.prompt}
+        </p>
+      )}
+
+      {selectedTemplate && preview ? (
+        <section className="space-y-2" aria-label="תצוגה מקדימה של דף העבודה">
+          <p className="text-sm font-semibold text-slate-700">{getTemplateSkill(selectedTemplate)} · גיל {selectedTemplate.ageRange}</p>
+          <div className="max-h-[35dvh] overflow-auto rounded-lg border bg-white p-3">
+            <VisualWorksheetCanvas
+              visual={preview}
+              title={getTemplateTitle(selectedTemplate)}
+              instructions={selectedInstructions}
+              professionKey={professionModule?.key}
+            />
+          </div>
+        </section>
+      ) : (
+        <p className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="text-no-age-matched-worksheet">
+          לא נמצאה כרגע תבנית המתאימה לגיל שבתיק. לא נוצר קובץ.
+        </p>
+      )}
+
+      {downloadError && (
+        <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" data-testid="error-visual-worksheet-docx">
+          {downloadError}
+        </p>
+      )}
+      {emailError && (
+        <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800" data-testid="error-email-visual-worksheet">
+          {emailError}
+        </p>
+      )}
+      {emailSent && (
+        <p role="status" className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800" data-testid="success-email-visual-worksheet">
+          דף העבודה נשלח לכתובת המייל המאומתת של החשבון.
+        </p>
+      )}
+
+      <p className="rounded-md bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600">
+        המייל כולל את דף העבודה בלבד; שם הילד/ה, מטרות והערות מהתיק אינם מצורפים. ניתן לכלול נושא עניין כללי שנבחר.
+      </p>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:justify-start">
+        <Button
+          type="button"
+          onClick={() => void download()}
+          disabled={!canGenerate || isDownloading || isEmailing}
+          className="min-h-11"
+          data-testid="button-download-visual-worksheet-docx"
+        >
+          {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+          הורדת קובץ Word
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => void sendToMyEmail()}
+          disabled={!canGenerate || isEmailing || isDownloading}
+          className="min-h-11"
+          data-testid="button-email-visual-worksheet-docx"
+        >
+          {isEmailing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+          {isEmailing ? "שולח למייל..." : "שליחה למייל שלי"}
+        </Button>
+      </div>
+    </section>
   );
 }
+
+export const VisualWorksheetDocxDialog = VisualWorksheetDocxPanel;

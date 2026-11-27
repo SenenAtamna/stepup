@@ -50,12 +50,15 @@ function makeChild(overrides: Record<string, unknown> = {}) {
   } as unknown as Child;
 }
 
-describe("standalone worksheet DOCX dialog", () => {
-  it("opens from the child context and downloads without creating a preparation", async () => {
+describe("standalone worksheet DOCX inline flow", () => {
+  it("renders inline, reveals optional controls on demand, and downloads without creating a preparation", async () => {
     render(<VisualWorksheetDocxDialog child={makeChild()} profession="ריפוי בעיסוק" />);
 
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("visual-worksheet-panel")).toBeTruthy();
+    expect(screen.queryByTestId("visual-worksheet-options")).toBeNull();
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.getByTestId("visual-worksheet-options")).toBeTruthy();
     expect(screen.getByTestId("text-worksheet-profession").textContent).toContain("ריפוי בעיסוק");
     expect(screen.getByTestId("worksheet-preview").textContent).toContain("עוקבים אחרי הגלים");
     expect(screen.getByTestId("select-visual-worksheet-goal").textContent).not.toContain("מטרה שהושלמה");
@@ -522,14 +525,15 @@ describe("standalone worksheet DOCX dialog", () => {
     expect(await screen.findByTestId("success-email-visual-worksheet")).toBeTruthy();
   });
 
-  it("shows an email error and leaves the dialog available for retry or download", async () => {
+  it("shows an email error inline and leaves download available for retry", async () => {
     emailMock.mockRejectedValueOnce(new Error("שליחת דף העבודה נכשלה"));
     render(<VisualWorksheetDocxDialog child={makeChild()} profession="occupational_therapy" />);
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
     fireEvent.click(screen.getByTestId("button-email-visual-worksheet-docx"));
 
     expect(await screen.findByTestId("error-email-visual-worksheet")).toBeTruthy();
-    expect(screen.getByRole("dialog")).toBeTruthy();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByTestId("visual-worksheet-panel")).toBeTruthy();
     expect(screen.getByTestId("button-download-visual-worksheet-docx")).toBeTruthy();
   });
 

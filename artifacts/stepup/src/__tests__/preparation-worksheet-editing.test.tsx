@@ -200,9 +200,10 @@ describe("worksheet selection and editing", () => {
     fireEvent.change(screen.getByTestId("input-worksheet-builder-age"), { target: { value: "7–10" } });
     fireEvent.click(screen.getByTestId("button-create-visual-worksheet"));
 
-    expect(screen.getByTestId("visual-worksheet").textContent).toContain("התאמת פריטים");
-    expect(screen.getByTestId("visual-worksheet").textContent).toContain("מאתגר");
-    expect(screen.getByTestId("visual-worksheet").textContent).toContain("7–10");
+    const preparationPreview = screen.getAllByTestId("visual-worksheet")[0];
+    expect(preparationPreview.textContent).toContain("התאמת פריטים");
+    expect(preparationPreview.textContent).toContain("מאתגר");
+    expect(preparationPreview.textContent).toContain("7–10");
     expect(screen.getByTestId("matching-activity-items").querySelectorAll(".contents")).toHaveLength(6);
   });
 
@@ -215,7 +216,7 @@ describe("worksheet selection and editing", () => {
     fireEvent.change(screen.getByTestId("input-worksheet-instructions"), { target: { value: "צבעו לאט והוסיפו פרח." } });
     fireEvent.change(screen.getByTestId("input-worksheet-skill"), { target: { value: "תיאום יד ועין" } });
     fireEvent.change(screen.getByTestId("select-worksheet-level"), { target: { value: "challenge" } });
-    expect(screen.getByTestId("visual-worksheet").textContent).toContain("צביעה מותאמת");
+    expect(screen.getAllByTestId("visual-worksheet")[0].textContent).toContain("צביעה מותאמת");
 
     fireEvent.click(screen.getByText("שמור עריכה"));
 
@@ -759,7 +760,7 @@ describe("worksheet selection and editing", () => {
     expect(screen.getByTestId("preparation-recovery-panel").textContent).toContain(
       "אפשר לבחור תבנית מוכנה, לקשר אותה למטרה המאושרת שנבחרה",
     );
-    expect(screen.getByTestId("ai-transparency-disclaimer").textContent).toBe(
+    expect(screen.getAllByTestId("ai-transparency-disclaimer")[0].textContent).toBe(
       "התוכן המופק באמצעות כלי ה-AI של STEPUP נועד לשמש ככלי עזר מקצועי בלבד ואינו מחליף שיקול דעת פדגוגי או טיפולי של איש המקצוע. האחריות לבדיקת התוכן ואישורו הסופי חלה על המשתמש. הנתונים מעובדים לצורך הפקת המסמך בלבד ואינם משמשים לאימון מודלי בינה מלאכותית ציבוריים.",
     );
     fireEvent.click(fallbackButton);

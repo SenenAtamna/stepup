@@ -54,7 +54,6 @@ import {
 } from '@/lib/generation-alerts';
 import SessionDialog from '@/components/SessionDialog';
 import AddEventDialog from '@/components/AddEventDialog';
-import { VisualWorksheetDocxDialog } from '@/components/VisualWorksheetDocxDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
@@ -610,13 +609,22 @@ const ChildProfile = () => {
           <CardContent className="space-y-3 p-3 md:p-4">
             <h2 className="sr-only">פעולות בתיק</h2>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <VisualWorksheetDocxDialog
-                child={child}
-                profession={therapist?.profession}
-                approvedGoals={worksheetApprovedGoals}
-                sessions={sessionsForWorksheet}
-                onCompleteProfile={() => launchWizard("profile")}
-              />
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 w-full whitespace-normal px-3"
+                onClick={() => {
+                  toggleChildSection("sessions");
+                  setSearchParams((current) => {
+                    const next = new URLSearchParams(current);
+                    next.set("section", "sessions");
+                    return next;
+                  });
+                }}
+                data-testid="button-open-preparation-and-worksheet"
+              >
+                הכנה למפגש ודף עבודה
+              </Button>
               <EditChildDialog
                 child={child}
                 onSuccess={invalidateChild}
