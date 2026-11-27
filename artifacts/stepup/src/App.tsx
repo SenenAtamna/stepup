@@ -36,8 +36,7 @@ const DocumentDownload = lazyWithRetry(() => import("./pages/DocumentDownload"),
 const EmailUnsubscribe = lazyWithRetry(() => import("./pages/EmailUnsubscribe"), "email-unsubscribe");
 const ChildShare = lazyWithRetry(() => import("./pages/ChildShare"), "child-share");
 const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-share");
-const SharedWithMe = lazyWithRetry(() => import("./pages/SharedWithMe"), "shared-with-me");
-const PrivateSharedPlans = lazyWithRetry(() => import("./pages/PrivateSharedPlans"), "private-shared-plans");
+const SharedWorkspace = lazyWithRetry(() => import("./pages/SharedWorkspace"), "shared-workspace");
 const ProfileSettings = lazyWithRetry(() => import("./pages/ProfileSettings"), "profile-settings");
 
 // Lazy load admin pages
@@ -186,9 +185,10 @@ function AppRoutes() {
                   <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
                   <Route path="/organization/child/:id" element={<LegacyOrganizationChildRedirect />} />
                   <Route path="/organizations" element={<Navigate to="/organization" replace />} />
-                  <Route path="/shared-with-me" element={<SharedWithMe />} />
-                  <Route path="/shared-with-me/:id" element={<SharedWithMe />} />
-                  <Route path="/private-shared-plans" element={<PrivateSharedPlans />} />
+                  <Route path="/sharing" element={<SharedWorkspace />} />
+                  <Route path="/shared-with-me" element={<SharedWorkspace />} />
+                  <Route path="/shared-with-me/:id" element={<SharedWorkspace />} />
+                  <Route path="/private-shared-plans" element={<SharedWorkspace />} />
                 </Route>
 
                 <Route

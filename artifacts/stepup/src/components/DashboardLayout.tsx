@@ -198,15 +198,14 @@ const DashboardLayout = ({
 
   const navItems = isOrganizationManager
     ? [
-        { id: 'private-shared-plans', label: 'תוכניות ששיתפו איתי', icon: Share2, path: '/private-shared-plans', match: (path: string) => path.startsWith('/private-shared-plans') },
+        { id: 'sharing', label: 'שיתופים', icon: Share2, path: '/sharing', match: (path: string) => path.startsWith('/sharing') || path.startsWith('/private-shared-plans') },
       ]
     : [
         { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard', match: (path: string) => path === '/dashboard' || path.startsWith('/child/') },
         { id: 'documents', label: 'מסמכים', icon: FileText, path: '/documents', match: (path: string) => path === '/documents' },
         { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar', match: (path: string) => path === '/calendar' },
         { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
-        { id: 'shared-with-me', label: 'דוחות ששיתפו איתי', icon: Share2, path: '/shared-with-me', match: (path: string) => path.startsWith('/shared-with-me') },
-        { id: 'private-shared-plans', label: 'תוכניות ששיתפו איתי', icon: Share2, path: '/private-shared-plans', match: (path: string) => path.startsWith('/private-shared-plans') },
+        { id: 'sharing', label: 'שיתופים', icon: Share2, path: '/sharing', match: (path: string) => path.startsWith('/sharing') || path.startsWith('/shared-with-me') || path.startsWith('/private-shared-plans') },
       ];
   const sidebarNavItems = navItems.filter(
     (item, index, items) => items.findIndex((candidate) => candidate.path === item.path) === index,
