@@ -86,6 +86,39 @@ function planWithTwentySessions() {
   };
 }
 
+function planWithOneSessionAndTwoGoals() {
+  const allocations = [
+    { goalId: "goal-synthetic-1", description: "מטרה ראשונה", sessionCount: 1 },
+    { goalId: "goal-synthetic-2", description: "מטרה שנייה", sessionCount: 0 },
+  ];
+  return {
+    ...generatedPlan,
+    estimatedSessions: 1,
+    sessionBreakdown: generatedPlan.sessionBreakdown.map((period, periodIndex) => (
+      periodIndex === 0
+        ? {
+            ...period,
+            sessionEstimate: 1,
+            sessionStart: 1,
+            sessionEnd: 1,
+            goalAllocations: allocations,
+            blocks: period.blocks.map((block, blockIndex) => (
+              blockIndex === 0
+                ? {
+                    ...block,
+                    sessionEstimate: 1,
+                    sessionStart: 1,
+                    sessionEnd: 1,
+                    goalAllocations: allocations,
+                  }
+                : block
+            )),
+          }
+        : { ...period, sessionEstimate: 0 }
+    )),
+  };
+}
+
 describe("annual work plan inline workspace", () => {
   it("generates without an estimated session count and presents the plan inline", async () => {
     api.invokeApi.mockResolvedValue({
@@ -152,6 +185,35 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByText("מפגשים 15–20")).toBeTruthy();
     expect(screen.getByText("מפגשים 1–3")).toBeTruthy();
     expect(screen.getByText("חלוקה רציפה של 20 מפגשים, עם איזון בין המטרות.")).toBeTruthy();
+  });
+
+  it("uses singular session wording and separates period goals with a middle dot", async () => {
+    api.invokeApi.mockResolvedValue({
+      data: {
+        annualPlan: planWithOneSessionAndTwoGoals(),
+        docxBase64: "c3ludGhldGlj",
+        fileName: "StepUp-annual-work-plan.docx",
+        quota: { used: 1, remaining: 4 },
+      },
+      error: null,
+    });
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await screen.findByTestId("annual-plan-result");
+
+    expect(screen.getByText("חלוקה רציפה של מפגש אחד, עם איזון בין המטרות.")).toBeTruthy();
+    expect(screen.getAllByText("מפגש אחד (מס׳ 1)")).toHaveLength(2);
+    expect(screen.getByText((_, element) =>
+      element?.tagName === "P" &&
+      element.textContent === "חלוקה לתקופה: מטרה ראשונה: מפגש אחד · מטרה שנייה: 0 מפגשים",
+    )).toBeTruthy();
+    expect(screen.getAllByText("מטרה ראשונה: מפגש אחד")).toHaveLength(1);
   });
 
   it("shows server errors without opening a popup", async () => {

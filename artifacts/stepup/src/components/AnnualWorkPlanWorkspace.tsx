@@ -77,6 +77,22 @@ function downloadDocx(base64: string, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function formatHebrewSessionCount(count: number): string {
+  return count === 1 ? "מפגש אחד" : `${count} מפגשים`;
+}
+
+function formatSessionRange(start: number, end: number): string {
+  return start === end
+    ? `מפגש אחד (מס׳ ${start})`
+    : `מפגשים ${start}–${end}`;
+}
+
+function formatGoalAllocation(allocation: AnnualPlanSessionGoalAllocation): string {
+  return allocation.sessionCount === undefined
+    ? allocation.description
+    : `${allocation.description}: ${formatHebrewSessionCount(allocation.sessionCount)}`;
+}
+
 export function AnnualWorkPlanWorkspace({
   childId,
   profession,
@@ -227,7 +243,7 @@ export function AnnualWorkPlanWorkspace({
               <h3 className="font-semibold text-slate-900">חלוקת מפגשים ובלוקים</h3>
               <p className="text-xs leading-5 text-slate-500">
                 {plan.estimatedSessions
-                  ? `חלוקה רציפה של ${plan.estimatedSessions} מפגשים, עם איזון בין המטרות.`
+                  ? `חלוקה רציפה של ${formatHebrewSessionCount(plan.estimatedSessions)}, עם איזון בין המטרות.`
                   : "לא הוזן היקף מפגשים; השלבים מוצגים ללא מספור או כמות."}
               </p>
               {plan.sessionBreakdown.map((period) => (
@@ -236,19 +252,15 @@ export function AnnualWorkPlanWorkspace({
                     <h4 className="font-semibold text-slate-900">
                       {period.label}
                       {period.sessionStart !== undefined && period.sessionEnd !== undefined
-                        ? <span className="mr-2 text-sm font-normal text-slate-600">מפגשים {period.sessionStart}–{period.sessionEnd}</span>
+                        ? <span className="mr-2 text-sm font-normal text-slate-600">{formatSessionRange(period.sessionStart, period.sessionEnd)}</span>
                         : period.sessionEstimate === 0
-                          ? <span className="mr-2 text-sm font-normal text-slate-600">0 מפגשים משוערים</span>
+                          ? <span className="mr-2 text-sm font-normal text-slate-600">{formatHebrewSessionCount(0)} משוערים</span>
                           : <span className="mr-2 text-sm font-normal text-slate-600">שלבים יחסיים</span>}
                     </h4>
-                    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                      {period.goalAllocations.map((allocation) => (
-                        <li key={allocation.goalId}>
-                          {allocation.description}
-                          {allocation.sessionCount !== undefined ? ` — ${allocation.sessionCount} מפגשים` : ""}
-                        </li>
-                      ))}
-                    </ul>
+                    <p className="mt-2 text-xs leading-5 text-slate-600">
+                      <span className="font-medium">חלוקה לתקופה:</span>{" "}
+                      {period.goalAllocations.map(formatGoalAllocation).join(" · ")}
+                    </p>
                   </div>
                   <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
                     {period.blocks.map((block, blockIndex) => (
@@ -256,17 +268,14 @@ export function AnnualWorkPlanWorkspace({
                         <h5 className="font-semibold text-slate-800">{block.label}</h5>
                         {block.sessionStart !== undefined && block.sessionEnd !== undefined && (
                           <p className="mt-1 text-xs text-slate-500">
-                            מפגשים {block.sessionStart}–{block.sessionEnd}
+                            {formatSessionRange(block.sessionStart, block.sessionEnd)}
                           </p>
                         )}
                         <p className="mt-2 text-sm leading-5 text-slate-700">{block.guidance}</p>
                         <p className="mt-2 text-xs font-medium text-blue-800">{block.allocationMode}</p>
                         <ul className="mt-1 space-y-1 text-xs leading-5 text-slate-600">
                           {block.goalAllocations.map((allocation) => (
-                            <li key={allocation.goalId}>
-                              {allocation.description}
-                              {allocation.sessionCount !== undefined ? `: ${allocation.sessionCount} מפגשים` : ""}
-                            </li>
+                            <li key={allocation.goalId}>{formatGoalAllocation(allocation)}</li>
                           ))}
                         </ul>
                       </div>

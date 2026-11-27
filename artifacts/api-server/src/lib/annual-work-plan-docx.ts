@@ -13,6 +13,7 @@ import {
   convertMillimetersToTwip,
 } from "docx";
 import { enforceFullRtlInDocxBuffer } from "./visual-worksheet-docx";
+import { formatHebrewSessionCount } from "./annual-work-plan-session-breakdown";
 
 const PAGE_WIDTH = convertMillimetersToTwip(210);
 const PAGE_HEIGHT = convertMillimetersToTwip(297);
@@ -152,10 +153,13 @@ function goalTable(goal: AnnualPlanGoal) {
 }
 
 function sessionRange(start?: number, end?: number, estimate?: number): string {
+  if (estimate === 1) {
+    return start !== undefined ? `מפגש אחד (מס׳ ${start})` : "מפגש אחד";
+  }
   if (start !== undefined && end !== undefined) {
     return start === end ? `מפגש ${start}` : `מפגשים ${start}–${end}`;
   }
-  if (estimate === 0) return "0 מפגשים משוערים";
+  if (estimate === 0) return formatHebrewSessionCount(0) + " משוערים";
   return "ללא מספור";
 }
 
@@ -163,8 +167,8 @@ function goalAllocationLines(allocations: AnnualPlanSessionGoalAllocation[]): st
   return allocations.map((allocation) =>
     allocation.sessionCount === undefined
       ? allocation.description
-      : `${allocation.description}: ${allocation.sessionCount} מפגשים`,
-  ).join("\n");
+      : `${allocation.description}: ${formatHebrewSessionCount(allocation.sessionCount)}`,
+  ).join(" · ");
 }
 
 function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
@@ -213,7 +217,7 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
       ],
     }),
     ...(plan.estimatedSessions
-      ? [new TableRow({ children: [cell("היקף מפגשים משוער", true), cell(`${plan.estimatedSessions} מפגשים בשנה`)] })]
+      ? [new TableRow({ children: [cell("היקף מפגשים משוער", true), cell(`${formatHebrewSessionCount(plan.estimatedSessions)} בשנה`)] })]
       : []),
   ];
   children.push(new Table({
@@ -239,7 +243,7 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
     const estimateSummary = period.sessionEstimate === undefined
       ? "היקף מפגשים לא הוזן — החלוקה מתארת שלבים יחסיים."
       : period.sessionStart !== undefined && period.sessionEnd !== undefined
-        ? `${sessionRange(period.sessionStart, period.sessionEnd, period.sessionEstimate)} (${period.sessionEstimate} מפגשים משוערים)`
+        ? `${sessionRange(period.sessionStart, period.sessionEnd, period.sessionEstimate)} (${period.sessionEstimate === 1 ? "מפגש אחד משוער" : `${formatHebrewSessionCount(period.sessionEstimate)} משוערים`})`
         : "לא הוקצו מפגשים משוערים לתקופה זו.";
     children.push(paragraph(`${period.label}: ${estimateSummary}`, { bold: true, size: 21, color: "17345C" }));
     children.push(paragraph(`חלוקה לתקופה: ${goalAllocationLines(period.goalAllocations)}`, { size: 19, color: "475569" }));

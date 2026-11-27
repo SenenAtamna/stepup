@@ -7,7 +7,11 @@ import {
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../src/lib/annual-work-plan-docx";
-import { createAnnualSessionLayout, distributeEstimatedSessions } from "../src/lib/annual-work-plan-session-breakdown";
+import {
+  createAnnualSessionLayout,
+  distributeEstimatedSessions,
+  formatHebrewSessionCount,
+} from "../src/lib/annual-work-plan-session-breakdown";
 import { sanitizeAnnualPlanText } from "../src/routes/annual-work-plans";
 
 const samplePlan: AnnualWorkPlan = {
@@ -128,6 +132,12 @@ describe("annual work plan generation contract and document", () => {
     expect(distributeEstimatedSessions(1).reduce((sum, count) => sum + count, 0)).toBe(1);
   });
 
+  it("formats singular Hebrew session counts naturally", () => {
+    expect(formatHebrewSessionCount(1)).toBe("מפגש אחד");
+    expect(formatHebrewSessionCount(2)).toBe("2 מפגשים");
+    expect(formatHebrewSessionCount(0)).toBe("0 מפגשים");
+  });
+
   it("numbers periods and sub-blocks continuously with fair remainder handling", () => {
     const cases = [
       { total: 36, ranges: [[1, 12], [13, 24], [25, 36]] },
@@ -207,6 +217,40 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).not.toContain("התאמות ותמיכות:");
     expect(xml).not.toContain("תמיכה חושית: תמיכה חזותית:");
     expect(xml).not.toContain("דנה כהן");
+  });
+
+  it("uses singular wording and a clear middle-dot separator in DOCX goal allocations", async () => {
+    const firstPeriod = samplePlan.sessionBreakdown[0];
+    const sessionBreakdown = [
+      {
+        ...firstPeriod,
+        sessionStart: 1,
+        sessionEnd: 1,
+        sessionEstimate: 1,
+        goalAllocations: [
+          { goalId: "goal-one", description: "מטרה ראשונה", sessionCount: 1 },
+          { goalId: "goal-two", description: "מטרה שנייה", sessionCount: 2 },
+        ],
+        blocks: firstPeriod.blocks.slice(0, 1).map((block) => ({
+          ...block,
+          sessionStart: 1,
+          sessionEnd: 1,
+          sessionEstimate: 1,
+        })),
+      },
+      ...samplePlan.sessionBreakdown.slice(1),
+    ];
+    const docx = await createAnnualWorkPlanDocx({
+      ...samplePlan,
+      estimatedSessions: 1,
+      sessionBreakdown,
+    });
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+
+    expect(xml).toContain("מפגש אחד (מס׳ 1)");
+    expect(xml).toContain("מטרה ראשונה: מפגש אחד · מטרה שנייה: 2 מפגשים");
+    expect(xml).toContain("מפגש אחד בשנה");
   });
 
   it("keeps the DOCX session plan unnumbered when no annual estimate was provided", async () => {

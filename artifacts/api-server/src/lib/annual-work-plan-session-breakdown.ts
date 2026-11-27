@@ -10,6 +10,10 @@ export const ANNUAL_WORK_PLAN_BLOCK_LABELS = [
   "הכללה והערכה",
 ] as const;
 
+export function formatHebrewSessionCount(count: number): string {
+  return count === 1 ? "מפגש אחד" : `${count} מפגשים`;
+}
+
 export type SessionGoalCount = {
   goalIndex: number;
   sessionCount?: number;
