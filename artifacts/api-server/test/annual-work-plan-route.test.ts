@@ -345,9 +345,12 @@ describe("annual work plan API", () => {
 
   it("creates exactly one numbered session when the annual estimate is one", async () => {
     fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.sessionBlocks[0].blocks = [fixtures.aiResponse.sessionBlocks[0].blocks[0]];
     fixtures.aiResponse.sessionBlocks.forEach((period: any, periodIndex: number) => {
       period.blocks.forEach((block: any, blockIndex: number) => {
-        block.guidance += ` שלב ${periodIndex + 1} ${blockIndex + 1}`;
+        if (periodIndex !== 0 || blockIndex !== 0) {
+          block.guidance = "הנחיה כללית לבלוק ללא מפגש שנתי משויך";
+        }
       });
     });
     const app = express();

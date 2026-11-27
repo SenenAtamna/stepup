@@ -553,7 +553,12 @@ function normalizeGeneratedPlan(
         30,
       );
       if (!guidance) return null;
-      sessionGuidance.push(guidance);
+      // Guidance for blocks with no allocated sessions is not part of the
+      // numbered schedule, so it must not make a one-session plan fail the
+      // uniqueness check for active session guidance.
+      if (input.estimatedSessions === undefined || (blockLayout.sessionEstimate ?? 0) > 0) {
+        sessionGuidance.push(guidance);
+      }
       const goalAllocations = blockLayout.goalAllocations.map((allocation) => {
         const goal = input.goals[allocation.goalIndex];
         if (!goal) return null;
@@ -590,10 +595,10 @@ function normalizeGeneratedPlan(
   const normalizedSessionGuidance = sessionGuidance.map((text) =>
     text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(),
   );
-  if (
-    sessionBreakdown.some((period) => !period) ||
-    new Set(normalizedSessionGuidance).size !== normalizedSessionGuidance.length
-  ) return reject("duplicate_session_guidance");
+  if (sessionBreakdown.some((period) => !period)) return null;
+  if (new Set(normalizedSessionGuidance).size !== normalizedSessionGuidance.length) {
+    return reject("duplicate_session_guidance");
+  }
   const sessionActivities = input.estimatedSessions
     ? createSessionActivities(sessionBreakdown, goals)
     : undefined;
