@@ -1,6 +1,8 @@
 import express from "express";
 import request from "supertest";
 import JSZip from "jszip";
+import { mkdir, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixtures = vi.hoisted(() => ({
@@ -133,9 +135,9 @@ describe("annual work plan API", () => {
   it("generates an in-memory plan without a scheduled session or required frequency and omits child identifiers", async () => {
     const app = express();
     app.use(express.json());
-    app.use(annualWorkPlansRouter);
+    app.use("/api", annualWorkPlansRouter);
     const response = await request(app)
-      .post("/annual-work-plans/generate")
+      .post("/api/annual-work-plans/generate")
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id });
 
@@ -174,12 +176,47 @@ describe("annual work plan API", () => {
   it("rejects arbitrary request keys instead of silently accepting extra payload", async () => {
     const app = express();
     app.use(express.json());
-    app.use(annualWorkPlansRouter);
+    app.use("/api", annualWorkPlansRouter);
     const response = await request(app)
-      .post("/annual-work-plans/generate")
+      .post("/api/annual-work-plans/generate")
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id, notes: "unbounded free text" });
     expect(response.status).toBe(400);
     expect(fixtures.reserve).not.toHaveBeenCalled();
+  });
+
+  it("generates and verifies a synthetic annual-plan DOCX through the API route", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id, estimatedSessions: 36 });
+
+    expect(response.status).toBe(200);
+    expect(response.body.annualPlan.estimatedSessions).toBe(36);
+    expect(response.body.annualPlan.parentRecommendations.length).toBeGreaterThanOrEqual(2);
+    expect(response.body.annualPlan.parentRecommendations.length).toBeLessThanOrEqual(4);
+    expect(`${JSON.stringify(response.body.annualPlan)} ${response.body.docxBase64}`).not.toContain(fixtures.child.name);
+
+    const docx = Buffer.from(response.body.docxBase64, "base64");
+    const zip = await JSZip.loadAsync(docx);
+    const documentXml = await zip.file("word/document.xml")!.async("string");
+    expect(documentXml).toContain('w:w="11905"');
+    expect(documentXml).toContain('w:h="16837"');
+    expect(documentXml).toContain("<w:bidi/>");
+    expect(documentXml).toContain("<w:rtl/>");
+    expect(documentXml).toContain('w:val="he-IL"');
+    expect(documentXml).toContain("<w:bidiVisual");
+    expect(documentXml).toContain("המלצות מעשיות להורים לבית");
+    expect(documentXml).not.toContain(fixtures.child.name);
+    expect(documentXml).not.toContain(fixtures.child.id);
+
+    if (process.env.ANNUAL_WORK_PLAN_E2E_OUTPUT === "1") {
+      const outputDirectory = fileURLToPath(new URL("../../../generated-artifacts/", import.meta.url));
+      await mkdir(outputDirectory, { recursive: true });
+      await writeFile(`${outputDirectory}annual-work-plan-e2e-synthetic.docx`, docx);
+    }
   });
 });

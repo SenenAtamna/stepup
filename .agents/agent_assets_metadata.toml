@@ -936,3 +936,17 @@ mtime_ms = 1795627927724
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/53d9b06c-1d55-435c-9785-42d7c04057d0/6ac371f7-0197-4335-964d-c17d6fdfb0cc"
 storage_version_token = "1795628026332399"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "YDA1o27eJ0lrPa9SZj0tH"
+uri = "file://generated-artifacts/annual-work-plan-e2e-synthetic.docx"
+type = "word_document"
+title = "דוגמת תוכנית עבודה שנתית — בדיקת E2E"
+description = "קובץ Word סינתטי שנוצר דרך POST /api/annual-work-plans/generate ונבדק עבור A4, RTL והיעדר פרטי זיהוי."
+logical_id = "59343d72-4b51-4ea3-a025-01f0146779cc"
+content_hash = "sha256:623d096932ac942c49b3fbdec99851c46ee6845b4316281aa22ba992739297ec"
+size = 10189
+mtime_ms = 1795790061678
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/59343d72-4b51-4ea3-a025-01f0146779cc/5b29d010-6f4b-4b48-9b63-286ed1fed99a"
+storage_version_token = "1795790136068711"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
