@@ -32,6 +32,7 @@ const fixtures = vi.hoisted(() => ({
   loadedProfession: "",
   prompts: [] as any[],
   aiResponse: null as any,
+  aiResponseQueue: [] as any[],
   reserve: vi.fn(),
   release: vi.fn(),
 }));
@@ -189,7 +190,7 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 vi.mock("../src/routes/smart-content/engine", () => ({
   callOpenAIWithRetry: async (...args: any[]) => {
     fixtures.prompts.push(args);
-    return fixtures.aiResponse || generatedResponse();
+    return fixtures.aiResponseQueue.shift() || fixtures.aiResponse || generatedResponse();
   },
   normalizeProfession: () => "ריפוי בעיסוק",
 }));
@@ -213,6 +214,7 @@ afterEach(() => {
   fixtures.tables.length = 0;
   fixtures.loadedProfession = "";
   fixtures.prompts.length = 0;
+  fixtures.aiResponseQueue.length = 0;
   fixtures.aiResponse = null;
 });
 
@@ -312,6 +314,16 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.sessionActivities).toHaveLength(36);
     expect(response.body.annualPlan.sessionActivities.map((item: any) => item.sessionNumber))
       .toEqual(Array.from({ length: 36 }, (_, index) => index + 1));
+    const firstPrompt = fixtures.prompts[0];
+    expect(firstPrompt[1]).toContain("<session_schedule_outline>");
+    expect(firstPrompt[1]).toContain('"sessionNumber":36');
+    expect(firstPrompt[1]).toContain('"goalDescription":"הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה"');
+    expect(firstPrompt[2].responseFormat).toMatchObject({
+      type: "json_schema",
+      json_schema: { name: "annual_work_plan", strict: true },
+    });
+    expect(firstPrompt[2].responseFormat.json_schema.schema.properties.goals.items.properties.goalIndex.enum)
+      .toEqual([0]);
     expect(response.body.annualPlan.sessionActivities.every((item: any, index: number, list: any[]) =>
       index === 0 || item.activity !== list[index - 1].activity,
     )).toBe(true);
@@ -376,6 +388,34 @@ describe("annual work plan API", () => {
       (sum: number, period: any) => sum + (period.sessionEstimate ?? 0),
       0,
     )).toBe(1);
+  });
+
+  it("repairs one semantic failure without reserving quota again", async () => {
+    const partial = generatedResponse();
+    partial.goals[0].periods[0].objective = "";
+    partial.goals[0].periods[0].mediation = ["מתן רמז חזותי קצר בהתאם לשלב התרגול."];
+    fixtures.aiResponseQueue.push(partial, generatedResponse());
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.prompts).toHaveLength(2);
+    expect(fixtures.prompts[1][1]).toContain("missing_period_objective|goal=0|period=0");
+    expect(fixtures.prompts[1][1]).toContain("insufficient_period_mediation|goal=0|period=0");
+    expect(fixtures.prompts[1][1]).toContain("מיקום: מטרה 1, תקופת תחילת שנה");
+    expect(fixtures.prompts[1][1]).toContain("<previous_plan_json>");
+    expect(fixtures.prompts[1][5]).toMatchObject({ maxAttempts: 1 });
+    expect(fixtures.prompts[0][2].responseFormat).toMatchObject({
+      type: "json_schema",
+      json_schema: { strict: true },
+    });
+    expect(fixtures.reserve).toHaveBeenCalledTimes(1);
+    expect(response.body.quota.used).toBe(1);
   });
 
   it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {

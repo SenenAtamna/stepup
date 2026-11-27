@@ -14,3 +14,9 @@ Real AI runs have also returned syntactically valid JSON that failed different s
 **Why:** A valid JSON response is not evidence that the full clinical plan contract was satisfied; sending a previously generated or stale DOCX after a failed run would misrepresent the E2E result.
 
 **How to apply:** Treat the final normalized API response—not JSON parsing—as the success boundary. For operational real-AI tests, use bounded schema/correction retries if appropriate, and only deliver the DOCX created by the successful run.
+
+Strict JSON Schema output can still pass parsing while failing semantic requirements such as complete period objectives, minimum list counts, and practical guidance. A single correction needs the full collected validation issue list and exact goal/period locations; if it still fails, stop and do not use an older generated document.
+
+**Why:** A live annual-plan run with strict structured output and one targeted correction still returned a semantically incomplete plan, despite valid JSON on both calls.
+
+**How to apply:** Keep the correction bounded, aggregate independent validation failures before retrying, and treat failed real-AI E2E as a hard stop for DOCX delivery rather than extending retries or relaxing clinical checks.

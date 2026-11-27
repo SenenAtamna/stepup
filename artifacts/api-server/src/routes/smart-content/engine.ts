@@ -3376,7 +3376,12 @@ Return ONLY valid JSON:
 export async function callOpenAIWithRetry(
   systemPrompt: string,
   userPrompt: string,
-  config: { model: string; temperature: number; maxTokens: number },
+  config: {
+    model: string;
+    temperature: number;
+    maxTokens: number;
+    responseFormat?: any;
+  },
   expectedType: string,
   redaction: RedactionContext = {},
   retry: {
@@ -3431,7 +3436,7 @@ export async function callOpenAIWithRetry(
         ...(isGpt5OrNewer
           ? { max_completion_tokens: config.maxTokens }
           : { temperature: config.temperature, max_tokens: config.maxTokens }),
-        response_format: { type: 'json_object' },
+        response_format: config.responseFormat ?? { type: 'json_object' },
       });
 
       const content = response.choices?.[0]?.message?.content;
