@@ -19,6 +19,11 @@ function PreparationWorkspace(props: any) {
   );
 }
 
+function openDisclosure(testId: string) {
+  const disclosure = screen.getByTestId(testId) as HTMLDetailsElement;
+  if (!disclosure.open) fireEvent.click(disclosure.querySelector("summary")!);
+}
+
 const mocks = vi.hoisted(() => ({
   update: vi.fn(async (_id: string, _patch: unknown) => undefined),
   generate: vi.fn(async (_input: unknown): Promise<{ data: any; error: any }> => ({ data: {}, error: null })),
@@ -244,6 +249,7 @@ describe("worksheet selection and editing", () => {
     } as any} />);
 
     fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
+    openDisclosure("preparation-adjustments-disclosure");
     fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
     fireEvent.click(screen.getByTestId("chip-preparation-support-full_support"));
     fireEvent.click(screen.getByRole("button", { name: /צור \/ רענן הכנה/ }));
@@ -357,6 +363,7 @@ describe("worksheet selection and editing", () => {
       }],
     } as any} />);
 
+    openDisclosure("preparation-adjustments-disclosure");
     expect(screen.getByTestId("chip-preparation-theme-none").getAttribute("aria-pressed")).toBe("true");
     fireEvent.change(screen.getByTestId("select-preparation-target-goal"), { target: { value: "goal-1" } });
     const dateInput = document.querySelector<HTMLInputElement>('input[type="date"]');
@@ -576,6 +583,7 @@ describe("worksheet selection and editing", () => {
 
     expect(screen.getByTestId("standalone-worksheet-section")).toBeTruthy();
     expect(screen.getByTestId("text-preparations-load-error")).toBeTruthy();
+    openDisclosure("preparation-adjustments-disclosure");
     fireEvent.click(screen.getByTestId("chip-preparation-theme-dinosaurs"));
     expect(screen.getByTestId("worksheet-selected-interest").textContent).toContain("דינוזאורים");
     fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
@@ -591,6 +599,7 @@ describe("worksheet selection and editing", () => {
 
   it("keeps the three mediation buttons equally tappable with one explicit active state", () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", age: 5, schedule: null } as any} />);
+    openDisclosure("preparation-adjustments-disclosure");
     const full = screen.getByTestId("chip-preparation-support-full_support");
     const partial = screen.getByTestId("chip-preparation-support-partial_support");
     const independent = screen.getByTestId("chip-preparation-support-mostly_independent");
@@ -692,13 +701,14 @@ describe("worksheet selection and editing", () => {
 
     const childSummary = screen.getByTestId("child-tailoring-summary");
     const sessionSummary = screen.getByTestId("session-tailoring-summary");
-    expect(childSummary.textContent).toContain("רלוונטי לילד/ה");
+    expect(childSummary.textContent).toContain("מטרה / מיקוד:");
     expect(childSummary.textContent).toContain("ישתתף בפעילות משותפת");
     expect(childSummary.textContent).toContain("סריקה חזותית");
     expect(childSummary.textContent).not.toContain("שם מלא שלא יוצג");
     expect(sessionSummary.textContent).toContain("תרגול תורות במשחק");
     expect(sessionSummary.textContent).toContain("10 דקות");
     expect(screen.getByTestId("activity-rationale-disclosure").hasAttribute("open")).toBe(false);
+    openDisclosure("preparation-result-actions");
     fireEvent.click(screen.getByTestId("button-open-worksheet-library"));
     expect(screen.getByTestId("worksheet-library-disclosure").hasAttribute("open")).toBe(true);
   });

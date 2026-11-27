@@ -1120,15 +1120,17 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       expectUsableControl("חזרה לרשימת המטופלים");
       const quickActions = screen.getByTestId("child-profile-actions");
-      expectUsableControlWithin(quickActions, "מפגש חדש");
-      expectUsableControlWithin(quickActions, "הוספה ליומן");
+      const moreActions = screen.getByTestId("child-profile-more-actions") as HTMLDetailsElement;
+      expect(moreActions.open).toBe(false);
       expectUsableControlWithin(quickActions, "דף עבודה להדפסה");
+      expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
+      expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
       expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
       expect(screen.getByTestId("button-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
       expect(screen.getByTestId("child-mobile-sticky-session-bar").parentElement?.className)
         .toMatch(/safe-area-inset-bottom/);
-      expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
-      expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
+      fireEvent.click(moreActions.querySelector("summary")!);
+      expectUsableControlWithin(quickActions, "הוספה ליומן");
       expectUsableControlWithin(quickActions, "שיתוף מטופל");
       expectUsableControlWithin(quickActions, "תצפיות");
       expectUsableControlWithin(quickActions, "שיחת הורים");
@@ -1140,15 +1142,16 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "תיעוד מפגשים שבועי" })).toBeTruthy();
+      expect(screen.getByTestId("button-open-child-session-list")).toBeTruthy();
 
       fireEvent.click(screen.getByTestId("child-section-sessions"));
       await screen.findByText("טרם תועדו מפגשים.");
       const weeklySessions = screen.getByRole("heading", { name: "תיעוד מפגשים שבועי" });
-      const progressChart = screen.getByRole("heading", { name: "מגמות התקדמות" });
-      expect(weeklySessions.compareDocumentPosition(progressChart) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByText("טרם תועדו מפגשים.")).toBeTruthy();
-      expect(screen.getByText("הגרף יופיע אחרי המפגש הראשון.")).toBeTruthy();
-      expect(screen.getByText("טרם הוגדרו מטרות שנתיות.")).toBeTruthy();
+      expect(screen.queryByTestId("session-progress-section")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "מגמות התקדמות" })).toBeNull();
+      expect(screen.queryByText("הגרף יופיע אחרי המפגש הראשון.")).toBeNull();
+      expect(screen.queryByText("טרם הוגדרו מטרות שנתיות.")).toBeNull();
       expectNoDocumentOverflow(width);
 
       fireEvent.click(screen.getByTestId("child-section-profile"));
@@ -1164,6 +1167,23 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("keeps the trend panel hidden until a child has at least two saved sessions", async () => {
+    calendarFixture.childSessions = [{
+      id: "single-saved-session",
+      child_id: child.id,
+      therapist_id: therapist.id,
+      date: "2026-11-25T09:00:00.000Z",
+      observations: "מפגש בדיקה",
+      is_locked: false,
+      worksheet_name: "",
+    }];
+    renderRoute(`/child/${child.id}?section=sessions`, "/child/:id", <ChildProfile />);
+
+    expect(await screen.findByTestId("private-session-single-saved-session")).toBeTruthy();
+    expect(screen.queryByTestId("session-progress-section")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "מגמות התקדמות" })).toBeNull();
+  });
 
   it("feeds the active private ILA goals into the standalone worksheet recommendation", () => {
     profileReports.current = [{

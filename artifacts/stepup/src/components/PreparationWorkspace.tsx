@@ -695,72 +695,85 @@ export default function PreparationWorkspace({
                 אם לא תיבחר מטרה, המערכת תבחר מטרה פעילה אחת לפי ההתקדמות האחרונה; אם אין תל״א פעילה, יוצע מיקוד מקצועי אחד לבדיקה.
               </p>
             )}
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-slate-700">
-                תחום עניין שאפשר לשלב (רשות)
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={quickThemeInterest === "" ? "default" : "outline"}
-                  aria-pressed={quickThemeInterest === ""}
-                  data-testid="chip-preparation-theme-none"
-                  className="h-9 rounded-full px-3 text-xs"
-                  onClick={() => setQuickThemeInterest("")}
-                >
-                  ללא בחירה
-                </Button>
-                {QUICK_THEME_OPTIONS.map((theme) => (
-                  <Button
-                    key={theme.id}
-                    type="button"
-                    size="sm"
-                    variant={quickThemeInterest === theme.id ? "default" : "outline"}
-                    aria-pressed={quickThemeInterest === theme.id}
-                    data-testid={`chip-preparation-theme-${theme.id}`}
-                    className="h-9 rounded-full px-3 text-xs"
-                    onClick={() => setQuickThemeInterest(theme.id)}
-                  >
-                    {theme.label}
-                  </Button>
-                ))}
+            <details
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3"
+              data-testid="preparation-adjustments-disclosure"
+            >
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-slate-700">
+                התאמות נוספות
+                <span className="text-[11px] font-normal text-slate-500">עניין, תיווך והערה למפגש</span>
+              </summary>
+              <div className="space-y-4 pb-3">
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-slate-700">תחום עניין שאפשר לשלב (רשות)</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={quickThemeInterest === "" ? "default" : "outline"}
+                      aria-pressed={quickThemeInterest === ""}
+                      data-testid="chip-preparation-theme-none"
+                      className="h-9 rounded-full px-3 text-xs"
+                      onClick={() => setQuickThemeInterest("")}
+                    >
+                      ללא בחירה
+                    </Button>
+                    {QUICK_THEME_OPTIONS.map((theme) => (
+                      <Button
+                        key={theme.id}
+                        type="button"
+                        size="sm"
+                        variant={quickThemeInterest === theme.id ? "default" : "outline"}
+                        aria-pressed={quickThemeInterest === theme.id}
+                        data-testid={`chip-preparation-theme-${theme.id}`}
+                        className="h-9 rounded-full px-3 text-xs"
+                        onClick={() => setQuickThemeInterest(theme.id)}
+                      >
+                        {theme.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1.5 text-xs font-semibold text-slate-700">רמת התיווך המבוקשת</p>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {SCAFFOLDING_OPTIONS.map((level) => (
+                      <Button
+                        key={level.id}
+                        type="button"
+                        variant={difficultyScaffoldingLevel === level.id ? "default" : "outline"}
+                        aria-pressed={difficultyScaffoldingLevel === level.id}
+                        data-testid={`chip-preparation-support-${level.id}`}
+                        className={`h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-xs font-semibold leading-5 ${
+                          difficultyScaffoldingLevel === level.id
+                            ? "ring-2 ring-primary/20 shadow-sm"
+                            : "hover:border-primary/50"
+                        }`}
+                        onClick={() => setDifficultyScaffoldingLevel(level.id)}
+                      >
+                        {level.label}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                  הערה למפגש (רשות)
+                  <Input
+                    value={instruction}
+                    onChange={(event) => setInstruction(event.target.value)}
+                    placeholder="מה השתנה או במה תרצו להתמקד במפגש?"
+                    className="bg-white font-normal"
+                  />
+                </label>
               </div>
-            </div>
-            <div>
-              <p className="mb-1.5 text-xs font-semibold text-slate-700">
-                רמת התיווך המבוקשת
-              </p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                {SCAFFOLDING_OPTIONS.map((level) => (
-                  <Button
-                    key={level.id}
-                    type="button"
-                    variant={difficultyScaffoldingLevel === level.id ? "default" : "outline"}
-                    aria-pressed={difficultyScaffoldingLevel === level.id}
-                    data-testid={`chip-preparation-support-${level.id}`}
-                    className={`h-auto min-h-11 w-full whitespace-normal px-3 py-2 text-xs font-semibold leading-5 ${
-                      difficultyScaffoldingLevel === level.id
-                        ? "ring-2 ring-primary/20 shadow-sm"
-                        : "hover:border-primary/50"
-                    }`}
-                    onClick={() => setDifficultyScaffoldingLevel(level.id)}
-                  >
-                    {level.label}
-                  </Button>
-                ))}
-              </div>
-            </div>
+            </details>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-[180px_1fr_auto] gap-2">
-            <Input type="date" value={manualDate} onChange={(event) => setManualDate(event.target.value)} className="bg-white" />
-            <Input
-              value={instruction}
-              onChange={(event) => setInstruction(event.target.value)}
-              placeholder="מה השתנה או במה תרצו להתמקד במפגש?"
-              className="bg-white"
-            />
-            <Button onClick={generate} disabled={generating || !manualDate || !profileComplete} className="w-full gap-2 md:w-auto">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+            <label className="block space-y-1 text-xs font-semibold text-slate-700">
+              תאריך להכנה
+              <Input type="date" value={manualDate} onChange={(event) => setManualDate(event.target.value)} className="bg-white" />
+            </label>
+            <Button onClick={generate} disabled={generating || !manualDate || !profileComplete} className="min-h-11 w-full gap-2 self-end sm:w-auto">
               {generating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Wand2 className="w-4 h-4" />}
               {generating ? "יוצר..." : "צור / רענן הכנה"}
             </Button>
@@ -882,12 +895,8 @@ export default function PreparationWorkspace({
                 </span>
               </div>
               <div className="flex w-full flex-wrap gap-2 sm:w-auto">
-                <Button variant="outline" size="sm" className="min-w-0 flex-1 gap-1 sm:flex-none" onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}>
-                  <FileText className="w-3.5 h-3.5" /> דף עבודה לילד
-                </Button>
                 <Button
                   type="button"
-                  variant="outline"
                   size="sm"
                   className="min-w-0 flex-1 gap-1 sm:flex-none"
                   onClick={downloadPreparationDocx}
@@ -913,6 +922,33 @@ export default function PreparationWorkspace({
                 </Button>
               </div>
             </div>
+            <details className="rounded-lg border border-slate-200 bg-white px-3" data-testid="preparation-result-actions">
+              <summary className="flex min-h-11 cursor-pointer items-center text-xs font-semibold text-slate-700">
+                פעולות נוספות להכנה
+              </summary>
+              <div className="flex flex-wrap gap-2 pb-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="min-h-10"
+                  onClick={() => navigate(`/child/${child.id}/preparation/${current.id}/worksheet`)}
+                >
+                  <FileText className="h-3.5 w-3.5" /> תצוגת דף לילד/ה
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="min-h-10"
+                  onClick={() => {
+                    if (worksheetLibraryRef.current) worksheetLibraryRef.current.open = true;
+                  }}
+                  data-testid="button-open-worksheet-library"
+                >
+                  בחירת דף אחר
+                </Button>
+              </div>
+            </details>
             <p
               className={`rounded-lg px-3 py-2 text-xs ${docxStatus.includes("נכשלה") || docxStatus.includes("לא ניתן") ? "bg-amber-50 text-amber-900" : "bg-slate-50 text-slate-600"}`}
               role="status"
@@ -922,94 +958,84 @@ export default function PreparationWorkspace({
               {docxStatus || "אפשר להפיק מסמך Word ממוקד הכולל הנחיות ודף פעילות תואם, או הנחיות בלבד כשאין תבנית מתאימה."}
             </p>
             <section
-              className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-2"
+              className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-3"
               aria-label="הצעות מותאמות לילד ולמפגש"
               data-testid="preparation-tailoring-summary"
             >
-              <article className="min-w-0 space-y-2 rounded-xl border border-sky-100 bg-white p-3" data-testid="child-tailoring-summary">
-                <h3 className="text-sm font-bold text-sky-950">רלוונטי לילד/ה</h3>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h3 className="text-sm font-bold text-slate-900">ההתאמה בהכנה</h3>
                 <p className="text-xs text-slate-600">
-                  {[professionLabel(profession), worksheetAge !== null ? `גיל ${worksheetAge}` : ""].filter(Boolean).join(" · ") || "פרטי גיל ומקצוע אינם זמינים"}
+                  {[professionLabel(profession), worksheetAge !== null ? `גיל ${worksheetAge}` : "", dateLabel(current.session_date)]
+                    .filter(Boolean)
+                    .join(" · ") || "פרטי גיל ומקצוע אינם זמינים"}
                 </p>
-                <p className="break-words text-xs leading-5 text-slate-700">
-                  <strong>מטרה מאושרת: </strong>
-                  {currentLinkedGoal?.description ||
-                    (currentProvisionalFocus
-                      ? `מיקוד מוצע — לא מטרה מאושרת בתל״א: ${currentProvisionalFocus}`
-                      : "לא קושרה מטרה מאושרת להצעה זו")}
-                </p>
-                <p className="text-xs leading-5 text-slate-700">
-                  <strong>פעילות / דף: </strong>
-                  {current.generation_metadata?.instructions_only
-                    ? "לא נמצאה פעילות או תבנית שמתאימה ישירות למטרה; המסמך יכלול הנחיות ממוקדות בלבד."
-                    : currentVisual?.skill || currentPrimaryActivity?.goal || currentPrimaryActivity?.name || "טרם נבחרה פעילות"}
-                  {currentVisual && (
-                    <span className="text-slate-500">
-                      {" "}· {DIFFICULTY_LABELS[currentVisual.difficulty]} · טווח גיל {currentVisual.ageRange}
-                    </span>
-                  )}
-                </p>
-                <details className="rounded-lg bg-sky-50/70 px-3 py-2 text-xs text-slate-700">
-                  <summary className="cursor-pointer font-semibold text-sky-950">התאמות ומידת תיווך</summary>
-                  <div className="mt-2 space-y-1 leading-5">
-                    {currentPrimaryActivity?.age_adaptation && <p>התאמת גיל: {currentPrimaryActivity.age_adaptation}</p>}
-                    {currentPrimaryActivity?.environmental_adaptations?.map((adaptation, index) => (
-                      <p key={`environment-${index}`}>סביבה: {adaptation}</p>
-                    ))}
-                    {currentPrimaryActivity?.scaffolding?.if_too_hard && (
-                      <p>אם קשה: {currentPrimaryActivity.scaffolding.if_too_hard}</p>
-                    )}
-                    {currentPrimaryActivity?.scaffolding?.if_too_easy && (
-                      <p>אם קל: {currentPrimaryActivity.scaffolding.if_too_easy}</p>
-                    )}
-                    {!currentPrimaryActivity?.age_adaptation &&
-                      !currentPrimaryActivity?.environmental_adaptations?.length &&
-                      !currentPrimaryActivity?.scaffolding?.if_too_hard &&
-                      !currentPrimaryActivity?.scaffolding?.if_too_easy && (
-                        <p>לא נשמר פירוט תיווך בהצעה זו.</p>
-                      )}
-                    {currentVisualTemplate && <p>תבנית: {currentVisualTemplate.title}</p>}
-                  </div>
-                </details>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="min-h-[44px] px-2 text-xs"
-                  onClick={() => {
-                    if (worksheetLibraryRef.current) worksheetLibraryRef.current.open = true;
-                  }}
-                  data-testid="button-open-worksheet-library"
-                >
-                  בחירת דף אחר
-                </Button>
-              </article>
-              <article className="min-w-0 space-y-2 rounded-xl border border-indigo-100 bg-white p-3" data-testid="session-tailoring-summary">
-                <h3 className="text-sm font-bold text-indigo-950">רלוונטי למפגש</h3>
-                <p className="text-xs text-slate-600">{dateLabel(current.session_date)}</p>
-                <p className="break-words text-xs leading-5 text-slate-700">
-                  <strong>מיקוד: </strong>
-                  {current.therapist_plan?.focus || "אפשר להוסיף מיקוד לפני המפגש"}
-                </p>
-                <p className="break-words text-xs leading-5 text-slate-700">
-                  <strong>פעילות ראשית: </strong>
-                  {currentPrimaryActivity?.name || current.therapist_plan?.session_structure?.[0]?.activity || "אפשר לבחור פעילות מההצעות"}
-                </p>
-                {current.therapist_plan?.session_structure?.[0] && (
-                  <p className="text-xs leading-5 text-slate-700">
-                    <strong>קצב מוצע: </strong>
-                    {[current.therapist_plan.session_structure[0].duration, current.therapist_plan.session_structure[0].purpose]
-                      .filter(Boolean)
-                      .join(" · ") || "שלב אחד בכל פעם"}
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div className="min-w-0 space-y-1.5" data-testid="child-tailoring-summary">
+                  <p className="break-words text-xs leading-5 text-slate-700">
+                    <strong>מטרה / מיקוד: </strong>
+                    {currentLinkedGoal?.description ||
+                      (currentProvisionalFocus
+                        ? `מיקוד מוצע — לא מטרה מאושרת בתל״א: ${currentProvisionalFocus}`
+                        : "לא קושרה מטרה מאושרת להצעה זו")}
                   </p>
-                )}
-                {current.therapist_instruction?.trim() && (
-                  <details className="rounded-lg bg-indigo-50/70 px-3 py-2 text-xs text-slate-700">
-                    <summary className="cursor-pointer font-semibold text-indigo-950">ההנחיה למפגש הזה</summary>
-                    <p className="mt-2 whitespace-pre-wrap leading-5">{current.therapist_instruction}</p>
-                  </details>
-                )}
-              </article>
+                  <p className="break-words text-xs leading-5 text-slate-700">
+                    <strong>פעילות / דף: </strong>
+                    {current.generation_metadata?.instructions_only
+                      ? "לא נמצאה פעילות או תבנית שמתאימה ישירות למטרה; המסמך יכלול הנחיות ממוקדות בלבד."
+                      : currentVisual?.skill || currentPrimaryActivity?.goal || currentPrimaryActivity?.name || "טרם נבחרה פעילות"}
+                    {currentVisual && (
+                      <span className="text-slate-500">
+                        {" "}· {DIFFICULTY_LABELS[currentVisual.difficulty]} · טווח גיל {currentVisual.ageRange}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <div className="min-w-0 space-y-1.5" data-testid="session-tailoring-summary">
+                  <p className="break-words text-xs leading-5 text-slate-700">
+                    <strong>מיקוד למפגש: </strong>
+                    {current.therapist_plan?.focus || "אפשר להוסיף מיקוד לפני המפגש"}
+                  </p>
+                  <p className="break-words text-xs leading-5 text-slate-700">
+                    <strong>פעילות ראשית: </strong>
+                    {currentPrimaryActivity?.name || current.therapist_plan?.session_structure?.[0]?.activity || "אפשר לבחור פעילות מההצעות"}
+                    {current.therapist_plan?.session_structure?.[0] && (
+                      <span className="text-slate-500">
+                        {" "}· {[current.therapist_plan.session_structure[0].duration, current.therapist_plan.session_structure[0].purpose]
+                          .filter(Boolean)
+                          .join(" · ") || "שלב אחד בכל פעם"}
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <details className="rounded-lg border border-white bg-white/80 px-3 py-2 text-xs text-slate-700" data-testid="preparation-adaptation-details">
+                <summary className="cursor-pointer font-semibold text-slate-800">התאמות, תיווך והערת המטפלת</summary>
+                <div className="mt-2 space-y-1 leading-5">
+                  {currentPrimaryActivity?.age_adaptation && <p>התאמת גיל: {currentPrimaryActivity.age_adaptation}</p>}
+                  {currentPrimaryActivity?.environmental_adaptations?.map((adaptation, index) => (
+                    <p key={`environment-${index}`}>סביבה: {adaptation}</p>
+                  ))}
+                  {currentPrimaryActivity?.scaffolding?.if_too_hard && (
+                    <p>אם קשה: {currentPrimaryActivity.scaffolding.if_too_hard}</p>
+                  )}
+                  {currentPrimaryActivity?.scaffolding?.if_too_easy && (
+                    <p>אם קל: {currentPrimaryActivity.scaffolding.if_too_easy}</p>
+                  )}
+                  {!currentPrimaryActivity?.age_adaptation &&
+                    !currentPrimaryActivity?.environmental_adaptations?.length &&
+                    !currentPrimaryActivity?.scaffolding?.if_too_hard &&
+                    !currentPrimaryActivity?.scaffolding?.if_too_easy && (
+                      <p>לא נשמר פירוט תיווך בהצעה זו.</p>
+                    )}
+                  {currentVisualTemplate && <p>תבנית: {currentVisualTemplate.title}</p>}
+                  {current.therapist_instruction?.trim() && (
+                    <p className="whitespace-pre-wrap border-t border-slate-200 pt-2">
+                      <strong>הערת המטפלת: </strong>{current.therapist_instruction}
+                    </p>
+                  )}
+                </div>
+              </details>
             </section>
             <details
               ref={worksheetLibraryRef}
