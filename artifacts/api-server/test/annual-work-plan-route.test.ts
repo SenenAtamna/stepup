@@ -33,6 +33,9 @@ const fixtures = vi.hoisted(() => ({
   prompts: [] as any[],
   aiResponse: null as any,
   aiResponseQueue: [] as any[],
+  activityResponseQueue: [] as any[],
+  defaultCoreResponse: null as any,
+  makeDefaultActivityResponse: null as any,
   reserve: vi.fn(),
   release: vi.fn(),
 }));
@@ -190,7 +193,10 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 vi.mock("../src/routes/smart-content/engine", () => ({
   callOpenAIWithRetry: async (...args: any[]) => {
     fixtures.prompts.push(args);
-    return fixtures.aiResponseQueue.shift() || fixtures.aiResponse || generatedResponse();
+    if (args[3] === "annual_work_plan_activities") {
+      return fixtures.activityResponseQueue.shift() || fixtures.makeDefaultActivityResponse(args[1]);
+    }
+    return fixtures.aiResponseQueue.shift() || fixtures.aiResponse || fixtures.defaultCoreResponse;
   },
   normalizeProfession: () => "ריפוי בעיסוק",
 }));
@@ -200,6 +206,29 @@ import annualWorkPlansRouter from "../src/routes/annual-work-plans";
 beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://synthetic.invalid");
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "synthetic-anon-key");
+  fixtures.defaultCoreResponse = generatedResponse();
+  fixtures.defaultCoreResponse.goals[0].periods = fixtures.defaultCoreResponse.goals[0].periods.map(
+    ({ sessionActivityBank: _sessionActivityBank, ...period }: any) => period,
+  );
+  fixtures.makeDefaultActivityResponse = (userPrompt: string) => {
+    const activityData = generatedResponse();
+    const activityBanks = activityData.goals[0].periods.map((period: any, periodIndex: number) => ({
+      goalIndex: 0,
+      periodIndex,
+      ideas: period.sessionActivityBank,
+    }));
+    const outlineMatch = userPrompt.match(/<session_assignment_outline>([\s\S]*?)<\/session_assignment_outline>/u);
+    if (!outlineMatch) return { activityBanks };
+    const outline = JSON.parse(outlineMatch[1]);
+    return {
+      activityBanks,
+      sessionActivities: outline.map((item: any) => ({
+        sessionNumber: item.sessionNumber,
+        channel: "משחק",
+        activity: `${item.goalDescription} במשימה מעשית מגוונת מספר ${item.sessionNumber}, עם בחירה עצמאית של אופן התרגול.`,
+      })),
+    };
+  };
   fixtures.reserve.mockReset().mockResolvedValue({
     id: "synthetic-quota-reservation",
     used: 1,
@@ -215,6 +244,9 @@ afterEach(() => {
   fixtures.loadedProfession = "";
   fixtures.prompts.length = 0;
   fixtures.aiResponseQueue.length = 0;
+  fixtures.activityResponseQueue.length = 0;
+  fixtures.defaultCoreResponse = null;
+  fixtures.makeDefaultActivityResponse = null;
   fixtures.aiResponse = null;
 });
 
@@ -258,7 +290,7 @@ describe("annual work plan API", () => {
       "annual_work_plan_quota",
     );
 
-    const [systemPrompt, userPrompt, , , redaction, retry] = fixtures.prompts[0];
+    const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];
     expect(`${systemPrompt}\n${userPrompt}`).not.toContain(fixtures.child.name);
     expect(userPrompt).toContain("תחילת שנה");
     expect(userPrompt).toContain("הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה");
@@ -266,6 +298,9 @@ describe("annual work plan API", () => {
     expect(redaction.patientName).toBe(fixtures.child.name);
     expect(retry.usageContext.taskType).toBe("annual_work_plan");
     expect(userPrompt).not.toContain("approved-goal-database-id");
+    expect(coreConfig.model).toBe("gpt-4.1");
+    expect(fixtures.prompts).toHaveLength(2);
+    expect(fixtures.prompts[1][3]).toBe("annual_work_plan_activities");
 
     const zip = await JSZip.loadAsync(Buffer.from(response.body.docxBase64, "base64"));
     const documentXml = await zip.file("word/document.xml")!.async("string");
@@ -283,6 +318,21 @@ describe("annual work plan API", () => {
       .send({ childId: fixtures.child.id, notes: "unbounded free text" });
     expect(response.status).toBe(400);
     expect(fixtures.reserve).not.toHaveBeenCalled();
+  });
+
+  it("uses the annual-plan model override for both focused AI calls", async () => {
+    vi.stubEnv("ANNUAL_WORK_PLAN_MODEL", "gpt-4.1");
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.prompts).toHaveLength(2);
+    expect(fixtures.prompts.map((call: any[]) => call[2].model)).toEqual(["gpt-4.1", "gpt-4.1"]);
   });
 
   it("generates and verifies a synthetic annual-plan DOCX through the API route", async () => {
@@ -314,16 +364,24 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.sessionActivities).toHaveLength(36);
     expect(response.body.annualPlan.sessionActivities.map((item: any) => item.sessionNumber))
       .toEqual(Array.from({ length: 36 }, (_, index) => index + 1));
-    const firstPrompt = fixtures.prompts[0];
-    expect(firstPrompt[1]).toContain("<session_schedule_outline>");
-    expect(firstPrompt[1]).toContain('"sessionNumber":36');
-    expect(firstPrompt[1]).toContain('"goalDescription":"הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה"');
-    expect(firstPrompt[2].responseFormat).toMatchObject({
+    const coreCall = fixtures.prompts[0];
+    const activityCall = fixtures.prompts[1];
+    expect(coreCall[1]).not.toContain("<session_assignment_outline>");
+    expect(activityCall[1]).toContain("<session_assignment_outline>");
+    expect(activityCall[1]).toContain('"sessionNumber":36');
+    expect(activityCall[1]).toContain('"goalDescription":"הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה"');
+    expect(coreCall[2].responseFormat).toMatchObject({
       type: "json_schema",
       json_schema: { name: "annual_work_plan", strict: true },
     });
-    expect(firstPrompt[2].responseFormat.json_schema.schema.properties.goals.items.properties.goalIndex.enum)
+    expect(coreCall[2].responseFormat.json_schema.schema.properties.goals.items.properties.goalIndex.enum)
       .toEqual([0]);
+    expect(activityCall[2].responseFormat).toMatchObject({
+      type: "json_schema",
+      json_schema: { name: "annual_work_plan_activities", strict: true },
+    });
+    expect(activityCall[2].responseFormat.json_schema.schema.properties.sessionActivities.items.properties.sessionNumber.enum)
+      .toHaveLength(36);
     expect(response.body.annualPlan.sessionActivities.every((item: any, index: number, list: any[]) =>
       index === 0 || item.activity !== list[index - 1].activity,
     )).toBe(true);
@@ -404,7 +462,7 @@ describe("annual work plan API", () => {
       .send({ childId: fixtures.child.id });
 
     expect(response.status).toBe(200);
-    expect(fixtures.prompts).toHaveLength(2);
+    expect(fixtures.prompts).toHaveLength(3);
     expect(fixtures.prompts[1][1]).toContain("missing_period_objective|goal=0|period=0");
     expect(fixtures.prompts[1][1]).toContain("insufficient_period_mediation|goal=0|period=0");
     expect(fixtures.prompts[1][1]).toContain("מיקום: מטרה 1, תקופת תחילת שנה");
