@@ -11,6 +11,7 @@
 - [LibreOffice worksheet rendering](libreoffice-worksheet-rendering.md) — SVG art may become PDF vector paths, so verify printed illustrations from a rasterized page, not `pdfimages`.
 - [StepUp AI prompt lessons](stepup-ai-prompt-lessons.md) — numeric scales must become qualitative labels before prompts; free-text is untrusted data; reset AI state in dialogs on reopen.
 - [Session goal alignment](session-goal-alignment.md) — a preparation activity and worksheet must match the one selected goal; if the same-profession bank has no match, keep the goal and export instructions only.
+- [DOCX RTL enforcement](docx-rtl-enforcement.md) — enforce direction in final OOXML after packing/merging: section, text paragraphs/runs, tables, and numbering can otherwise diverge.
 - [Clinical engine source workflow](clinical-engine-source.md) — profession-specific JSON files are authoritative; generated TypeScript is output and must pass validation.
 - [Profession module boundaries](profession-modules.md) — keep role data isolated; kindergarten teachers may self-sign up, but organization access stays manager-controlled.
 - [StepUp goal-bank localization](stepup-goal-bank-localization.md) — keep canonical goal-bank values for validation and translate only at therapist-facing render points.

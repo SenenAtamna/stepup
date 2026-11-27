@@ -49,6 +49,27 @@ function guideData(): SessionPreparationDocxData {
   };
 }
 
+function expectFullTextRtl(xml: string) {
+  expect(xml).toMatch(/<w:sectPr\b[\s\S]*?<w:bidi w:val="1"\/>[\s\S]*?<\/w:sectPr>/);
+  const paragraphs = [...xml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)].map(([value]) => value);
+  expect(paragraphs.length).toBeGreaterThan(0);
+  for (const paragraphXml of paragraphs) {
+    expect(paragraphXml).toContain("<w:bidi/>");
+    if (/<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(paragraphXml)) {
+      expect(paragraphXml).toContain('<w:jc w:val="right"/>');
+    }
+  }
+  const HebrewRuns = [...xml.matchAll(/<w:r\b[\s\S]*?<\/w:r>/g)]
+    .map(([value]) => value)
+    .filter((value) => /<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(value));
+  expect(HebrewRuns.length).toBeGreaterThan(0);
+  for (const runXml of HebrewRuns) {
+    expect(runXml).toContain("<w:rtl/>");
+    expect(runXml).toContain("w:val=\"he-IL\"");
+    expect(runXml).toContain("w:bidi=\"he-IL\"");
+  }
+}
+
 describe("session preparation combined DOCX", () => {
   it("combines one focused RTL A4 guide with reviewed SVG and PNG worksheet art", async () => {
     const archive = await JSZip.loadAsync(await createSessionPreparationDocx(guideData()));
@@ -65,10 +86,7 @@ describe("session preparation combined DOCX", () => {
     expect(xml).toContain("גוזרים וממיינים צורות");
     expect(xml).toContain('<w:br w:type="page"/>');
     expect(xml).not.toContain("שם בדיקה");
-    expect(xml).toMatch(/<w:sectPr\b[\s\S]*?<w:bidi w:val="1"\/>[\s\S]*?<\/w:sectPr>/);
-    expect(xml).toContain("<w:bidi/>");
-    expect(xml).toContain("<w:jc w:val=\"right\"/>");
-    expect(xml).toContain("<w:rtl/>");
+    expectFullTextRtl(xml);
     expect(xml).toContain('w:w="11905"');
     expect(xml).toContain('w:h="16837"');
     expect(media.some((name) => name.endsWith(".svg"))).toBe(true);
@@ -85,6 +103,7 @@ describe("session preparation combined DOCX", () => {
     expect(xml).toContain("המיקוד מבוסס על מטרה מאושרת אחת");
     expect(xml).toContain("הקובץ כולל הנחיות בלבד");
     expect(xml).toContain("פעילות מוצעת: גוזרים וממיינים צורות");
+    expectFullTextRtl(xml);
     expect(Object.keys(archive.files).some((name) => name.startsWith("word/media/"))).toBe(false);
     expect(xml).not.toContain("שם בדיקה");
   });

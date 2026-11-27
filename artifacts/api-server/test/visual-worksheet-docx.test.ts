@@ -7,8 +7,10 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import JSZip from "jszip";
+import { Document, Packer, Paragraph, Table, TableCell, TableRow } from "docx";
 import {
   createStandaloneWorksheetDocx,
+  enforceFullRtlInDocxBuffer,
   renderWorksheetArtworkSvg,
   sanitizeWorksheetInstructions,
 } from "../src/lib/visual-worksheet-docx";
@@ -255,9 +257,22 @@ describe("standalone printable worksheet DOCX", () => {
         .map(([xml]) => xml)
         .filter((xml) => /<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(xml));
       expect(hebrewTextParagraphs.length).toBeGreaterThan(0);
+      const allParagraphs = [...documentXmlText.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)]
+        .map(([xml]) => xml);
+      expect(allParagraphs.length).toBeGreaterThan(0);
+      for (const xml of allParagraphs) expect(xml).toContain("<w:bidi/>");
       for (const xml of hebrewTextParagraphs) {
         expect(xml).toContain("<w:bidi/>");
         expect(xml).toContain("<w:jc w:val=\"right\"/>");
+        expect(xml).toContain("<w:rtl/>");
+        expect(xml).toContain("w:val=\"he-IL\"");
+        expect(xml).toContain("w:bidi=\"he-IL\"");
+      }
+      const hebrewTextRuns = [...documentXmlText.matchAll(/<w:r\b[\s\S]*?<\/w:r>/g)]
+        .map(([xml]) => xml)
+        .filter((xml) => /<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(xml));
+      expect(hebrewTextRuns.length).toBeGreaterThan(0);
+      for (const xml of hebrewTextRuns) {
         expect(xml).toContain("<w:rtl/>");
         expect(xml).toContain("w:val=\"he-IL\"");
         expect(xml).toContain("w:bidi=\"he-IL\"");
@@ -266,9 +281,53 @@ describe("standalone printable worksheet DOCX", () => {
       const stylesXml = execFileSync("unzip", ["-p", filePath, "word/styles.xml"]).toString("utf8");
       expect(stylesXml).toContain("w:val=\"he-IL\"");
       expect(stylesXml).toContain("w:bidi=\"he-IL\"");
+      expect(stylesXml).toContain("<w:rtl/>");
+      expect(stylesXml).toContain("<w:bidi/>");
       expect(readFileSync(filePath).byteLength).toBeGreaterThan(10_000);
     } finally {
       rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("enforces RTL on generated table properties, paragraphs, Hebrew runs, and sections", async () => {
+    const source = await Packer.toBuffer(new Document({
+      sections: [{
+        children: [
+          new Paragraph("כותרת בעברית"),
+          new Table({
+            rows: [
+              new TableRow({
+                children: [
+                  new TableCell({ children: [new Paragraph("עמודה ימנית")] }),
+                  new TableCell({ children: [new Paragraph("עמודה שמאלית")] }),
+                ],
+              }),
+            ],
+          }),
+        ],
+      }],
+    }));
+    const archive = await JSZip.loadAsync(await enforceFullRtlInDocxBuffer(source));
+    const xml = await archive.file("word/document.xml")!.async("string");
+    const paragraphs = [...xml.matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)].map(([value]) => value);
+    const tables = [...xml.matchAll(/<w:tbl\b[\s\S]*?<\/w:tbl>/g)].map(([value]) => value);
+    const hebrewRuns = [...xml.matchAll(/<w:r\b[\s\S]*?<\/w:r>/g)]
+      .map(([value]) => value)
+      .filter((value) => /<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(value));
+
+    expect(xml).toContain('<w:bidi w:val="1"/>');
+    expect(tables).toHaveLength(1);
+    expect(tables[0]).toContain("<w:bidiVisual/>");
+    expect(paragraphs.length).toBeGreaterThan(0);
+    for (const paragraphXml of paragraphs) {
+      expect(paragraphXml).toContain("<w:bidi/>");
+      expect(paragraphXml).toContain('<w:jc w:val="right"/>');
+    }
+    expect(hebrewRuns.length).toBeGreaterThan(0);
+    for (const runXml of hebrewRuns) {
+      expect(runXml).toContain("<w:rtl/>");
+      expect(runXml).toContain("w:val=\"he-IL\"");
+      expect(runXml).toContain("w:bidi=\"he-IL\"");
     }
   });
 

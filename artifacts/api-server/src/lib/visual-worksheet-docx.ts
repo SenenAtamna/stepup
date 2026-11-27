@@ -573,6 +573,218 @@ function paragraph(text: string, options: { bold?: boolean; size?: number; color
   });
 }
 
+function insertBeforeElementOrEnd(content: string, value: string, before: RegExp): string {
+  const insertion = content.search(before);
+  return insertion < 0
+    ? `${content}${value}`
+    : `${content.slice(0, insertion)}${value}${content.slice(insertion)}`;
+}
+
+function forceParagraphProperties(properties: string, alignRight: boolean): string {
+  let result = properties.replace(/<w:bidi\b[^>]*\/>/g, "<w:bidi/>");
+  if (!/<w:bidi(?:\s|\/|>)/.test(result)) {
+    result = insertBeforeElementOrEnd(
+      result,
+      "<w:bidi/>",
+      /<w:(?:adjustRightInd|snapToGrid|spacing|ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr)\b/,
+    );
+  }
+
+  if (alignRight) {
+    if (/<w:jc\b[^>]*\/>/.test(result)) {
+      result = result.replace(/<w:jc\b[^>]*\/>/, '<w:jc w:val="right"/>');
+    } else if (/<w:jc\b[^>]*>[\s\S]*?<\/w:jc>/.test(result)) {
+      result = result.replace(/<w:jc\b[^>]*>[\s\S]*?<\/w:jc>/, '<w:jc w:val="right"/>');
+    } else {
+      result = insertBeforeElementOrEnd(
+        result,
+        '<w:jc w:val="right"/>',
+        /<w:(?:textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr)\b/,
+      );
+    }
+  }
+  return result;
+}
+
+function hasHebrewText(xml: string): boolean {
+  return [...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)]
+    .some(([, text]) => /[\u0590-\u05FF]/.test(text));
+}
+
+function enforceParagraphRtl(xml: string): string {
+  return xml.replace(/<w:p\b([^>]*)>([\s\S]*?)<\/w:p>/g, (_match, attributes: string, body: string) => {
+    const alignRight = hasHebrewText(body);
+    const pPr = body.match(/<w:pPr\b([^>]*)>([\s\S]*?)<\/w:pPr>/);
+    if (!pPr) {
+      const emptyPPr = body.match(/<w:pPr\b([^>]*)\/>/);
+      if (emptyPPr) {
+        const properties = forceParagraphProperties("", alignRight);
+        return `<w:p${attributes}>${body.replace(
+          emptyPPr[0],
+          `<w:pPr${emptyPPr[1]}>${properties}</w:pPr>`,
+        )}</w:p>`;
+      }
+      const properties = forceParagraphProperties("", alignRight);
+      return `<w:p${attributes}><w:pPr>${properties}</w:pPr>${body}</w:p>`;
+    }
+    const [, pPrAttributes, properties] = pPr;
+    const rtlProperties = forceParagraphProperties(properties, alignRight);
+    const updatedPPr = `<w:pPr${pPrAttributes}>${rtlProperties}</w:pPr>`;
+    return `<w:p${attributes}>${body.replace(pPr[0], updatedPPr)}</w:p>`;
+  });
+}
+
+function forceRunProperties(properties: string): string {
+  let result = properties;
+  if (/<w:rtl\b[^>]*\/>/.test(result)) {
+    result = result.replace(/<w:rtl\b[^>]*\/>/g, "<w:rtl/>");
+  } else {
+    result = insertBeforeElementOrEnd(result, "<w:rtl/>", /<w:lang\b/);
+  }
+
+  const lang = result.match(/<w:lang\b([^>]*)\/>/);
+  if (lang) {
+    let attributes = lang[1];
+    for (const [name, value] of [
+      ["w:val", "he-IL"],
+      ["w:eastAsia", "he-IL"],
+      ["w:bidi", "he-IL"],
+    ]) {
+      const attributePattern = new RegExp(`\\b${name.replace(":", "\\:")}="[^"]*"`);
+      attributes = attributePattern.test(attributes)
+        ? attributes.replace(attributePattern, `${name}="${value}"`)
+        : `${attributes} ${name}="${value}"`;
+    }
+    result = result.replace(lang[0], `<w:lang${attributes}/>`);
+  } else {
+    result = insertBeforeElementOrEnd(
+      result,
+      '<w:lang w:val="he-IL" w:eastAsia="he-IL" w:bidi="he-IL"/>',
+      /<w:(?:eastAsianLayout|specVanish|oMath)\b/,
+    );
+  }
+  return result;
+}
+
+function enforceRunRtl(xml: string): string {
+  return xml.replace(/<w:r\b([^>]*)>([\s\S]*?)<\/w:r>/g, (_match, attributes: string, body: string) => {
+    if (!hasHebrewText(body)) return `<w:r${attributes}>${body}</w:r>`;
+    const rPr = body.match(/<w:rPr\b([^>]*)>([\s\S]*?)<\/w:rPr>/);
+    if (!rPr) {
+      const emptyRPr = body.match(/<w:rPr\b([^>]*)\/>/);
+      if (emptyRPr) {
+        return `<w:r${attributes}>${body.replace(
+          emptyRPr[0],
+          `<w:rPr${emptyRPr[1]}>${forceRunProperties("")}</w:rPr>`,
+        )}</w:r>`;
+      }
+      return `<w:r${attributes}><w:rPr>${forceRunProperties("")}</w:rPr>${body}</w:r>`;
+    }
+    const [, rPrAttributes, properties] = rPr;
+    const updatedRPr = `<w:rPr${rPrAttributes}>${forceRunProperties(properties)}</w:rPr>`;
+    return `<w:r${attributes}>${body.replace(rPr[0], updatedRPr)}</w:r>`;
+  });
+}
+
+function enforceTableRtl(xml: string): string {
+  return xml.replace(/<w:tbl\b([^>]*)>([\s\S]*?)<\/w:tbl>/g, (_match, attributes: string, body: string) => {
+    const tableProperties = body.match(/<w:tblPr\b([^>]*)>([\s\S]*?)<\/w:tblPr>/);
+    if (!tableProperties) {
+      const emptyTableProperties = body.match(/<w:tblPr\b([^>]*)\/>/);
+      if (emptyTableProperties) {
+        return `<w:tbl${attributes}>${body.replace(
+          emptyTableProperties[0],
+          `<w:tblPr${emptyTableProperties[1]}><w:bidiVisual/></w:tblPr>`,
+        )}</w:tbl>`;
+      }
+      return `<w:tbl${attributes}><w:tblPr><w:bidiVisual/></w:tblPr>${body}</w:tbl>`;
+    }
+    let properties = tableProperties[2];
+    if (/<w:bidiVisual\b[^>]*\/>/.test(properties)) {
+      properties = properties.replace(/<w:bidiVisual\b[^>]*\/>/g, "<w:bidiVisual/>");
+    } else {
+      properties = insertBeforeElementOrEnd(
+        properties,
+        "<w:bidiVisual/>",
+        /<w:(?:tblStyleRowBandSize|tblStyleColBandSize|tblW|jc|tblCellSpacing|tblInd|tblBorders|shd|tblLayout|tblCellMar|tblLook|tblCaption|tblDescription)\b/,
+      );
+    }
+    const updatedTableProperties =
+      `<w:tblPr${tableProperties[1]}>${properties}</w:tblPr>`;
+    return `<w:tbl${attributes}>${body.replace(tableProperties[0], updatedTableProperties)}</w:tbl>`;
+  });
+}
+
+function enforceSectionRtl(xml: string): string {
+  let sectionCount = 0;
+  const updated = xml.replace(
+    /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
+    (_match, attributes: string, content: string) => {
+      sectionCount += 1;
+      const sectionBidi = /<w:bidi\b[^>]*\/>/.test(content)
+        ? content.replace(/<w:bidi\b[^>]*\/>/g, '<w:bidi w:val="1"/>')
+        : insertBeforeElementOrEnd(
+            content,
+            '<w:bidi w:val="1"/>',
+            /<w:(?:rtlGutter|docGrid)\b/,
+          );
+      return `<w:sectPr${attributes}>${sectionBidi}</w:sectPr>`;
+    },
+  );
+  if (sectionCount === 0) throw new Error("לא נמצאו מאפייני מקטע במסמך ה-DOCX");
+  return updated;
+}
+
+function enforceStylesRtl(xml: string): string {
+  return xml
+    .replace(/<w:pPr\b([^>]*)\/>/g, (_match, attributes: string) =>
+      `<w:pPr${attributes}>${forceParagraphProperties("", true)}</w:pPr>`,
+    )
+    .replace(/<w:rPr\b([^>]*)\/>/g, (_match, attributes: string) =>
+      `<w:rPr${attributes}>${forceRunProperties("")}</w:rPr>`,
+    )
+    .replace(/<w:pPr\b([^>]*)>([\s\S]*?)<\/w:pPr>/g, (_match, attributes: string, content: string) =>
+      `<w:pPr${attributes}>${forceParagraphProperties(content, true)}</w:pPr>`,
+    )
+    .replace(/<w:rPr\b([^>]*)>([\s\S]*?)<\/w:rPr>/g, (_match, attributes: string, content: string) =>
+      `<w:rPr${attributes}>${forceRunProperties(content)}</w:rPr>`,
+    );
+}
+
+export async function enforceFullRtlInDocxBuffer(buffer: Buffer): Promise<Buffer> {
+  const archive = await JSZip.loadAsync(buffer);
+  const documentFile = archive.file("word/document.xml");
+  if (!documentFile) throw new Error("מבנה מסמך ה-DOCX אינו תקין");
+
+  for (const fileName of Object.keys(archive.files)) {
+    if (!fileName.startsWith("word/") || !fileName.endsWith(".xml") || archive.files[fileName].dir) {
+      continue;
+    }
+    const file = archive.file(fileName);
+    if (!file) continue;
+    let xml = await file.async("string");
+    if (fileName === "word/styles.xml") {
+      xml = enforceStylesRtl(xml);
+    } else {
+      xml = enforceParagraphRtl(xml);
+      xml = enforceRunRtl(xml);
+      xml = enforceTableRtl(xml);
+      if (fileName === "word/document.xml") xml = enforceSectionRtl(xml);
+      if (fileName === "word/numbering.xml") {
+        xml = xml.replace(/<w:lvl\b([^>]*)>([\s\S]*?)<\/w:lvl>/g, (_match, attributes: string, content: string) => {
+          const aligned = /<w:lvlJc\b[^>]*\/>/.test(content)
+            ? content.replace(/<w:lvlJc\b[^>]*\/>/g, '<w:lvlJc w:val="right"/>')
+            : insertBeforeElementOrEnd(content, '<w:lvlJc w:val="right"/>', /<w:(?:legacy|suff|lvlRestart|pStyle|isLgl|pPr|rPr|tblStyle)\b/);
+          return `<w:lvl${attributes}>${aligned}</w:lvl>`;
+        });
+      }
+    }
+    archive.file(fileName, xml);
+  }
+
+  return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+}
+
 export async function createStandaloneWorksheetDocx(
   data: StandaloneWorksheetDocxData,
 ): Promise<Buffer> {
@@ -729,26 +941,7 @@ export async function createStandaloneWorksheetDocx(
     }],
   });
   const packed = await Packer.toBuffer(document);
-  const archive = await JSZip.loadAsync(packed);
-  const documentXmlFile = archive.file("word/document.xml");
-  if (!documentXmlFile) throw new Error("מבנה מסמך ה-DOCX אינו תקין");
-
-  const documentXml = await documentXmlFile.async("string");
-  let sectionCount = 0;
-  const rtlDocumentXml = documentXml.replace(
-    /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
-    (sectionProperties, attributes: string, content: string) => {
-      sectionCount += 1;
-      if (/<w:bidi(?:\s|\/|>)/.test(content)) return sectionProperties;
-      const documentGridIndex = content.search(/<w:docGrid\b/);
-      const insertionPoint = documentGridIndex === -1 ? content.length : documentGridIndex;
-      return `<w:sectPr${attributes}>${content.slice(0, insertionPoint)}<w:bidi w:val="1"/>${content.slice(insertionPoint)}</w:sectPr>`;
-    },
-  );
-  if (sectionCount === 0) throw new Error("לא נמצאו מאפייני מקטע במסמך ה-DOCX");
-
-  archive.file("word/document.xml", rtlDocumentXml);
-  return archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return enforceFullRtlInDocxBuffer(packed);
 }
 
 export async function createSessionPreparationDocx(
@@ -822,17 +1015,7 @@ export async function createSessionPreparationDocx(
   });
   const guideBuffer = await Packer.toBuffer(guideDocument);
   if (!data.worksheet) {
-    const guideArchive = await JSZip.loadAsync(guideBuffer);
-    const guideXml = await guideArchive.file("word/document.xml")!.async("string");
-    const rtlGuideXml = guideXml.replace(
-      /<w:sectPr\b([^>]*)>([\s\S]*?)<\/w:sectPr>/g,
-      (sectionProperties, attributes: string, content: string) =>
-        /<w:bidi(?:\s|\/|>)/.test(content)
-          ? sectionProperties
-          : `<w:sectPr${attributes}>${content}<w:bidi w:val="1"/></w:sectPr>`,
-    );
-    guideArchive.file("word/document.xml", rtlGuideXml);
-    return guideArchive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+    return enforceFullRtlInDocxBuffer(guideBuffer);
   }
 
   const worksheetBuffer = await createStandaloneWorksheetDocx({
@@ -855,5 +1038,9 @@ export async function createSessionPreparationDocx(
       `<w:body${attributes}>${guideBody}<w:p><w:r><w:br w:type="page"/></w:r></w:p>${worksheetBody}<w:sectPr`,
   );
   worksheetArchive.file("word/document.xml", combinedXml);
-  return worksheetArchive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  const combinedBuffer = await worksheetArchive.generateAsync({
+    type: "nodebuffer",
+    compression: "DEFLATE",
+  });
+  return enforceFullRtlInDocxBuffer(combinedBuffer);
 }
