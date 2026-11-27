@@ -1,0 +1,235 @@
+import React, { useState } from "react";
+import { Download, FileText, Loader2, Sparkles } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { invokeApi } from "@/lib/apiClient";
+
+type AnnualPlanPeriod = {
+  label: string;
+  objective: string;
+  strategies: string[];
+  mediation: string[];
+  activities: string[];
+  successIndicators: string[];
+};
+
+type AnnualPlanGoal = {
+  id: string;
+  description: string;
+  category?: string;
+  matchingTemplateTitle?: string;
+  periods: AnnualPlanPeriod[];
+};
+
+type AnnualWorkPlanResult = {
+  profession: string;
+  ageBand: string;
+  supportSummary: string[];
+  estimatedSessions?: number;
+  overview: string;
+  goals: AnnualPlanGoal[];
+  parentRecommendations: string[];
+};
+
+type AnnualWorkPlanWorkspaceProps = {
+  childId: string;
+  profession?: string;
+  onCompleteProfile: () => void;
+};
+
+function downloadDocx(base64: string, fileName: string) {
+  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], {
+    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  URL.revokeObjectURL(url);
+}
+
+export function AnnualWorkPlanWorkspace({
+  childId,
+  profession,
+  onCompleteProfile,
+}: AnnualWorkPlanWorkspaceProps) {
+  const [estimatedSessions, setEstimatedSessions] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [error, setError] = useState("");
+  const [plan, setPlan] = useState<AnnualWorkPlanResult | null>(null);
+  const [docxBase64, setDocxBase64] = useState("");
+  const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
+
+  const generate = async () => {
+    if (isGenerating) return;
+    setIsGenerating(true);
+    setError("");
+    setPlan(null);
+    setDocxBase64("");
+    const count = estimatedSessions.trim() ? Number(estimatedSessions) : undefined;
+    if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 250)) {
+      setError("יש להזין מספר מפגשים שלם בין 1 ל־250, או להשאיר את השדה ריק.");
+      setIsGenerating(false);
+      return;
+    }
+    try {
+      const { data, error: requestError } = await invokeApi("annual-work-plans/generate", {
+        childId,
+        ...(count ? { estimatedSessions: count } : {}),
+      });
+      if (requestError) throw requestError;
+      setPlan(data.annualPlan);
+      setDocxBase64(data.docxBase64);
+      setQuotaRemaining(data.quota.remaining);
+    } catch (requestError: any) {
+      setError(requestError?.message || "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב.");
+    } finally {
+      setIsGenerating(false);
+    }
+  };
+
+  return (
+    <Card
+      className="overflow-hidden border border-blue-100 bg-gradient-to-br from-white via-white to-blue-50/70 shadow-sm"
+      data-testid="annual-work-plan-workspace"
+      dir="rtl"
+    >
+      <CardHeader className="space-y-3 pb-3">
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl bg-blue-100 p-2.5 text-blue-800">
+            <FileText className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <CardTitle className="text-lg font-bold text-slate-900">תוכנית עבודה שנתית</CardTitle>
+            <p className="mt-1 text-sm leading-6 text-slate-600">
+              הצעה מקצועית המבוססת על הפרופיל, המטרות המאושרות והתמיכות שבתיק. אין צורך במפגש מתוזמן.
+            </p>
+          </div>
+        </div>
+        <div className="rounded-xl border border-blue-100 bg-white/80 px-3 py-2 text-xs leading-5 text-slate-600">
+          מקצוע נוכחי: <span className="font-semibold text-slate-800">{profession || "לא הוגדר"}</span>
+          <span className="mx-2 text-slate-300" aria-hidden="true">|</span>
+          ההפקה משתמשת רק במטרות המאושרות המתאימות למקצוע שלך.
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <div className="space-y-1.5">
+            <label htmlFor="annual-plan-estimated-sessions" className="text-sm font-medium text-slate-800">
+              מספר מפגשים משוער לשנה <span className="font-normal text-slate-500">(לא חובה)</span>
+            </label>
+            <Input
+              id="annual-plan-estimated-sessions"
+              type="number"
+              min={1}
+              max={250}
+              step={1}
+              inputMode="numeric"
+              placeholder="השאירו ריק לתוכנית שנתית כללית"
+              value={estimatedSessions}
+              onChange={(event) => setEstimatedSessions(event.target.value)}
+              disabled={isGenerating}
+              className="bg-white"
+              data-testid="input-annual-plan-estimated-sessions"
+            />
+          </div>
+          <Button
+            type="button"
+            onClick={() => void generate()}
+            disabled={isGenerating}
+            className="min-h-11 w-full gap-2 sm:w-auto"
+            data-testid="button-generate-annual-work-plan"
+          >
+            {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {isGenerating ? "יוצרים תוכנית..." : "יצירת תוכנית שנתית"}
+          </Button>
+        </div>
+
+        <p className="text-xs leading-5 text-slate-500">
+          עד 5 הפקות לתיק בכל יום לפי שעון ישראל, במשותף עם יצירת דפי עבודה. המסמך אינו כולל את שם הילד/ה.
+        </p>
+        {error && (
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert" data-testid="annual-plan-error">
+            {error}
+            {error.includes("להשלים גיל") && (
+              <Button type="button" variant="link" className="mr-1 h-auto p-0 text-red-900 underline" onClick={onCompleteProfile}>
+                להשלמת הפרופיל
+              </Button>
+            )}
+          </div>
+        )}
+
+        {plan && (
+          <div className="space-y-4 border-t border-blue-100 pt-4" data-testid="annual-plan-result" aria-live="polite">
+            <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-semibold text-slate-900">התוכנית מוכנה לעיון ולעריכה</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {plan.profession} · {plan.ageBand}
+                  {quotaRemaining !== null ? ` · נותרו ${quotaRemaining} הפקות היום` : ""}
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 gap-2"
+                onClick={() => downloadDocx(docxBase64, "StepUp-annual-work-plan.docx")}
+                data-testid="button-download-annual-work-plan"
+              >
+                <Download className="h-4 w-4" />
+                הורדת תוכנית Word
+              </Button>
+            </div>
+
+            <section className="space-y-2">
+              <h3 className="font-semibold text-slate-900">עקרונות התוכנית</h3>
+              <p className="rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">{plan.overview}</p>
+            </section>
+
+            <section className="space-y-3">
+              <h3 className="font-semibold text-slate-900">עבודה מדורגת לפי מטרות</h3>
+              {plan.goals.map((goal, goalIndex) => (
+                <article key={goal.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+                  <div>
+                    <h4 className="font-semibold text-slate-900">{goalIndex + 1}. {goal.description}</h4>
+                    {goal.category && <p className="mt-1 text-xs text-slate-500">{goal.category}</p>}
+                    {goal.matchingTemplateTitle && (
+                      <p className="mt-1 text-xs text-blue-800">תבנית תואמת מהמאגר: {goal.matchingTemplateTitle}</p>
+                    )}
+                  </div>
+                  <div className="grid gap-2 lg:grid-cols-3">
+                    {goal.periods.map((period) => (
+                      <div key={period.label} className="rounded-lg bg-slate-50 p-3">
+                        <h5 className="font-semibold text-slate-800">{period.label}</h5>
+                        <p className="mt-2 text-sm leading-5 text-slate-700">{period.objective}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-600"><strong>אסטרטגיות:</strong> {period.strategies.join(" · ")}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-600"><strong>תיווך:</strong> {period.mediation.join(" · ")}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-600"><strong>פעילויות:</strong> {period.activities.join(" · ")}</p>
+                        <p className="mt-2 text-xs leading-5 text-slate-600"><strong>מדדי הצלחה:</strong> {period.successIndicators.join(" · ")}</p>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="font-semibold text-slate-900">רעיונות פשוטים לבית</h3>
+              <ul className="list-inside list-disc space-y-1 rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">
+                {plan.parentRecommendations.map((recommendation, index) => (
+                  <li key={`${index}-${recommendation.slice(0, 24)}`}>{recommendation}</li>
+                ))}
+              </ul>
+            </section>
+            <p className="text-xs leading-5 text-slate-500">
+              ההצעה אינה נשמרת בתיק ואינה מחליפה שיקול דעת מקצועי. אפשר להוריד את המסמך, לערוך אותו ולשמור באופן המתאים לכם.
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}

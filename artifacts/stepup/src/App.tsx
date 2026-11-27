@@ -21,7 +21,6 @@ import HelperPages from "./pages/HelperPages";
 import CalendarPage from "./pages/Calendar";
 import Organizations from "./pages/Organizations";
 import OrganizationChildProfile from "./pages/OrganizationChildProfile";
-import PreparationWorksheet from "./pages/PreparationWorksheet";
 import Index from "./pages/Index";
 import PrivacyCenter from "./pages/PrivacyCenter";
 import Documents from "./pages/Documents";
@@ -177,7 +176,6 @@ function AppRoutes() {
                   <Route path="/settings/profile" element={<ProfileSettings />} />
                   <Route path="/documents" element={<Documents />} />
                   <Route path="/child/:id" element={<ChildProfile />} />
-                  <Route path="/child/:id/preparation/:preparationId/worksheet" element={<PreparationWorksheet />} />
                   <Route path="/helpers" element={<HelperPages />} />
                   <Route path="/calendar" element={<CalendarPage />} />
                   <Route path="/organization" element={<Organizations />} />

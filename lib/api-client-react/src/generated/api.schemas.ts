@@ -5,6 +5,54 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface AnnualWorkPlanGenerationInput {
+  childId: string;
+  /**
+     * @minimum 1
+     * @maximum 250
+     */
+  estimatedSessions?: number;
+}
+
+export interface AnnualWorkPlanPeriod {
+  label: string;
+  objective: string;
+  strategies: string[];
+  mediation: string[];
+  activities: string[];
+  successIndicators: string[];
+}
+
+export interface AnnualWorkPlanGoal {
+  id: string;
+  description: string;
+  category?: string;
+  matchingTemplateTitle?: string;
+  periods: AnnualWorkPlanPeriod[];
+}
+
+export interface AnnualWorkPlan {
+  profession: string;
+  ageBand: string;
+  supportSummary: string[];
+  estimatedSessions?: number;
+  overview: string;
+  goals: AnnualWorkPlanGoal[];
+  parentRecommendations: string[];
+}
+
+export type AnnualWorkPlanGenerationResponseQuota = {
+  used: number;
+  remaining: number;
+};
+
+export interface AnnualWorkPlanGenerationResponse {
+  annualPlan: AnnualWorkPlan;
+  docxBase64: string;
+  fileName: string;
+  quota: AnnualWorkPlanGenerationResponseQuota;
+}
+
 export type StandaloneVisualWorksheetDocxInputTemplateId = typeof StandaloneVisualWorksheetDocxInputTemplateId[keyof typeof StandaloneVisualWorksheetDocxInputTemplateId];
 
 

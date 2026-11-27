@@ -1,0 +1,196 @@
+import {
+  AlignmentType,
+  BorderStyle,
+  Document,
+  HeadingLevel,
+  Packer,
+  Paragraph,
+  Table,
+  TableCell,
+  TableRow,
+  TextRun,
+  WidthType,
+  convertMillimetersToTwip,
+} from "docx";
+import { enforceFullRtlInDocxBuffer } from "./visual-worksheet-docx";
+
+const PAGE_WIDTH = convertMillimetersToTwip(210);
+const PAGE_HEIGHT = convertMillimetersToTwip(297);
+const CONTENT_WIDTH = 9600;
+
+export type AnnualPlanPeriod = {
+  label: string;
+  objective: string;
+  strategies: string[];
+  mediation: string[];
+  activities: string[];
+  successIndicators: string[];
+};
+
+export type AnnualPlanGoal = {
+  id: string;
+  description: string;
+  category?: string;
+  periods: AnnualPlanPeriod[];
+  matchingTemplateTitle?: string;
+};
+
+export type AnnualWorkPlan = {
+  profession: string;
+  ageBand: string;
+  supportSummary: string[];
+  estimatedSessions?: number;
+  overview: string;
+  goals: AnnualPlanGoal[];
+  parentRecommendations: string[];
+};
+
+function clean(text: string): string {
+  return text
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 1200);
+}
+
+function paragraph(text: string, options: { bold?: boolean; size?: number; color?: string } = {}) {
+  return new Paragraph({
+    bidirectional: true,
+    alignment: AlignmentType.RIGHT,
+    heading: options.bold ? HeadingLevel.HEADING_2 : undefined,
+    spacing: { after: 140 },
+    children: [
+      new TextRun({
+        text: clean(text),
+        bold: options.bold,
+        size: options.size ?? 22,
+        color: options.color,
+        font: "Arial",
+        rightToLeft: true,
+        language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
+      }),
+    ],
+  });
+}
+
+function cell(text: string, bold = false) {
+  return new TableCell({
+    margins: { top: 100, bottom: 100, left: 120, right: 120 },
+    children: [paragraph(text, { bold, size: 19 })],
+  });
+}
+
+function goalTable(goal: AnnualPlanGoal) {
+  const rows = [
+    new TableRow({
+      tableHeader: true,
+      children: [cell("תקופה", true), cell("יעד, אסטרטגיות ותיווך", true), cell("פעילויות ומדדי הצלחה", true)],
+    }),
+    ...goal.periods.map((period) => new TableRow({
+      children: [
+        cell(period.label, true),
+        cell([
+          `יעד מדורג: ${period.objective}`,
+          `אסטרטגיות: ${period.strategies.join(" · ")}`,
+          `דרכי תיווך: ${period.mediation.join(" · ")}`,
+        ].join("\n")),
+        cell([
+          `רעיונות לפעילות: ${period.activities.join(" · ")}`,
+          `מדדי הצלחה: ${period.successIndicators.join(" · ")}`,
+        ].join("\n")),
+      ],
+    })),
+  ];
+  return new Table({
+    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+    columnWidths: [1450, 4150, 4000],
+    rows,
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+    },
+  });
+}
+
+export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Buffer> {
+  const children: (Paragraph | Table)[] = [
+    paragraph("תוכנית עבודה שנתית", { bold: true, size: 34, color: "17345C" }),
+    paragraph("מסמך עבודה מקצועי — להתאמה ולבדיקה לפי שיקול דעת המטפל/ת", { size: 19, color: "475569" }),
+    paragraph("רקע מקצועי", { bold: true, size: 25, color: "17345C" }),
+  ];
+
+  const backgroundRows = [
+    new TableRow({ children: [cell("מקצוע", true), cell(plan.profession)] }),
+    new TableRow({ children: [cell("שכבת גיל", true), cell(plan.ageBand)] }),
+    new TableRow({ children: [cell("תמיכות והתאמות", true), cell(plan.supportSummary.join(" · ") || "לא נמסרו תמיכות נוספות")] }),
+    ...(plan.estimatedSessions
+      ? [new TableRow({ children: [cell("היקף מפגשים משוער", true), cell(`${plan.estimatedSessions} מפגשים בשנה`)] })]
+      : []),
+  ];
+  children.push(new Table({
+    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+    columnWidths: [2200, 7400],
+    rows: backgroundRows,
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+    },
+  }));
+  children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
+  children.push(paragraph(plan.overview));
+
+  plan.goals.forEach((goal, index) => {
+    children.push(paragraph(`מטרה ${index + 1}: ${goal.description}`, { bold: true, size: 25, color: "17345C" }));
+    if (goal.category) children.push(paragraph(`תחום: ${goal.category}`, { size: 19, color: "475569" }));
+    if (goal.matchingTemplateTitle) {
+      children.push(paragraph(`תבנית פעילות תואמת מהמאגר: ${goal.matchingTemplateTitle}`, { size: 19, color: "475569" }));
+    }
+    children.push(goalTable(goal));
+  });
+
+  children.push(paragraph("המלצות מעשיות להורים לבית", { bold: true, size: 25, color: "17345C" }));
+  plan.parentRecommendations.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
+  children.push(paragraph("התוכנית היא הצעה מקצועית לעיון ולהתאמה, ואינה מחליפה שיקול דעת קליני.", { size: 17, color: "64748B" }));
+
+  const document = new Document({
+    creator: "STEPUP",
+    title: "תוכנית עבודה שנתית",
+    description: "תוכנית עבודה שנתית מותאמת למקצוע ולמטרות מאושרות, ללא פרטי זיהוי",
+    styles: {
+      default: {
+        document: {
+          paragraph: { alignment: AlignmentType.RIGHT },
+          run: {
+            font: "Arial",
+            rightToLeft: true,
+            language: { value: "he-IL", eastAsia: "he-IL", bidirectional: "he-IL" },
+          },
+        },
+      },
+    },
+    sections: [{
+      properties: {
+        page: {
+          size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
+          margin: {
+            top: convertMillimetersToTwip(16),
+            right: convertMillimetersToTwip(16),
+            bottom: convertMillimetersToTwip(16),
+            left: convertMillimetersToTwip(16),
+          },
+        },
+      },
+      children,
+    }],
+  });
+
+  return enforceFullRtlInDocxBuffer(await Packer.toBuffer(document));
+}

@@ -3,28 +3,38 @@ import { randomUUID } from "node:crypto";
 
 export const WORKSHEET_DAILY_LIMIT = 5;
 export const WORKSHEET_USAGE_TASK_TYPE = "visual_worksheet";
+export const ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE = "annual_work_plan_quota";
+const DAILY_QUOTA_TASK_TYPES = [
+  WORKSHEET_USAGE_TASK_TYPE,
+  ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE,
+] as const;
+export type WorksheetQuotaTaskType = typeof DAILY_QUOTA_TASK_TYPES[number];
 
 export interface WorksheetQuotaReservation {
   id: string;
   used: number;
   remaining: number;
+  taskType: WorksheetQuotaTaskType;
 }
 
 export interface WorksheetQuotaStore {
   countSince(input: {
     childId: string;
     since: string;
+    taskTypes: readonly WorksheetQuotaTaskType[];
   }): Promise<number>;
   reserve(input: {
     reservationId: string;
     therapistId: string;
     childId: string;
     createdAt: string;
+    taskType: WorksheetQuotaTaskType;
   }): Promise<void>;
   release(input: {
     therapistId: string;
     childId: string;
     reservationId: string;
+    taskType: WorksheetQuotaTaskType;
   }): Promise<void>;
 }
 
@@ -108,7 +118,11 @@ export function createWorksheetQuotaService(
   }
 
   return {
-    async reserve(therapistId: string, childId: string): Promise<WorksheetQuotaReservation> {
+    async reserve(
+      therapistId: string,
+      childId: string,
+      taskType: WorksheetQuotaTaskType = WORKSHEET_USAGE_TASK_TYPE,
+    ): Promise<WorksheetQuotaReservation> {
       const currentTime = now();
       const lockKey = `${childId}:${startOfWorksheetQuotaDay(currentTime).toISOString()}`;
       return withChildLock(lockKey, async () => {
@@ -117,6 +131,7 @@ export function createWorksheetQuotaService(
           const used = await store.countSince({
             childId,
             since: startOfWorksheetQuotaDay(currentTime).toISOString(),
+            taskTypes: DAILY_QUOTA_TASK_TYPES,
           });
           if (used >= WORKSHEET_DAILY_LIMIT) {
             throw new WorksheetQuotaExceededError(used);
@@ -127,27 +142,30 @@ export function createWorksheetQuotaService(
             therapistId,
             childId,
             createdAt: currentTime.toISOString(),
+            taskType,
           });
           // Recount after reserving so concurrent API instances cannot each
           // claim the last slot based on the same earlier count.
           const confirmedUsed = await store.countSince({
             childId,
             since: startOfWorksheetQuotaDay(currentTime).toISOString(),
+            taskTypes: DAILY_QUOTA_TASK_TYPES,
           });
           if (confirmedUsed > WORKSHEET_DAILY_LIMIT) {
-            await store.release({ therapistId, childId, reservationId });
+            await store.release({ therapistId, childId, reservationId, taskType });
             throw new WorksheetQuotaExceededError(confirmedUsed - 1);
           }
           return {
             id: reservationId,
             used: confirmedUsed,
             remaining: Math.max(0, WORKSHEET_DAILY_LIMIT - confirmedUsed),
+            taskType,
           };
         } catch (error) {
           if (error instanceof WorksheetQuotaExceededError) throw error;
           if (reservationId) {
             try {
-              await store.release({ therapistId, childId, reservationId });
+              await store.release({ therapistId, childId, reservationId, taskType });
             } catch {
               // Fail closed. A reservation that could not be reconciled still
               // counts toward the limit and cannot grant an extra worksheet.
@@ -166,6 +184,7 @@ export function createWorksheetQuotaService(
         therapistId,
         childId,
         reservationId: reservation.id,
+        taskType: reservation.taskType,
       });
     },
   };
@@ -182,24 +201,24 @@ function createUsageStore(): WorksheetQuotaStore {
   });
 
   return {
-    async countSince({ childId, since }) {
+    async countSince({ childId, since, taskTypes }) {
       const { count, error } = await supabase
         .from("ai_usage_events")
         .select("id", { count: "exact", head: true })
         .eq("child_id", childId)
-        .eq("task_type", WORKSHEET_USAGE_TASK_TYPE)
+        .in("task_type", [...taskTypes])
         .gte("created_at", since);
       if (error) throw error;
       return count ?? 0;
     },
-    async reserve({ reservationId, therapistId, childId, createdAt }) {
+    async reserve({ reservationId, therapistId, childId, createdAt, taskType }) {
       const { error } = await supabase
         .from("ai_usage_events")
         .insert({
           id: reservationId,
           therapist_id: therapistId,
           child_id: childId,
-          task_type: WORKSHEET_USAGE_TASK_TYPE,
+          task_type: taskType,
           model: "static_catalog",
           attempt: 1,
           input_tokens: 0,
@@ -210,14 +229,14 @@ function createUsageStore(): WorksheetQuotaStore {
         })
       if (error) throw error;
     },
-    async release({ therapistId, childId, reservationId }) {
+    async release({ therapistId, childId, reservationId, taskType }) {
       const { error } = await supabase
         .from("ai_usage_events")
         .delete()
         .eq("id", reservationId)
         .eq("therapist_id", therapistId)
         .eq("child_id", childId)
-        .eq("task_type", WORKSHEET_USAGE_TASK_TYPE);
+        .eq("task_type", taskType);
       if (error) throw error;
     },
   };
@@ -237,8 +256,12 @@ function getWorksheetQuotaService() {
 }
 
 export const worksheetQuota = {
-  reserve(therapistId: string, childId: string) {
-    return getWorksheetQuotaService().reserve(therapistId, childId);
+  reserve(
+    therapistId: string,
+    childId: string,
+    taskType: WorksheetQuotaTaskType = WORKSHEET_USAGE_TASK_TYPE,
+  ) {
+    return getWorksheetQuotaService().reserve(therapistId, childId, taskType);
   },
   release(
     therapistId: string,

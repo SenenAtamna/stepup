@@ -1079,6 +1079,51 @@ export const RedeemSessionPreparationDocxResponse = zod.unknown()
 
 
 /**
+ * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The response and DOCX omit child identifiers. The five-per-child daily quota is shared with visual worksheet generation.
+ * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
+ */
+export const generateAnnualWorkPlanBodyEstimatedSessionsMax = 250;
+
+
+
+export const GenerateAnnualWorkPlanBody = zod.object({
+  "childId": zod.uuid(),
+  "estimatedSessions": zod.int().min(1).max(generateAnnualWorkPlanBodyEstimatedSessionsMax).optional()
+})
+
+export const GenerateAnnualWorkPlanResponse = zod.object({
+  "annualPlan": zod.object({
+  "profession": zod.string(),
+  "ageBand": zod.string(),
+  "supportSummary": zod.array(zod.string()),
+  "estimatedSessions": zod.int().optional(),
+  "overview": zod.string(),
+  "goals": zod.array(zod.object({
+  "id": zod.string(),
+  "description": zod.string(),
+  "category": zod.string().optional(),
+  "matchingTemplateTitle": zod.string().optional(),
+  "periods": zod.array(zod.object({
+  "label": zod.string(),
+  "objective": zod.string(),
+  "strategies": zod.array(zod.string()),
+  "mediation": zod.array(zod.string()),
+  "activities": zod.array(zod.string()),
+  "successIndicators": zod.array(zod.string())
+}))
+})),
+  "parentRecommendations": zod.array(zod.string())
+}),
+  "docxBase64": zod.string(),
+  "fileName": zod.string(),
+  "quota": zod.object({
+  "used": zod.int(),
+  "remaining": zod.int()
+})
+})
+
+
+/**
  * Generates a non-persisted worksheet DOCX from a safe catalog template. It does not create or depend on a session preparation.
  * @summary Download an independent printable visual worksheet as Word
  */

@@ -11,18 +11,20 @@ interface UsageRecord {
   therapistId: string;
   childId: string;
   createdAt: string;
+  taskType: "visual_worksheet" | "annual_work_plan_quota";
 }
 
 function memoryStore(records: UsageRecord[] = []) {
   const store: WorksheetQuotaStore = {
-    async countSince({ childId, since }) {
+    async countSince({ childId, since, taskTypes }) {
       return records.filter((record) =>
         record.childId === childId &&
-        record.createdAt >= since,
+        record.createdAt >= since &&
+        taskTypes.includes(record.taskType),
       ).length;
     },
-    async reserve({ reservationId, therapistId, childId, createdAt }) {
-      records.push({ id: reservationId, therapistId, childId, createdAt });
+    async reserve({ reservationId, therapistId, childId, createdAt, taskType }) {
+      records.push({ id: reservationId, therapistId, childId, createdAt, taskType });
     },
     async release({ reservationId }) {
       const index = records.findIndex((record) => record.id === reservationId);
@@ -82,5 +84,23 @@ describe("visual worksheet daily quota", () => {
 
     expect(results.filter((result) => result.status === "fulfilled").length).toBeLessThanOrEqual(5);
     expect(records.length).toBeLessThanOrEqual(5);
+  });
+
+  it("shares the same daily cap between worksheet and annual-plan generations", async () => {
+    const { store, records } = memoryStore();
+    const quota = createWorksheetQuotaService(store, () => new Date("2026-06-01T12:00:00.000Z"));
+    for (let index = 0; index < 4; index += 1) {
+      await quota.reserve("therapist-1", "child-1");
+    }
+    const planReservation = await quota.reserve(
+      "therapist-1",
+      "child-1",
+      "annual_work_plan_quota",
+    );
+    expect(planReservation.used).toBe(5);
+    await expect(quota.reserve("therapist-1", "child-1"))
+      .rejects.toBeInstanceOf(WorksheetQuotaExceededError);
+    expect(records.map((record) => record.taskType).filter((type) => type === "annual_work_plan_quota"))
+      .toHaveLength(1);
   });
 });

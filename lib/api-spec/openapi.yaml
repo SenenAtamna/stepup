@@ -983,6 +983,29 @@ paths:
         "403": { description: Subscription or access is not permitted }
         "410": { description: Link expired or already redeemed }
         "503": { description: Could not check the secure link }
+  /annual-work-plans/generate:
+    post:
+      operationId: generateAnnualWorkPlan
+      summary: Generate a non-persisted annual work plan and A4 RTL DOCX
+      description: Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The response and DOCX omit child identifiers. The five-per-child daily quota is shared with visual worksheet generation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AnnualWorkPlanGenerationInput" }
+      responses:
+        "200":
+          description: Annual work plan and downloadable Word document
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnnualWorkPlanGenerationResponse" }
+        "400": { description: Invalid request }
+        "401": { description: Missing or invalid session }
+        "403": { description: Subscription or child access is not permitted }
+        "404": { description: Child record is unavailable to this user }
+        "422": { description: "Incomplete profile, no active approved goals, or unsupported profession" }
+        "429": { description: Daily generation limit for this child has been reached }
+        "503": { description: AI service or generation quota is unavailable }
   /visual-worksheets/docx:
     post:
       operationId: downloadStandaloneVisualWorksheetDocx
@@ -1054,6 +1077,80 @@ paths:
           description: Email delivery or worksheet quota check is unavailable
 components:
   schemas:
+    AnnualWorkPlanGenerationInput:
+      type: object
+      additionalProperties: false
+      required: [childId]
+      properties:
+        childId: { type: string, format: uuid }
+        estimatedSessions:
+          type: integer
+          minimum: 1
+          maximum: 250
+    AnnualWorkPlanPeriod:
+      type: object
+      additionalProperties: false
+      required: [label, objective, strategies, mediation, activities, successIndicators]
+      properties:
+        label: { type: string }
+        objective: { type: string }
+        strategies:
+          type: array
+          items: { type: string }
+        mediation:
+          type: array
+          items: { type: string }
+        activities:
+          type: array
+          items: { type: string }
+        successIndicators:
+          type: array
+          items: { type: string }
+    AnnualWorkPlanGoal:
+      type: object
+      additionalProperties: false
+      required: [id, description, periods]
+      properties:
+        id: { type: string }
+        description: { type: string }
+        category: { type: string }
+        matchingTemplateTitle: { type: string }
+        periods:
+          type: array
+          items: { $ref: "#/components/schemas/AnnualWorkPlanPeriod" }
+    AnnualWorkPlan:
+      type: object
+      additionalProperties: false
+      required: [profession, ageBand, supportSummary, overview, goals, parentRecommendations]
+      properties:
+        profession: { type: string }
+        ageBand: { type: string }
+        supportSummary:
+          type: array
+          items: { type: string }
+        estimatedSessions: { type: integer }
+        overview: { type: string }
+        goals:
+          type: array
+          items: { $ref: "#/components/schemas/AnnualWorkPlanGoal" }
+        parentRecommendations:
+          type: array
+          items: { type: string }
+    AnnualWorkPlanGenerationResponse:
+      type: object
+      additionalProperties: false
+      required: [annualPlan, docxBase64, fileName, quota]
+      properties:
+        annualPlan: { $ref: "#/components/schemas/AnnualWorkPlan" }
+        docxBase64: { type: string }
+        fileName: { type: string }
+        quota:
+          type: object
+          additionalProperties: false
+          required: [used, remaining]
+          properties:
+            used: { type: integer }
+            remaining: { type: integer }
     StandaloneVisualWorksheetDocxInput:
       type: object
       additionalProperties: false

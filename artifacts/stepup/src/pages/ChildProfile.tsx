@@ -85,7 +85,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
-import PreparationWorkspace from '@/components/PreparationWorkspace';
+import { AnnualWorkPlanWorkspace } from '@/components/AnnualWorkPlanWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
@@ -166,11 +166,6 @@ const ChildProfile = () => {
     ),
     [agreedGoals, sessions, user?.id],
   );
-  const sessionsForWorksheet = React.useMemo(
-    () => user?.id ? sessions.filter((session) => session.therapist_id === user.id) : [],
-    [sessions, user?.id],
-  );
-
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
   const [creatingKind, setCreatingKind] = useState<'summary' | 'parent_snapshot' | null>(null);
@@ -519,19 +514,6 @@ const ChildProfile = () => {
     ...latestGoalStatuses(agreedGoals, sessions, "private"),
   };
   const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "private");
-  const worksheetGoalStatuses = latestGoalStatuses(
-    agreedGoals,
-    sessionsForWorksheet,
-    "private",
-  );
-  const worksheetApprovedGoals = agreedGoals.map((goal) => ({
-    ...goal,
-    status:
-      worksheetGoalStatuses[goal.id] ||
-      goal.status ||
-      storedGoalStatuses[goal.id] ||
-      "not_started",
-  }));
   const openQuickSession = (goal?: AgreedGoal) => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
@@ -621,9 +603,9 @@ const ChildProfile = () => {
                     return next;
                   });
                 }}
-                data-testid="button-open-preparation-and-worksheet"
+                data-testid="button-open-annual-work-plan"
               >
-                הכנה למפגש ודף עבודה
+                תוכנית עבודה שנתית
               </Button>
               <EditChildDialog
                 child={child}
@@ -843,7 +825,7 @@ const ChildProfile = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <ClipboardList className="text-primary" />
-                  תיעוד מפגשים שבועי
+                  תיעוד מפגשים
                 </h2>
                 <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
                   <div className="relative w-full sm:w-64">
@@ -961,15 +943,11 @@ const ChildProfile = () => {
                 </p>
               )}
             </div>
-            <div>
-              <PreparationWorkspace
-                child={child}
-                profession={therapist?.profession}
-                approvedGoals={worksheetApprovedGoals}
-                sessions={sessionsForWorksheet}
-                onCompleteProfile={() => launchWizard("profile")}
-              />
-            </div>
+            <AnnualWorkPlanWorkspace
+              childId={child.id}
+              profession={therapist?.profession}
+              onCompleteProfile={() => launchWizard("profile")}
+            />
             {!sessionsLoading && sessions.length >= 2 && (
               <section className="space-y-3 md:space-y-4" data-testid="session-progress-section">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">

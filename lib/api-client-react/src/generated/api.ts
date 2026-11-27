@@ -21,6 +21,8 @@ import type {
 
 import type {
   AdminSignupAlertsResponse,
+  AnnualWorkPlanGenerationInput,
+  AnnualWorkPlanGenerationResponse,
   ChildEducationalSetting,
   ChildEducationalSettingInput,
   DownloadPublicDocumentExampleParams,
@@ -3484,6 +3486,95 @@ export const useRedeemSessionPreparationDocx = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getRedeemSessionPreparationDocxMutationOptions(options));
+    }
+
+export const getGenerateAnnualWorkPlanUrl = () => {
+
+
+
+
+  return `/api/annual-work-plans/generate`
+}
+
+/**
+ * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The response and DOCX omit child identifiers. The five-per-child daily quota is shared with visual worksheet generation.
+ * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
+ */
+export const generateAnnualWorkPlan = async (annualWorkPlanGenerationInput: AnnualWorkPlanGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AnnualWorkPlanGenerationResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AnnualWorkPlanGenerationResponse>(getGenerateAnnualWorkPlanUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(annualWorkPlanGenerationInput)
+  }
+);}
+
+
+
+
+
+export const getGenerateAnnualWorkPlanMutationKey = () => ['generateAnnualWorkPlan'] as const;
+
+export const getGenerateAnnualWorkPlanMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAnnualWorkPlan>>, TError,GenerateAnnualWorkPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof generateAnnualWorkPlan>>, TError,GenerateAnnualWorkPlanMutationVariables, TContext> => {
+
+const mutationKey = getGenerateAnnualWorkPlanMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof generateAnnualWorkPlan>>, GenerateAnnualWorkPlanMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  generateAnnualWorkPlan(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GenerateAnnualWorkPlanMutationResult = NonNullable<Awaited<ReturnType<typeof generateAnnualWorkPlan>>>
+    export type GenerateAnnualWorkPlanMutationBody = BodyType<AnnualWorkPlanGenerationInput>
+    export type GenerateAnnualWorkPlanMutationError = ErrorType<void>
+    export type GenerateAnnualWorkPlanMutationVariables = {data: BodyType<AnnualWorkPlanGenerationInput>}
+
+    /**
+ * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
+ */
+export const useGenerateAnnualWorkPlan = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAnnualWorkPlan>>, TError,GenerateAnnualWorkPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof generateAnnualWorkPlan>>,
+        TError,
+        GenerateAnnualWorkPlanMutationVariables,
+        TContext
+      > => {
+      return useMutation(getGenerateAnnualWorkPlanMutationOptions(options));
     }
 
 export const getDownloadStandaloneVisualWorksheetDocxUrl = () => {
