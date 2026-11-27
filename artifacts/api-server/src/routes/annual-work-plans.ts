@@ -291,25 +291,34 @@ function normalizeGeneratedPlan(
     childName: string;
     identifiers: string[];
     professionKey: string;
+    onReject?: (reason: string) => void;
   },
 ): AnnualWorkPlan | null {
-  if (!raw || typeof raw !== "object" || !Array.isArray(raw.goals) || raw.goals.length !== input.goals.length) {
+  const reject = (reason: string): null => {
+    input.onReject?.(reason);
     return null;
+  };
+  if (!raw || typeof raw !== "object" || !Array.isArray(raw.goals) || raw.goals.length !== input.goals.length) {
+    return reject("goal_count_or_shape");
   }
   const overview = cleanGeneratedText(raw.overview, input.childName, input.identifiers, 60, 1200);
   const principles = cleanGeneratedList(raw.principles, input.childName, input.identifiers, 3, 4, 30);
-  if (!overview || principles.length < 3) return null;
+  if (!overview || principles.length < 3) return reject("overview_or_principles");
   const returnedGoals = new Map<number, any>();
   for (const item of raw.goals) {
-    if (!Number.isInteger(item?.goalIndex) || item.goalIndex < 0 || item.goalIndex >= input.goals.length) return null;
-    if (returnedGoals.has(item.goalIndex)) return null;
+    if (!Number.isInteger(item?.goalIndex) || item.goalIndex < 0 || item.goalIndex >= input.goals.length) {
+      return reject("invalid_goal_index");
+    }
+    if (returnedGoals.has(item.goalIndex)) return reject("duplicate_goal_index");
     returnedGoals.set(item.goalIndex, item);
   }
   const goals: AnnualPlanGoal[] = [];
   for (let goalIndex = 0; goalIndex < input.goals.length; goalIndex += 1) {
     const approved = input.goals[goalIndex];
     const generated = returnedGoals.get(goalIndex);
-    if (!Array.isArray(generated?.periods) || generated.periods.length !== 3) return null;
+    if (!Array.isArray(generated?.periods) || generated.periods.length !== 3) {
+      return reject("goal_period_count");
+    }
     const periods: AnnualPlanPeriod[] = generated.periods.map((period: any, periodIndex: number) => ({
       label: PERIOD_LABELS[periodIndex],
       objective: cleanGeneratedText(period?.objective, input.childName, input.identifiers, 30),
@@ -325,17 +334,15 @@ function normalizeGeneratedPlan(
       period.activities.length < 2 ||
       !period.successIndicators.length ||
       !period.successIndicators.some((indicator) => /\d|%/u.test(indicator))
-    )) return null;
-    if (
-      !distinctAcrossPeriods(periods, "objective") ||
-      !distinctAcrossPeriods(periods, "strategies") ||
-      !distinctAcrossPeriods(periods, "mediation") ||
-      !distinctAcrossPeriods(periods, "activities") ||
-      !distinctAcrossPeriods(periods, "successIndicators") ||
-      !hasDistinctStrategiesAndMediation(periods) ||
-      !hasValidScaffoldProgression(periods) ||
-      !hasGoalMatchedActivities(approved, periods)
-    ) return null;
+    )) return reject("incomplete_goal_period");
+    if (!distinctAcrossPeriods(periods, "objective")) return reject("repeated_objective");
+    if (!distinctAcrossPeriods(periods, "strategies")) return reject("repeated_strategy");
+    if (!distinctAcrossPeriods(periods, "mediation")) return reject("repeated_mediation");
+    if (!distinctAcrossPeriods(periods, "activities")) return reject("repeated_activity");
+    if (!distinctAcrossPeriods(periods, "successIndicators")) return reject("repeated_success_indicator");
+    if (!hasDistinctStrategiesAndMediation(periods)) return reject("strategy_mediation_overlap");
+    if (!hasValidScaffoldProgression(periods)) return reject("scaffold_progression");
+    if (!hasGoalMatchedActivities(approved, periods)) return reject("goal_activity_match");
     const matchingTemplateId = getWorksheetGoalTemplateIds(input.professionKey, approved)[0];
     const matchingTemplateTitle = matchingTemplateId && isTemplateAgeCompatible(matchingTemplateId, input.age)
       ? VISUAL_WORKSHEET_CATALOG[matchingTemplateId as keyof typeof VISUAL_WORKSHEET_CATALOG]?.title
@@ -349,19 +356,23 @@ function normalizeGeneratedPlan(
     });
   }
   const parentRecommendations = cleanGeneratedList(raw.parentRecommendations, input.childName, input.identifiers, 3, 4, 55);
-  if (parentRecommendations.length < 3) return null;
-  if (!Array.isArray(raw.sessionBlocks) || raw.sessionBlocks.length !== 3) return null;
+  if (parentRecommendations.length < 3) return reject("parent_recommendations");
+  if (!Array.isArray(raw.sessionBlocks) || raw.sessionBlocks.length !== 3) {
+    return reject("session_period_count");
+  }
   const returnedSessionBlocks = new Map<number, any>();
   for (const item of raw.sessionBlocks) {
-    if (!Number.isInteger(item?.periodIndex) || item.periodIndex < 0 || item.periodIndex >= 3) return null;
-    if (returnedSessionBlocks.has(item.periodIndex)) return null;
+    if (!Number.isInteger(item?.periodIndex) || item.periodIndex < 0 || item.periodIndex >= 3) {
+      return reject("invalid_session_period_index");
+    }
+    if (returnedSessionBlocks.has(item.periodIndex)) return reject("duplicate_session_period");
     returnedSessionBlocks.set(item.periodIndex, item);
   }
   const sessionGuidance: string[] = [];
   const sessionBreakdown: AnnualPlanSessionPeriod[] = input.sessionLayout.map((periodLayout, periodIndex) => {
     const generatedPeriod = returnedSessionBlocks.get(periodIndex);
     if (!Array.isArray(generatedPeriod?.blocks) || generatedPeriod.blocks.length !== periodLayout.blocks.length) {
-      return null as any;
+      return reject("session_block_count") as any;
     }
     const blocks = periodLayout.blocks.map((blockLayout, blockIndex) => {
       const guidance = cleanGeneratedText(
@@ -381,14 +392,14 @@ function normalizeGeneratedPlan(
           ...(allocation.sessionCount !== undefined ? { sessionCount: allocation.sessionCount } : {}),
         };
       });
-      if (goalAllocations.some((allocation) => !allocation)) return null;
+      if (goalAllocations.some((allocation) => !allocation)) return reject("block_goal_allocation") as any;
       return {
         ...blockLayout,
         guidance,
         goalAllocations: goalAllocations as NonNullable<(typeof goalAllocations)[number]>[],
       };
     });
-    if (blocks.some((block) => !block)) return null as any;
+    if (blocks.some((block) => !block)) return reject("session_block_guidance") as any;
     const goalAllocations = periodLayout.goalAllocations.map((allocation) => {
       const goal = input.goals[allocation.goalIndex];
       if (!goal) return null;
@@ -398,7 +409,7 @@ function normalizeGeneratedPlan(
         ...(allocation.sessionCount !== undefined ? { sessionCount: allocation.sessionCount } : {}),
       };
     });
-    if (goalAllocations.some((allocation) => !allocation)) return null as any;
+    if (goalAllocations.some((allocation) => !allocation)) return reject("period_goal_allocation") as any;
     return {
       ...periodLayout,
       goalAllocations: goalAllocations as NonNullable<(typeof goalAllocations)[number]>[],
@@ -411,7 +422,7 @@ function normalizeGeneratedPlan(
   if (
     sessionBreakdown.some((period) => !period) ||
     new Set(normalizedSessionGuidance).size !== normalizedSessionGuidance.length
-  ) return null;
+  ) return reject("duplicate_session_guidance");
   return {
     profession: input.profession,
     ageBand: input.ageBand,
@@ -453,6 +464,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
 
   let reservation: WorksheetQuotaReservation | null = null;
   let therapistId = "";
+  let outputValidationFailure: string | undefined;
   const childId = parsed.data.childId;
   try {
     const supabase = callerClient(authHeader);
@@ -592,6 +604,9 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       childName,
       identifiers,
       professionKey,
+      onReject: (reason) => {
+        outputValidationFailure = reason;
+      },
     });
     if (!annualPlan) {
       throw new Error("annual_work_plan_output_invalid");
@@ -613,7 +628,13 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
   } catch (error: any) {
     await releaseReservation(req, therapistId, childId, reservation);
     req.log?.error(
-      { code: "annual_work_plan_generation_failed", errorName: error?.name || "Error" },
+      {
+        code: "annual_work_plan_generation_failed",
+        errorName: error?.name || "Error",
+        ...(error?.message === "annual_work_plan_output_invalid" && outputValidationFailure
+          ? { outputValidationFailure }
+          : {}),
+      },
       "Annual work plan generation failed",
     );
     res.status(503).json({ error: "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב." });

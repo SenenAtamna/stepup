@@ -58,9 +58,15 @@ vi.mock("../src/lib/subscription", () => ({
 
 vi.mock("../src/lib/session-preparation-goals", () => ({
   loadSessionPreparationGoals: async () => [{
-    id: "synthetic-approved-goal-id",
-    description: "ילד סינתטי לבדיקה מתרגל מוטוריקה עדינה באמצעות גזירה",
-    category: "מוטוריקה עדינה",
+    id: "synthetic-approved-cutting-goal-id",
+    description: "גזירת קווים לאורך מסלול מסומן",
+    category: "גזירת קווים",
+    profession: "ריפוי בעיסוק",
+    status: "approved",
+  }, {
+    id: "synthetic-approved-eye-hand-goal-id",
+    description: "העתקת צורות וקווים לפי דגם",
+    category: "העתקת צורות",
     profession: "ריפוי בעיסוק",
     status: "approved",
   }],
@@ -86,7 +92,7 @@ const enabled = process.env.RUN_ANNUAL_WORK_PLAN_REAL_AI_E2E === "1";
 
 describe("annual work plan real-AI E2E (synthetic data only)", () => {
   it.skipIf(!enabled)(
-    "generates a validated DOCX through the real OpenAI integration without DB or email side effects",
+    "generates a real-AI 35-session plan for two synthetic OT goals without DB or email side effects",
     async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "https://synthetic.invalid");
       vi.stubEnv("VITE_SUPABASE_ANON_KEY", "synthetic-anon-key");
@@ -103,7 +109,7 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       const response = await request(app)
         .post("/api/annual-work-plans/generate")
         .set("Authorization", "Bearer synthetic-ai-test-token")
-        .send({ childId: synthetic.child.id, estimatedSessions: 36 })
+        .send({ childId: synthetic.child.id, estimatedSessions: 35 })
         .timeout({ deadline: 300_000 });
 
       expect(response.status, JSON.stringify(response.body)).toBe(200);
@@ -113,34 +119,67 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       expect(plan.principles.length).toBeLessThanOrEqual(4);
       expect(plan.parentRecommendations.length).toBeGreaterThanOrEqual(3);
       expect(plan.parentRecommendations.length).toBeLessThanOrEqual(4);
-      expect(plan.goals).toHaveLength(1);
-      const periods = plan.goals[0].periods;
-      expect(periods.map((period: any) => period.label)).toEqual(["תחילת שנה", "אמצע שנה", "סוף שנה"]);
+      expect(plan.parentRecommendations.every((item: string) => item.length >= 55)).toBe(true);
+      expect(plan.goals).toHaveLength(2);
+      expect(plan.goals.map((goal: any) => goal.periods.map((period: any) => period.label)))
+        .toEqual(Array.from({ length: 2 }, () => ["תחילת שנה", "אמצע שנה", "סוף שנה"]));
       expect(plan.sessionBreakdown.map((period: any) => [period.sessionStart, period.sessionEnd]))
-        .toEqual([[1, 12], [13, 24], [25, 36]]);
-      expect(plan.sessionBreakdown.every((period: any) =>
-        period.blocks.length === 3 &&
-        period.goalAllocations[0].sessionCount === period.sessionEstimate,
-      )).toBe(true);
-      expect(new Set(periods.map((period: any) => period.objective)).size).toBe(3);
-      for (const period of periods) {
-        expect(`${period.objective} ${period.strategies.join(" ")} ${period.mediation.join(" ")} ${period.activities.join(" ")}`)
-          .not.toMatch(/יעד מדורג לתקופת|placeholder|למילוי|תיאור כללי/iu);
-        expect(period.activities.join(" ")).toMatch(/גזיר|מספריים|חיתוך/iu);
-        expect(period.successIndicators.join(" ")).toMatch(/\d|%/u);
+        .toEqual([[1, 12], [13, 24], [25, 35]]);
+      for (const period of plan.sessionBreakdown) {
+        expect(period.blocks).toHaveLength(3);
+        expect(period.blocks[0].sessionStart).toBe(period.sessionStart);
+        expect(period.blocks.at(-1).sessionEnd).toBe(period.sessionEnd);
+        for (let index = 1; index < period.blocks.length; index += 1) {
+          expect(period.blocks[index].sessionStart).toBe(period.blocks[index - 1].sessionEnd + 1);
+        }
+        expect(period.goalAllocations.reduce((sum: number, goal: any) => sum + goal.sessionCount, 0))
+          .toBe(period.sessionEstimate);
+        for (const block of period.blocks) {
+          const allocated = block.goalAllocations.map((goal: any) => goal.sessionCount);
+          expect(allocated.reduce((sum: number, count: number) => sum + count, 0)).toBe(block.sessionEstimate);
+          expect(Math.max(...allocated) - Math.min(...allocated)).toBeLessThanOrEqual(1);
+          expect(block.guidance.length).toBeGreaterThanOrEqual(30);
+        }
       }
-      expect(periods[0].mediation.join(" ")).toMatch(/הדגמה מלאה|תיווך מלא|תמיכה חזותית/u);
-      expect(periods[1].mediation.join(" ")).toMatch(/רמז|תיווך חלקי|הפחתת סיוע/u);
-      expect(periods[2].mediation.join(" ")).toMatch(/עצמאי|הכללה|משוב קצר/u);
-      expect(plan.sessionBreakdown.flatMap((period: any) => period.blocks).every((block: any) =>
-        block.guidance.length >= 30 &&
-        block.sessionStart !== undefined &&
-        block.sessionEnd !== undefined,
+      const overallGoalTotals = new Map<string, number>();
+      for (const period of plan.sessionBreakdown) {
+        for (const allocation of period.goalAllocations) {
+          overallGoalTotals.set(
+            allocation.goalId,
+            (overallGoalTotals.get(allocation.goalId) ?? 0) + allocation.sessionCount,
+          );
+        }
+      }
+      expect([...overallGoalTotals.values()].sort((a, b) => a - b)).toEqual([17, 18]);
+      expect([...overallGoalTotals.values()].reduce((sum, count) => sum + count, 0)).toBe(35);
+      const periodsByGoal = plan.goals.map((goal: any) => goal.periods);
+      for (const periods of periodsByGoal) {
+        expect(new Set(periods.map((period: any) => period.objective)).size).toBe(3);
+        for (const period of periods) {
+          expect(`${period.objective} ${period.strategies.join(" ")} ${period.mediation.join(" ")} ${period.activities.join(" ")}`)
+            .not.toMatch(/יעד מדורג לתקופת|placeholder|למילוי|תיאור כללי/iu);
+          expect(new Set([...period.strategies, ...period.mediation]).size)
+            .toBe(period.strategies.length + period.mediation.length);
+          expect(period.successIndicators.join(" ")).toMatch(/\d|%/u);
+        }
+      }
+      expect(plan.goals[0].periods.every((period: any) =>
+        period.activities.join(" ").match(/גזיר|מספריים|חיתוך/iu),
       )).toBe(true);
+      expect(plan.goals[1].periods.every((period: any) =>
+        period.activities.join(" ").match(/קו|צורה|תיאום|עקיבה|דיוק|העתק/iu),
+      )).toBe(true);
+      expect(plan.goals.flatMap((goal: any) => goal.periods)[0].mediation.join(" "))
+        .toMatch(/הדגמה מלאה|תיווך מלא|תמיכה חזותית/u);
+      expect(plan.goals.flatMap((goal: any) => goal.periods)[1].mediation.join(" "))
+        .toMatch(/רמז|תיווך חלקי|הפחתת סיוע/u);
+      expect(plan.goals.flatMap((goal: any) => goal.periods)[2].mediation.join(" "))
+        .toMatch(/עצמאי|הכללה|משוב קצר/u);
 
       const serializedPlan = JSON.stringify(plan);
       expect(serializedPlan).not.toContain(synthetic.child.name);
       expect(serializedPlan).not.toContain(synthetic.child.id);
+      expect(serializedPlan).not.toMatch(/קלינאות תקשורת|פיזיותרפיה|טיפול רגשי|ניתוח התנהגות|חינוך מיוחד|גננ/iu);
       const docx = Buffer.from(response.body.docxBase64, "base64");
       const zip = await JSZip.loadAsync(docx);
       const documentXml = await zip.file("word/document.xml")!.async("string");
