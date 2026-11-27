@@ -205,7 +205,7 @@ const DashboardLayout = ({
         { id: 'documents', label: 'מסמכים', icon: FileText, path: '/documents', match: (path: string) => path === '/documents' },
         { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar', match: (path: string) => path === '/calendar' },
         { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
-        { id: 'shared-with-me', label: 'שיתפו איתי', icon: Share2, path: '/shared-with-me', match: (path: string) => path.startsWith('/shared-with-me') },
+        { id: 'shared-with-me', label: 'דוחות ששיתפו איתי', icon: Share2, path: '/shared-with-me', match: (path: string) => path.startsWith('/shared-with-me') },
         { id: 'private-shared-plans', label: 'תוכניות ששיתפו איתי', icon: Share2, path: '/private-shared-plans', match: (path: string) => path.startsWith('/private-shared-plans') },
       ];
   const sidebarNavItems = navItems.filter(

@@ -46,6 +46,9 @@ describe("private shared-plan invitations", () => {
   it("lets an invitee decline a pending invitation and refreshes the inbox", async () => {
     render(<PrivateSharedPlans />);
 
+    expect(screen.getByRole("heading", { name: "תוכניות ששיתפו איתי" })).toBeTruthy();
+    expect(screen.getByText(/תוכניות ותל״א ששיתפו איתך/)).toBeTruthy();
+    expect(screen.getByText(/נפרדת מגישה לתיק הילד/)).toBeTruthy();
     await screen.findByText(pendingInvitation.child.name);
     fireEvent.click(screen.getByRole("button", { name: "דחיית הזמנה" }));
 

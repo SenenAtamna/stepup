@@ -92,7 +92,7 @@ export default function PrivateSharedPlans() {
   return <main className="mx-auto max-w-4xl space-y-6" dir="rtl">
     <header>
       <h1 className="flex items-center gap-2 text-2xl font-bold"><BookOpenCheck className="h-6 w-6 text-primary" />תוכניות ששיתפו איתי</h1>
-      <p className="mt-2 text-sm text-slate-500">גישה למסמכים בלבד, לפי ההרשאה שאישרת. אין גישה לתיק הילד או למידע קליני אחר.</p>
+      <p className="mt-2 text-sm text-slate-500">כאן מופיעות תוכניות ותל״א ששיתפו איתך. ההרשאה עשויה לאפשר צפייה או תרומה ועריכה, והיא נפרדת מגישה לתיק הילד.</p>
     </header>
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<Button type="button" variant="link" onClick={() => void load()}>ניסיון חוזר</Button></div>}
     {loading && <p role="status" className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />טוען תוכניות…</p>}
