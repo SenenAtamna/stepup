@@ -1110,6 +1110,22 @@ export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemBlocksM
 export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownMin = 3;
 export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownMax = 3;
 
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToDoMin = 2;
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToDoMax = 3;
+
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToAvoidMin = 2;
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToAvoidMax = 3;
+
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceRecommendedMaterialsMin = 2;
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceRecommendedMaterialsMax = 4;
+
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionActivityBankMin = 3;
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionActivityBankMax = 3;
+
+export const generateAnnualWorkPlanResponseAnnualPlanClassroomActivitiesMin = 2;
+export const generateAnnualWorkPlanResponseAnnualPlanClassroomActivitiesMax = 3;
+
+
 
 
 export const GenerateAnnualWorkPlanResponse = zod.object({
@@ -1149,16 +1165,37 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "description": zod.string(),
   "category": zod.string().optional(),
   "matchingTemplateTitle": zod.string().optional(),
+  "practicalGuidance": zod.object({
+  "whatToDo": zod.array(zod.string()).min(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToDoMin).max(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToDoMax),
+  "whatToAvoid": zod.array(zod.string()).min(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToAvoidMin).max(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceWhatToAvoidMax),
+  "realTimeMediationExample": zod.string(),
+  "ifTooHard": zod.string(),
+  "ifTooEasy": zod.string(),
+  "recommendedMaterials": zod.array(zod.string()).min(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceRecommendedMaterialsMin).max(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPracticalGuidanceRecommendedMaterialsMax)
+}),
   "periods": zod.array(zod.object({
   "label": zod.string(),
   "objective": zod.string(),
   "strategies": zod.array(zod.string()),
   "mediation": zod.array(zod.string()),
   "activities": zod.array(zod.string()),
-  "successIndicators": zod.array(zod.string())
+  "successIndicators": zod.array(zod.string()),
+  "sessionActivityBank": zod.array(zod.object({
+  "channel": zod.string(),
+  "activity": zod.string()
+})).min(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionActivityBankMin).max(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionActivityBankMax)
 }))
 })),
-  "parentRecommendations": zod.array(zod.string())
+  "parentRecommendations": zod.array(zod.string()),
+  "classroomActivities": zod.array(zod.string()).min(generateAnnualWorkPlanResponseAnnualPlanClassroomActivitiesMin).max(generateAnnualWorkPlanResponseAnnualPlanClassroomActivitiesMax),
+  "sessionActivities": zod.array(zod.object({
+  "sessionNumber": zod.int().min(1),
+  "periodLabel": zod.string(),
+  "goalId": zod.string(),
+  "goalDescription": zod.string(),
+  "channel": zod.string(),
+  "activity": zod.string()
+})).optional()
 }),
   "docxBase64": zod.string(),
   "fileName": zod.string(),

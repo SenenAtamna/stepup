@@ -8,11 +8,12 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../src/lib/annual-work-plan-docx";
 import {
+  ANNUAL_WORK_PLAN_PERIOD_LABELS,
   createAnnualSessionLayout,
   distributeEstimatedSessions,
   formatHebrewSessionCount,
 } from "../src/lib/annual-work-plan-session-breakdown";
-import { sanitizeAnnualPlanText } from "../src/routes/annual-work-plans";
+import { createSessionActivities, sanitizeAnnualPlanText } from "../src/routes/annual-work-plans";
 
 const samplePlan: AnnualWorkPlan = {
   profession: "ריפוי בעיסוק",
@@ -37,6 +38,11 @@ const samplePlan: AnnualWorkPlan = {
         mediation: ["רמז חזותי"],
         activities: ["מעקב אחר קו"],
         successIndicators: ["השלמת שתי פעולות בעזרת רמז"],
+        sessionActivityBank: [
+          { channel: "משחק", activity: "נעקוב במשחק קצר אחרי קו רחב ונבחר צבע להמשך המסלול." },
+          { channel: "יצירה", activity: "נעתיק צורה פשוטה על דף גדול ונוסיף לה קו לפי דגם חזותי." },
+          { channel: "עזרים וחומרים", activity: "נשתמש בכרטיסי מסלול כדי להעתיק קווים וצורות בקצב מותאם." },
+        ],
       },
       {
         label: "אמצע שנה",
@@ -45,6 +51,11 @@ const samplePlan: AnnualWorkPlan = {
         mediation: ["הפחתה הדרגתית של רמזים"],
         activities: ["מעקב אחר מסלול"],
         successIndicators: ["השלמת שלוש פעולות"],
+        sessionActivityBank: [
+          { channel: "תנועה", activity: "ננוע בין סימוני רצפה ונעתיק צורה קצרה בכל תחנה." },
+          { channel: "שגרה תפקודית", activity: "נעתיק דגם פשוט של חפצים מוכרים לפני סידורם על השולחן." },
+          { channel: "תחנות פעילות", activity: "נשלב העתקת צורות בכרטיסים משתנים ונבחר את הסדר להשלמתם." },
+        ],
       },
       {
         label: "סוף שנה",
@@ -53,8 +64,21 @@ const samplePlan: AnnualWorkPlan = {
         mediation: ["זמן תגובה"],
         activities: ["משימת תכנון קצרה"],
         successIndicators: ["ניסיון עצמאי או בקשת עזרה"],
+        sessionActivityBank: [
+          { channel: "שיחה וסיפור", activity: "ניצור רצף תמונות קצר ונעתיק צורות נבחרות כדי להציג אותו." },
+          { channel: "משימה יומיומית", activity: "נתכנן סימון אישי ונעתיק דגם חדש לשימוש בלוח הפעילות." },
+          { channel: "יצירה", activity: "נרכיב תמונה מקורית מצורות שהועתקו לפי בחירה ותכנון עצמאי." },
+        ],
       },
     ],
+    practicalGuidance: {
+      whatToDo: ["נציג דגם ברור ונחלק את המשימה לשלבים קצרים.", "נמתין לתגובה ונחזק תכנון עצמאי."],
+      whatToAvoid: ["נימנע מהצגת דף עמוס מדי בתחילת התרגול.", "לא נחליף את פעולת הילד/ה בביצוע שלנו."],
+      realTimeMediationExample: "אם הקו נעצר באמצע, אצביע על נקודת ההמשך ואמתין לפני שאציע רמז נוסף.",
+      ifTooHard: "נגדיל את הדגם ונצמצם אותו לשני קווים ברורים עם רמז חזותי אחד.",
+      ifTooEasy: "נוסיף שינוי כיוון ונבקש להעתיק את הדגם על משטח או חומר חדש.",
+      recommendedMaterials: ["כרטיסי דגם", "טושים רחבים", "דפי מסלול"],
+    },
   }],
   sessionBreakdown: createAnnualSessionLayout(35, 1).map((period) => ({
     ...period,
@@ -76,6 +100,10 @@ const samplePlan: AnnualWorkPlan = {
   parentRecommendations: [
     "אפשר לשלב משחק קצר של מיון חפצים בבית.",
     "כדאי לתת זמן לתכנון ולבחירה לפני שמציעים עזרה.",
+  ],
+  classroomActivities: [
+    "ניצור לוח משימות חזותי שבו מעתיקים סימן קצר לפני מעבר בין תחנות בכיתה.",
+    "נציע פינת יצירה עם דגמים בדרגות שונות ונאפשר בחירת חומרים לתרגול העתקה.",
   ],
 };
 
@@ -179,6 +207,44 @@ describe("annual work plan generation contract and document", () => {
     expect(goalTotals).toEqual([10, 10]);
   });
 
+  it("builds a complete, fairly allocated session schedule without adjacent activity repeats", () => {
+    const goals = [0, 1].map((goalIndex) => ({
+      id: `goal-${goalIndex}`,
+      description: `מטרה ${goalIndex + 1}`,
+      periods: ANNUAL_WORK_PLAN_PERIOD_LABELS.map((label, periodIndex) => ({
+        label,
+        sessionActivityBank: [
+          { channel: "משחק", activity: `פעילות משחק מטרה ${goalIndex + 1} תקופה ${periodIndex + 1}` },
+          { channel: "יצירה", activity: `פעילות יצירה מטרה ${goalIndex + 1} תקופה ${periodIndex + 1}` },
+          { channel: "תנועה", activity: `פעילות תנועה מטרה ${goalIndex + 1} תקופה ${periodIndex + 1}` },
+        ],
+      })),
+    })) as any;
+    const layout = createAnnualSessionLayout(35, goals.length).map((period) => ({
+      ...period,
+      goalAllocations: period.goalAllocations.map((allocation) => ({
+        goalId: `goal-${allocation.goalIndex}`,
+        description: goals[allocation.goalIndex].description,
+        ...(allocation.sessionCount !== undefined ? { sessionCount: allocation.sessionCount } : {}),
+      })),
+      blocks: period.blocks.map((block) => ({
+        ...block,
+        goalAllocations: block.goalAllocations.map((allocation) => ({
+          goalId: `goal-${allocation.goalIndex}`,
+          description: goals[allocation.goalIndex].description,
+          ...(allocation.sessionCount !== undefined ? { sessionCount: allocation.sessionCount } : {}),
+        })),
+      })),
+    }));
+
+    const schedule = createSessionActivities(layout, goals)!;
+    expect(schedule).toHaveLength(35);
+    expect(schedule.map((item) => item.sessionNumber)).toEqual(Array.from({ length: 35 }, (_, index) => index + 1));
+    expect(schedule.filter((item) => item.goalId === "goal-0")).toHaveLength(18);
+    expect(schedule.filter((item) => item.goalId === "goal-1")).toHaveLength(17);
+    expect(schedule.every((item, index) => index === 0 || item.activity !== schedule[index - 1].activity)).toBe(true);
+  });
+
   it("uses three relative stages without inventing counts when no estimate is entered", () => {
     const layout = createAnnualSessionLayout(undefined, 2);
     expect(layout).toHaveLength(3);
@@ -214,8 +280,45 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).toContain("מפגשים 1–12");
     expect(xml).toContain("חלוקה בין מטרות");
     expect(xml).toContain("הנחיה מעשית מותאמת לשלב");
+    expect(xml).toContain("הנחיות מעשיות למטרה");
+    expect(xml).toContain("דוגמה לתיווך ברגע האמת");
+    expect(xml).toContain("פעילויות והתאמות ליישום בכיתה / בגן");
+    expect(xml).toContain("בנק פעילויות מגוון לפי שלבי השנה");
+    expect(xml).toContain("שיחה וסיפור");
     expect(xml).not.toContain("התאמות ותמיכות:");
     expect(xml).not.toContain("תמיכה חושית: תמיכה חזותית:");
+    expect(xml).not.toContain("דנה כהן");
+  });
+
+  it("adds one non-repeating concrete activity row for each generated session in DOCX", async () => {
+    const docx = await createAnnualWorkPlanDocx({
+      ...samplePlan,
+      estimatedSessions: 2,
+      sessionActivities: [
+        {
+          sessionNumber: 1,
+          periodLabel: "תחילת שנה",
+          goalId: "synthetic-goal-1",
+          goalDescription: "שיפור תכנון מוטורי עדין",
+          channel: "משחק",
+          activity: "נעקוב במשחק קצר אחרי קו רחב ונבחר צבע להמשך המסלול.",
+        },
+        {
+          sessionNumber: 2,
+          periodLabel: "תחילת שנה",
+          goalId: "synthetic-goal-1",
+          goalDescription: "שיפור תכנון מוטורי עדין",
+          channel: "יצירה",
+          activity: "נעתיק צורה פשוטה על דף גדול ונוסיף לה קו לפי דגם חזותי.",
+        },
+      ],
+    });
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).toContain("פעילות מומלצת לכל מפגש");
+    expect(xml).toContain("מפגש 1");
+    expect(xml).toContain("מפגש 2");
+    expect(xml).toContain("נעתיק צורה פשוטה על דף גדול");
     expect(xml).not.toContain("דנה כהן");
   });
 

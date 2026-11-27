@@ -160,8 +160,22 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       }
       expect([...overallGoalTotals.values()].sort((a, b) => a - b)).toEqual([17, 18]);
       expect([...overallGoalTotals.values()].reduce((sum, count) => sum + count, 0)).toBe(35);
+      expect(plan.classroomActivities.length).toBeGreaterThanOrEqual(2);
+      expect(plan.sessionActivities).toHaveLength(35);
+      expect(plan.sessionActivities.map((item: any) => item.sessionNumber))
+        .toEqual(Array.from({ length: 35 }, (_, index) => index + 1));
+      expect(plan.sessionActivities.every((item: any, index: number, list: any[]) =>
+        index === 0 || item.activity !== list[index - 1].activity,
+      )).toBe(true);
       const periodsByGoal = plan.goals.map((goal: any) => goal.periods);
-      for (const periods of periodsByGoal) {
+      for (const [goalIndex, goal] of plan.goals.entries()) {
+        expect(goal.practicalGuidance.whatToDo.length).toBeGreaterThanOrEqual(2);
+        expect(goal.practicalGuidance.whatToAvoid.length).toBeGreaterThanOrEqual(2);
+        expect(goal.practicalGuidance.realTimeMediationExample.length).toBeGreaterThanOrEqual(35);
+        expect(goal.practicalGuidance.ifTooHard.length).toBeGreaterThanOrEqual(25);
+        expect(goal.practicalGuidance.ifTooEasy.length).toBeGreaterThanOrEqual(25);
+        expect(goal.practicalGuidance.recommendedMaterials.length).toBeGreaterThanOrEqual(2);
+        const periods = periodsByGoal[goalIndex];
         expect(new Set(periods.map((period: any) => period.objective)).size).toBe(3);
         for (const period of periods) {
           expect(`${period.objective} ${period.strategies.join(" ")} ${period.mediation.join(" ")} ${period.activities.join(" ")}`)
@@ -169,6 +183,8 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
           expect(new Set([...period.strategies, ...period.mediation]).size)
             .toBe(period.strategies.length + period.mediation.length);
           expect(period.successIndicators.join(" ")).toMatch(/\d|%/u);
+          expect(period.sessionActivityBank).toHaveLength(3);
+          expect(new Set(period.sessionActivityBank.map((item: any) => item.channel)).size).toBe(3);
         }
       }
       expect(plan.goals[0].periods.every((period: any) =>
@@ -198,6 +214,9 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       expect(documentXml).toContain("<w:rtl/>");
       expect(documentXml).toContain('w:val="he-IL"');
       expect(documentXml).toContain("<w:bidiVisual");
+      expect(documentText).toContain("פעילות מומלצת לכל מפגש");
+      expect(documentText).toContain("פעילויות והתאמות ליישום בכיתה");
+      expect(documentText).toContain("דוגמה לתיווך ברגע האמת");
       expect(documentText).not.toContain(synthetic.child.name);
       expect(documentText).not.toContain(synthetic.child.id);
       expect(documentText).not.toMatch(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/iu);

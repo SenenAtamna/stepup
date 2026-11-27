@@ -1090,7 +1090,7 @@ components:
     AnnualWorkPlanPeriod:
       type: object
       additionalProperties: false
-      required: [label, objective, strategies, mediation, activities, successIndicators]
+      required: [label, objective, strategies, mediation, activities, successIndicators, sessionActivityBank]
       properties:
         label: { type: string }
         objective: { type: string }
@@ -1106,6 +1106,18 @@ components:
         successIndicators:
           type: array
           items: { type: string }
+        sessionActivityBank:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: "#/components/schemas/AnnualWorkPlanSessionActivityIdea" }
+    AnnualWorkPlanSessionActivityIdea:
+      type: object
+      additionalProperties: false
+      required: [channel, activity]
+      properties:
+        channel: { type: string }
+        activity: { type: string }
     AnnualWorkPlanSessionGoalAllocation:
       type: object
       additionalProperties: false
@@ -1148,19 +1160,53 @@ components:
     AnnualWorkPlanGoal:
       type: object
       additionalProperties: false
-      required: [id, description, periods]
+      required: [id, description, practicalGuidance, periods]
       properties:
         id: { type: string }
         description: { type: string }
         category: { type: string }
         matchingTemplateTitle: { type: string }
+        practicalGuidance:
+          type: object
+          additionalProperties: false
+          required: [whatToDo, whatToAvoid, realTimeMediationExample, ifTooHard, ifTooEasy, recommendedMaterials]
+          properties:
+            whatToDo:
+              type: array
+              minItems: 2
+              maxItems: 3
+              items: { type: string }
+            whatToAvoid:
+              type: array
+              minItems: 2
+              maxItems: 3
+              items: { type: string }
+            realTimeMediationExample: { type: string }
+            ifTooHard: { type: string }
+            ifTooEasy: { type: string }
+            recommendedMaterials:
+              type: array
+              minItems: 2
+              maxItems: 4
+              items: { type: string }
         periods:
           type: array
           items: { $ref: "#/components/schemas/AnnualWorkPlanPeriod" }
+    AnnualWorkPlanSessionActivity:
+      type: object
+      additionalProperties: false
+      required: [sessionNumber, periodLabel, goalId, goalDescription, channel, activity]
+      properties:
+        sessionNumber: { type: integer, minimum: 1 }
+        periodLabel: { type: string }
+        goalId: { type: string }
+        goalDescription: { type: string }
+        channel: { type: string }
+        activity: { type: string }
     AnnualWorkPlan:
       type: object
       additionalProperties: false
-      required: [profession, ageBand, supportSummary, overview, principles, sessionBreakdown, goals, parentRecommendations]
+      required: [profession, ageBand, supportSummary, overview, principles, sessionBreakdown, goals, parentRecommendations, classroomActivities]
       properties:
         profession: { type: string }
         ageBand: { type: string }
@@ -1185,6 +1231,14 @@ components:
         parentRecommendations:
           type: array
           items: { type: string }
+        classroomActivities:
+          type: array
+          minItems: 2
+          maxItems: 3
+          items: { type: string }
+        sessionActivities:
+          type: array
+          items: { $ref: "#/components/schemas/AnnualWorkPlanSessionActivity" }
     AnnualWorkPlanGenerationResponse:
       type: object
       additionalProperties: false

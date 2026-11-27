@@ -26,6 +26,8 @@ import {
   createAnnualWorkPlanDocx,
   type AnnualPlanPeriod,
   type AnnualPlanGoal,
+  type AnnualPlanSessionActivity,
+  type AnnualPlanSessionActivityIdea,
   type AnnualPlanSessionPeriod,
   type AnnualWorkPlan,
 } from "../lib/annual-work-plan-docx";
@@ -163,7 +165,7 @@ function buildPrompts(input: {
     periodLabel: period.label,
     blocks: period.blocks.map((block) => block.label),
   }));
-  const user = `בנה/י תוכנית עבודה שנתית מעשית ומדורגת.
+  const user = `בנה/י תוכנית עבודה שנתית מעשית ומדורגת, עם שכבת יישום קלינית ברורה.
 <professional_context>${JSON.stringify({
     profession: input.profession,
     ageBand: input.ageBand,
@@ -176,18 +178,32 @@ function buildPrompts(input: {
 לכל מטרה החזר/י בדיוק שלוש תקופות בסדר קבוע: תחילת שנה, אמצע שנה, סוף שנה.
 בכל מטרה בנה/י התקדמות אמיתית: בתחילת השנה משימה פשוטה ומפורקת עם דיוק בסיסי; באמצע השנה הגדל/י מורכבות, דיוק או רצף והפחת/י חלק מהסיוע; בסוף השנה הצג/י הכללה למשימה/הקשר חדש וביצוע עצמאי יותר. אל תחזור/י על אותו ניסוח או אותה פעילות בין תקופות.
 לכל תקופה כתוב/י יעד אחד ספציפי באורך 30 תווים לפחות, 2–3 אסטרטגיות מעשיות, 2–3 דרכי תיווך ו-2–3 פעילויות קונקרטיות שמתאמנות ישירות על המטרה ומותאמות לגיל. כל אסטרטגיה, דרך תיווך ופעילות יהיו משפט תמציתי באורך 20 תווים לפחות. אסור להציע פעילות מתחום אחר רק כדי למלא מקום.
+לכל תקופה הוסף/י sessionActivityBank עם בדיוק 3 רעיונות שונים למפגש, כל אחד פעילות מעשית בת 1–2 משפטים ובערוץ שונה מתוך: משחק, יצירה, תנועה, שגרה תפקודית, עזרים וחומרים, שיחה וסיפור, משימה יומיומית, תחנות פעילות. בחר/י רק ערוצים שמתאימים למקצוע ולמטרה; הפעילות צריכה להיות ספציפית למטרה, לגיל ולשלב, בלי PII ובלי חזרה על אותו רעיון בין שלוש התקופות.
+לכל מטרה הוסף/י practicalGuidance: מה נכון לעשות (2–3 נקודות קצרות), ממה כדאי להימנע (2–3 נקודות קצרות), דוגמה לתיווך ברגע האמת (משפט או שניים קונקרטיים), התאמה אם קשה מדי (משפט מעשי), התאמה אם קל מדי (משפט מעשי), ו-2–4 פריטי ציוד/חומרים ממוקדים. ההנחיות צריכות להישאר בתוך גבולות המקצוע, להיות מותאמות לגיל ולמטרה, ולא לכלול אבחנות או הוראות רפואיות.
 דרכי התיווך חייבות לפחות להשתנות כך: תחילת שנה — הדגמה מלאה ותמיכה חזותית/פיזית מותאמת; אמצע שנה — רמז חלקי והפחתת סיוע; סוף שנה — בחירה/ביצוע עצמאי, משוב קצר והכללה.
 לכל תקופה כתוב/י 1–2 מדדי הצלחה נצפים, כל אחד באורך 18 תווים לפחות. לפחות מדד אחד בכל תקופה יכלול ספרות או אחוז וסף מספרי ברור (למשל "ב־4 מתוך 5 הזדמנויות" או "80% מהניסיונות"), ולא הבטחה לתוצאה.
 בנוסף, החזר/י sessionBlocks עבור שלוש התקופות לפי הבלוקים שנמסרו בתגית session_blocks. לכל בלוק כתוב/י הנחיה מעשית קצרה (משפט או שניים), שמבדילה בין פתיחה וביסוס, תרגול והפחתת תיווך, והכללה והערכה. אסור לחזור על אסטרטגיות או דרכי תיווך באותו ניסוח; אסטרטגיה מתארת את ארגון העבודה, תיווך מתאר את רמת העזרה לילד/ה.
 הוסף/י 3–4 המלצות ביתיות מפורטות בשפה יומיומית: כל אחת תפרט מה עושים, איך לתווך בחיוב ובקצרה, ומתי לשלב בשגרה; קישור ישיר למטרות המאושרות, ללא ז׳רגון כבד וללא הנחיות טיפוליות.
+הוסף/י classroomActivities עם 2–3 רעיונות פשוטים לצוות החינוכי ליישום בכיתה/בגן, מותאמים למקצוע, לגיל ולמטרות.
+הגיוון חייב להיות אמיתי: רעיונות ה-sessionActivityBank ישלבו לאורך השנה ערוצים שונים וחומרים/סביבות שונות. השרת ישבץ אותם ברצף הוגן לפי חלוקת המפגשים למטרות, ולכן אין להחזיר מספור מפגשים או לנסות לחשב חלוקה.
 השתמש/י בפורמט הבא בדיוק:
-{"overview":"תמצית קצרה","principles":["עיקרון מותאם 1","עיקרון מותאם 2","עיקרון מותאם 3"],"goals":[{"goalIndex":0,"periods":[{"objective":"...","strategies":["...","..."],"mediation":["...","..."],"activities":["...","..."],"successIndicators":["... מתוך ...","..."]}]}],"sessionBlocks":[{"periodIndex":0,"blocks":[{"guidance":"הנחיה מעשית ייחודית לבלוק"}]}],"parentRecommendations":["...","...","..."]}
+{"overview":"תמצית קצרה","principles":["עיקרון מותאם 1","עיקרון מותאם 2","עיקרון מותאם 3"],"goals":[{"goalIndex":0,"practicalGuidance":{"whatToDo":["...","..."],"whatToAvoid":["...","..."],"realTimeMediationExample":"...","ifTooHard":"...","ifTooEasy":"...","recommendedMaterials":["...","..."]},"periods":[{"objective":"...","strategies":["...","..."],"mediation":["...","..."],"activities":["...","..."],"sessionActivityBank":[{"channel":"משחק","activity":"..."},{"channel":"יצירה","activity":"..."},{"channel":"תנועה","activity":"..."}],"successIndicators":["... מתוך ...","..."]}]}],"sessionBlocks":[{"periodIndex":0,"blocks":[{"guidance":"הנחיה מעשית ייחודית לבלוק"}]}],"parentRecommendations":["...","...","..."],"classroomActivities":["...","..."]}
 אל תחזיר/י טווחי מפגשים, חלוקה למטרות או מספור בלוקים; השרת קובע אותם. החזר/י שלוש תקופות sessionBlocks עם אותו מספר וסדר בלוקים שנמסר, ושמור/י על ניסוחים שונים.`;
   return { system, user };
 }
 
 const PLACEHOLDER_TEXT = /(?:יעד מדורג לתקופת|יעד מדורג לבדיקה מקצועית|תיאור כללי|טקסט לדוגמה|למילוי|לא צוין|placeholder|todo|tbd)/iu;
 const PERIOD_LABELS = ANNUAL_WORK_PLAN_PERIOD_LABELS;
+const SESSION_ACTIVITY_CHANNELS = new Set([
+  "משחק",
+  "יצירה",
+  "תנועה",
+  "שגרה תפקודית",
+  "עזרים וחומרים",
+  "שיחה וסיפור",
+  "משימה יומיומית",
+  "תחנות פעילות",
+]);
 const GENERIC_GOAL_WORDS = new Set([
   "הילד", "הילדה", "הילד/ה", "היכולת", "יכולת", "מטרה", "מטרות", "שיפור", "קידום",
   "רכישת", "הרחבת", "הגברת", "הפחתת", "תרגול", "עצמאי", "עצמאית", "בתחום",
@@ -241,7 +257,10 @@ function hasGoalMatchedActivities(goal: { description: string; category?: string
   const keywords = goalKeywords(goal);
   if (!keywords.length) return true;
   return periods.every((period) => {
-    const activities = period.activities.join(" ").toLocaleLowerCase();
+    const activities = [
+      ...period.activities,
+      ...period.sessionActivityBank.map((item) => item.activity),
+    ].join(" ").toLocaleLowerCase();
     return keywords.some((word) => {
       const stem = word.replace(/(?:יות|ות|ים|יה|ה|ת)$/u, "");
       return stem.length >= 3 && activities.includes(stem);
@@ -276,6 +295,84 @@ function isTemplateAgeCompatible(templateId: string, age: number): boolean {
   const match = template?.ageRange.match(/(\d+)\s*[–-]\s*(\d+)/);
   if (!match) return false;
   return age >= Number(match[1]) && age <= Number(match[2]);
+}
+
+export function createSessionActivities(
+  sessionBreakdown: AnnualPlanSessionPeriod[],
+  goals: AnnualPlanGoal[],
+): AnnualPlanSessionActivity[] | null {
+  const schedule: AnnualPlanSessionActivity[] = [];
+  const usageByGoalPeriod = new Map<string, number>();
+  let previousActivity = "";
+
+  for (let periodIndex = 0; periodIndex < sessionBreakdown.length; periodIndex += 1) {
+    const period = sessionBreakdown[periodIndex];
+    for (const block of period.blocks) {
+      if (block.sessionStart === undefined || block.sessionEnd === undefined) {
+        if (block.goalAllocations.every((allocation) => (allocation.sessionCount ?? 0) === 0)) continue;
+        return null;
+      }
+      const remaining = new Map(
+        block.goalAllocations.map((allocation) => [allocation.goalId, allocation.sessionCount ?? 0]),
+      );
+      const blockCount = block.sessionEnd - block.sessionStart + 1;
+      const allocatedCount = [...remaining.values()].reduce((sum, count) => sum + count, 0);
+      if (allocatedCount !== blockCount) return null;
+
+      const assignedGoals: AnnualPlanGoal[] = [];
+      while (assignedGoals.length < blockCount) {
+        let assignedInRound = false;
+        for (const allocation of block.goalAllocations) {
+          const count = remaining.get(allocation.goalId) ?? 0;
+          const goal = goals.find((item) => item.id === allocation.goalId);
+          if (count <= 0 || !goal) continue;
+          assignedGoals.push(goal);
+          remaining.set(allocation.goalId, count - 1);
+          assignedInRound = true;
+        }
+        if (!assignedInRound) return null;
+      }
+
+      assignedGoals.forEach((goal, index) => {
+        const periodContent = goal.periods[periodIndex];
+        const bank = periodContent?.sessionActivityBank ?? [];
+        if (bank.length < 3) return;
+        const key = `${goal.id}:${periodIndex}`;
+        const start = usageByGoalPeriod.get(key) ?? 0;
+        let selectedIndex = -1;
+        for (let offset = 0; offset < bank.length; offset += 1) {
+          const candidateIndex = (start + offset) % bank.length;
+          const normalized = bank[candidateIndex].activity.toLocaleLowerCase()
+            .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+          if (normalized !== previousActivity) {
+            selectedIndex = candidateIndex;
+            break;
+          }
+        }
+        if (selectedIndex < 0) return;
+        const idea = bank[selectedIndex];
+        const normalized = idea.activity.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+        schedule.push({
+          sessionNumber: block.sessionStart! + index,
+          periodLabel: period.label,
+          goalId: goal.id,
+          goalDescription: goal.description,
+          channel: idea.channel,
+          activity: idea.activity,
+        });
+        previousActivity = normalized;
+        usageByGoalPeriod.set(key, selectedIndex + 1);
+      });
+      if (schedule.length < block.sessionEnd) return null;
+    }
+  }
+
+  if (schedule.some((item, index) => item.sessionNumber !== index + 1)) return null;
+  if (schedule.some((item, index) => index > 0 && (
+    item.activity.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() ===
+    schedule[index - 1].activity.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+  ))) return null;
+  return schedule;
 }
 
 function normalizeGeneratedPlan(
@@ -326,12 +423,28 @@ function normalizeGeneratedPlan(
       mediation: cleanGeneratedList(period?.mediation, input.childName, input.identifiers, 2, 3, 20),
       activities: cleanGeneratedList(period?.activities, input.childName, input.identifiers, 2, 3, 20),
       successIndicators: cleanGeneratedList(period?.successIndicators, input.childName, input.identifiers, 1, 2, 18),
+      sessionActivityBank: Array.isArray(period?.sessionActivityBank)
+        ? period.sessionActivityBank.map((idea: any): AnnualPlanSessionActivityIdea => ({
+            channel: cleanGeneratedText(idea?.channel, input.childName, input.identifiers, 2, 30),
+            activity: cleanGeneratedText(idea?.activity, input.childName, input.identifiers, 35, 300),
+          }))
+        : [],
     }));
     if (periods.some((period) => !period.objective)) return reject("missing_period_objective");
     if (periods.some((period) => period.strategies.length < 2)) return reject("insufficient_period_strategies");
     if (periods.some((period) => period.mediation.length < 2)) return reject("insufficient_period_mediation");
     if (periods.some((period) => period.activities.length < 2)) return reject("insufficient_period_activities");
     if (periods.some((period) => !period.successIndicators.length)) return reject("missing_success_indicator");
+    if (periods.some((period) =>
+      period.sessionActivityBank.length !== 3 ||
+      period.sessionActivityBank.some((idea) =>
+        !idea.channel || !SESSION_ACTIVITY_CHANNELS.has(idea.channel) || !idea.activity
+      ) ||
+      new Set(period.sessionActivityBank.map((idea) => idea.channel)).size !== 3 ||
+      new Set(period.sessionActivityBank.map((idea) =>
+        idea.activity.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()
+      )).size !== 3
+    )) return reject("invalid_session_activity_bank");
     if (periods.some((period) => !period.successIndicators.some((indicator) => /\d|%/u.test(indicator)))) {
       return reject("success_indicator_without_numeric_threshold");
     }
@@ -347,16 +460,74 @@ function normalizeGeneratedPlan(
     const matchingTemplateTitle = matchingTemplateId && isTemplateAgeCompatible(matchingTemplateId, input.age)
       ? VISUAL_WORKSHEET_CATALOG[matchingTemplateId as keyof typeof VISUAL_WORKSHEET_CATALOG]?.title
       : undefined;
+    const practicalGuidance = {
+      whatToDo: cleanGeneratedList(
+        generated?.practicalGuidance?.whatToDo,
+        input.childName,
+        input.identifiers,
+        2,
+        3,
+        12,
+      ),
+      whatToAvoid: cleanGeneratedList(
+        generated?.practicalGuidance?.whatToAvoid,
+        input.childName,
+        input.identifiers,
+        2,
+        3,
+        12,
+      ),
+      realTimeMediationExample: cleanGeneratedText(
+        generated?.practicalGuidance?.realTimeMediationExample,
+        input.childName,
+        input.identifiers,
+        35,
+        400,
+      ),
+      ifTooHard: cleanGeneratedText(
+        generated?.practicalGuidance?.ifTooHard,
+        input.childName,
+        input.identifiers,
+        25,
+        300,
+      ),
+      ifTooEasy: cleanGeneratedText(
+        generated?.practicalGuidance?.ifTooEasy,
+        input.childName,
+        input.identifiers,
+        25,
+        300,
+      ),
+      recommendedMaterials: cleanGeneratedList(
+        generated?.practicalGuidance?.recommendedMaterials,
+        input.childName,
+        input.identifiers,
+        2,
+        4,
+        2,
+      ),
+    };
+    if (
+      practicalGuidance.whatToDo.length < 2 ||
+      practicalGuidance.whatToAvoid.length < 2 ||
+      !practicalGuidance.realTimeMediationExample ||
+      !practicalGuidance.ifTooHard ||
+      !practicalGuidance.ifTooEasy ||
+      practicalGuidance.recommendedMaterials.length < 2
+    ) return reject("incomplete_goal_practical_guidance");
     goals.push({
       id: approved.id,
       description: approved.description,
       ...(approved.category ? { category: approved.category } : {}),
       periods,
+      practicalGuidance,
       ...(matchingTemplateTitle ? { matchingTemplateTitle } : {}),
     });
   }
   const parentRecommendations = cleanGeneratedList(raw.parentRecommendations, input.childName, input.identifiers, 3, 4, 55);
   if (parentRecommendations.length < 3) return reject("parent_recommendations");
+  const classroomActivities = cleanGeneratedList(raw.classroomActivities, input.childName, input.identifiers, 2, 3, 30);
+  if (classroomActivities.length < 2) return reject("classroom_activities");
   if (!Array.isArray(raw.sessionBlocks) || raw.sessionBlocks.length !== 3) {
     return reject("session_period_count");
   }
@@ -423,6 +594,12 @@ function normalizeGeneratedPlan(
     sessionBreakdown.some((period) => !period) ||
     new Set(normalizedSessionGuidance).size !== normalizedSessionGuidance.length
   ) return reject("duplicate_session_guidance");
+  const sessionActivities = input.estimatedSessions
+    ? createSessionActivities(sessionBreakdown, goals)
+    : undefined;
+  if (input.estimatedSessions && (!sessionActivities || sessionActivities.length !== input.estimatedSessions)) {
+    return reject("session_activity_schedule");
+  }
   return {
     profession: input.profession,
     ageBand: input.ageBand,
@@ -433,6 +610,8 @@ function normalizeGeneratedPlan(
     principles,
     goals,
     parentRecommendations,
+    classroomActivities,
+    ...(sessionActivities ? { sessionActivities } : {}),
   };
 }
 

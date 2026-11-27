@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AnnualWorkPlanGoalPracticalGuidance } from './annualWorkPlanGoalPracticalGuidance';
 import type { AnnualWorkPlanPeriod } from './annualWorkPlanPeriod';
 
 export interface AnnualWorkPlanGoal {
@@ -12,5 +13,6 @@ export interface AnnualWorkPlanGoal {
   description: string;
   category?: string;
   matchingTemplateTitle?: string;
+  practicalGuidance: AnnualWorkPlanGoalPracticalGuidance;
   periods: AnnualWorkPlanPeriod[];
 }

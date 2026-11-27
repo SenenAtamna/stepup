@@ -39,48 +39,111 @@ const generatedPlan = {
     id: "goal-synthetic-1",
     description: "הרחבת אוצר מילים",
     periods: [
-      { label: "תחילת שנה", objective: "תרגול בחירה", strategies: ["הדגמה"], mediation: ["רמז"], activities: ["מיון"], successIndicators: ["בחירה נכונה"] },
-      { label: "אמצע שנה", objective: "תרגול תיאור", strategies: ["תרגול"], mediation: ["שאלות מנחות"], activities: ["תיאור תמונה"], successIndicators: ["שימוש בשתי מילים"] },
-      { label: "סוף שנה", objective: "הכללה לשיחה", strategies: ["שיחה קצרה"], mediation: ["המתנה"], activities: ["משחק תפקידים"], successIndicators: ["השתתפות בשיחה"] },
+      {
+        label: "תחילת שנה",
+        objective: "תרגול בחירה",
+        strategies: ["הדגמה"],
+        mediation: ["רמז"],
+        activities: ["מיון"],
+        successIndicators: ["בחירה נכונה"],
+        sessionActivityBank: [
+          { channel: "משחק", activity: "נמיין תמונות במשחק קצר ונבחר מילה מתאימה לכל קבוצה." },
+          { channel: "יצירה", activity: "נבנה כרטיס תמונה ונוסיף לו מילים מתוך הקטגוריה שבחרנו." },
+          { channel: "שיחה וסיפור", activity: "נספר סיפור קצר ונזהה בו מילים מאותה קטגוריה." },
+        ],
+      },
+      {
+        label: "אמצע שנה",
+        objective: "תרגול תיאור",
+        strategies: ["תרגול"],
+        mediation: ["שאלות מנחות"],
+        activities: ["תיאור תמונה"],
+        successIndicators: ["שימוש בשתי מילים"],
+        sessionActivityBank: [
+          { channel: "תנועה", activity: "ננוע בין תחנות תמונה ונאמר מילה המתאימה לכל תחנה." },
+          { channel: "עזרים וחומרים", activity: "נשתמש בחפצים מוכרים כדי למיין ולתאר מילים לפי תכונה." },
+          { channel: "שגרה תפקודית", activity: "נבחר ציוד לפעילות יומיומית ונאמר לאיזו קטגוריה הוא שייך." },
+        ],
+      },
+      {
+        label: "סוף שנה",
+        objective: "הכללה לשיחה",
+        strategies: ["שיחה קצרה"],
+        mediation: ["המתנה"],
+        activities: ["משחק תפקידים"],
+        successIndicators: ["השתתפות בשיחה"],
+        sessionActivityBank: [
+          { channel: "משימה יומיומית", activity: "נתכנן רשימת פריטים קצרה ונמיין אותם לפי שימוש." },
+          { channel: "יצירה", activity: "ניצור מפת קטגוריות ונוסיף אליה מילים חדשות לפי קשר לוגי." },
+          { channel: "תחנות פעילות", activity: "נפתור רצף של כרטיסי התאמה וננמק בקצרה את הבחירה." },
+        ],
+      },
     ],
+    practicalGuidance: {
+      whatToDo: ["נציג שתי אפשרויות ברורות ונאפשר זמן לעיבוד.", "נחבר מילים חדשות לדוגמאות מוכרות."],
+      whatToAvoid: ["נימנע מרצף ארוך של שאלות ללא הפסקה.", "לא נתקן כל ניסיון לפני שהילד/ה משלים/ה מחשבה."],
+      realTimeMediationExample: "אם מתעורר קושי בבחירה, אציע שתי תמונות ואמתין לתגובה לפני שאוסיף רמז.",
+      ifTooHard: "נצמצם את מספר הכרטיסים ונשתמש בתמונה אחת לדוגמה לפני בחירה עצמאית.",
+      ifTooEasy: "נוסיף פריט חריג ונבקש להסביר בקצרה מדוע הוא שייך או אינו שייך לקבוצה.",
+      recommendedMaterials: ["כרטיסי תמונה", "חפצים יומיומיים", "לוח מיון"],
+    },
   }],
   parentRecommendations: ["משחק מיון קצר בבית.", "המתינו לתגובה לפני עזרה."],
+  classroomActivities: [
+    "נארגן תחנת מיון קצרה של חפצי כיתה לפי תכונה או שימוש ונאפשר בחירת קטגוריה.",
+    "נוסיף ללוח הכיתה תמונה יומית ונאסוף יחד מילים הקשורות אליה.",
+  ],
 };
 
 function planWithTwentySessions() {
   const counts = [7, 7, 6];
   const starts = [1, 8, 15];
+  const sessionBreakdown = generatedPlan.sessionBreakdown.map((period, periodIndex) => {
+    const blockCounts = periodIndex < 2 ? [3, 2, 2] : [2, 2, 2];
+    let next = starts[periodIndex];
+    const blocks = period.blocks.map((block, blockIndex) => {
+      const blockStart = next;
+      const blockEnd = blockStart + blockCounts[blockIndex] - 1;
+      next = blockEnd + 1;
+      return {
+        ...block,
+        sessionStart: blockStart,
+        sessionEnd: blockEnd,
+        sessionEstimate: blockCounts[blockIndex],
+        goalAllocations: block.goalAllocations.map((allocation) => ({
+          ...allocation,
+          sessionCount: blockCounts[blockIndex],
+        })),
+      };
+    });
+    return {
+      ...period,
+      sessionEstimate: counts[periodIndex],
+      sessionStart: starts[periodIndex],
+      sessionEnd: starts[periodIndex] + counts[periodIndex] - 1,
+      goalAllocations: period.goalAllocations.map((allocation) => ({
+        ...allocation,
+        sessionCount: counts[periodIndex],
+      })),
+      blocks,
+    };
+  });
   return {
     ...generatedPlan,
     estimatedSessions: 20,
-    sessionBreakdown: generatedPlan.sessionBreakdown.map((period, periodIndex) => {
-      const blockCounts = periodIndex < 2 ? [3, 2, 2] : [2, 2, 2];
-      let next = starts[periodIndex];
-      const blocks = period.blocks.map((block, blockIndex) => {
-        const blockStart = next;
-        const blockEnd = blockStart + blockCounts[blockIndex] - 1;
-        next = blockEnd + 1;
-        return {
-          ...block,
-          sessionStart: blockStart,
-          sessionEnd: blockEnd,
-          sessionEstimate: blockCounts[blockIndex],
-          goalAllocations: block.goalAllocations.map((allocation) => ({
-            ...allocation,
-            sessionCount: blockCounts[blockIndex],
-          })),
-        };
-      });
+    sessionBreakdown,
+    sessionActivities: Array.from({ length: 20 }, (_, index) => {
+      const sessionNumber = index + 1;
+      const period = sessionBreakdown.find((item) =>
+        sessionNumber >= item.sessionStart! && sessionNumber <= item.sessionEnd!,
+      )!;
       return {
-        ...period,
-        sessionEstimate: counts[periodIndex],
-        sessionStart: starts[periodIndex],
-        sessionEnd: starts[periodIndex] + counts[periodIndex] - 1,
-        goalAllocations: period.goalAllocations.map((allocation) => ({
-          ...allocation,
-          sessionCount: counts[periodIndex],
-        })),
-        blocks,
+        sessionNumber,
+        periodLabel: period.label,
+        goalId: "goal-synthetic-1",
+        goalDescription: "הרחבת אוצר מילים",
+        channel: ["משחק", "יצירה", "שיחה וסיפור"][index % 3],
+        activity: `פעילות מגוונת ומותאמת למטרה במספר מפגש ${sessionNumber}.`,
       };
     }),
   };
@@ -147,6 +210,9 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByText("רעיונות פשוטים לבית")).toBeTruthy();
     expect(screen.getByText("נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.")).toBeTruthy();
     expect(screen.getByTestId("annual-plan-session-breakdown")).toBeTruthy();
+    expect(screen.getByTestId("annual-plan-staged-activity-bank")).toBeTruthy();
+    expect(screen.getByTestId("annual-plan-classroom-activities")).toBeTruthy();
+    expect(screen.getByText("דוגמה לתיווך ברגע האמת:")).toBeTruthy();
     expect(screen.getAllByText("שלבים יחסיים")).toHaveLength(3);
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
     expect(screen.getByTestId("annual-work-plan-workspace").querySelector("[role=dialog]")).toBeNull();
@@ -185,6 +251,8 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByText("מפגשים 15–20")).toBeTruthy();
     expect(screen.getByText("מפגשים 1–3")).toBeTruthy();
     expect(screen.getByText("חלוקה רציפה של 20 מפגשים, עם איזון בין המטרות.")).toBeTruthy();
+    expect(screen.getByTestId("annual-plan-session-activities")).toBeTruthy();
+    expect(screen.getByText("פעילות מגוונת ומותאמת למטרה במספר מפגש 20.")).toBeTruthy();
   });
 
   it("uses singular session wording and separates period goals with a middle dot", async () => {

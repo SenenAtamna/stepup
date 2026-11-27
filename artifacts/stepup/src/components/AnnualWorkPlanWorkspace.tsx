@@ -12,6 +12,7 @@ type AnnualPlanPeriod = {
   mediation: string[];
   activities: string[];
   successIndicators: string[];
+  sessionActivityBank: Array<{ channel: string; activity: string }>;
 };
 
 type AnnualPlanSessionGoalAllocation = {
@@ -45,6 +46,23 @@ type AnnualPlanGoal = {
   category?: string;
   matchingTemplateTitle?: string;
   periods: AnnualPlanPeriod[];
+  practicalGuidance: {
+    whatToDo: string[];
+    whatToAvoid: string[];
+    realTimeMediationExample: string;
+    ifTooHard: string;
+    ifTooEasy: string;
+    recommendedMaterials: string[];
+  };
+};
+
+type AnnualPlanSessionActivity = {
+  sessionNumber: number;
+  periodLabel: string;
+  goalId: string;
+  goalDescription: string;
+  channel: string;
+  activity: string;
 };
 
 type AnnualWorkPlanResult = {
@@ -57,6 +75,8 @@ type AnnualWorkPlanResult = {
   principles: string[];
   goals: AnnualPlanGoal[];
   parentRecommendations: string[];
+  classroomActivities: string[];
+  sessionActivities?: AnnualPlanSessionActivity[];
 };
 
 type AnnualWorkPlanWorkspaceProps = {
@@ -285,6 +305,58 @@ export function AnnualWorkPlanWorkspace({
               ))}
             </section>
 
+            {plan.sessionActivities?.length ? (
+              <section className="space-y-2" data-testid="annual-plan-session-activities">
+                <h3 className="font-semibold text-slate-900">פעילות מומלצת לכל מפגש</h3>
+                <p className="text-xs leading-5 text-slate-500">
+                  הפעילויות מחולקות לפי התקופה והמטרה, עם שינוי בערוץ הפעילות לאורך הרצף.
+                </p>
+                {plan.sessionBreakdown.map((period) => {
+                  const activities = plan.sessionActivities?.filter((item) => item.periodLabel === period.label) ?? [];
+                  if (!activities.length) return null;
+                  return (
+                    <details key={period.label} className="rounded-xl border border-slate-200 bg-white p-3">
+                      <summary className="cursor-pointer font-medium text-slate-800">
+                        {period.label} · {activities.length} מפגשים
+                      </summary>
+                      <ol className="mt-3 space-y-2">
+                        {activities.map((item) => (
+                          <li key={item.sessionNumber} className="rounded-lg bg-slate-50 p-3 text-sm leading-5">
+                            <p className="font-medium text-slate-800">
+                              מפגש {item.sessionNumber} · {item.goalDescription}
+                            </p>
+                            <p className="mt-1 text-xs text-blue-800">{item.channel}</p>
+                            <p className="mt-1 text-slate-700">{item.activity}</p>
+                          </li>
+                        ))}
+                      </ol>
+                    </details>
+                  );
+                })}
+              </section>
+            ) : (
+              <section className="space-y-2" data-testid="annual-plan-staged-activity-bank">
+                <h3 className="font-semibold text-slate-900">בנק פעילויות מגוון לפי שלבי השנה</h3>
+                <p className="text-xs leading-5 text-slate-500">לא הוזן מספר מפגשים, לכן הרעיונות מוצגים לפי שלב ולא כמפגשים ממוספרים.</p>
+                {plan.sessionBreakdown.map((period, periodIndex) => (
+                  <article key={period.label} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
+                    <h4 className="font-semibold text-slate-800">{period.label}</h4>
+                    {plan.goals.map((goal) => {
+                      const ideas = goal.periods[periodIndex]?.sessionActivityBank ?? [];
+                      return (
+                        <div key={goal.id}>
+                          <p className="text-sm font-medium text-slate-700">{goal.description}</p>
+                          <ul className="mt-1 space-y-1 text-sm leading-5 text-slate-600">
+                            {ideas.map((idea) => <li key={`${idea.channel}-${idea.activity}`}><span className="font-medium">{idea.channel}:</span> {idea.activity}</li>)}
+                          </ul>
+                        </div>
+                      );
+                    })}
+                  </article>
+                ))}
+              </section>
+            )}
+
             <section className="space-y-3">
               <h3 className="font-semibold text-slate-900">עבודה מדורגת לפי מטרות</h3>
               {plan.goals.map((goal, goalIndex) => (
@@ -308,8 +380,32 @@ export function AnnualWorkPlanWorkspace({
                       </div>
                     ))}
                   </div>
+                  <details className="rounded-lg border border-blue-100 bg-blue-50/50 p-3">
+                    <summary className="cursor-pointer text-sm font-semibold text-blue-950">הנחיות יישומיות למטרה</summary>
+                    <div className="mt-3 grid gap-3 text-sm leading-5 text-slate-700 md:grid-cols-2">
+                      <div>
+                        <p className="font-semibold">מה נכון לעשות</p>
+                        <ul className="mt-1 list-inside list-disc">{goal.practicalGuidance.whatToDo.map((item) => <li key={item}>{item}</li>)}</ul>
+                      </div>
+                      <div>
+                        <p className="font-semibold">ממה כדאי להימנע</p>
+                        <ul className="mt-1 list-inside list-disc">{goal.practicalGuidance.whatToAvoid.map((item) => <li key={item}>{item}</li>)}</ul>
+                      </div>
+                      <p><strong>דוגמה לתיווך ברגע האמת:</strong> {goal.practicalGuidance.realTimeMediationExample}</p>
+                      <p><strong>אם קשה מדי:</strong> {goal.practicalGuidance.ifTooHard}</p>
+                      <p><strong>אם קל מדי:</strong> {goal.practicalGuidance.ifTooEasy}</p>
+                      <p><strong>ציוד וחומרים:</strong> {goal.practicalGuidance.recommendedMaterials.join(" · ")}</p>
+                    </div>
+                  </details>
                 </article>
               ))}
+            </section>
+
+            <section className="space-y-2" data-testid="annual-plan-classroom-activities">
+              <h3 className="font-semibold text-slate-900">פעילויות והתאמות ליישום בכיתה / בגן</h3>
+              <ul className="list-inside list-disc space-y-1 rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">
+                {plan.classroomActivities.map((activity) => <li key={activity}>{activity}</li>)}
+              </ul>
             </section>
 
             <section className="space-y-2">

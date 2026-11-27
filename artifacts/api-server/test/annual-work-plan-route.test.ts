@@ -46,12 +46,31 @@ function generatedResponse() {
     ],
     goals: [{
       goalIndex: 0,
+      practicalGuidance: {
+        whatToDo: [
+          "נציגים קו רחב וברור לפני תחילת החיתוך.",
+          "נאפשר בחירה בין צבעי נייר כדי לעודד יוזמה.",
+        ],
+        whatToAvoid: [
+          "לא נמהר להזיז את הידיים במקום לאפשר תכנון.",
+          "נימנע מדף עמוס בקווים קטנים בתחילת התרגול.",
+        ],
+        realTimeMediationExample: "כשנעצרים בפנייה, אצביע על הסימון הבא ואמתין לפני שאציע עזרה נוספת.",
+        ifTooHard: "נחזור לרצועת נייר רחבה ונקצר את המסלול כדי לאפשר הצלחה הדרגתית.",
+        ifTooEasy: "נוסיף פנייה מעוגלת ונאפשר לבחור כיצד לשלב את הצורה בתוצר.",
+        recommendedMaterials: ["נייר צבעוני עבה", "מספריים מותאמים לגיל", "טוש לסימון מסלול"],
+      },
       periods: [
         {
           objective: "יגזור/תגזור קווים ישרים קצרים תוך אחיזה יציבה במספריים ובסיוע מותאם.",
           strategies: ["נחלק את הדף לרצועות רחבות לתרגול מדורג.", "נשלב בחירה בין צבעים לפני תחילת הגזירה."],
           mediation: ["נציג הדגמה מלאה לפתיחה וסגירה של המספריים.", "נשתמש במסלול חזותי רחב ובתמיכה קרובה."],
           activities: ["גזירת רצועות נייר צבעוניות לאורך קו ישר.", "יצירת שוליים חתוכים סביב כרטיסי תמונה."],
+          sessionActivityBank: [
+            { channel: "משחק", activity: "נשחק בשליחויות קצרות ונגזור רצועות כדי להגיע לתמונה המבוקשת." },
+            { channel: "יצירה", activity: "נכין קולאז׳ פשוט מגזירת צורות גדולות לאורך מסלול מסומן." },
+            { channel: "עזרים וחומרים", activity: "נשתמש במספריים ובנייר במרקמים שונים לתרגול גזירה בקו רחב." },
+          ],
           successIndicators: ["יגזור/תגזור 4 מתוך 5 קווים תוך שמירה על אחיזה בטוחה."],
         },
         {
@@ -59,6 +78,11 @@ function generatedResponse() {
           strategies: ["נעלה בהדרגה את מורכבות הצורות בכל דף.", "נעודד עצירה ותכנון לפני שינוי כיוון."],
           mediation: ["ניתן רמז חזותי חלקי בנקודות פנייה.", "נפחית בהדרגה את התמיכה ביד ונמתין לתגובה."],
           activities: ["גזירת ריבועים ומשולשים לאורך קווים מסומנים.", "הכנת קולאז' מצורות גזורות לבחירת הילד/ה."],
+          sessionActivityBank: [
+            { channel: "תנועה", activity: "ננוע בין תחנות גזירה קצרות ונבחר בכל תחנה צורה עם שינוי כיוון." },
+            { channel: "שגרה תפקודית", activity: "נכין כרטיס אישי ונגזור צורות בגודל משתנה לאורך מסלולים מודפסים." },
+            { channel: "תחנות פעילות", activity: "נשלב גזירת ריבועים ומשולשים בתחנה אחת והרכבתם לתמונה בתחנה אחרת." },
+          ],
           successIndicators: ["ישלים/תשלים 4 מתוך 5 פניות עם רמז אחד לכל היותר."],
         },
         {
@@ -66,6 +90,11 @@ function generatedResponse() {
           strategies: ["נציע בחירה בין דגמים מורכבים המתאימים לגיל.", "נזמין שילוב של צורות גזורות בתוצר אישי."],
           mediation: ["נאפשר תכנון וביצוע עצמאי לפני מתן משוב קצר.", "נזכיר בקצרה לבדוק את המסלול רק אם מתעורר צורך."],
           activities: ["גזירת צורה מעוגלת מתוך מסלול משתנה.", "בניית תמונה מקורית מצורות מורכבות שנגזרו."],
+          sessionActivityBank: [
+            { channel: "שיחה וסיפור", activity: "נבחר סיפור קצר ונגזור צורות שיופיעו בו, תוך תכנון עצמאי של המסלול." },
+            { channel: "משימה יומיומית", activity: "נכין קישוט לשולחן ונשלב גזירת צורות מורכבות לפי בחירה." },
+            { channel: "יצירה", activity: "ניצור תמונה חדשה מחלקים גזורים ונשנה את הצורה לפי רעיון אישי." },
+          ],
           successIndicators: ["יגזור/תגזור 4 מתוך 5 צורות חדשות באופן עצמאי בשלושה תרגולים."],
         },
       ],
@@ -100,6 +129,10 @@ function generatedResponse() {
       "בזמן יצירה בבית, הציעו לגזור יחד רצועת נייר רחבה; הדגימו פתיחה וסגירה פעם אחת ושבחו כל ניסיון, בלי למהר לתקן.",
       "לפני הכנת כרטיס או קישוט, תנו לבחור צורה פשוטה ולסמן קו ברור; עודדו הפסקה קצרה אם היד מתעייפת ושלבו זאת בפעילות יצירה קצרה.",
       "כשהגזירה נעשית נוחה יותר, הציעו צורה חדשה כחלק מהכנת מתנה; המתינו לביצוע עצמאי והציעו עזרה רק לאחר בקשה או סימן קושי.",
+    ],
+    classroomActivities: [
+      "נכין פינת יצירה עם מסלולי גזירה בשלוש רמות ונאפשר בחירה של חומר בכל מפגש.",
+      "נשלב הכנת כרטיסים לתצוגה בכיתה כדי לתרגל גזירה כחלק מפעילות קבוצתית קצרה.",
     ],
   };
 }
@@ -200,7 +233,13 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.goals[0].description).not.toContain(fixtures.child.name);
     expect(response.body.annualPlan.goals[0].matchingTemplateTitle).toBeTruthy();
     expect(response.body.annualPlan.parentRecommendations).toHaveLength(3);
+    expect(response.body.annualPlan.classroomActivities).toHaveLength(2);
     expect(response.body.annualPlan.principles).toHaveLength(3);
+    expect(response.body.annualPlan.goals[0].practicalGuidance.whatToDo).toHaveLength(2);
+    expect(response.body.annualPlan.goals[0].practicalGuidance.whatToAvoid).toHaveLength(2);
+    expect(response.body.annualPlan.goals[0].practicalGuidance.recommendedMaterials).toHaveLength(3);
+    expect(response.body.annualPlan.goals[0].periods[0].sessionActivityBank).toHaveLength(3);
+    expect(response.body.annualPlan.sessionActivities).toBeUndefined();
     expect(response.body.annualPlan.sessionBreakdown).toHaveLength(3);
     expect(response.body.annualPlan.sessionBreakdown.every((period: any) =>
       period.sessionEstimate === undefined &&
@@ -270,6 +309,12 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.sessionBreakdown.every((period: any) =>
       period.goalAllocations[0].sessionCount === period.sessionEstimate,
     )).toBe(true);
+    expect(response.body.annualPlan.sessionActivities).toHaveLength(36);
+    expect(response.body.annualPlan.sessionActivities.map((item: any) => item.sessionNumber))
+      .toEqual(Array.from({ length: 36 }, (_, index) => index + 1));
+    expect(response.body.annualPlan.sessionActivities.every((item: any, index: number, list: any[]) =>
+      index === 0 || item.activity !== list[index - 1].activity,
+    )).toBe(true);
     expect(`${JSON.stringify(response.body.annualPlan)} ${response.body.docxBase64}`).not.toContain(fixtures.child.name);
 
     const docx = Buffer.from(response.body.docxBase64, "base64");
@@ -296,6 +341,38 @@ describe("annual work plan API", () => {
       await mkdir(outputDirectory, { recursive: true });
       await writeFile(`${outputDirectory}annual-work-plan-e2e-synthetic.docx`, docx);
     }
+  });
+
+  it("creates exactly one numbered session when the annual estimate is one", async () => {
+    fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.sessionBlocks.forEach((period: any, periodIndex: number) => {
+      period.blocks.forEach((block: any, blockIndex: number) => {
+        block.guidance += ` שלב ${periodIndex + 1} ${blockIndex + 1}`;
+      });
+    });
+    const app = express();
+    app.use(express.json());
+    const routeErrors: Array<Record<string, unknown>> = [];
+    app.use((req: any, _res, next) => {
+      req.log = {
+        warn: () => undefined,
+        error: (fields: Record<string, unknown>) => routeErrors.push(fields),
+      };
+      next();
+    });
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id, estimatedSessions: 1 });
+
+    expect(response.status, JSON.stringify(routeErrors)).toBe(200);
+    expect(response.body.annualPlan.sessionActivities).toHaveLength(1);
+    expect(response.body.annualPlan.sessionActivities[0].sessionNumber).toBe(1);
+    expect(response.body.annualPlan.sessionBreakdown.reduce(
+      (sum: number, period: any) => sum + (period.sessionEstimate ?? 0),
+      0,
+    )).toBe(1);
   });
 
   it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {

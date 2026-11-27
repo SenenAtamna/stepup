@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { AnnualWorkPlanSessionActivityIdea } from './annualWorkPlanSessionActivityIdea';
 
 export interface AnnualWorkPlanPeriod {
   label: string;
@@ -13,4 +14,9 @@ export interface AnnualWorkPlanPeriod {
   mediation: string[];
   activities: string[];
   successIndicators: string[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  sessionActivityBank: AnnualWorkPlanSessionActivityIdea[];
 }

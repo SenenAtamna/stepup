@@ -26,6 +26,21 @@ export type AnnualPlanPeriod = {
   mediation: string[];
   activities: string[];
   successIndicators: string[];
+  sessionActivityBank: AnnualPlanSessionActivityIdea[];
+};
+
+export type AnnualPlanSessionActivityIdea = {
+  channel: string;
+  activity: string;
+};
+
+export type AnnualPlanGoalGuidance = {
+  whatToDo: string[];
+  whatToAvoid: string[];
+  realTimeMediationExample: string;
+  ifTooHard: string;
+  ifTooEasy: string;
+  recommendedMaterials: string[];
 };
 
 export type AnnualPlanSessionGoalAllocation = {
@@ -59,6 +74,16 @@ export type AnnualPlanGoal = {
   category?: string;
   periods: AnnualPlanPeriod[];
   matchingTemplateTitle?: string;
+  practicalGuidance: AnnualPlanGoalGuidance;
+};
+
+export type AnnualPlanSessionActivity = {
+  sessionNumber: number;
+  periodLabel: string;
+  goalId: string;
+  goalDescription: string;
+  channel: string;
+  activity: string;
 };
 
 export type AnnualWorkPlan = {
@@ -71,6 +96,8 @@ export type AnnualWorkPlan = {
   principles: string[];
   goals: AnnualPlanGoal[];
   parentRecommendations: string[];
+  classroomActivities: string[];
+  sessionActivities?: AnnualPlanSessionActivity[];
 };
 
 function clean(text: string): string {
@@ -200,6 +227,35 @@ function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
   });
 }
 
+function sessionActivityTable(activities: AnnualPlanSessionActivity[]) {
+  const rows = [
+    new TableRow({
+      tableHeader: true,
+      children: [cell("מפגש", true), cell("מטרה מרכזית", true), cell("פעילות וערוץ", true)],
+    }),
+    ...activities.map((item) => new TableRow({
+      children: [
+        cell(`מפגש ${item.sessionNumber}`, true),
+        cell(item.goalDescription),
+        cell(`${item.channel}\n${item.activity}`),
+      ],
+    })),
+  ];
+  return new Table({
+    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+    columnWidths: [1300, 3400, 4900],
+    rows,
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+    },
+  });
+}
+
 export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Buffer> {
   const children: (Paragraph | Table)[] = [
     paragraph("תוכנית עבודה שנתית", { bold: true, size: 34, color: "17345C" }),
@@ -257,7 +313,40 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
       children.push(paragraph(`תבנית פעילות תואמת מהמאגר: ${goal.matchingTemplateTitle}`, { size: 19, color: "475569" }));
     }
     children.push(goalTable(goal));
+    children.push(paragraph("הנחיות מעשיות למטרה", { bold: true, size: 22, color: "17345C" }));
+    children.push(paragraph(`מה נכון לעשות: ${goal.practicalGuidance.whatToDo.join(" · ")}`));
+    children.push(paragraph(`ממה כדאי להימנע: ${goal.practicalGuidance.whatToAvoid.join(" · ")}`));
+    children.push(paragraph(`דוגמה לתיווך ברגע האמת: ${goal.practicalGuidance.realTimeMediationExample}`));
+    children.push(paragraph(`אם קשה מדי: ${goal.practicalGuidance.ifTooHard}`));
+    children.push(paragraph(`אם קל מדי: ${goal.practicalGuidance.ifTooEasy}`));
+    children.push(paragraph(`ציוד וחומרים מומלצים: ${goal.practicalGuidance.recommendedMaterials.join(" · ")}`));
   });
+
+  children.push(paragraph("פעילויות והתאמות ליישום בכיתה / בגן", { bold: true, size: 25, color: "17345C" }));
+  plan.classroomActivities.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
+
+  if (plan.sessionActivities?.length) {
+    children.push(paragraph("פעילות מומלצת לכל מפגש", { bold: true, size: 25, color: "17345C" }));
+    for (const period of plan.sessionBreakdown) {
+      const periodActivities = plan.sessionActivities.filter((item) => item.periodLabel === period.label);
+      if (!periodActivities.length) continue;
+      children.push(paragraph(period.label, { bold: true, size: 21, color: "17345C" }));
+      children.push(sessionActivityTable(periodActivities));
+    }
+  } else {
+    children.push(paragraph("בנק פעילויות מגוון לפי שלבי השנה", { bold: true, size: 25, color: "17345C" }));
+    for (const period of plan.sessionBreakdown) {
+      children.push(paragraph(period.label, { bold: true, size: 21, color: "17345C" }));
+      for (const goal of plan.goals) {
+        const goalPeriod = goal.periods.find((item) => item.label === period.label);
+        if (!goalPeriod) continue;
+        children.push(paragraph(goal.description, { bold: true, size: 19, color: "475569" }));
+        goalPeriod.sessionActivityBank.forEach((idea) => {
+          children.push(paragraph(`${idea.channel}: ${idea.activity}`, { size: 19 }));
+        });
+      }
+    }
+  }
 
   children.push(paragraph("המלצות מעשיות להורים לבית", { bold: true, size: 25, color: "17345C" }));
   plan.parentRecommendations.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
