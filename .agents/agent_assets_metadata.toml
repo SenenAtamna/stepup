@@ -950,3 +950,17 @@ mtime_ms = 1795790061678
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/59343d72-4b51-4ea3-a025-01f0146779cc/5b29d010-6f4b-4b48-9b63-286ed1fed99a"
 storage_version_token = "1795790136068711"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "4-NLUnDm6XoLbYwmsQAa_"
+uri = "file://generated-artifacts/annual-work-plan-e2e-real-ai.docx"
+type = "word_document"
+title = "תוכנית עבודה שנתית — בדיקת AI אמיתי"
+description = "קובץ Word לדוגמה שנוצר מנתונים סינתטיים, נבדק מבחינת RTL ו־A4, ונשלח למייל המאושר."
+logical_id = "cb69384e-c0ee-431f-a769-e6bc0ac95ac0"
+content_hash = "sha256:43d14b18388033436531f4cccf7742c9ebdf3cd3c095fbc0dd3784bdd27b6120"
+size = 11178
+mtime_ms = 1795792694290
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/cb69384e-c0ee-431f-a769-e6bc0ac95ac0/88ddf39c-98cf-4b3e-9f88-6e3bf4eb0d10"
+storage_version_token = "1795792905733602"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

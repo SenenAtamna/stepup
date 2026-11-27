@@ -1091,6 +1091,13 @@ export const GenerateAnnualWorkPlanBody = zod.object({
   "estimatedSessions": zod.int().min(1).max(generateAnnualWorkPlanBodyEstimatedSessionsMax).optional()
 })
 
+export const generateAnnualWorkPlanResponseAnnualPlanPrinciplesMin = 3;
+export const generateAnnualWorkPlanResponseAnnualPlanPrinciplesMax = 4;
+
+export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionEstimateMin = 0;
+
+
+
 export const GenerateAnnualWorkPlanResponse = zod.object({
   "annualPlan": zod.object({
   "profession": zod.string(),
@@ -1098,6 +1105,7 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "supportSummary": zod.array(zod.string()),
   "estimatedSessions": zod.int().optional(),
   "overview": zod.string(),
+  "principles": zod.array(zod.string()).min(generateAnnualWorkPlanResponseAnnualPlanPrinciplesMin).max(generateAnnualWorkPlanResponseAnnualPlanPrinciplesMax),
   "goals": zod.array(zod.object({
   "id": zod.string(),
   "description": zod.string(),
@@ -1105,6 +1113,7 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "matchingTemplateTitle": zod.string().optional(),
   "periods": zod.array(zod.object({
   "label": zod.string(),
+  "sessionEstimate": zod.int().min(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionEstimateMin).optional(),
   "objective": zod.string(),
   "strategies": zod.array(zod.string()),
   "mediation": zod.array(zod.string()),

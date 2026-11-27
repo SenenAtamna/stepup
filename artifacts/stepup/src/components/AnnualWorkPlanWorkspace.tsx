@@ -7,6 +7,7 @@ import { invokeApi } from "@/lib/apiClient";
 
 type AnnualPlanPeriod = {
   label: string;
+  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
@@ -28,6 +29,7 @@ type AnnualWorkPlanResult = {
   supportSummary: string[];
   estimatedSessions?: number;
   overview: string;
+  principles: string[];
   goals: AnnualPlanGoal[];
   parentRecommendations: string[];
 };
@@ -185,8 +187,15 @@ export function AnnualWorkPlanWorkspace({
             </div>
 
             <section className="space-y-2">
-              <h3 className="font-semibold text-slate-900">עקרונות התוכנית</h3>
+              <h3 className="font-semibold text-slate-900">תמצית התוכנית</h3>
               <p className="rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">{plan.overview}</p>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="font-semibold text-slate-900">עקרונות התוכנית</h3>
+              <ul className="list-inside list-disc space-y-1 rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">
+                {plan.principles.map((principle) => <li key={principle}>{principle}</li>)}
+              </ul>
             </section>
 
             <section className="space-y-3">
@@ -203,7 +212,14 @@ export function AnnualWorkPlanWorkspace({
                   <div className="grid gap-2 lg:grid-cols-3">
                     {goal.periods.map((period) => (
                       <div key={period.label} className="rounded-lg bg-slate-50 p-3">
-                        <h5 className="font-semibold text-slate-800">{period.label}</h5>
+                        <h5 className="font-semibold text-slate-800">
+                          {period.label}
+                          {period.sessionEstimate !== undefined && (
+                            <span className="block text-xs font-normal text-slate-500">
+                              {period.sessionEstimate > 0 ? `כ־${period.sessionEstimate} מפגשים משוערים` : "ללא מפגשים משוערים"}
+                            </span>
+                          )}
+                        </h5>
                         <p className="mt-2 text-sm leading-5 text-slate-700">{period.objective}</p>
                         <p className="mt-2 text-xs leading-5 text-slate-600"><strong>אסטרטגיות:</strong> {period.strategies.join(" · ")}</p>
                         <p className="mt-2 text-xs leading-5 text-slate-600"><strong>תיווך:</strong> {period.mediation.join(" · ")}</p>

@@ -16,6 +16,8 @@ export interface AnnualWorkPlanGenerationInput {
 
 export interface AnnualWorkPlanPeriod {
   label: string;
+  /** @minimum 0 */
+  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
@@ -37,6 +39,11 @@ export interface AnnualWorkPlan {
   supportSummary: string[];
   estimatedSessions?: number;
   overview: string;
+  /**
+     * @minItems 3
+     * @maxItems 4
+     */
+  principles: string[];
   goals: AnnualWorkPlanGoal[];
   parentRecommendations: string[];
 }

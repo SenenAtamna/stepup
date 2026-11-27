@@ -134,7 +134,7 @@ function profileSupports(child: Record<string, any>, childName: string, identifi
   ].filter(Boolean).slice(0, 10);
 }
 
-function distributeEstimatedSessions(estimatedSessions: number): [number, number, number] {
+export function distributeEstimatedSessions(estimatedSessions: number): [number, number, number] {
   const base = Math.floor(estimatedSessions / 3);
   const remainder = estimatedSessions % 3;
   return [
@@ -473,11 +473,15 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     }
     const professionalLabel = normalizeProfession(therapist.profession);
     const band = ageBand(age);
+    const periodSessionCounts = parsed.data.estimatedSessions
+      ? distributeEstimatedSessions(parsed.data.estimatedSessions)
+      : undefined;
     const prompts = buildPrompts({
       profession: professionalLabel,
       ageBand: band,
       supportSummary: supports,
       ...(parsed.data.estimatedSessions ? { estimatedSessions: parsed.data.estimatedSessions } : {}),
+      ...(periodSessionCounts ? { periodSessionCounts } : {}),
       goals: approved.map(({ description, category }) => ({
         description,
         ...(category ? { category } : {}),
@@ -486,7 +490,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const rawPlan = await callOpenAIWithRetry(
       prompts.system,
       prompts.user,
-      { model: getOpenAIFastModel(), temperature: 0.3, maxTokens: 14000 },
+      { model: getOpenAIQualityModel(), temperature: 0.3, maxTokens: 14000 },
       "annual_work_plan",
       { patientName: childName, extraValues: identifiers },
       {

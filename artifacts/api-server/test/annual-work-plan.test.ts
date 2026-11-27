@@ -14,6 +14,11 @@ const samplePlan: AnnualWorkPlan = {
   ageBand: "גיל הרך (5)",
   supportSummary: ["התאמות ותמיכות: זמן נוסף ורמזים חזותיים"],
   overview: "התוכנית מחלקת את העבודה לשלוש תקופות עם התקדמות הדרגתית.",
+  principles: [
+    "נתחיל במשימות קצרות ובהירות כדי לתמוך בהתמדה.",
+    "נשתמש ברמזים חזותיים כחוזקה שמאפשרת התארגנות.",
+    "נפחית סיוע בהדרגה ונעודד בחירה עצמאית.",
+  ],
   goals: [{
     id: "synthetic-goal-1",
     description: "שיפור תכנון מוטורי עדין",
@@ -22,6 +27,7 @@ const samplePlan: AnnualWorkPlan = {
     periods: [
       {
         label: "תחילת שנה",
+        sessionEstimate: 12,
         objective: "הילד/ה יתרגל/תתרגל רצף של שתי פעולות.",
         strategies: ["הדגמה קצרה"],
         mediation: ["רמז חזותי"],
@@ -30,6 +36,7 @@ const samplePlan: AnnualWorkPlan = {
       },
       {
         label: "אמצע שנה",
+        sessionEstimate: 12,
         objective: "הילד/ה יתרגל/תתרגל רצף של שלוש פעולות.",
         strategies: ["תרגול מדורג"],
         mediation: ["הפחתה הדרגתית של רמזים"],
@@ -38,6 +45,7 @@ const samplePlan: AnnualWorkPlan = {
       },
       {
         label: "סוף שנה",
+        sessionEstimate: 11,
         objective: "הילד/ה יתנסה/תתנסה ברצף חדש.",
         strategies: ["הכללה למשימה נוספת"],
         mediation: ["זמן תגובה"],
@@ -98,6 +106,14 @@ describe("annual work plan generation contract and document", () => {
     }
   });
 
+  it("distributes annual session estimates across the three periods without losing sessions", async () => {
+    const { distributeEstimatedSessions } = await import("../src/routes/annual-work-plans");
+    expect(distributeEstimatedSessions(36)).toEqual([12, 12, 12]);
+    expect(distributeEstimatedSessions(35)).toEqual([12, 12, 11]);
+    expect(distributeEstimatedSessions(1)).toEqual([1, 0, 0]);
+    expect(distributeEstimatedSessions(1).reduce((sum, count) => sum + count, 0)).toBe(1);
+  });
+
   it("creates a DOCX with A4 dimensions and full RTL paragraph, run, section, and table properties", async () => {
     const docx = await createAnnualWorkPlanDocx(samplePlan);
     const zip = await JSZip.loadAsync(docx);
@@ -111,6 +127,10 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).toContain("<w:bidiVisual");
     expect(xml).toContain("תוכנית עבודה שנתית");
     expect(xml).toContain("המלצות מעשיות להורים לבית");
+    expect(xml).toContain("עקרונות התוכנית");
+    expect(xml).toContain("כ־12 מפגשים משוערים");
+    expect(xml).not.toContain("התאמות ותמיכות:");
+    expect(xml).not.toContain("תמיכה חושית: תמיכה חזותית:");
     expect(xml).not.toContain("דנה כהן");
   });
 });

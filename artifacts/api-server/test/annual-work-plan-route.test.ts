@@ -31,25 +31,50 @@ const fixtures = vi.hoisted(() => ({
   tables: [] as string[],
   loadedProfession: "",
   prompts: [] as any[],
+  aiResponse: null as any,
   reserve: vi.fn(),
   release: vi.fn(),
 }));
 
 function generatedResponse() {
   return {
-    overview: "חלוקה הדרגתית לאורך השנה.",
+    overview: "התוכנית מתחילה בבניית אחיזה יציבה בגזירה, ממשיכה לדיוק בצורות משתנות ומסתיימת בשימוש עצמאי במיומנות בתוך יצירה.",
+    principles: [
+      "נשתמש ברמזים חזותיים פשוטים כדי לתמוך בהתמדה במשימה.",
+      "נבנה את מיומנות הגזירה בהדרגה תוך שמירה על זמן תגובה נוסף.",
+      "נחבר את התרגול לתחומי עניין ומשחק כדי לעודד בחירה פעילה.",
+    ],
     goals: [{
       goalIndex: 0,
-      periods: ["תחילת שנה", "אמצע שנה", "סוף שנה"].map((label) => ({
-        label,
-        objective: `יעד מדורג לתקופת ${label}`,
-        strategies: ["תרגול קצר"],
-        mediation: ["הדגמה ורמז"],
-        activities: ["משחק מיון"],
-        successIndicators: ["ניסיון עצמאי"],
-      })),
+      periods: [
+        {
+          objective: "יגזור/תגזור קווים ישרים קצרים תוך אחיזה יציבה במספריים ובסיוע מותאם.",
+          strategies: ["נחלק את הדף לרצועות רחבות לתרגול מדורג.", "נשלב בחירה בין צבעים לפני תחילת הגזירה."],
+          mediation: ["נציג הדגמה מלאה לפתיחה וסגירה של המספריים.", "נשתמש במסלול חזותי רחב ובתמיכה קרובה."],
+          activities: ["גזירת רצועות נייר צבעוניות לאורך קו ישר.", "יצירת שוליים חתוכים סביב כרטיסי תמונה."],
+          successIndicators: ["יגזור/תגזור 4 מתוך 5 קווים תוך שמירה על אחיזה בטוחה."],
+        },
+        {
+          objective: "יגזור/תגזור צורות פשוטות עם שינויי כיוון תוך הפחתת הסיוע במהלך המשימה.",
+          strategies: ["נעלה בהדרגה את מורכבות הצורות בכל דף.", "נעודד עצירה ותכנון לפני שינוי כיוון."],
+          mediation: ["ניתן רמז חזותי חלקי בנקודות פנייה.", "נפחית בהדרגה את התמיכה ביד ונמתין לתגובה."],
+          activities: ["גזירת ריבועים ומשולשים לאורך קווים מסומנים.", "הכנת קולאז' מצורות גזורות לבחירת הילד/ה."],
+          successIndicators: ["ישלים/תשלים 4 מתוך 5 פניות עם רמז אחד לכל היותר."],
+        },
+        {
+          objective: "ישתמש/תשתמש בגזירה עצמאית של צורות מורכבות כחלק מיצירה חדשה.",
+          strategies: ["נציע בחירה בין דגמים מורכבים המתאימים לגיל.", "נזמין שילוב של צורות גזורות בתוצר אישי."],
+          mediation: ["נאפשר תכנון וביצוע עצמאי לפני מתן משוב קצר.", "נזכיר בקצרה לבדוק את המסלול רק אם מתעורר צורך."],
+          activities: ["גזירת צורה מעוגלת מתוך מסלול משתנה.", "בניית תמונה מקורית מצורות מורכבות שנגזרו."],
+          successIndicators: ["יגזור/תגזור 4 מתוך 5 צורות חדשות באופן עצמאי בשלושה תרגולים."],
+        },
+      ],
     }],
-    parentRecommendations: ["אפשר לתרגל מיון חפצים בבית.", "כדאי לתת זמן תגובה לפני עזרה."],
+    parentRecommendations: [
+      "בזמן יצירה בבית, הציעו לגזור יחד רצועת נייר רחבה; הדגימו פתיחה וסגירה פעם אחת ושבחו כל ניסיון, בלי למהר לתקן.",
+      "לפני הכנת כרטיס או קישוט, תנו לבחור צורה פשוטה ולסמן קו ברור; עודדו הפסקה קצרה אם היד מתעייפת ושלבו זאת בפעילות יצירה קצרה.",
+      "כשהגזירה נעשית נוחה יותר, הציעו צורה חדשה כחלק מהכנת מתנה; המתינו לביצוע עצמאי והציעו עזרה רק לאחר בקשה או סימן קושי.",
+    ],
   };
 }
 
@@ -99,13 +124,13 @@ vi.mock("../src/lib/worksheet-usage-quota", () => ({
 }));
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
-  getOpenAIFastModel: () => "synthetic-test-model",
+  getOpenAIQualityModel: () => "synthetic-test-model",
 }));
 
 vi.mock("../src/routes/smart-content/engine", () => ({
   callOpenAIWithRetry: async (...args: any[]) => {
     fixtures.prompts.push(args);
-    return generatedResponse();
+    return fixtures.aiResponse || generatedResponse();
   },
   normalizeProfession: () => "ריפוי בעיסוק",
 }));
@@ -129,6 +154,7 @@ afterEach(() => {
   fixtures.tables.length = 0;
   fixtures.loadedProfession = "";
   fixtures.prompts.length = 0;
+  fixtures.aiResponse = null;
 });
 
 describe("annual work plan API", () => {
@@ -147,7 +173,9 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.goals[0].id).toBe("goal-1");
     expect(response.body.annualPlan.goals[0].description).not.toContain(fixtures.child.name);
     expect(response.body.annualPlan.goals[0].matchingTemplateTitle).toBeTruthy();
-    expect(response.body.annualPlan.parentRecommendations).toHaveLength(2);
+    expect(response.body.annualPlan.parentRecommendations).toHaveLength(3);
+    expect(response.body.annualPlan.principles).toHaveLength(3);
+    expect(response.body.annualPlan.goals[0].periods.map((period: any) => period.sessionEstimate)).toEqual([undefined, undefined, undefined]);
     expect(response.body.quota.remaining).toBe(4);
     expect(response.body.docxBase64).toBeTruthy();
     expect(fixtures.tables).toEqual(["children", "profiles"]);
@@ -196,8 +224,10 @@ describe("annual work plan API", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.annualPlan.estimatedSessions).toBe(36);
-    expect(response.body.annualPlan.parentRecommendations.length).toBeGreaterThanOrEqual(2);
+    expect(response.body.annualPlan.parentRecommendations.length).toBeGreaterThanOrEqual(3);
     expect(response.body.annualPlan.parentRecommendations.length).toBeLessThanOrEqual(4);
+    expect(response.body.annualPlan.principles).toHaveLength(3);
+    expect(response.body.annualPlan.goals[0].periods.map((period: any) => period.sessionEstimate)).toEqual([12, 12, 12]);
     expect(`${JSON.stringify(response.body.annualPlan)} ${response.body.docxBase64}`).not.toContain(fixtures.child.name);
 
     const docx = Buffer.from(response.body.docxBase64, "base64");
@@ -210,6 +240,9 @@ describe("annual work plan API", () => {
     expect(documentXml).toContain('w:val="he-IL"');
     expect(documentXml).toContain("<w:bidiVisual");
     expect(documentXml).toContain("המלצות מעשיות להורים לבית");
+    expect(documentXml).toContain("כ־12 מפגשים משוערים");
+    expect(documentXml).toContain("תמיכות, התאמות וחוזקות");
+    expect(documentXml).not.toContain("התאמות ותמיכות:");
     expect(documentXml).not.toContain(fixtures.child.name);
     expect(documentXml).not.toContain(fixtures.child.id);
 
@@ -218,5 +251,19 @@ describe("annual work plan API", () => {
       await mkdir(outputDirectory, { recursive: true });
       await writeFile(`${outputDirectory}annual-work-plan-e2e-synthetic.docx`, docx);
     }
+  });
+
+  it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {
+    fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.goals[0].periods[1].objective = fixtures.aiResponse.goals[0].periods[0].objective;
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+    expect(response.status).toBe(503);
+    expect(fixtures.release).toHaveBeenCalled();
   });
 });

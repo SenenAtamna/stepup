@@ -20,6 +20,7 @@ const CONTENT_WIDTH = 9600;
 
 export type AnnualPlanPeriod = {
   label: string;
+  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
@@ -41,6 +42,7 @@ export type AnnualWorkPlan = {
   supportSummary: string[];
   estimatedSessions?: number;
   overview: string;
+  principles: string[];
   goals: AnnualPlanGoal[];
   parentRecommendations: string[];
 };
@@ -51,6 +53,14 @@ function clean(text: string): string {
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 1200);
+}
+
+function cleanSupportSummaryLine(text: string): string {
+  return clean(text)
+    .replace(/^(?:התאמות ותמיכות|תמיכות והתאמות)\s*[:：]\s*/u, "")
+    .replace(/תמיכה\s+/gu, "")
+    .replace(/:\s*[:：]+/gu, ":")
+    .trim();
 }
 
 function paragraph(text: string, options: { bold?: boolean; size?: number; color?: string } = {}) {
@@ -88,7 +98,12 @@ function goalTable(goal: AnnualPlanGoal) {
     }),
     ...goal.periods.map((period) => new TableRow({
       children: [
-        cell(period.label, true),
+        cell(
+          period.sessionEstimate === undefined
+            ? period.label
+            : `${period.label}\n${period.sessionEstimate > 0 ? `כ־${period.sessionEstimate} מפגשים משוערים` : "ללא מפגשים משוערים"}`,
+          true,
+        ),
         cell([
           `יעד מדורג: ${period.objective}`,
           `אסטרטגיות: ${period.strategies.join(" · ")}`,
@@ -126,7 +141,12 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
   const backgroundRows = [
     new TableRow({ children: [cell("מקצוע", true), cell(plan.profession)] }),
     new TableRow({ children: [cell("שכבת גיל", true), cell(plan.ageBand)] }),
-    new TableRow({ children: [cell("תמיכות והתאמות", true), cell(plan.supportSummary.join(" · ") || "לא נמסרו תמיכות נוספות")] }),
+    new TableRow({
+      children: [
+        cell("תמיכות, התאמות וחוזקות", true),
+        cell(plan.supportSummary.map(cleanSupportSummaryLine).filter(Boolean).join("\n") || "לא נמסרו תמיכות נוספות"),
+      ],
+    }),
     ...(plan.estimatedSessions
       ? [new TableRow({ children: [cell("היקף מפגשים משוער", true), cell(`${plan.estimatedSessions} מפגשים בשנה`)] })]
       : []),
@@ -144,8 +164,10 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
       insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
     },
   }));
-  children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
+  children.push(paragraph("תמצית התוכנית", { bold: true, size: 25, color: "17345C" }));
   children.push(paragraph(plan.overview));
+  children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
+  plan.principles.forEach((principle, index) => children.push(paragraph(`${index + 1}. ${principle}`)));
 
   plan.goals.forEach((goal, index) => {
     children.push(paragraph(`מטרה ${index + 1}: ${goal.description}`, { bold: true, size: 25, color: "17345C" }));

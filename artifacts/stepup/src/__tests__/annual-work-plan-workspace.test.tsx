@@ -20,13 +20,18 @@ const generatedPlan = {
   ageBand: "גיל הרך (5)",
   supportSummary: ["התאמות ותמיכות: רמזים חזותיים"],
   overview: "התקדמות הדרגתית בשלוש תקופות שנתיות.",
+  principles: [
+    "נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.",
+    "נחבר את אוצר המילים לתחומי העניין ולשגרה.",
+    "נפחית רמזים בהדרגה ונעודד שימוש עצמאי.",
+  ],
   goals: [{
     id: "goal-synthetic-1",
     description: "הרחבת אוצר מילים",
     periods: [
-      { label: "תחילת שנה", objective: "תרגול בחירה", strategies: ["הדגמה"], mediation: ["רמז"], activities: ["מיון"], successIndicators: ["בחירה נכונה"] },
-      { label: "אמצע שנה", objective: "תרגול תיאור", strategies: ["תרגול"], mediation: ["שאלות מנחות"], activities: ["תיאור תמונה"], successIndicators: ["שימוש בשתי מילים"] },
-      { label: "סוף שנה", objective: "הכללה לשיחה", strategies: ["שיחה קצרה"], mediation: ["המתנה"], activities: ["משחק תפקידים"], successIndicators: ["השתתפות בשיחה"] },
+      { label: "תחילת שנה", sessionEstimate: 12, objective: "תרגול בחירה", strategies: ["הדגמה"], mediation: ["רמז"], activities: ["מיון"], successIndicators: ["בחירה נכונה"] },
+      { label: "אמצע שנה", sessionEstimate: 12, objective: "תרגול תיאור", strategies: ["תרגול"], mediation: ["שאלות מנחות"], activities: ["תיאור תמונה"], successIndicators: ["שימוש בשתי מילים"] },
+      { label: "סוף שנה", sessionEstimate: 12, objective: "הכללה לשיחה", strategies: ["שיחה קצרה"], mediation: ["המתנה"], activities: ["משחק תפקידים"], successIndicators: ["השתתפות בשיחה"] },
     ],
   }],
   parentRecommendations: ["משחק מיון קצר בבית.", "המתינו לתגובה לפני עזרה."],
@@ -58,6 +63,8 @@ describe("annual work plan inline workspace", () => {
       childId: "synthetic-child-id",
     });
     expect(screen.getByText("רעיונות פשוטים לבית")).toBeTruthy();
+    expect(screen.getByText("נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.")).toBeTruthy();
+    expect(screen.getAllByText("כ־12 מפגשים משוערים")).toHaveLength(3);
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
     expect(screen.getByTestId("annual-work-plan-workspace").querySelector("[role=dialog]")).toBeNull();
     await waitFor(() => expect(screen.queryByText("יוצרים תוכנית...")).toBeNull());
