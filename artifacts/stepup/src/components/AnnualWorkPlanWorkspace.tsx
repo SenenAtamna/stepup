@@ -47,7 +47,7 @@ function downloadDocx(base64: string, fileName: string) {
   anchor.href = url;
   anchor.download = fileName;
   anchor.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function AnnualWorkPlanWorkspace({

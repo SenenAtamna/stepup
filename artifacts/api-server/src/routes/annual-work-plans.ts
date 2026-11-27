@@ -81,14 +81,15 @@ function ageBand(age: number): string {
 }
 
 function profileSupports(child: Record<string, any>, childName: string, identifiers: string[]) {
-  const fields: Array<[string, string]> = [
+  const fields: Array<[string, unknown]> = [
     ["התאמות ותמיכות", child.adaptations],
-    ["תמיכה חושית", child.sensory_status],
-    ["תמיכה במוטוריקה גסה", child.motor_gross_status],
-    ["תמיכה במוטוריקה עדינה", child.motor_fine_status],
-    ["תמיכה חברתית", child.social_status],
-    ["תמיכה קוגניטיבית", child.cognitive_status],
-    ["תמיכה בתפקודי יום־יום", child.adl_status],
+    ["תמיכה חושית", [child.sensory_status, child.sensory_notes].filter(Boolean).join(": ")],
+    ["תמיכה במוטוריקה גסה", [child.motor_gross_status, child.motor_gross_notes].filter(Boolean).join(": ")],
+    ["תמיכה במוטוריקה עדינה", [child.motor_fine_status, child.motor_fine_notes].filter(Boolean).join(": ")],
+    ["תמיכה חברתית", [child.social_status, child.social_notes].filter(Boolean).join(": ")],
+    ["תמיכה קוגניטיבית", [child.cognitive_status, child.cognitive_notes].filter(Boolean).join(": ")],
+    ["תמיכה בתפקודי יום־יום", [child.adl_status, child.adl_notes].filter(Boolean).join(": ")],
+    ["חוזקות", child.strengths],
   ];
   return fields
     .map(([label, value]) => {
@@ -104,7 +105,7 @@ function buildPrompts(input: {
   ageBand: string;
   supportSummary: string[];
   estimatedSessions?: number;
-  goals: Array<{ id: string; description: string; category?: string }>;
+  goals: Array<{ description: string; category?: string }>;
 }) {
   const system = `את/ה מסייע/ת מקצועי/ת לתכנון עבודה שנתית בתחום הטיפול והחינוך בישראל.
 החזר/י JSON בלבד ובעברית. תכנן/י הצעה מעשית ולא אבחנה או הבטחה טיפולית.
@@ -144,11 +145,19 @@ function boundedStringList(value: unknown, childName: string, identifiers: strin
     .slice(0, max);
 }
 
+function isTemplateAgeCompatible(templateId: string, age: number): boolean {
+  const template = VISUAL_WORKSHEET_CATALOG[templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
+  const match = template?.ageRange.match(/(\d+)\s*[–-]\s*(\d+)/);
+  if (!match) return false;
+  return age >= Number(match[1]) && age <= Number(match[2]);
+}
+
 function normalizeGeneratedPlan(
   raw: any,
   input: {
     profession: string;
     ageBand: string;
+    age: number;
     supportSummary: string[];
     estimatedSessions?: number;
     goals: Array<{ id: string; description: string; category?: string }>;
@@ -185,7 +194,7 @@ function normalizeGeneratedPlan(
       !period.activities.length || !period.successIndicators.length
     )) return null;
     const matchingTemplateId = getWorksheetGoalTemplateIds(input.professionKey, approved)[0];
-    const matchingTemplateTitle = matchingTemplateId
+    const matchingTemplateTitle = matchingTemplateId && isTemplateAgeCompatible(matchingTemplateId, input.age)
       ? VISUAL_WORKSHEET_CATALOG[matchingTemplateId as keyof typeof VISUAL_WORKSHEET_CATALOG]?.title
       : undefined;
     goals.push({
@@ -323,11 +332,17 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const identifiers = collectKnownIdentifiers(child);
     const childName = typeof child.name === "string" ? child.name : "";
     const supports = profileSupports(child, childName, identifiers);
-    const approved = approvedGoals.slice(0, 12).map((goal) => ({
-      id: goal.id,
+    const approved = approvedGoals.map((goal, index) => ({
+      id: `goal-${index + 1}`,
       description: sanitizeAnnualPlanText(goal.description, childName, identifiers, 500),
       ...(goal.category ? { category: sanitizeAnnualPlanText(goal.category, childName, identifiers, 120) } : {}),
-    }));
+    })).filter((goal) => goal.description);
+    if (!approved.length) {
+      await releaseReservation(req, user.id, childId, reservation);
+      reservation = null;
+      res.status(422).json({ error: "לא נמצאה בתיק מטרה שניתן להשתמש בה לאחר הסרת פרטים מזהים." });
+      return;
+    }
     const professionalLabel = normalizeProfession(therapist.profession);
     const band = ageBand(age);
     const prompts = buildPrompts({
@@ -335,12 +350,15 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       ageBand: band,
       supportSummary: supports,
       ...(parsed.data.estimatedSessions ? { estimatedSessions: parsed.data.estimatedSessions } : {}),
-      goals: approved,
+      goals: approved.map(({ description, category }) => ({
+        description,
+        ...(category ? { category } : {}),
+      })),
     });
     const rawPlan = await callOpenAIWithRetry(
       prompts.system,
       prompts.user,
-      { model: getOpenAIFastModel(), temperature: 0.3, maxTokens: 8192 },
+      { model: getOpenAIFastModel(), temperature: 0.3, maxTokens: 14000 },
       "annual_work_plan",
       { patientName: childName, extraValues: identifiers },
       {
@@ -355,6 +373,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const annualPlan = normalizeGeneratedPlan(rawPlan, {
       profession: professionalLabel,
       ageBand: band,
+      age,
       supportSummary: supports,
       ...(parsed.data.estimatedSessions ? { estimatedSessions: parsed.data.estimatedSessions } : {}),
       goals: approved,

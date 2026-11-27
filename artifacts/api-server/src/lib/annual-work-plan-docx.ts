@@ -76,7 +76,7 @@ function paragraph(text: string, options: { bold?: boolean; size?: number; color
 function cell(text: string, bold = false) {
   return new TableCell({
     margins: { top: 100, bottom: 100, left: 120, right: 120 },
-    children: [paragraph(text, { bold, size: 19 })],
+    children: text.split("\n").map((line) => paragraph(line, { bold, size: 19 })),
   });
 }
 

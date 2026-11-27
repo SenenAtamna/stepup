@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
 import { GenerateAnnualWorkPlanBody } from "@workspace/api-zod";
+import {
+  getWorksheetGoalTemplateIds,
+  getWorksheetProfessionModule,
+  resolveWorksheetProfession,
+} from "@workspace/stepup-catalog/worksheet-professions";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../src/lib/annual-work-plan-docx";
 import { sanitizeAnnualPlanText } from "../src/routes/annual-work-plans";
 
@@ -69,14 +74,39 @@ describe("annual work plan generation contract and document", () => {
     expect(cleaned).not.toContain("4a448e27-5e77-4dd3-a94a-1b2f28f0b111");
   });
 
+  it("keeps all seven profession goal-to-template mappings inside their own modules", () => {
+    const professions = [
+      "occupational_therapy",
+      "speech_language_pathology",
+      "physical_therapy",
+      "emotional_therapy",
+      "behavior_analysis",
+      "special_education",
+      "kindergarten_teacher",
+    ] as const;
+    for (const profession of professions) {
+      expect(resolveWorksheetProfession(profession)).toBe(profession);
+      const module = getWorksheetProfessionModule(profession);
+      expect(module).not.toBeNull();
+      const mapping = module!.goalMappings[0];
+      const templates = getWorksheetGoalTemplateIds(profession, {
+        category: mapping.categories[0] || "",
+        description: mapping.phrases[0] || "",
+      });
+      expect(templates.length).toBeGreaterThan(0);
+      expect(templates.every((templateId) => module!.templateIds.includes(templateId))).toBe(true);
+    }
+  });
+
   it("creates a DOCX with A4 dimensions and full RTL paragraph, run, section, and table properties", async () => {
     const docx = await createAnnualWorkPlanDocx(samplePlan);
     const zip = await JSZip.loadAsync(docx);
     const xml = await zip.file("word/document.xml")!.async("string");
     expect(xml).toContain('w:w="11905"');
     expect(xml).toContain('w:h="16837"');
-    expect(xml).toContain("<w:bidi");
-    expect(xml).toContain("<w:rtl");
+    expect(xml).toMatch(/<w:sectPr>[\s\S]*?<w:bidi w:val="1"\/>[\s\S]*?<\/w:sectPr>/);
+    expect(xml).toContain("<w:pPr><w:bidi/>");
+    expect(xml).toContain("<w:rtl/>");
     expect(xml).toContain('w:val="he-IL"');
     expect(xml).toContain("<w:bidiVisual");
     expect(xml).toContain("תוכנית עבודה שנתית");
