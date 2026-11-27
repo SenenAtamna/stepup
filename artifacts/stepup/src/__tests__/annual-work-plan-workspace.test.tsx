@@ -25,17 +25,66 @@ const generatedPlan = {
     "נחבר את אוצר המילים לתחומי העניין ולשגרה.",
     "נפחית רמזים בהדרגה ונעודד שימוש עצמאי.",
   ],
+  sessionBreakdown: ["תחילת שנה", "אמצע שנה", "סוף שנה"].map((label) => ({
+    label,
+    goalAllocations: [{ goalId: "goal-synthetic-1", description: "הרחבת אוצר מילים" }],
+    blocks: ["פתיחה וביסוס", "תרגול והפחתת תיווך", "הכללה והערכה"].map((blockLabel) => ({
+      label: blockLabel,
+      guidance: "נשלב תרגול קצר ומדורג בתוך פעילות מוכרת ובחירה פעילה.",
+      allocationMode: "מיקוד במטרה",
+      goalAllocations: [{ goalId: "goal-synthetic-1", description: "הרחבת אוצר מילים" }],
+    })),
+  })),
   goals: [{
     id: "goal-synthetic-1",
     description: "הרחבת אוצר מילים",
     periods: [
-      { label: "תחילת שנה", sessionEstimate: 12, objective: "תרגול בחירה", strategies: ["הדגמה"], mediation: ["רמז"], activities: ["מיון"], successIndicators: ["בחירה נכונה"] },
-      { label: "אמצע שנה", sessionEstimate: 12, objective: "תרגול תיאור", strategies: ["תרגול"], mediation: ["שאלות מנחות"], activities: ["תיאור תמונה"], successIndicators: ["שימוש בשתי מילים"] },
-      { label: "סוף שנה", sessionEstimate: 12, objective: "הכללה לשיחה", strategies: ["שיחה קצרה"], mediation: ["המתנה"], activities: ["משחק תפקידים"], successIndicators: ["השתתפות בשיחה"] },
+      { label: "תחילת שנה", objective: "תרגול בחירה", strategies: ["הדגמה"], mediation: ["רמז"], activities: ["מיון"], successIndicators: ["בחירה נכונה"] },
+      { label: "אמצע שנה", objective: "תרגול תיאור", strategies: ["תרגול"], mediation: ["שאלות מנחות"], activities: ["תיאור תמונה"], successIndicators: ["שימוש בשתי מילים"] },
+      { label: "סוף שנה", objective: "הכללה לשיחה", strategies: ["שיחה קצרה"], mediation: ["המתנה"], activities: ["משחק תפקידים"], successIndicators: ["השתתפות בשיחה"] },
     ],
   }],
   parentRecommendations: ["משחק מיון קצר בבית.", "המתינו לתגובה לפני עזרה."],
 };
+
+function planWithTwentySessions() {
+  const counts = [7, 7, 6];
+  const starts = [1, 8, 15];
+  return {
+    ...generatedPlan,
+    estimatedSessions: 20,
+    sessionBreakdown: generatedPlan.sessionBreakdown.map((period, periodIndex) => {
+      const blockCounts = periodIndex < 2 ? [3, 2, 2] : [2, 2, 2];
+      let next = starts[periodIndex];
+      const blocks = period.blocks.map((block, blockIndex) => {
+        const blockStart = next;
+        const blockEnd = blockStart + blockCounts[blockIndex] - 1;
+        next = blockEnd + 1;
+        return {
+          ...block,
+          sessionStart: blockStart,
+          sessionEnd: blockEnd,
+          sessionEstimate: blockCounts[blockIndex],
+          goalAllocations: block.goalAllocations.map((allocation) => ({
+            ...allocation,
+            sessionCount: blockCounts[blockIndex],
+          })),
+        };
+      });
+      return {
+        ...period,
+        sessionEstimate: counts[periodIndex],
+        sessionStart: starts[periodIndex],
+        sessionEnd: starts[periodIndex] + counts[periodIndex] - 1,
+        goalAllocations: period.goalAllocations.map((allocation) => ({
+          ...allocation,
+          sessionCount: counts[periodIndex],
+        })),
+        blocks,
+      };
+    }),
+  };
+}
 
 describe("annual work plan inline workspace", () => {
   it("generates without an estimated session count and presents the plan inline", async () => {
@@ -64,10 +113,45 @@ describe("annual work plan inline workspace", () => {
     });
     expect(screen.getByText("רעיונות פשוטים לבית")).toBeTruthy();
     expect(screen.getByText("נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.")).toBeTruthy();
-    expect(screen.getAllByText("כ־12 מפגשים משוערים")).toHaveLength(3);
+    expect(screen.getByTestId("annual-plan-session-breakdown")).toBeTruthy();
+    expect(screen.getAllByText("שלבים יחסיים")).toHaveLength(3);
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
     expect(screen.getByTestId("annual-work-plan-workspace").querySelector("[role=dialog]")).toBeNull();
     await waitFor(() => expect(screen.queryByText("יוצרים תוכנית...")).toBeNull());
+  });
+
+  it("shows exact continuous ranges and per-goal allocation when a yearly estimate is entered", async () => {
+    api.invokeApi.mockResolvedValue({
+      data: {
+        annualPlan: planWithTwentySessions(),
+        docxBase64: "c3ludGhldGlj",
+        fileName: "StepUp-annual-work-plan.docx",
+        quota: { used: 1, remaining: 4 },
+      },
+      error: null,
+    });
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("input-annual-plan-estimated-sessions"), {
+      target: { value: "20" },
+    });
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await screen.findByTestId("annual-plan-result");
+
+    expect(api.invokeApi).toHaveBeenCalledWith("annual-work-plans/generate", {
+      childId: "synthetic-child-id",
+      estimatedSessions: 20,
+    });
+    expect(screen.getByText("מפגשים 1–7")).toBeTruthy();
+    expect(screen.getByText("מפגשים 8–14")).toBeTruthy();
+    expect(screen.getByText("מפגשים 15–20")).toBeTruthy();
+    expect(screen.getByText("מפגשים 1–3")).toBeTruthy();
+    expect(screen.getByText("חלוקה רציפה של 20 מפגשים, עם איזון בין המטרות.")).toBeTruthy();
   });
 
   it("shows server errors without opening a popup", async () => {

@@ -7,6 +7,7 @@ import {
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../src/lib/annual-work-plan-docx";
+import { createAnnualSessionLayout, distributeEstimatedSessions } from "../src/lib/annual-work-plan-session-breakdown";
 import { sanitizeAnnualPlanText } from "../src/routes/annual-work-plans";
 
 const samplePlan: AnnualWorkPlan = {
@@ -27,7 +28,6 @@ const samplePlan: AnnualWorkPlan = {
     periods: [
       {
         label: "תחילת שנה",
-        sessionEstimate: 12,
         objective: "הילד/ה יתרגל/תתרגל רצף של שתי פעולות.",
         strategies: ["הדגמה קצרה"],
         mediation: ["רמז חזותי"],
@@ -36,7 +36,6 @@ const samplePlan: AnnualWorkPlan = {
       },
       {
         label: "אמצע שנה",
-        sessionEstimate: 12,
         objective: "הילד/ה יתרגל/תתרגל רצף של שלוש פעולות.",
         strategies: ["תרגול מדורג"],
         mediation: ["הפחתה הדרגתית של רמזים"],
@@ -45,7 +44,6 @@ const samplePlan: AnnualWorkPlan = {
       },
       {
         label: "סוף שנה",
-        sessionEstimate: 11,
         objective: "הילד/ה יתנסה/תתנסה ברצף חדש.",
         strategies: ["הכללה למשימה נוספת"],
         mediation: ["זמן תגובה"],
@@ -54,6 +52,23 @@ const samplePlan: AnnualWorkPlan = {
       },
     ],
   }],
+  sessionBreakdown: createAnnualSessionLayout(35, 1).map((period) => ({
+    ...period,
+    goalAllocations: period.goalAllocations.map((allocation) => ({
+      goalId: "synthetic-goal-1",
+      description: "שיפור תכנון מוטורי עדין",
+      ...(allocation.sessionCount !== undefined ? { sessionCount: allocation.sessionCount } : {}),
+    })),
+    blocks: period.blocks.map((block) => ({
+      ...block,
+      guidance: `הנחיה מעשית מותאמת לשלב ${block.label} ולמטרה המאושרת.`,
+      goalAllocations: block.goalAllocations.map((allocation) => ({
+        goalId: "synthetic-goal-1",
+        description: "שיפור תכנון מוטורי עדין",
+        ...(allocation.sessionCount !== undefined ? { sessionCount: allocation.sessionCount } : {}),
+      })),
+    })),
+  })),
   parentRecommendations: [
     "אפשר לשלב משחק קצר של מיון חפצים בבית.",
     "כדאי לתת זמן לתכנון ולבחירה לפני שמציעים עזרה.",
@@ -107,11 +122,68 @@ describe("annual work plan generation contract and document", () => {
   });
 
   it("distributes annual session estimates across the three periods without losing sessions", async () => {
-    const { distributeEstimatedSessions } = await import("../src/routes/annual-work-plans");
     expect(distributeEstimatedSessions(36)).toEqual([12, 12, 12]);
     expect(distributeEstimatedSessions(35)).toEqual([12, 12, 11]);
     expect(distributeEstimatedSessions(1)).toEqual([1, 0, 0]);
     expect(distributeEstimatedSessions(1).reduce((sum, count) => sum + count, 0)).toBe(1);
+  });
+
+  it("numbers periods and sub-blocks continuously with fair remainder handling", () => {
+    const cases = [
+      { total: 36, ranges: [[1, 12], [13, 24], [25, 36]] },
+      { total: 35, ranges: [[1, 12], [13, 24], [25, 35]] },
+      { total: 20, ranges: [[1, 7], [8, 14], [15, 20]] },
+    ];
+    for (const testCase of cases) {
+      const layout = createAnnualSessionLayout(testCase.total, 1);
+      expect(layout.map((period) => [period.sessionStart, period.sessionEnd])).toEqual(testCase.ranges);
+      expect(layout.reduce((sum, period) => sum + (period.sessionEstimate ?? 0), 0)).toBe(testCase.total);
+      for (const period of layout) {
+        let next = period.sessionStart;
+        for (const block of period.blocks) {
+          expect(block.sessionStart).toBe(next);
+          expect(block.sessionEnd! - block.sessionStart! + 1).toBe(block.sessionEstimate);
+          next = block.sessionEnd! + 1;
+        }
+        expect(next).toBe(period.sessionEnd! + 1);
+        expect(period.blocks.length).toBeGreaterThanOrEqual(2);
+        expect(period.blocks.length).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it("balances each block and each period across multiple goals", () => {
+    const layout = createAnnualSessionLayout(20, 2);
+    const goalTotals = [0, 0];
+    for (const period of layout) {
+      expect(period.goalAllocations.reduce((sum, allocation) => sum + allocation.sessionCount!, 0))
+        .toBe(period.sessionEstimate);
+      for (const allocation of period.goalAllocations) {
+        goalTotals[allocation.goalIndex] += allocation.sessionCount!;
+      }
+      for (const block of period.blocks) {
+        expect(block.goalAllocations.reduce((sum, allocation) => sum + allocation.sessionCount!, 0))
+          .toBe(block.sessionEstimate);
+      }
+    }
+    expect(goalTotals).toEqual([10, 10]);
+  });
+
+  it("uses three relative stages without inventing counts when no estimate is entered", () => {
+    const layout = createAnnualSessionLayout(undefined, 2);
+    expect(layout).toHaveLength(3);
+    for (const period of layout) {
+      expect(period.blocks).toHaveLength(3);
+      expect(period.sessionStart).toBeUndefined();
+      expect(period.sessionEnd).toBeUndefined();
+      expect(period.sessionEstimate).toBeUndefined();
+      expect(period.blocks.every((block) =>
+        block.sessionStart === undefined &&
+        block.sessionEnd === undefined &&
+        block.sessionEstimate === undefined &&
+        block.goalAllocations.every((allocation) => allocation.sessionCount === undefined),
+      )).toBe(true);
+    }
   });
 
   it("creates a DOCX with A4 dimensions and full RTL paragraph, run, section, and table properties", async () => {
@@ -128,9 +200,40 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).toContain("תוכנית עבודה שנתית");
     expect(xml).toContain("המלצות מעשיות להורים לבית");
     expect(xml).toContain("עקרונות התוכנית");
-    expect(xml).toContain("כ־12 מפגשים משוערים");
+    expect(xml).toContain("חלוקת מפגשים ובלוקים");
+    expect(xml).toContain("מפגשים 1–12");
+    expect(xml).toContain("חלוקה בין מטרות");
+    expect(xml).toContain("הנחיה מעשית מותאמת לשלב");
     expect(xml).not.toContain("התאמות ותמיכות:");
     expect(xml).not.toContain("תמיכה חושית: תמיכה חזותית:");
     expect(xml).not.toContain("דנה כהן");
+  });
+
+  it("keeps the DOCX session plan unnumbered when no annual estimate was provided", async () => {
+    const sessionBreakdown = createAnnualSessionLayout(undefined, 1).map((period) => ({
+      ...period,
+      goalAllocations: period.goalAllocations.map(() => ({
+        goalId: "synthetic-goal-1",
+        description: "שיפור תכנון מוטורי עדין",
+      })),
+      blocks: period.blocks.map((block) => ({
+        ...block,
+        guidance: `הנחיה יחסית לשלב ${block.label}, ללא יעד מספרי.`,
+        goalAllocations: block.goalAllocations.map(() => ({
+          goalId: "synthetic-goal-1",
+          description: "שיפור תכנון מוטורי עדין",
+        })),
+      })),
+    }));
+    const docx = await createAnnualWorkPlanDocx({
+      ...samplePlan,
+      estimatedSessions: undefined,
+      sessionBreakdown,
+    });
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).toContain("היקף מפגשים לא הוזן");
+    expect(xml).not.toMatch(/מפגשים \d/u);
+    expect(xml).not.toContain("מפגש 1");
   });
 });

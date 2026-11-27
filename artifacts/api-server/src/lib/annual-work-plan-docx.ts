@@ -20,12 +20,36 @@ const CONTENT_WIDTH = 9600;
 
 export type AnnualPlanPeriod = {
   label: string;
-  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
   activities: string[];
   successIndicators: string[];
+};
+
+export type AnnualPlanSessionGoalAllocation = {
+  goalId: string;
+  description: string;
+  sessionCount?: number;
+};
+
+export type AnnualPlanSessionBlock = {
+  label: string;
+  sessionStart?: number;
+  sessionEnd?: number;
+  sessionEstimate?: number;
+  guidance: string;
+  allocationMode: string;
+  goalAllocations: AnnualPlanSessionGoalAllocation[];
+};
+
+export type AnnualPlanSessionPeriod = {
+  label: string;
+  sessionStart?: number;
+  sessionEnd?: number;
+  sessionEstimate?: number;
+  goalAllocations: AnnualPlanSessionGoalAllocation[];
+  blocks: AnnualPlanSessionBlock[];
 };
 
 export type AnnualPlanGoal = {
@@ -41,6 +65,7 @@ export type AnnualWorkPlan = {
   ageBand: string;
   supportSummary: string[];
   estimatedSessions?: number;
+  sessionBreakdown: AnnualPlanSessionPeriod[];
   overview: string;
   principles: string[];
   goals: AnnualPlanGoal[];
@@ -98,12 +123,7 @@ function goalTable(goal: AnnualPlanGoal) {
     }),
     ...goal.periods.map((period) => new TableRow({
       children: [
-        cell(
-          period.sessionEstimate === undefined
-            ? period.label
-            : `${period.label}\n${period.sessionEstimate > 0 ? `כ־${period.sessionEstimate} מפגשים משוערים` : "ללא מפגשים משוערים"}`,
-          true,
-        ),
+        cell(period.label, true),
         cell([
           `יעד מדורג: ${period.objective}`,
           `אסטרטגיות: ${period.strategies.join(" · ")}`,
@@ -119,6 +139,51 @@ function goalTable(goal: AnnualPlanGoal) {
   return new Table({
     width: { size: CONTENT_WIDTH, type: WidthType.DXA },
     columnWidths: [1450, 4150, 4000],
+    rows,
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+    },
+  });
+}
+
+function sessionRange(start?: number, end?: number, estimate?: number): string {
+  if (start !== undefined && end !== undefined) {
+    return start === end ? `מפגש ${start}` : `מפגשים ${start}–${end}`;
+  }
+  if (estimate === 0) return "0 מפגשים משוערים";
+  return "ללא מספור";
+}
+
+function goalAllocationLines(allocations: AnnualPlanSessionGoalAllocation[]): string {
+  return allocations.map((allocation) =>
+    allocation.sessionCount === undefined
+      ? allocation.description
+      : `${allocation.description}: ${allocation.sessionCount} מפגשים`,
+  ).join("\n");
+}
+
+function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
+  const rows = [
+    new TableRow({
+      tableHeader: true,
+      children: [cell("בלוק ותחום מפגשים", true), cell("חלוקה בין מטרות", true), cell("הנחיה מעשית", true)],
+    }),
+    ...period.blocks.map((block) => new TableRow({
+      children: [
+        cell(`${block.label}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, true),
+        cell(`${block.allocationMode}\n${goalAllocationLines(block.goalAllocations)}`),
+        cell(block.guidance),
+      ],
+    })),
+  ];
+  return new Table({
+    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+    columnWidths: [2200, 3400, 4000],
     rows,
     borders: {
       top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
@@ -168,6 +233,18 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
   children.push(paragraph(plan.overview));
   children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
   plan.principles.forEach((principle, index) => children.push(paragraph(`${index + 1}. ${principle}`)));
+
+  children.push(paragraph("חלוקת מפגשים ובלוקים", { bold: true, size: 25, color: "17345C" }));
+  plan.sessionBreakdown.forEach((period) => {
+    const estimateSummary = period.sessionEstimate === undefined
+      ? "היקף מפגשים לא הוזן — החלוקה מתארת שלבים יחסיים."
+      : period.sessionStart !== undefined && period.sessionEnd !== undefined
+        ? `${sessionRange(period.sessionStart, period.sessionEnd, period.sessionEstimate)} (${period.sessionEstimate} מפגשים משוערים)`
+        : "לא הוקצו מפגשים משוערים לתקופה זו.";
+    children.push(paragraph(`${period.label}: ${estimateSummary}`, { bold: true, size: 21, color: "17345C" }));
+    children.push(paragraph(`חלוקה לתקופה: ${goalAllocationLines(period.goalAllocations)}`, { size: 19, color: "475569" }));
+    children.push(sessionBreakdownTable(period));
+  });
 
   plan.goals.forEach((goal, index) => {
     children.push(paragraph(`מטרה ${index + 1}: ${goal.description}`, { bold: true, size: 25, color: "17345C" }));

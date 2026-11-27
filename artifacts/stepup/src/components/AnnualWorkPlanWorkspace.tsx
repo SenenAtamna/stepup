@@ -7,12 +7,36 @@ import { invokeApi } from "@/lib/apiClient";
 
 type AnnualPlanPeriod = {
   label: string;
-  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
   activities: string[];
   successIndicators: string[];
+};
+
+type AnnualPlanSessionGoalAllocation = {
+  goalId: string;
+  description: string;
+  sessionCount?: number;
+};
+
+type AnnualPlanSessionBlock = {
+  label: string;
+  sessionStart?: number;
+  sessionEnd?: number;
+  sessionEstimate?: number;
+  guidance: string;
+  allocationMode: string;
+  goalAllocations: AnnualPlanSessionGoalAllocation[];
+};
+
+type AnnualPlanSessionPeriod = {
+  label: string;
+  sessionStart?: number;
+  sessionEnd?: number;
+  sessionEstimate?: number;
+  goalAllocations: AnnualPlanSessionGoalAllocation[];
+  blocks: AnnualPlanSessionBlock[];
 };
 
 type AnnualPlanGoal = {
@@ -28,6 +52,7 @@ type AnnualWorkPlanResult = {
   ageBand: string;
   supportSummary: string[];
   estimatedSessions?: number;
+  sessionBreakdown: AnnualPlanSessionPeriod[];
   overview: string;
   principles: string[];
   goals: AnnualPlanGoal[];
@@ -198,6 +223,59 @@ export function AnnualWorkPlanWorkspace({
               </ul>
             </section>
 
+            <section className="space-y-3" data-testid="annual-plan-session-breakdown">
+              <h3 className="font-semibold text-slate-900">חלוקת מפגשים ובלוקים</h3>
+              <p className="text-xs leading-5 text-slate-500">
+                {plan.estimatedSessions
+                  ? `חלוקה רציפה של ${plan.estimatedSessions} מפגשים, עם איזון בין המטרות.`
+                  : "לא הוזן היקף מפגשים; השלבים מוצגים ללא מספור או כמות."}
+              </p>
+              {plan.sessionBreakdown.map((period) => (
+                <article key={period.label} className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+                  <div>
+                    <h4 className="font-semibold text-slate-900">
+                      {period.label}
+                      {period.sessionStart !== undefined && period.sessionEnd !== undefined
+                        ? <span className="mr-2 text-sm font-normal text-slate-600">מפגשים {period.sessionStart}–{period.sessionEnd}</span>
+                        : period.sessionEstimate === 0
+                          ? <span className="mr-2 text-sm font-normal text-slate-600">0 מפגשים משוערים</span>
+                          : <span className="mr-2 text-sm font-normal text-slate-600">שלבים יחסיים</span>}
+                    </h4>
+                    <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                      {period.goalAllocations.map((allocation) => (
+                        <li key={allocation.goalId}>
+                          {allocation.description}
+                          {allocation.sessionCount !== undefined ? ` — ${allocation.sessionCount} מפגשים` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="grid gap-2 md:grid-cols-2 lg:grid-cols-3">
+                    {period.blocks.map((block, blockIndex) => (
+                      <div key={`${block.label}-${blockIndex}`} className="rounded-lg bg-slate-50 p-3">
+                        <h5 className="font-semibold text-slate-800">{block.label}</h5>
+                        {block.sessionStart !== undefined && block.sessionEnd !== undefined && (
+                          <p className="mt-1 text-xs text-slate-500">
+                            מפגשים {block.sessionStart}–{block.sessionEnd}
+                          </p>
+                        )}
+                        <p className="mt-2 text-sm leading-5 text-slate-700">{block.guidance}</p>
+                        <p className="mt-2 text-xs font-medium text-blue-800">{block.allocationMode}</p>
+                        <ul className="mt-1 space-y-1 text-xs leading-5 text-slate-600">
+                          {block.goalAllocations.map((allocation) => (
+                            <li key={allocation.goalId}>
+                              {allocation.description}
+                              {allocation.sessionCount !== undefined ? `: ${allocation.sessionCount} מפגשים` : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ))}
+            </section>
+
             <section className="space-y-3">
               <h3 className="font-semibold text-slate-900">עבודה מדורגת לפי מטרות</h3>
               {plan.goals.map((goal, goalIndex) => (
@@ -212,14 +290,7 @@ export function AnnualWorkPlanWorkspace({
                   <div className="grid gap-2 lg:grid-cols-3">
                     {goal.periods.map((period) => (
                       <div key={period.label} className="rounded-lg bg-slate-50 p-3">
-                        <h5 className="font-semibold text-slate-800">
-                          {period.label}
-                          {period.sessionEstimate !== undefined && (
-                            <span className="block text-xs font-normal text-slate-500">
-                              {period.sessionEstimate > 0 ? `כ־${period.sessionEstimate} מפגשים משוערים` : "ללא מפגשים משוערים"}
-                            </span>
-                          )}
-                        </h5>
+                        <h5 className="font-semibold text-slate-800">{period.label}</h5>
                         <p className="mt-2 text-sm leading-5 text-slate-700">{period.objective}</p>
                         <p className="mt-2 text-xs leading-5 text-slate-600"><strong>אסטרטגיות:</strong> {period.strategies.join(" · ")}</p>
                         <p className="mt-2 text-xs leading-5 text-slate-600"><strong>תיווך:</strong> {period.mediation.join(" · ")}</p>

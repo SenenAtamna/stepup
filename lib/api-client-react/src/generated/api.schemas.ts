@@ -16,13 +16,47 @@ export interface AnnualWorkPlanGenerationInput {
 
 export interface AnnualWorkPlanPeriod {
   label: string;
-  /** @minimum 0 */
-  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
   activities: string[];
   successIndicators: string[];
+}
+
+export interface AnnualWorkPlanSessionGoalAllocation {
+  goalId: string;
+  description: string;
+  /** @minimum 0 */
+  sessionCount?: number;
+}
+
+export interface AnnualWorkPlanSessionBlock {
+  label: string;
+  /** @minimum 1 */
+  sessionStart?: number;
+  /** @minimum 1 */
+  sessionEnd?: number;
+  /** @minimum 1 */
+  sessionEstimate?: number;
+  guidance: string;
+  allocationMode: string;
+  goalAllocations: AnnualWorkPlanSessionGoalAllocation[];
+}
+
+export interface AnnualWorkPlanSessionPeriod {
+  label: string;
+  /** @minimum 1 */
+  sessionStart?: number;
+  /** @minimum 1 */
+  sessionEnd?: number;
+  /** @minimum 0 */
+  sessionEstimate?: number;
+  goalAllocations: AnnualWorkPlanSessionGoalAllocation[];
+  /**
+     * @minItems 1
+     * @maxItems 3
+     */
+  blocks: AnnualWorkPlanSessionBlock[];
 }
 
 export interface AnnualWorkPlanGoal {
@@ -44,6 +78,11 @@ export interface AnnualWorkPlan {
      * @maxItems 4
      */
   principles: string[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  sessionBreakdown: AnnualWorkPlanSessionPeriod[];
   goals: AnnualWorkPlanGoal[];
   parentRecommendations: string[];
 }

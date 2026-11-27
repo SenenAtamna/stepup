@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AnnualWorkPlanGoal } from './annualWorkPlanGoal';
+import type { AnnualWorkPlanSessionPeriod } from './annualWorkPlanSessionPeriod';
 
 export interface AnnualWorkPlan {
   profession: string;
@@ -18,6 +19,11 @@ export interface AnnualWorkPlan {
      * @maxItems 4
      */
   principles: string[];
+  /**
+     * @minItems 3
+     * @maxItems 3
+     */
+  sessionBreakdown: AnnualWorkPlanSessionPeriod[];
   goals: AnnualWorkPlanGoal[];
   parentRecommendations: string[];
 }

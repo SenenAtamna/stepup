@@ -115,8 +115,13 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       expect(plan.parentRecommendations.length).toBeLessThanOrEqual(4);
       expect(plan.goals).toHaveLength(1);
       const periods = plan.goals[0].periods;
-      expect(periods.map((period: any) => period.sessionEstimate)).toEqual([12, 12, 12]);
       expect(periods.map((period: any) => period.label)).toEqual(["תחילת שנה", "אמצע שנה", "סוף שנה"]);
+      expect(plan.sessionBreakdown.map((period: any) => [period.sessionStart, period.sessionEnd]))
+        .toEqual([[1, 12], [13, 24], [25, 36]]);
+      expect(plan.sessionBreakdown.every((period: any) =>
+        period.blocks.length === 3 &&
+        period.goalAllocations[0].sessionCount === period.sessionEstimate,
+      )).toBe(true);
       expect(new Set(periods.map((period: any) => period.objective)).size).toBe(3);
       for (const period of periods) {
         expect(`${period.objective} ${period.strategies.join(" ")} ${period.mediation.join(" ")} ${period.activities.join(" ")}`)
@@ -127,6 +132,11 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       expect(periods[0].mediation.join(" ")).toMatch(/הדגמה מלאה|תיווך מלא|תמיכה חזותית/u);
       expect(periods[1].mediation.join(" ")).toMatch(/רמז|תיווך חלקי|הפחתת סיוע/u);
       expect(periods[2].mediation.join(" ")).toMatch(/עצמאי|הכללה|משוב קצר/u);
+      expect(plan.sessionBreakdown.flatMap((period: any) => period.blocks).every((block: any) =>
+        block.guidance.length >= 30 &&
+        block.sessionStart !== undefined &&
+        block.sessionEnd !== undefined,
+      )).toBe(true);
 
       const serializedPlan = JSON.stringify(plan);
       expect(serializedPlan).not.toContain(synthetic.child.name);

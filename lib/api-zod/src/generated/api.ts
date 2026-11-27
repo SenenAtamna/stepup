@@ -1094,7 +1094,21 @@ export const GenerateAnnualWorkPlanBody = zod.object({
 export const generateAnnualWorkPlanResponseAnnualPlanPrinciplesMin = 3;
 export const generateAnnualWorkPlanResponseAnnualPlanPrinciplesMax = 4;
 
-export const generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionEstimateMin = 0;
+
+
+export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemSessionEstimateMin = 0;
+
+export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemGoalAllocationsItemSessionCountMin = 0;
+
+
+
+
+export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemBlocksItemGoalAllocationsItemSessionCountMin = 0;
+
+export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemBlocksMax = 3;
+
+export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownMin = 3;
+export const generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownMax = 3;
 
 
 
@@ -1106,6 +1120,30 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "estimatedSessions": zod.int().optional(),
   "overview": zod.string(),
   "principles": zod.array(zod.string()).min(generateAnnualWorkPlanResponseAnnualPlanPrinciplesMin).max(generateAnnualWorkPlanResponseAnnualPlanPrinciplesMax),
+  "sessionBreakdown": zod.array(zod.object({
+  "label": zod.string(),
+  "sessionStart": zod.int().min(1).optional(),
+  "sessionEnd": zod.int().min(1).optional(),
+  "sessionEstimate": zod.int().min(generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemSessionEstimateMin).optional(),
+  "goalAllocations": zod.array(zod.object({
+  "goalId": zod.string(),
+  "description": zod.string(),
+  "sessionCount": zod.int().min(generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemGoalAllocationsItemSessionCountMin).optional()
+})),
+  "blocks": zod.array(zod.object({
+  "label": zod.string(),
+  "sessionStart": zod.int().min(1).optional(),
+  "sessionEnd": zod.int().min(1).optional(),
+  "sessionEstimate": zod.int().min(1).optional(),
+  "guidance": zod.string(),
+  "allocationMode": zod.string(),
+  "goalAllocations": zod.array(zod.object({
+  "goalId": zod.string(),
+  "description": zod.string(),
+  "sessionCount": zod.int().min(generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemBlocksItemGoalAllocationsItemSessionCountMin).optional()
+}))
+})).min(1).max(generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownItemBlocksMax)
+})).min(generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownMin).max(generateAnnualWorkPlanResponseAnnualPlanSessionBreakdownMax),
   "goals": zod.array(zod.object({
   "id": zod.string(),
   "description": zod.string(),
@@ -1113,7 +1151,6 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "matchingTemplateTitle": zod.string().optional(),
   "periods": zod.array(zod.object({
   "label": zod.string(),
-  "sessionEstimate": zod.int().min(generateAnnualWorkPlanResponseAnnualPlanGoalsItemPeriodsItemSessionEstimateMin).optional(),
   "objective": zod.string(),
   "strategies": zod.array(zod.string()),
   "mediation": zod.array(zod.string()),

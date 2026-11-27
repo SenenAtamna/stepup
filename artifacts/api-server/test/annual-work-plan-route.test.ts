@@ -70,6 +70,32 @@ function generatedResponse() {
         },
       ],
     }],
+    sessionBlocks: [
+      {
+        periodIndex: 0,
+        blocks: [
+          { guidance: "פותחים בפירוק המשימה ובבחירת חומרי עבודה מתאימים." },
+          { guidance: "מתרגלים ברצף קצר ומשנים בהדרגה את רמת הקושי." },
+          { guidance: "מסיימים בהתנסות עצמאית ובמשוב ממוקד על התהליך." },
+        ],
+      },
+      {
+        periodIndex: 1,
+        blocks: [
+          { guidance: "מתחילים ברענון קצר של המיומנות שנלמדה קודם." },
+          { guidance: "מתקדמים למשימות מורכבות ומשלבים בחירה פעילה." },
+          { guidance: "בודקים שימוש במיומנות במשימה חדשה ומסכמים התקדמות." },
+        ],
+      },
+      {
+        periodIndex: 2,
+        blocks: [
+          { guidance: "פותחים בתכנון עצמאי של תוצר קצר ומותאם לגיל." },
+          { guidance: "מתרגלים שילוב של גזירה במספר שלבים של יצירה." },
+          { guidance: "מסיימים בהכללה, הערכה קצרה ותכנון המשך אישי." },
+        ],
+      },
+    ],
     parentRecommendations: [
       "בזמן יצירה בבית, הציעו לגזור יחד רצועת נייר רחבה; הדגימו פתיחה וסגירה פעם אחת ושבחו כל ניסיון, בלי למהר לתקן.",
       "לפני הכנת כרטיס או קישוט, תנו לבחור צורה פשוטה ולסמן קו ברור; עודדו הפסקה קצרה אם היד מתעייפת ושלבו זאת בפעילות יצירה קצרה.",
@@ -175,7 +201,12 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.goals[0].matchingTemplateTitle).toBeTruthy();
     expect(response.body.annualPlan.parentRecommendations).toHaveLength(3);
     expect(response.body.annualPlan.principles).toHaveLength(3);
-    expect(response.body.annualPlan.goals[0].periods.map((period: any) => period.sessionEstimate)).toEqual([undefined, undefined, undefined]);
+    expect(response.body.annualPlan.sessionBreakdown).toHaveLength(3);
+    expect(response.body.annualPlan.sessionBreakdown.every((period: any) =>
+      period.sessionEstimate === undefined &&
+      period.blocks.length === 3 &&
+      period.blocks.every((block: any) => block.sessionStart === undefined && block.sessionEnd === undefined),
+    )).toBe(true);
     expect(response.body.quota.remaining).toBe(4);
     expect(response.body.docxBase64).toBeTruthy();
     expect(fixtures.tables).toEqual(["children", "profiles"]);
@@ -227,7 +258,18 @@ describe("annual work plan API", () => {
     expect(response.body.annualPlan.parentRecommendations.length).toBeGreaterThanOrEqual(3);
     expect(response.body.annualPlan.parentRecommendations.length).toBeLessThanOrEqual(4);
     expect(response.body.annualPlan.principles).toHaveLength(3);
-    expect(response.body.annualPlan.goals[0].periods.map((period: any) => period.sessionEstimate)).toEqual([12, 12, 12]);
+    expect(response.body.annualPlan.sessionBreakdown.map((period: any) => [period.sessionStart, period.sessionEnd]))
+      .toEqual([[1, 12], [13, 24], [25, 36]]);
+    expect(response.body.annualPlan.sessionBreakdown.map((period: any) =>
+      period.blocks.map((block: any) => [block.sessionStart, block.sessionEnd]),
+    )).toEqual([
+      [[1, 4], [5, 8], [9, 12]],
+      [[13, 16], [17, 20], [21, 24]],
+      [[25, 28], [29, 32], [33, 36]],
+    ]);
+    expect(response.body.annualPlan.sessionBreakdown.every((period: any) =>
+      period.goalAllocations[0].sessionCount === period.sessionEstimate,
+    )).toBe(true);
     expect(`${JSON.stringify(response.body.annualPlan)} ${response.body.docxBase64}`).not.toContain(fixtures.child.name);
 
     const docx = Buffer.from(response.body.docxBase64, "base64");
@@ -240,7 +282,10 @@ describe("annual work plan API", () => {
     expect(documentXml).toContain('w:val="he-IL"');
     expect(documentXml).toContain("<w:bidiVisual");
     expect(documentXml).toContain("המלצות מעשיות להורים לבית");
-    expect(documentXml).toContain("כ־12 מפגשים משוערים");
+    expect(documentXml).toContain("חלוקת מפגשים ובלוקים");
+    expect(documentXml).toContain("מפגשים 1–12");
+    expect(documentXml).toContain("1–4");
+    expect(documentXml).toContain("חלוקה בין מטרות");
     expect(documentXml).toContain("תמיכות, התאמות וחוזקות");
     expect(documentXml).not.toContain("התאמות ותמיכות:");
     expect(documentXml).not.toContain(fixtures.child.name);
@@ -256,6 +301,21 @@ describe("annual work plan API", () => {
   it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {
     fixtures.aiResponse = generatedResponse();
     fixtures.aiResponse.goals[0].periods[1].objective = fixtures.aiResponse.goals[0].periods[0].objective;
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+    expect(response.status).toBe(503);
+    expect(fixtures.release).toHaveBeenCalled();
+  });
+
+  it("rejects duplicated strategy text when it is repeated as mediation", async () => {
+    fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.goals[0].periods[0].mediation[0] =
+      fixtures.aiResponse.goals[0].periods[0].strategies[0];
     const app = express();
     app.use(express.json());
     app.use("/api", annualWorkPlansRouter);

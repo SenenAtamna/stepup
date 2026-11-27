@@ -1093,7 +1093,6 @@ components:
       required: [label, objective, strategies, mediation, activities, successIndicators]
       properties:
         label: { type: string }
-        sessionEstimate: { type: integer, minimum: 0 }
         objective: { type: string }
         strategies:
           type: array
@@ -1107,6 +1106,45 @@ components:
         successIndicators:
           type: array
           items: { type: string }
+    AnnualWorkPlanSessionGoalAllocation:
+      type: object
+      additionalProperties: false
+      required: [goalId, description]
+      properties:
+        goalId: { type: string }
+        description: { type: string }
+        sessionCount: { type: integer, minimum: 0 }
+    AnnualWorkPlanSessionBlock:
+      type: object
+      additionalProperties: false
+      required: [label, guidance, allocationMode, goalAllocations]
+      properties:
+        label: { type: string }
+        sessionStart: { type: integer, minimum: 1 }
+        sessionEnd: { type: integer, minimum: 1 }
+        sessionEstimate: { type: integer, minimum: 1 }
+        guidance: { type: string }
+        allocationMode: { type: string }
+        goalAllocations:
+          type: array
+          items: { $ref: "#/components/schemas/AnnualWorkPlanSessionGoalAllocation" }
+    AnnualWorkPlanSessionPeriod:
+      type: object
+      additionalProperties: false
+      required: [label, goalAllocations, blocks]
+      properties:
+        label: { type: string }
+        sessionStart: { type: integer, minimum: 1 }
+        sessionEnd: { type: integer, minimum: 1 }
+        sessionEstimate: { type: integer, minimum: 0 }
+        goalAllocations:
+          type: array
+          items: { $ref: "#/components/schemas/AnnualWorkPlanSessionGoalAllocation" }
+        blocks:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items: { $ref: "#/components/schemas/AnnualWorkPlanSessionBlock" }
     AnnualWorkPlanGoal:
       type: object
       additionalProperties: false
@@ -1122,7 +1160,7 @@ components:
     AnnualWorkPlan:
       type: object
       additionalProperties: false
-      required: [profession, ageBand, supportSummary, overview, principles, goals, parentRecommendations]
+      required: [profession, ageBand, supportSummary, overview, principles, sessionBreakdown, goals, parentRecommendations]
       properties:
         profession: { type: string }
         ageBand: { type: string }
@@ -1136,6 +1174,11 @@ components:
           minItems: 3
           maxItems: 4
           items: { type: string }
+        sessionBreakdown:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items: { $ref: "#/components/schemas/AnnualWorkPlanSessionPeriod" }
         goals:
           type: array
           items: { $ref: "#/components/schemas/AnnualWorkPlanGoal" }

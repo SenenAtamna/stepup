@@ -8,8 +8,6 @@
 
 export interface AnnualWorkPlanPeriod {
   label: string;
-  /** @minimum 0 */
-  sessionEstimate?: number;
   objective: string;
   strategies: string[];
   mediation: string[];
