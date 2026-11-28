@@ -18,7 +18,7 @@ api-server so it runs on Replit infra and uses the Replit OpenAI integration (no
 - The server pings OpenAI (`models.retrieve` / tiny completion) before every
   generation. Failed pings fail fast instead of writing placeholder reports.
 - Models: short reports (`briefing`, `parent_snapshot`, `session_note_improvement`) use
-  gpt-5-nano; other fast work uses gpt-4o-mini and yearly תל"א uses gpt-4o. Override the
+  gpt-5-nano; other fast work uses gpt-4o-mini and yearly תל"א uses gpt-5. Override the
   fast/quality defaults with `AI_INTEGRATIONS_OPENAI_FAST_MODEL` /
   `AI_INTEGRATIONS_OPENAI_QUALITY_MODEL`. gpt-5-nano short reports need an 8192
   `max_completion_tokens` ceiling because the reasoning budget is included.

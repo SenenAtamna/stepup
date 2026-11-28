@@ -325,7 +325,7 @@ describe("annual work plan API", () => {
     expect(redaction.patientName).toBe(fixtures.child.name);
     expect(retry.usageContext.taskType).toBe("annual_work_plan");
     expect(userPrompt).not.toContain("approved-goal-database-id");
-    expect(coreConfig.model).toBe("gpt-4.1");
+    expect(coreConfig.model).toBe("gpt-5");
     expect(fixtures.prompts).toHaveLength(2);
     expect(fixtures.prompts[1][3]).toBe("annual_work_plan_activities");
 
@@ -415,7 +415,7 @@ describe("annual work plan API", () => {
   });
 
   it("uses the annual-plan model override for both focused AI calls", async () => {
-    vi.stubEnv("ANNUAL_WORK_PLAN_MODEL", "gpt-4.1");
+    vi.stubEnv("ANNUAL_WORK_PLAN_MODEL", "gpt-5-mini");
     const app = express();
     app.use(express.json());
     app.use("/api", annualWorkPlansRouter);
@@ -426,7 +426,7 @@ describe("annual work plan API", () => {
 
     expect(response.status).toBe(200);
     expect(fixtures.prompts).toHaveLength(2);
-    expect(fixtures.prompts.map((call: any[]) => call[2].model)).toEqual(["gpt-4.1", "gpt-4.1"]);
+    expect(fixtures.prompts.map((call: any[]) => call[2].model)).toEqual(["gpt-5-mini", "gpt-5-mini"]);
   });
 
   it("generates and verifies a synthetic annual-plan DOCX through the API route", async () => {

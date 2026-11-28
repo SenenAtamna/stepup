@@ -32,7 +32,7 @@ import { callOpenAIWithRetry, normalizeProfession } from "./smart-content/engine
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 
 const router: IRouter = Router();
-const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-4.1";
+const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-5";
 
 export function getAnnualWorkPlanModel(): string {
   return process.env.ANNUAL_WORK_PLAN_MODEL?.trim() || DEFAULT_ANNUAL_WORK_PLAN_MODEL;
