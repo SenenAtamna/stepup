@@ -146,6 +146,39 @@ async function authenticatedDocxRequest(url: string): Promise<Blob> {
   return response.blob();
 }
 
+export async function downloadAdaptiveSessionBundle(input: {
+  cycleId: string;
+  stepId: string;
+  organizationId?: string;
+}): Promise<{ blob: Blob; worksheetIncluded: boolean }> {
+  const token = await getAccessToken();
+  if (!token) throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
+  const response = await fetch(
+    `${import.meta.env.BASE_URL}api/adaptive-session-cycles/${encodeURIComponent(input.cycleId)}/steps/${encodeURIComponent(input.stepId)}/docx`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(input.organizationId ? { "x-organization-id": input.organizationId } : {}),
+      },
+    },
+  );
+  if (!response.ok) {
+    let message = "";
+    try {
+      const json = await response.json();
+      message = typeof json?.error === "string" ? json.error : "";
+    } catch {
+      // Use a safe fallback for non-JSON proxy errors.
+    }
+    throw new Error(message || "לא ניתן להפיק כרגע את קובץ המפגש");
+  }
+  return {
+    blob: await response.blob(),
+    worksheetIncluded: response.headers.get("x-stepup-worksheet-included") === "true",
+  };
+}
+
 export async function downloadSessionPreparationDocx(
   preparationId: string,
   childName?: string | null,

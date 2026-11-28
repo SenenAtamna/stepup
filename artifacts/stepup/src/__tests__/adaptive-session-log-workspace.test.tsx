@@ -12,13 +12,13 @@ const mocks = vi.hoisted(() => ({
   planCalls: [] as any[],
   createMutate: vi.fn(),
   prepareMutate: vi.fn(),
+  prepareCalls: [] as any[],
   recordMutate: vi.fn(),
   resolveMutate: vi.fn(),
   savePlanMutate: vi.fn(),
   updatePreparationMutate: vi.fn(),
-  downloadPreparationMutate: vi.fn().mockResolvedValue(new Blob(["docx"])),
+  downloadBundle: vi.fn().mockResolvedValue({ blob: new Blob(["docx"]), worksheetIncluded: true }),
   invalidateQueries: vi.fn(),
-  downloadWorksheet: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
@@ -41,19 +41,18 @@ vi.mock("@workspace/api-client-react", () => ({
     mocks.planCalls.push(args);
     return mocks.planQuery;
   },
-  usePrepareNextAdaptiveSessionStep: () => ({ mutate: mocks.prepareMutate, isPending: false }),
+  usePrepareNextAdaptiveSessionStep: (options: unknown) => {
+    mocks.prepareCalls.push(options);
+    return { mutate: mocks.prepareMutate, isPending: false };
+  },
   useResolveAdaptiveSessionStepAdaptation: () => ({ mutate: mocks.resolveMutate, isPending: false }),
   useRecordAdaptiveSessionStep: () => ({ mutate: mocks.recordMutate, isPending: false }),
   useSaveStoredAnnualWorkPlan: () => ({ mutate: mocks.savePlanMutate, isPending: false }),
   useUpdateAdaptiveSessionPreparation: () => ({ mutate: mocks.updatePreparationMutate, isPending: false }),
-  useDownloadAdaptiveSessionPreparationDocx: () => ({
-    mutateAsync: mocks.downloadPreparationMutate,
-    isPending: false,
-  }),
 }));
 
-vi.mock("@/utils/visual-worksheet-docx", () => ({
-  downloadVisualWorksheetDocx: mocks.downloadWorksheet,
+vi.mock("@/lib/session-preparations", () => ({
+  downloadAdaptiveSessionBundle: mocks.downloadBundle,
 }));
 
 afterEach(() => {
@@ -63,6 +62,7 @@ afterEach(() => {
   });
   mocks.cycleCalls.length = 0;
   mocks.planCalls.length = 0;
+  mocks.prepareCalls.length = 0;
   mocks.auth.session = { access_token: "test-session-token" };
   mocks.auth.loading = false;
 });
@@ -71,8 +71,10 @@ function renderWorkspace(props: {
   scope?: "private" | "organization";
   childId?: string;
   organizationId?: string;
+  autoPrepare?: boolean;
 } = {}) {
   const scope = props.scope ?? "private";
+  const childId = props.childId ?? "child-private";
   const step = {
     id: "step-1",
     stepNumber: 1,
@@ -83,7 +85,7 @@ function renderWorkspace(props: {
     targetSupportLevel: "partial",
     difficultyLevel: "standard",
     worksheetRecommended: true,
-    status: "prepared",
+    status: props.autoPrepare ? "planned" : "prepared",
     linkedPreparationId: null,
     linkedPrivateSessionId: null,
     linkedOrganizationSessionId: null,
@@ -93,7 +95,7 @@ function renderWorkspace(props: {
     suggestedDifficultyLevel: null,
     adaptationSuggestion: "",
     therapistNote: "",
-    preparationContent: {
+    preparationContent: props.autoPrepare ? {} : {
       opening: "פתיחה קצרה",
       core: "התאמת צורות",
       closing: "סיכום והכללה",
@@ -104,9 +106,9 @@ function renderWorkspace(props: {
   mocks.cycleQuery.data = {
     cycle: {
       id: "cycle-private",
-      scope: "private",
-      organizationId: null,
-      childId: "child-private",
+      scope,
+      organizationId: props.organizationId ?? null,
+      childId,
       therapistId: "therapist-private",
       profession: "occupational_therapy",
       annualWorkPlanId: null,
@@ -129,7 +131,7 @@ function renderWorkspace(props: {
   return render(
     <AdaptiveSessionLogWorkspace
       scope={scope}
-      childId={props.childId ?? "child-private"}
+      childId={childId}
       organizationId={props.organizationId}
       childName="שם מטופל חסוי"
       profession="occupational_therapy"
@@ -194,20 +196,51 @@ describe("adaptive session log workspace", () => {
     expect(JSON.stringify(request)).not.toContain("תרגול מוטוריקה עדינה");
   });
 
-  it("offers the matching worksheet but keeps the child name only in the local filename arguments", async () => {
-    setup();
-    fireEvent.click(screen.getByTestId("button-download-adaptive-worksheet"));
-
-    await waitFor(() => expect(mocks.downloadWorksheet).toHaveBeenCalledTimes(1));
-    const [request, localFilenameName, organizationHeaders, label] = mocks.downloadWorksheet.mock.calls[0];
-    expect(request).toMatchObject({
-      childId: "child-private",
-      scope: "private",
-      difficulty: "easy",
+  it.each([
+    ["private", null],
+    ["organization", "org-1"],
+  ] as const)("automatically prepares the current %s step with a canonical date", async (scope, organizationId) => {
+    mocks.prepareMutate.mockImplementation((_request: any, callbacks: any) => {
+      callbacks.onSuccess({
+        step: { id: "step-1" },
+        preparationContent: { opening: "פתיחה", core: "פעילות", closing: "סגירה" },
+      });
     });
+    renderWorkspace({ scope, childId: scope === "private" ? "child-private" : "child-org", organizationId: organizationId || undefined, autoPrepare: true });
+
+    await waitFor(() => expect(mocks.prepareMutate).toHaveBeenCalledTimes(1));
+    const request = mocks.prepareMutate.mock.calls[0][0];
+    expect(request.cycleId).toBe("cycle-private");
+    expect(request.data.stepId).toBe("step-1");
+    expect(request.data.sessionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    const options = mocks.prepareCalls.at(-1) as any;
+    expect(options.headers?.["x-organization-id"]).toBe(organizationId || undefined);
     expect(JSON.stringify(request)).not.toContain("שם מטופל חסוי");
-    expect(localFilenameName).toBe("שם מטופל חסוי");
-    expect(organizationHeaders).toEqual({});
-    expect(label).toMatch(/^דף עבודה מפגש 1$/);
+  });
+
+  it("shows separated planning and documentation cards, plus a clean print action", () => {
+    setup();
+    expect(screen.getByTestId("adaptive-session-plan-heading").textContent).toContain("מה עושים במפגש 1");
+    expect(screen.getByTestId("adaptive-documentation-heading").textContent).toContain("תיעוד לאחר המפגש");
+    expect(screen.getByTestId("button-print-adaptive-session")).not.toBeNull();
+    expect(screen.getByTestId("adaptive-print-layout").textContent).not.toContain("שם מטופל חסוי");
+  });
+
+  it("downloads the combined session and matching worksheet with a local child-name filename", async () => {
+    setup();
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:adaptive-test") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { clicked.push(this); });
+    fireEvent.click(screen.getByTestId("button-download-adaptive-preparation"));
+
+    await waitFor(() => expect(mocks.downloadBundle).toHaveBeenCalledTimes(1));
+    expect(mocks.downloadBundle).toHaveBeenCalledWith({
+      cycleId: "cycle-private",
+      stepId: "step-1",
+    });
+    expect(clicked[0]?.download).toContain("מפגש 1 ודף עבודה");
+    expect(clicked[0]?.download).toContain("שם מטופל חסוי");
+    expect(clicked[0]?.download).toMatch(/\d{2}-\d{2}-\d{4}\.docx$/);
   });
 });

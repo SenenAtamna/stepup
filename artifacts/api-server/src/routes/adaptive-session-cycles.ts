@@ -27,16 +27,34 @@ import {
   SaveStoredAnnualWorkPlanParams,
   SaveStoredAnnualWorkPlanResponse,
 } from "@workspace/api-zod";
-import { getWorksheetProfessionModule, resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
-import { authenticate, ensureCanDocumentChild } from "./school-clinic";
+import {
+  buildWorksheetImageSpec,
+  getWorksheetDifficultyForAge,
+  getWorksheetGoalTemplateIds,
+  getWorksheetProfessionModule,
+  resolveWorksheetProfession,
+} from "@workspace/stepup-catalog/worksheet-professions";
+import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import { callOpenAIWithRetry } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { sanitizeAnnualPlanText } from "./annual-work-plans";
-import { createSessionPreparationDocx } from "../lib/visual-worksheet-docx";
+import { createSessionPreparationDocx, type StandaloneWorksheetDocxData } from "../lib/visual-worksheet-docx";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../lib/annual-work-plan-docx";
 import { canUseOrganizationGoalForProfession, deriveAdaptiveAdjustment } from "../lib/adaptive-session-rules";
+import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
+import {
+  VISUAL_WORKSHEET_CATALOG,
+  type SafeVisualWorksheet,
+} from "../lib/visual-worksheets";
+import {
+  WORKSHEET_DAILY_LIMIT,
+  WorksheetQuotaExceededError,
+  WorksheetQuotaUnavailableError,
+  worksheetQuota,
+  type WorksheetQuotaReservation,
+} from "../lib/worksheet-usage-quota";
 
 const router: IRouter = Router();
 
@@ -657,7 +675,14 @@ router.get("/adaptive-session-cycles/:scope/:childId", async (req, res): Promise
   }
 });
 
-router.post("/adaptive-session-cycles/:scope/:childId", async (req, res): Promise<void> => {
+router.post("/adaptive-session-cycles/:scope/:childId", async (req, res, next): Promise<void> => {
+  // This two-segment route is registered before /:cycleId/prepare-next.
+  // A preparation URL otherwise matches here first and is misread as an
+  // invalid scope/child pair, producing the misleading 400 response.
+  if (req.params.childId === "prepare-next") {
+    next();
+    return;
+  }
   const params = CreateAdaptiveSessionCycleParams.safeParse(req.params);
   const body = CreateAdaptiveSessionCycleBody.safeParse(req.body ?? {});
   if (!params.success || !body.success) {
@@ -824,31 +849,84 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       sanitizeAnnualPlanText(value, childNameForRedaction, knownIdentifiers, limit);
     let annualPlanContext: Record<string, unknown> = {};
     if (cycle.annual_work_plan_id) {
-      const { data: storedPlan, error: storedPlanError } = await context.db
+      let planQuery = context.db
         .from("annual_work_plans")
         .select("plan_json")
         .eq("id", cycle.annual_work_plan_id)
         .eq("scope", context.scope)
         .eq("child_id", context.childId)
-        .eq("profession", context.professionKey)
-        .maybeSingle();
+        .eq("profession", context.professionKey);
+      planQuery = context.organizationId
+        ? planQuery.eq("organization_id", context.organizationId)
+        : planQuery.is("organization_id", null);
+      const { data: storedPlan, error: storedPlanError } = await planQuery.maybeSingle();
       if (storedPlanError) throw storedPlanError;
       const annualPlan = isRecord(storedPlan?.plan_json) ? storedPlan.plan_json : {};
       const matchingGoal = (Array.isArray(annualPlan.goals) ? annualPlan.goals : [])
-        .find((goal: any) => safeText(goal?.description, 500) === safeText(step.goal_title, 500));
-      const matchingPeriod = Array.isArray(matchingGoal?.periods) ? matchingGoal.periods[0] : null;
+        .find((goal: any) =>
+          (step.goal_id && String(goal?.id || "") === String(step.goal_id))
+          || safeText(goal?.description, 500) === safeText(step.goal_title, 500),
+        );
+      const periods = Array.isArray(matchingGoal?.periods) ? matchingGoal.periods : [];
+      const periodIndex = Math.min(
+        Math.max(0, periods.length - 1),
+        Math.floor(((Number(step.step_number) - 1) * periods.length) / 4),
+      );
+      const matchingPeriod = periods[periodIndex] || periods[0] || null;
+      const guidance = isRecord(matchingGoal?.practicalGuidance) ? matchingGoal.practicalGuidance : {};
       annualPlanContext = {
         overview: cleanPromptValue(annualPlan.overview, 350),
+        periodLabel: cleanPromptValue(matchingPeriod?.label, 100),
+        supportLevel: safeText(matchingPeriod?.supportLevel, 30),
         objective: cleanPromptValue(matchingPeriod?.objective, 250),
         strategies: Array.isArray(matchingPeriod?.strategies)
           ? matchingPeriod.strategies.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 160)).filter(Boolean)
           : [],
+        mediation: Array.isArray(matchingPeriod?.mediation)
+          ? matchingPeriod.mediation.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 160)).filter(Boolean)
+          : [],
         plannedActivities: Array.isArray(matchingPeriod?.activities)
           ? matchingPeriod.activities.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 160)).filter(Boolean)
           : [],
+        adaptations: {
+          realTimeMediationExample: cleanPromptValue(guidance.realTimeMediationExample, 200),
+          whatToDo: Array.isArray(guidance.whatToDo)
+            ? guidance.whatToDo.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 140)).filter(Boolean)
+            : [],
+          ifTooHard: cleanPromptValue(guidance.ifTooHard, 160),
+          ifTooEasy: cleanPromptValue(guidance.ifTooEasy, 160),
+          recommendedMaterials: Array.isArray(guidance.recommendedMaterials)
+            ? guidance.recommendedMaterials.slice(0, 4).map((value: unknown) => cleanPromptValue(value, 100)).filter(Boolean)
+            : [],
+        },
       };
     }
     const recentSessionContext = await loadRecentSessionContext(context);
+    let previousStepDocumentation: Record<string, unknown> | null = null;
+    if (Number(step.step_number) > 1) {
+      let previousStepQuery = context.db.from("adaptive_session_steps")
+        .select("outcome, actual_support_level, therapist_note, step_number")
+        .eq("cycle_id", cycle.id)
+        .lt("step_number", Number(step.step_number))
+        .order("step_number", { ascending: false })
+        .limit(1);
+      previousStepQuery = previousStepQuery;
+      const { data: priorRows, error: priorStepError } = await previousStepQuery;
+      if (priorStepError) throw priorStepError;
+      const priorStep = Array.isArray(priorRows) ? priorRows[0] : null;
+      if (priorStep) {
+        previousStepDocumentation = {
+          stepNumber: Number(priorStep.step_number) || null,
+          outcome: ["achieved", "in_progress", "needs_more_practice"].includes(String(priorStep.outcome))
+            ? String(priorStep.outcome)
+            : null,
+          actualSupportLevel: ["full", "partial", "independent"].includes(String(priorStep.actual_support_level))
+            ? String(priorStep.actual_support_level)
+            : null,
+          therapistNote: cleanPromptValue(priorStep.therapist_note, 300),
+        };
+      }
+    }
     const promptData = {
       profession: safeText(context.profession, 120),
       age: Number(context.child.age) || null,
@@ -857,7 +935,9 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       activity: cleanPromptValue(activity, 250),
       annualPlanContext,
       previousSessionContext: recentSessionContext,
+      previousStepDocumentation,
       difficulty: String(step.difficulty_level),
+      targetSupportLevel: String(step.target_support_level),
       support: supportDescription,
       previousOutcome: Number(step.step_number) > 1
         ? (await context.db.from("adaptive_session_steps")
@@ -869,8 +949,8 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         : null,
     };
     const aiResult = await callOpenAIWithRetry(
-      "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד עם opening, core, closing, materials. כל חלק קצר ומעשי. השתמש/י רק בנתונים שניתנו; אל תמציא/י אבחנה, שם או פרט אישי. הפעילות חייבת להתאים למקצוע, למטרה, לרמת הקושי ולתיווך.",
-      `הכן/י שלושה שלבים למפגש על בסיס נתונים מקצועיים ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
+      "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד עם opening, core, closing, materials. opening כולל פתיחה וגיוס קצר; core כולל שלבים ממוספרים מעשיים, ציוד נדרש ורמת תיווך מדויקת; closing כולל סיכום והכללה. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. הפעילות חייבת להתאים למקצוע, למטרה ולרמת הקושי.",
+      `הכן/י מערך ברור למפגש הנוכחי על בסיס הנתונים המקצועיים הבאים, ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
       {
         model: getOpenAIFastModel(),
         temperature: 0.2,
@@ -1373,6 +1453,9 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
     res.status(400).json({ error: "מזהי ההכנה אינם תקינים." });
     return;
   }
+  let quotaReservation: WorksheetQuotaReservation | null = null;
+  let quotaOwnerId = "";
+  let quotaChildId = "";
   try {
     const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
     if (!probe) return;
@@ -1392,6 +1475,93 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
     const identifiers = collectKnownIdentifiers(context.child);
     const clean = (value: unknown, max = 700) =>
       sanitizeAnnualPlanText(value, String(context.child.name || ""), identifiers, max);
+    const age = Number(context.child.age);
+    const professionKey = resolveWorksheetProfession(context.profession);
+    let worksheet: StandaloneWorksheetDocxData | undefined;
+    let worksheetNotice: string | undefined;
+    let worksheetProfileComplete = context.scope === "private"
+      ? hasCompleteWorksheetProfile(context.child)
+      : false;
+    if (context.scope === "organization") {
+      const { data: childProfile, error: profileError } = await context.db
+        .from("school_clinic_child_profiles")
+        .select("profession, content")
+        .eq("organization_id", context.organizationId)
+        .eq("child_id", context.childId)
+        .eq("therapist_id", context.userId)
+        .maybeSingle();
+      if (profileError) throw profileError;
+      worksheetProfileComplete = Boolean(
+        childProfile
+        && isOrganizationProfileComplete(childProfile.content)
+        && resolveWorksheetProfession(childProfile.profession) === professionKey,
+      );
+    }
+    const professionTemplates = professionModule?.implementation === "implemented"
+      ? professionModule.templateIds
+      : [];
+    const goalTemplateIds = getWorksheetGoalTemplateIds(context.profession, {
+      description: safeText(step.goal_title, 500),
+      category: safeText(step.goal_area, 120),
+    });
+    const templateId = Number.isFinite(age) && worksheetProfileComplete && professionKey
+      ? goalTemplateIds.find((candidate) => {
+          const template = VISUAL_WORKSHEET_CATALOG[candidate as keyof typeof VISUAL_WORKSHEET_CATALOG];
+          const range = template?.ageRange.match(/^(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)$/);
+          return Boolean(
+            template
+            && professionTemplates.includes(candidate)
+            && range
+            && age >= Number(range[1])
+            && age <= Number(range[2]),
+          );
+        })
+      : undefined;
+    if (templateId && professionModule && professionKey) {
+      const template = VISUAL_WORKSHEET_CATALOG[templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];
+      const difficulty = getWorksheetDifficultyForAge(age);
+      const visualSpec = buildWorksheetImageSpec({
+        profession: professionKey,
+        templateId,
+        difficulty,
+      });
+      if (template && visualSpec) {
+        const safeWorksheet: SafeVisualWorksheet = {
+          templateId: templateId as SafeVisualWorksheet["templateId"],
+          activityType: template.activityType,
+          skill: professionModule.templateSkills?.[templateId] || template.skill,
+          difficulty,
+          ageRange: template.ageRange,
+          ...(step.goal_id ? { approvedGoalId: String(step.goal_id) } : {}),
+        };
+        const instruction = professionModule.templateInstructions?.[templateId] || template.instructions;
+        try {
+          quotaReservation = await worksheetQuota.reserve(context.userId, context.childId);
+          quotaOwnerId = context.userId;
+          quotaChildId = context.childId;
+          worksheet = {
+            worksheet: safeWorksheet,
+            templateTitle: professionModule.templateTitles?.[templateId] || template.title,
+            skill: professionModule.templateSkills?.[templateId] || template.skill,
+            instructions: instruction,
+            professionLabel: professionModule.label,
+            visualSpec,
+          };
+        } catch (error) {
+          if (error instanceof WorksheetQuotaExceededError) {
+            worksheetNotice = `דף העבודה לא צורף כי הגעת למכסה של ${WORKSHEET_DAILY_LIMIT} דפים לתיק הזה להיום. אפשר לנסות שוב מחר.`;
+          } else if (error instanceof WorksheetQuotaUnavailableError) {
+            worksheetNotice = "דף העבודה לא צורף כי לא ניתן לבדוק כרגע את המכסה. מערך המפגש נשמר להורדה.";
+          } else {
+            throw error;
+          }
+        }
+      }
+    } else {
+      worksheetNotice = worksheetProfileComplete
+        ? "לא נמצאה תבנית חזותית מתאימה למטרה, למקצוע ולטווח הגיל. הקובץ כולל את מערך המפגש בלבד."
+        : "דף העבודה לא צורף כי נדרש פרופיל מקצועי מלא. הקובץ כולל את מערך המפגש בלבד.";
+    }
     const docx = await createSessionPreparationDocx({
       guide: {
         professionLabel: professionModule?.label || context.professionKey,
@@ -1410,12 +1580,27 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
           : [],
         childNameToRedact: String(context.child.name || "") || undefined,
       },
+      ...(worksheet ? { worksheet } : {}),
+      ...(worksheetNotice ? { worksheetNotice } : {}),
     });
     res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("X-StepUp-Worksheet-Included", worksheet ? "true" : "false");
     res.setHeader("Content-Disposition", `attachment; filename="adaptive-session-preparation-${Number(step.step_number)}.docx"`);
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.status(200).send(docx);
+    quotaReservation = null;
   } catch (error: any) {
+    if (quotaReservation) {
+      try {
+        await worksheetQuota.release(
+          quotaOwnerId,
+          quotaChildId,
+          quotaReservation,
+        );
+      } catch {
+        req.log?.warn({ code: "adaptive_worksheet_quota_release_failed" }, "Adaptive worksheet quota reservation could not be released");
+      }
+    }
     if (isNewSchemaUnavailable(error)) {
       failSchema(req, res);
       return;

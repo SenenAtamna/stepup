@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CalendarDays,
@@ -14,7 +14,6 @@ import {
 import {
   getGetAdaptiveSessionCycleQueryKey,
   useCreateAdaptiveSessionCycle,
-  useDownloadAdaptiveSessionPreparationDocx,
   useGetAdaptiveSessionCycle,
   usePrepareNextAdaptiveSessionStep,
   useResolveAdaptiveSessionStepAdaptation,
@@ -25,7 +24,6 @@ import type {
   AdaptiveSessionPreparationEditInput,
   AdaptiveSessionRecordInput,
   AdaptiveSessionStep,
-  StandaloneVisualWorksheetDocxInput,
 } from "@workspace/api-client-react";
 import {
   getWorksheetDifficultyForAge,
@@ -34,8 +32,9 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { useAuth } from "@/components/AuthProvider";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
-import { downloadVisualWorksheetDocx } from "@/utils/visual-worksheet-docx";
 import { buildExportFilename } from "@/lib/export-filename";
+import { downloadAdaptiveSessionBundle } from "@/lib/session-preparations";
+import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 
 type Goal = { id: string; description: string; category?: string };
 type Props = {
@@ -82,12 +81,28 @@ const localDate = () => {
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 const text = (value: unknown) => typeof value === "string" ? value : "";
+const sanitizePrintText = (value: string, childName?: string) => {
+  let safe = value;
+  if (childName?.trim()) {
+    safe = safe.replace(new RegExp(childName.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"), "הילד/ה");
+  }
+  return safe
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu, "[פרט הוסר]")
+    .replace(/\b(?:\+?\d[\d\s().-]{7,}\d)\b/g, "[פרט הוסר]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/giu, "[פרט הוסר]");
+};
 const list = (value: unknown) =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 const orgRequest = (scope: Props["scope"], organizationId?: string) =>
   scope === "organization" && organizationId ? { headers: { "x-organization-id": organizationId } } : undefined;
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : "לא ניתן להשלים את הפעולה כרגע. אפשר לנסות שוב.";
+const hasCompletePreparationContent = (value: unknown) => {
+  const candidate = asRecord(value);
+  return ["opening", "core", "closing"].every(
+    (key) => typeof candidate[key] === "string" && String(candidate[key]).trim().length > 0,
+  );
+};
 
 function SkeletonWorkspace() {
   return (
@@ -126,7 +141,6 @@ export default function AdaptiveSessionLogWorkspace({
   const prepareStep = usePrepareNextAdaptiveSessionStep({ request });
   const recordStep = useRecordAdaptiveSessionStep({ request });
   const updatePreparation = useUpdateAdaptiveSessionPreparation({ request });
-  const downloadPreparationDocx = useDownloadAdaptiveSessionPreparationDocx({ request });
 
   const response = cycleQuery.data;
   const cycle = response?.cycle ?? null;
@@ -138,12 +152,12 @@ export default function AdaptiveSessionLogWorkspace({
   const [recordError, setRecordError] = useState("");
   const [createError, setCreateError] = useState("");
   const [prepareError, setPrepareError] = useState("");
-  const [worksheetError, setWorksheetError] = useState("");
-  const [worksheetDownloading, setWorksheetDownloading] = useState(false);
+  const [bundleDownloading, setBundleDownloading] = useState(false);
   const [preparation, setPreparation] = useState<{ stepId: string; content: Record<string, unknown> } | null>(null);
   const [preparationDraft, setPreparationDraft] = useState<AdaptiveSessionPreparationEditInput | null>(null);
   const [preparationEditError, setPreparationEditError] = useState("");
   const resolveAdaptation = useResolveAdaptiveSessionStepAdaptation({ request });
+  const autoPrepareAttempt = useRef("");
 
   const activeGoal = useMemo(
     () => approvedGoals.find((goal) => goal.id === currentStep?.goalId),
@@ -175,18 +189,26 @@ export default function AdaptiveSessionLogWorkspace({
     : [];
   const ageMatchedTemplates = typeof worksheetAge === "number"
     ? worksheetTemplates.filter((template) => {
-        const range = template.ageRange.match(/^(\d+)[–-](\d+)$/);
+        const range = template.ageRange.match(/^(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)$/);
         return Boolean(range && worksheetAge >= Number(range[1]) && worksheetAge <= Number(range[2]));
       })
-    : worksheetTemplates;
+    : [];
   const goalTemplateIds = currentStep
     ? getWorksheetGoalTemplateIds(profession, { description: currentStep.goalTitle, category: currentStep.goalArea })
     : [];
   const worksheetTemplate = ageMatchedTemplates.find((template) => goalTemplateIds.includes(template.templateId))
-    || ageMatchedTemplates.find((template) => template.templateId === professionModule?.defaultFallbackTemplateId)
-    || ageMatchedTemplates[0];
+    || undefined;
+  const printVisual = worksheetTemplate && typeof worksheetAge === "number"
+    ? {
+        templateId: worksheetTemplate.templateId,
+        activityType: worksheetTemplate.activityType,
+        skill: professionModule?.templateSkills?.[worksheetTemplate.templateId] || worksheetTemplate.skill,
+        difficulty: getWorksheetDifficultyForAge(worksheetAge),
+        ageRange: worksheetTemplate.ageRange,
+      }
+    : null;
 
-  const refreshCycle = () => void cycleQuery.refetch();
+  const refreshCycle = useCallback(() => void cycleQuery.refetch(), [cycleQuery.refetch]);
 
   const startCycle = () => {
     setCreateError("");
@@ -196,7 +218,7 @@ export default function AdaptiveSessionLogWorkspace({
     );
   };
 
-  const prepareCurrentStep = () => {
+  const prepareCurrentStep = useCallback(() => {
     if (!cycle || !currentStep || !sessionDate) return;
     setPrepareError("");
     prepareStep.mutate(
@@ -209,7 +231,32 @@ export default function AdaptiveSessionLogWorkspace({
         onError: (error) => setPrepareError(errorMessage(error)),
       },
     );
-  };
+  }, [cycle?.id, currentStep?.id, sessionDate, prepareStep.mutate, refreshCycle]);
+
+  useEffect(() => {
+    if (
+      !cycle ||
+      !currentStep ||
+      currentStep.status === "completed" ||
+      !sessionDate ||
+      hasCompletePreparationContent(currentStep.preparationContent) ||
+      preparation?.stepId === currentStep.id ||
+      prepareStep.isPending
+    ) return;
+    const requestKey = `${cycle.id}:${currentStep.id}:${sessionDate}`;
+    if (autoPrepareAttempt.current === requestKey) return;
+    autoPrepareAttempt.current = requestKey;
+    prepareCurrentStep();
+  }, [
+    cycle?.id,
+    currentStep?.id,
+    currentStep?.status,
+    currentStep?.preparationContent,
+    preparation?.stepId,
+    sessionDate,
+    prepareStep.isPending,
+    prepareCurrentStep,
+  ]);
 
   const recordCurrentStep = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -244,26 +291,6 @@ export default function AdaptiveSessionLogWorkspace({
     );
   };
 
-  const downloadWorksheet = async () => {
-    if (!currentStep || !worksheetTemplate || worksheetProfileComplete !== true) return;
-    setWorksheetError("");
-    setWorksheetDownloading(true);
-    try {
-      await downloadVisualWorksheetDocx({
-        childId,
-        scope,
-        templateId: worksheetTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
-        difficulty: typeof worksheetAge === "number" ? getWorksheetDifficultyForAge(worksheetAge) : "easy",
-      }, childName, scope === "organization" && organizationId
-        ? { "x-organization-id": organizationId }
-        : {}, `דף עבודה מפגש ${currentStep.stepNumber}`);
-    } catch (error) {
-      setWorksheetError(errorMessage(error));
-    } finally {
-      setWorksheetDownloading(false);
-    }
-  };
-
   const savePreparationEdits = () => {
     if (!cycle || !currentStep || !preparationDraft) return;
     setPreparationEditError("");
@@ -283,16 +310,22 @@ export default function AdaptiveSessionLogWorkspace({
   const downloadPreparation = async () => {
     if (!cycle || !currentStep || preparationDraft) return;
     setPrepareError("");
+    setBundleDownloading(true);
     try {
-      const blob = await downloadPreparationDocx.mutateAsync({
+      const bundle = await downloadAdaptiveSessionBundle({
         cycleId: cycle.id,
         stepId: currentStep.id,
+        organizationId: scope === "organization" ? organizationId : undefined,
       });
+      const blob = bundle.blob;
       if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = buildExportFilename(`הכנת מפגש ${currentStep.stepNumber}`, childName, "docx");
+      const fileLabel = bundle.worksheetIncluded
+        ? `מפגש ${currentStep.stepNumber} ודף עבודה`
+        : `מפגש ${currentStep.stepNumber}`;
+      anchor.download = buildExportFilename(fileLabel, childName, "docx");
       anchor.rel = "noopener";
       document.body.appendChild(anchor);
       anchor.click();
@@ -300,7 +333,14 @@ export default function AdaptiveSessionLogWorkspace({
       window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
     } catch (error) {
       setPrepareError(errorMessage(error));
+    } finally {
+      setBundleDownloading(false);
     }
+  };
+
+  const printSessionBundle = () => {
+    if (preparationDraft || !preparationExists) return;
+    window.print();
   };
 
   if (authLoading || cycleQuery.isLoading) return <SkeletonWorkspace />;
@@ -330,7 +370,8 @@ export default function AdaptiveSessionLogWorkspace({
   }
 
   return (
-    <section dir="rtl" className="space-y-5 text-right" data-testid="adaptive-session-log-workspace">
+    <>
+    <section dir="rtl" className="space-y-5 text-right print:hidden" data-testid="adaptive-session-log-workspace">
       <header className="overflow-hidden rounded-2xl border border-[#d9e5e6] bg-[#f3f8f7]">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="min-w-0">
@@ -451,32 +492,53 @@ export default function AdaptiveSessionLogWorkspace({
               </div>
 
               <div className="space-y-5 p-4 sm:p-5">
-                <div className="flex flex-col gap-3 rounded-xl border border-[#e3ebe7] bg-[#f9fbfa] p-3 sm:flex-row sm:items-end">
-                  <label className="min-w-0 flex-1 text-xs font-bold text-slate-700">
-                    תאריך המפגש
-                    <span className="relative mt-1.5 block">
-                      <CalendarDays className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <input type="date" value={sessionDate} onChange={(event) => setSessionDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white pr-10 pl-3 text-sm font-normal text-slate-800 focus:border-[#709b91] focus:outline-none focus:ring-2 focus:ring-[#709b91]/20" data-testid="input-adaptive-session-date" />
-                    </span>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={prepareCurrentStep}
-                    disabled={prepareStep.isPending || !sessionDate || currentStep.status === "completed"}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-4 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5c8a80]"
-                    data-testid="button-prepare-current-step"
-                  >
-                    {prepareStep.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                    {preparationExists ? "רענון ההכנה" : "הכנת הצעד"}
-                  </button>
-                </div>
+                <section className="rounded-xl border border-[#d7e7df] bg-[#f5faf7] p-4" data-testid="adaptive-session-plan">
+                  <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-base font-bold text-[#263e3b]" data-testid="adaptive-session-plan-heading">1. מה עושים במפגש {currentStep.stepNumber}</h4>
+                        {preparationExists && <span className="rounded-full bg-[#dceee5] px-2.5 py-1 text-[11px] font-bold text-[#286047]" data-testid="badge-preparation-ready">מוכן לביצוע</span>}
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">המערך נבנה מהתוכנית השנתית ומהתיעוד הקודם, ונשאר לעיון ולהתאמה מקצועית.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void downloadPreparation()}
+                        disabled={!preparationExists || bundleDownloading || Boolean(preparationDraft)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#35675f] px-3 text-sm font-bold text-white transition hover:bg-[#2b5751] disabled:opacity-50"
+                        data-testid="button-download-adaptive-preparation"
+                      >
+                        {bundleDownloading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+                        {bundleDownloading ? "מכינים קובץ..." : worksheetTemplate && worksheetProfileComplete ? "הורדת מפגש + דף עבודה להדפסה" : "הורדת מערך המפגש"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={printSessionBundle}
+                        disabled={!preparationExists || Boolean(preparationDraft)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
+                        data-testid="button-print-adaptive-session"
+                      >
+                        הדפסה נקייה
+                      </button>
+                      <button
+                        type="button"
+                        onClick={prepareCurrentStep}
+                        disabled={prepareStep.isPending || !sessionDate || currentStep.status === "completed"}
+                        className="min-h-11 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-semibold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
+                        data-testid="button-prepare-current-step"
+                      >
+                        {prepareStep.isPending ? "מרעננים..." : "רענון הכנה"}
+                      </button>
+                    </div>
+                  </div>
                 {prepareError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert" data-testid="error-prepare-adaptive-step">{prepareError}</p>}
 
                 {preparationExists ? (
                   <section className="space-y-3" aria-label="תוכנית הכנה למפגש" data-testid="adaptive-preparation-content">
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-sm font-bold text-[#304a46]">הכנה למפגש</h4>
-                      <span className="text-[11px] text-slate-500">הצעה לעיון ולהתאמה מקצועית</span>
+                      <h5 className="text-sm font-bold text-[#304a46]">מערך מפורט לביצוע</h5>
+                      <span className="text-[11px] text-slate-500">פתיחה · פעילות ליבה · סגירה</span>
                     </div>
                     <div className="grid gap-2 sm:grid-cols-3">
                       {[
@@ -559,60 +621,48 @@ export default function AdaptiveSessionLogWorkspace({
                           </button>
                         </>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => void downloadPreparation()}
-                        disabled={downloadPreparationDocx.isPending || Boolean(preparationDraft)}
-                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
-                        data-testid="button-download-adaptive-preparation"
-                      >
-                        {downloadPreparationDocx.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                        הורדה ל-Word
-                      </button>
                     </div>
                     {preparationEditError && <p className="text-xs text-rose-700" role="alert" data-testid="error-save-adaptive-preparation">{preparationEditError}</p>}
                     {prepareError && <p className="text-xs text-rose-700" role="alert" data-testid="error-download-adaptive-preparation">{prepareError}</p>}
                   </section>
                 ) : (
-                  <div className="rounded-xl border border-dashed border-[#d4e0dc] px-4 py-5 text-center" data-testid="adaptive-preparation-empty">
-                    <p className="text-sm font-semibold text-slate-700">עדיין אין הכנה לצעד הזה</p>
-                    <p className="mt-1 text-xs leading-5 text-slate-500">בחרו תאריך והכינו את הצעד כדי להציג את הפתיחה, הפעילות המרכזית והסגירה.</p>
+                  <div className="rounded-xl border border-dashed border-[#d4e0dc] bg-white px-4 py-5 text-center" role="status" data-testid="adaptive-preparation-loading">
+                    {prepareStep.isPending ? (
+                      <p className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700"><RefreshCw className="h-4 w-4 animate-spin" /> מכינים אוטומטית את הצעד הנוכחי...</p>
+                    ) : (
+                      <p className="text-sm font-semibold text-slate-700">ההכנה עדיין לא זמינה. אפשר להשתמש ב״רענון הכנה״.</p>
+                    )}
                   </div>
                 )}
 
-                {preparationExists && worksheetTemplate && (
-                  <section className="rounded-xl border border-[#dfe7e4] bg-[#fbfcfb] p-4" data-testid="adaptive-worksheet-action">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <h4 className="flex items-center gap-2 text-sm font-bold text-[#304a46]"><FileDown className="h-4 w-4" />דף עבודה לצעד הזה</h4>
-                        <p className="mt-1 text-xs leading-5 text-slate-600">
-                          {worksheetTemplate
-                            ? `תבנית מקצועית: ${worksheetTemplate.title}. לא ייכללו שם או פרטי תיק בקובץ.`
-                            : "אין תבנית תואמת למקצוע ולטווח הגיל. לא תוצע תבנית ממקצוע אחר."}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => void downloadWorksheet()}
-                        disabled={!worksheetTemplate || worksheetProfileComplete !== true || worksheetDownloading}
-                        className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5c8a80]"
-                        data-testid="button-download-adaptive-worksheet"
-                      >
-                        {worksheetDownloading ? <RefreshCw className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                        {worksheetDownloading ? "יוצר קובץ..." : "הורדת דף עבודה"}
-                      </button>
-                    </div>
-                    {worksheetProfileComplete !== true && <p className="mt-2 text-xs text-amber-800" role="status" data-testid="text-adaptive-worksheet-profile-required">יש להשלים פרופיל מקצועי מלא לפני הפקת דף עבודה.</p>}
-                    {worksheetError && <p className="mt-2 text-xs text-rose-700" role="alert" data-testid="error-download-adaptive-worksheet">{worksheetError}</p>}
+                {preparationExists && (
+                  <section className="rounded-xl border border-[#dfe7e4] bg-white p-3" data-testid="adaptive-worksheet-action">
+                    <h5 className="text-sm font-bold text-[#304a46]">דף עבודה למפגש</h5>
+                    <p className="mt-1 text-xs leading-5 text-slate-600" data-testid="adaptive-worksheet-summary">
+                      {worksheetTemplate && worksheetProfileComplete
+                        ? `התבנית ״${worksheetTemplate.title}״ תצורף לקובץ ההדפסה.`
+                        : worksheetProfileComplete
+                          ? "לא נמצאה תבנית מתאימה למטרה, למקצוע ולגיל; קובץ ההורדה יכלול את מערך המפגש בלבד."
+                          : "המערך זמין להורדה; דף עבודה ייכלל לאחר השלמת הפרופיל המקצועי."}
+                    </p>
+                    {worksheetProfileComplete !== true && <p className="mt-2 text-xs text-amber-800" role="status" data-testid="text-adaptive-worksheet-profile-required">יש להשלים פרופיל מקצועי מלא לפני צירוף דף עבודה.</p>}
                   </section>
                 )}
+                </section>
 
                 {currentStep.status !== "completed" && (
-                  <form onSubmit={recordCurrentStep} className="space-y-4 border-t border-[#e8eeeb] pt-4" data-testid="form-record-adaptive-step">
+                  <form onSubmit={recordCurrentStep} className="space-y-4 rounded-xl border-2 border-[#d6e4e0] bg-[#f7faf9] p-4 sm:p-5" data-testid="form-record-adaptive-step">
                     <div>
-                      <h4 className="text-sm font-bold text-[#304a46]">תיעוד קצר לאחר המפגש</h4>
-                      <p className="mt-1 text-xs text-slate-500">נשמר בתיק שבחרת. שם הילד/ה אינו נשלח בבקשה.</p>
+                      <h4 className="text-base font-bold text-[#304a46]" data-testid="adaptive-documentation-heading">2. תיעוד לאחר המפגש</h4>
+                      <p className="mt-1 text-sm leading-5 text-slate-600">סמני איך הלך המפגש כדי שהמערכת תתאים את הצעד הבא. התיעוד נשמר {scope === "organization" ? "בתיק הארגוני בלבד" : "בתיק הפרטי בלבד"}.</p>
                     </div>
+                    <label className="block text-xs font-bold text-slate-700">
+                      תאריך המפגש
+                      <span className="relative mt-1.5 block max-w-xs">
+                        <CalendarDays className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <input type="date" value={sessionDate} onChange={(event) => setSessionDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white pr-10 pl-3 text-sm font-normal text-slate-800 focus:border-[#709b91] focus:outline-none focus:ring-2 focus:ring-[#709b91]/20" data-testid="input-adaptive-session-date" />
+                      </span>
+                    </label>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <fieldset>
                         <legend className="mb-1.5 text-xs font-bold text-slate-700">תוצאה</legend>
@@ -639,7 +689,7 @@ export default function AdaptiveSessionLogWorkspace({
                     {recordError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert" data-testid="error-record-adaptive-step">{recordError}</p>}
                     <button type="submit" disabled={recordStep.isPending || !sessionDate} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#35675f] px-4 text-sm font-bold text-white transition hover:bg-[#2b5751] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35675f] focus-visible:ring-offset-2" data-testid="button-record-adaptive-step">
                       {recordStep.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-                      {recordStep.isPending ? "שומר תיעוד..." : "שמירת התיעוד"}
+                      {recordStep.isPending ? "שומר תיעוד..." : "שמירת תיעוד ועדכון המפגש הבא"}
                     </button>
                   </form>
                 )}
@@ -666,5 +716,45 @@ export default function AdaptiveSessionLogWorkspace({
         התכנון וההתאמות הם כלי עזר לעבודה מקצועית. שיקול הדעת הקליני נשאר בידי המטפל/ת.
       </p>
     </section>
+    {cycle && currentStep && preparationExists && (
+      <div className="adaptive-print-layout hidden print:block" dir="rtl" data-testid="adaptive-print-layout">
+        <article className="min-h-[250mm] text-right" style={{ pageBreakAfter: printVisual && worksheetProfileComplete ? "always" : "auto" }}>
+          <header className="mb-6 border-b-2 border-slate-400 pb-4">
+            <p className="text-sm font-bold text-slate-600">{profession} · מפגש {currentStep.stepNumber} מתוך 4</p>
+            <h1 className="mt-2 text-2xl font-black text-slate-900">מה עושים במפגש</h1>
+            <h2 className="mt-2 text-lg font-bold text-slate-800">{sanitizePrintText(currentStep.goalTitle, childName)}</h2>
+          </header>
+          <section className="space-y-5">
+            <div>
+              <h3 className="mb-2 text-base font-bold text-slate-900">1. פתיחה וגיוס</h3>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800">{sanitizePrintText(text(content.opening), childName)}</p>
+            </div>
+            <div>
+              <h3 className="mb-2 text-base font-bold text-slate-900">2. פעילות ליבה וציוד</h3>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800">{sanitizePrintText(text(content.core), childName)}</p>
+              {list(content.materials).length > 0 && <p className="mt-2 text-sm leading-6"><strong>ציוד וחומרים: </strong>{sanitizePrintText(list(content.materials).join(" · "), childName)}</p>}
+            </div>
+            <div>
+              <h3 className="mb-2 text-base font-bold text-slate-900">3. סגירה והכללה</h3>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800">{sanitizePrintText(text(content.closing), childName)}</p>
+            </div>
+            <div className="rounded-lg border border-slate-300 p-3">
+              <h3 className="text-sm font-bold text-slate-900">רמת תיווך</h3>
+              <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-800">{sanitizePrintText(text(content.supportDescription) || supportLabels[currentStep.targetSupportLevel], childName)}</p>
+            </div>
+          </section>
+        </article>
+        {printVisual && worksheetProfileComplete && worksheetTemplate && (
+          <div className="min-h-[250mm] pt-2">
+            <VisualWorksheetCanvas
+              visual={printVisual}
+              title={professionModule?.templateTitles?.[worksheetTemplate.templateId] || worksheetTemplate.title}
+              instructions={professionModule?.templateInstructions?.[worksheetTemplate.templateId] || worksheetTemplate.instructions}
+            />
+          </div>
+        )}
+      </div>
+    )}
+    </>
   );
 }

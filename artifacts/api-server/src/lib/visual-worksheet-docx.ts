@@ -51,6 +51,7 @@ export type SessionPreparationDocxGuide = {
 export type SessionPreparationDocxData = {
   guide: SessionPreparationDocxGuide;
   worksheet?: StandaloneWorksheetDocxData;
+  worksheetNotice?: string;
 };
 
 export function sanitizeWorksheetInstructions(value: string): string {
@@ -986,7 +987,9 @@ export async function createSessionPreparationDocx(
   if (!data.worksheet) {
     children.push(
       paragraph(
-        "לא נמצאה תבנית חזותית תואמת למקצוע, לגיל ולמיקוד. הקובץ כולל הנחיות בלבד.",
+        data.worksheetNotice
+          ? sanitizeWorksheetInstructions(data.worksheetNotice)
+          : "לא נמצאה תבנית חזותית תואמת למקצוע, לגיל ולמיקוד. הקובץ כולל הנחיות בלבד.",
         { bold: true, size: 20, color: "475569" },
       ),
     );
