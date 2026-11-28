@@ -12,6 +12,12 @@ const mocks = vi.hoisted(() => ({
   aiPrompts: [] as string[],
   requestedScope: "private" as "private" | "organization",
   stepStatus: "planned" as "planned" | "prepared",
+  schemaFailure: null as null | {
+    table: string;
+    operation: string;
+    code: string;
+    message: string;
+  },
   reserveWorksheet: vi.fn(),
   releaseWorksheet: vi.fn(),
 }));
@@ -146,16 +152,25 @@ function createDatabase(kind: "private" | "organization") {
     from: vi.fn((table: string) => {
       const filters: Record<string, unknown> = {};
       let mutation: Record<string, unknown> | null = null;
+      let operation = "select";
+      const matchingSchemaError = () => {
+        const configured = mocks.schemaFailure;
+        return configured?.table === table && configured.operation === operation
+          ? { code: configured.code, message: configured.message }
+          : null;
+      };
       const builder: any = {
         select: vi.fn(() => builder),
-        update: vi.fn((value: Record<string, unknown>) => { mutation = value; return builder; }),
-        insert: vi.fn(() => builder),
+        update: vi.fn((value: Record<string, unknown>) => { mutation = value; operation = "update"; return builder; }),
+        insert: vi.fn(() => { operation = "insert"; return builder; }),
         eq: vi.fn((key: string, value: unknown) => { filters[key] = value; return builder; }),
         is: vi.fn((key: string, value: unknown) => { filters[`${key}:is`] = value; return builder; }),
         lt: vi.fn((key: string, value: unknown) => { filters[`${key}:lt`] = value; return builder; }),
         order: vi.fn(() => builder),
         limit: vi.fn(() => builder),
         maybeSingle: vi.fn(async () => {
+          const schemaError = matchingSchemaError();
+          if (schemaError) return { data: null, error: schemaError };
           if (table === "children") {
             return {
               data: {
@@ -206,15 +221,18 @@ function createDatabase(kind: "private" | "organization") {
           }
           return { data: null, error: null };
         }),
-        single: vi.fn(async () => ({
-          data: { ...currentStep, ...(mutation || {}), status: "prepared" },
-          error: null,
-        })),
+        single: vi.fn(async () => {
+          const schemaError = matchingSchemaError();
+          return schemaError
+            ? { data: null, error: schemaError }
+            : { data: { ...currentStep, ...(mutation || {}), status: "prepared" }, error: null };
+        }),
         then: (resolve: (value: unknown) => void) => {
+          const schemaError = matchingSchemaError();
           const data = table === "adaptive_session_steps" && filters["step_number:lt"]
             ? [previousStep]
             : [];
-          resolve({ data, error: null });
+          resolve({ data: schemaError ? null : data, error: schemaError });
         },
       };
       return builder;
@@ -231,6 +249,7 @@ describe("adaptive session step preparation route", () => {
     mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
     mocks.ensureCanDocumentChild.mockResolvedValue(true);
     mocks.stepStatus = "planned";
+    mocks.schemaFailure = null;
     mocks.reserveWorksheet.mockResolvedValue({
       id: "reservation-1",
       used: 1,
@@ -291,6 +310,55 @@ describe("adaptive session step preparation route", () => {
     if (scope === "organization") {
       expect(response.body.step.id).toBe(currentStepId);
     }
+  });
+
+  it.each([
+    {
+      table: "adaptive_session_steps",
+      operation: "select",
+      operationStep: "step_lookup",
+    },
+    {
+      table: "session_preparations",
+      operation: "insert",
+      operationStep: "insert_session_preparation",
+    },
+    {
+      table: "adaptive_session_steps",
+      operation: "update",
+      operationStep: "update_adaptive_step",
+    },
+  ])("logs schema 503s safely at $operationStep", async ({ table, operation, operationStep }) => {
+    mocks.requestedScope = "private";
+    mocks.schemaFailure = {
+      table,
+      operation,
+      code: "PGRST205",
+      message: `missing field for ${patientName}`,
+    };
+    const app = express();
+    app.use(express.json());
+    const logWarn = vi.fn();
+    app.use((req, _res, next) => {
+      (req as any).log = { error: vi.fn(), warn: logWarn };
+      next();
+    });
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/prepare-next`)
+      .set("Authorization", "Bearer test")
+      .send({ stepId: currentStepId, sessionDate: "2026-11-28" });
+
+    expect(response.status).toBe(503);
+    expect(response.body.code).toBe("adaptive_session_schema_unavailable");
+    expect(logWarn).toHaveBeenCalledWith({
+      supabase_error_code: "PGRST205",
+      operation_step: operationStep,
+      target_table: table,
+    }, "Adaptive session schema is unavailable");
+    expect(JSON.stringify(logWarn.mock.calls)).not.toContain(patientName);
+    expect(JSON.stringify(logWarn.mock.calls)).not.toContain("missing field");
   });
 
   it.each([

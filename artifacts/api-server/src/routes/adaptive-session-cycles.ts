@@ -83,12 +83,25 @@ function errorCode(error: any): string {
   return String(error?.code || "").toUpperCase();
 }
 
+const NEW_SCHEMA_ERROR_CODES = new Set(["42P01", "42703", "PGRST204", "PGRST205"]);
+
 function isNewSchemaUnavailable(error: any): boolean {
-  return new Set(["42P01", "42703", "PGRST204", "PGRST205"]).has(errorCode(error));
+  return NEW_SCHEMA_ERROR_CODES.has(errorCode(error));
 }
 
-function failSchema(req: Request, res: Response): void {
-  req.log?.warn({ code: "adaptive_session_schema_unavailable" }, "Adaptive session schema is unavailable");
+function failSchema(
+  req: Request,
+  res: Response,
+  error: unknown,
+  operationStep = "unspecified",
+  targetTable = "unspecified",
+): void {
+  const rawCode = errorCode(error);
+  req.log?.warn({
+    supabase_error_code: NEW_SCHEMA_ERROR_CODES.has(rawCode) ? rawCode : "UNKNOWN",
+    operation_step: operationStep,
+    target_table: targetTable,
+  }, "Adaptive session schema is unavailable");
   res.status(503).json({
     error: "נדרשת הפעלת סכמת היומן האדפטיבי לפני שניתן לשמור או לטעון את הנתונים.",
     code: "adaptive_session_schema_unavailable",
@@ -189,7 +202,9 @@ async function authorizeScope(
       .eq("organization_id", organizationAuth.organizationId)
       .maybeSingle();
     if (error) {
-      if (isNewSchemaUnavailable(error)) failSchema(req, res);
+      if (isNewSchemaUnavailable(error)) {
+        failSchema(req, res, error, "load_organization_child", "school_clinic_children");
+      }
       else res.status(503).json({ error: "לא ניתן לטעון כרגע את תיק הארגון." });
       return null;
     }
@@ -568,7 +583,7 @@ router.get("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "load_annual_work_plan", "annual_work_plans");
       return;
     }
     req.log?.error({
@@ -603,7 +618,7 @@ router.get("/annual-work-plans/:scope/:childId/docx", async (req, res): Promise<
     res.status(200).send(document);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "export_annual_work_plan", "annual_work_plans");
       return;
     }
     req.log?.error({ code: "annual_work_plan_docx_export_failed", databaseCode: errorCode(error) }, "Annual plan export failed");
@@ -639,7 +654,7 @@ router.put("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "save_annual_work_plan", "annual_work_plans");
       return;
     }
     if (errorCode(error) === "23505") {
@@ -667,7 +682,7 @@ router.get("/adaptive-session-cycles/:scope/:childId", async (req, res): Promise
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "load_adaptive_cycle", "unspecified");
       return;
     }
     req.log?.error({ code: "adaptive_cycle_load_failed" }, "Adaptive cycle could not be loaded");
@@ -800,7 +815,7 @@ router.post("/adaptive-session-cycles/:scope/:childId", async (req, res, next): 
     res.status(201).json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "create_adaptive_cycle", "unspecified");
       return;
     }
     req.log?.error({ code: "adaptive_cycle_create_failed" }, "Adaptive cycle could not be created");
@@ -816,11 +831,13 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     return;
   }
   let failureStage = "authorization";
+  let failureTargetTable = "adaptive_session_cycles";
   try {
     const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
     if (!probe) return;
     const { context, cycle } = probe;
     failureStage = "step_lookup";
+    failureTargetTable = "adaptive_session_steps";
     const sessionDate = dateOnly(body.data.sessionDate);
     const { data: step, error: stepError } = await context.db
       .from("adaptive_session_steps")
@@ -851,6 +868,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       sanitizeAnnualPlanText(value, childNameForRedaction, knownIdentifiers, limit);
     let annualPlanContext: Record<string, unknown> = {};
     failureStage = "annual_plan_context";
+    failureTargetTable = "annual_work_plans";
     if (cycle.annual_work_plan_id) {
       let planQuery = context.db
         .from("annual_work_plans")
@@ -905,9 +923,12 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       };
     }
     failureStage = "session_context";
+    failureTargetTable = context.scope === "private" ? "sessions" : "school_clinic_sessions";
     const recentSessionContext = await loadRecentSessionContext(context);
     let previousStepDocumentation: Record<string, unknown> | null = null;
     if (Number(step.step_number) > 1) {
+      failureStage = "previous_step_lookup";
+      failureTargetTable = "adaptive_session_steps";
       let previousStepQuery = context.db.from("adaptive_session_steps")
         .select("outcome, actual_support_level, therapist_note, step_number")
         .eq("cycle_id", cycle.id)
@@ -950,6 +971,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         : null,
     };
     failureStage = "ai_generation";
+    failureTargetTable = "none";
     const aiResult = await callOpenAIWithRetry(
       "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד עם opening, core, closing, materials. opening כולל פתיחה וגיוס קצר; core כולל שלבים ממוספרים מעשיים, ציוד נדרש ורמת תיווך מדויקת; closing כולל סיכום והכללה. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. הפעילות חייבת להתאים למקצוע, למטרה ולרמת הקושי.",
       `הכן/י מערך ברור למפגש הנוכחי על בסיס הנתונים המקצועיים הבאים, ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
@@ -987,6 +1009,8 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     failureStage = "persist_preparation";
     let preparationId: string | null = null;
     if (context.scope === "private") {
+      failureStage = "insert_session_preparation";
+      failureTargetTable = "session_preparations";
       preparationId = randomUUID();
       const { error: preparationError } = await context.db.from("session_preparations").insert({
         id: preparationId,
@@ -1030,6 +1054,8 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       });
       if (preparationError) throw preparationError;
     }
+    failureStage = "update_adaptive_step";
+    failureTargetTable = "adaptive_session_steps";
     const { data: updatedStep, error: updateError } = await context.db
       .from("adaptive_session_steps")
       .update({
@@ -1050,7 +1076,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, failureStage, failureTargetTable);
       return;
     }
     req.log?.error(
@@ -1083,7 +1109,9 @@ async function resolveCycleAuthorization(req: Request, res: Response, cycleId: s
     .eq("id", cycleId)
     .maybeSingle();
   if (error) {
-    if (isNewSchemaUnavailable(error)) failSchema(req, res);
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res, error, "load_cycle_authorization", "adaptive_session_cycles");
+    }
     else res.status(503).json({ error: "לא ניתן לטעון את הסבב כרגע." });
     return null;
   }
@@ -1102,7 +1130,9 @@ async function resolveCycleAuthorization(req: Request, res: Response, cycleId: s
       .eq("organization_id", orgAuth.organizationId)
       .maybeSingle();
     if (orgError) {
-      if (isNewSchemaUnavailable(orgError)) failSchema(req, res);
+      if (isNewSchemaUnavailable(orgError)) {
+        failSchema(req, res, orgError, "load_organization_cycle", "adaptive_session_cycles");
+      }
       else res.status(503).json({ error: "לא ניתן לטעון את הסבב כרגע." });
       return null;
     }
@@ -1299,7 +1329,7 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/record", async (req
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "record_adaptive_session", "unspecified");
       return;
     }
     req.log?.error({ code: "adaptive_session_record_failed" }, "Adaptive session record could not be saved");
@@ -1351,7 +1381,7 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/adaptation", async 
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "resolve_adaptive_adjustment", "adaptive_session_steps");
       return;
     }
     req.log?.error({ code: "adaptive_adaptation_update_failed" }, "Adaptive suggestion could not be applied");
@@ -1449,7 +1479,7 @@ router.put("/adaptive-session-cycles/:cycleId/steps/:stepId/preparation", async 
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "update_preparation", "unspecified");
       return;
     }
     req.log?.error({ code: "adaptive_preparation_edit_failed" }, "Adaptive preparation edit could not be saved");
@@ -1612,7 +1642,7 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
       }
     }
     if (isNewSchemaUnavailable(error)) {
-      failSchema(req, res);
+      failSchema(req, res, error, "download_preparation", "unspecified");
       return;
     }
     req.log?.error({ code: "adaptive_preparation_docx_failed" }, "Adaptive preparation DOCX could not be generated");
