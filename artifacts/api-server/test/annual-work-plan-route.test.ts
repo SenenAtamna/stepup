@@ -164,7 +164,7 @@ vi.mock("@supabase/supabase-js", () => ({
             : { data: null, error: null },
         single: async () => ({
           data: {
-            id: "stored-plan-synthetic",
+            id: "44444444-4444-4444-8444-444444444444",
             ...(fixtures.persistedPlan || {}),
           },
           error: null,
@@ -256,13 +256,15 @@ describe("annual work plan API", () => {
   it("generates and persists a plan without a scheduled session or required frequency and omits child identifiers", async () => {
     const app = express();
     app.use(express.json());
+    const routeErrors = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: routeErrors }; next(); });
     app.use("/api", annualWorkPlansRouter);
     const response = await request(app)
       .post("/api/annual-work-plans/generate")
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id });
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(routeErrors.mock.calls)).toBe(200);
     expect(response.body.annualPlan.profession).toBe("ריפוי בעיסוק");
     expect(response.body.annualPlan.goals).toHaveLength(1);
     expect(response.body.annualPlan.goals[0].id).toBe("goal-1");
@@ -285,7 +287,7 @@ describe("annual work plan API", () => {
     expect(response.body).not.toHaveProperty("quota");
     expect(response.body).not.toHaveProperty("fileName");
     expect(response.body.docxBase64).toBeTruthy();
-    expect(fixtures.tables).toEqual(["children", "profiles", "annual_work_plans"]);
+    expect(fixtures.tables).toEqual(["children", "profiles", "annual_work_plans", "annual_work_plans"]);
     expect(fixtures.persistedPlan).toMatchObject({
       scope: "private",
       organization_id: null,
