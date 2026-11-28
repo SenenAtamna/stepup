@@ -145,24 +145,22 @@ function setup() {
 }
 
 describe("adaptive session log workspace", () => {
-  it("waits for an authenticated session before enabling either private query", () => {
+  it("waits for an authenticated session before enabling the private cycle query", () => {
     mocks.auth.session = null;
     mocks.auth.loading = true;
     renderWorkspace();
 
     expect(mocks.cycleCalls.at(-1)[2].query.enabled).toBe(false);
-    expect(mocks.planCalls.at(-1)[2].query.enabled).toBe(false);
     expect(screen.queryByTestId("adaptive-session-loading")).not.toBeNull();
   });
 
-  it("enables private and organization reads only after session readiness", () => {
+  it("enables the organization cycle read only after session readiness and scopes it to the organization", () => {
     mocks.auth.session = null;
     mocks.auth.loading = true;
     const props = { scope: "organization" as const, childId: "child-org", organizationId: "org-1" };
     const view = renderWorkspace(props);
 
     expect(mocks.cycleCalls.at(-1)[2].query.enabled).toBe(false);
-    expect(mocks.planCalls.at(-1)[2].query.enabled).toBe(false);
 
     mocks.auth.session = { access_token: "test-session-token" };
     mocks.auth.loading = false;
@@ -177,9 +175,7 @@ describe("adaptive session log workspace", () => {
     );
 
     expect(mocks.cycleCalls.at(-1)[2].query.enabled).toBe(true);
-    expect(mocks.planCalls.at(-1)[2].query.enabled).toBe(true);
     expect(mocks.cycleCalls.at(-1)[2].request.headers["x-organization-id"]).toBe("org-1");
-    expect(mocks.planCalls.at(-1)[2].request.headers["x-organization-id"]).toBe("org-1");
   });
 
   it("records a quick session without sending the child name or goal text", async () => {

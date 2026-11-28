@@ -5,7 +5,6 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -24,7 +23,6 @@ import {
   Target,
   FileDown,
   TrendingUp,
-  Activity,
   CalendarPlus,
   Trash2,
   CheckCircle2,
@@ -86,7 +84,6 @@ import { useAuth } from '@/components/AuthProvider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check, Eye } from 'lucide-react';
 import { Input } from "@/components/ui/input";
-import { displayStoredStatusOptions } from '@/utils/questionnaire-storage';
 import { AnnualWorkPlanWorkspace } from '@/components/AnnualWorkPlanWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
@@ -112,9 +109,11 @@ const ChildProfile = () => {
   const requestedSection = searchParams.get("section");
   const initialSection = searchParams.get("sessionId")
     ? "sessions"
-    : requestedSection === "iep_summaries" || requestedSection === "profile"
-    ? requestedSection
-    : "sessions";
+    : requestedSection === "iep_summaries"
+      ? requestedSection
+      : requestedSection === "annual_plan" || requestedSection === "profile"
+        ? "annual_plan"
+        : "sessions";
   const [activeTab, setActiveTab] = useState(searchParams.get("report") ? "iep_summaries" : initialSection);
   const reportsEnabled = true;
   const { reports, loading: reportsLoading } = useAIReports(id, reportsEnabled);
@@ -211,8 +210,10 @@ const ChildProfile = () => {
       setActiveTab("iep_summaries");
     } else if (searchParams.get("sessionId")) {
       setActiveTab("sessions");
-    } else if (searchParams.get("section") === "profile" || searchParams.get("section") === "sessions") {
-      setActiveTab(searchParams.get("section") as "profile" | "sessions");
+    } else if (searchParams.get("section") === "profile" || searchParams.get("section") === "annual_plan") {
+      setActiveTab("annual_plan");
+    } else if (searchParams.get("section") === "sessions") {
+      setActiveTab("sessions");
     }
   }, [searchParams]);
 
@@ -521,11 +522,9 @@ const ChildProfile = () => {
     setActiveTab("sessions");
     setQuickSessionOpen(true);
   };
-  const toggleChildSection = (section: "sessions" | "iep_summaries" | "profile") => {
+  const toggleChildSection = (section: "sessions" | "iep_summaries" | "annual_plan") => {
     setActiveTab(section);
   };
-  const achievedGoals = yearlyGoals.filter(g => g.status === 'achieved').length;
-  const progressPercentage = yearlyGoals.length > 0 ? (achievedGoals / yearlyGoals.length) * 100 : 0;
   
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
   const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
@@ -553,21 +552,6 @@ const ChildProfile = () => {
       );
   })();
 
-  const observationChips = [
-    ...displayStoredStatusOptions(child.sensoryStatus).map((label) => ({
-      label,
-      className: "bg-blue-50 text-blue-700",
-    })),
-    ...displayStoredStatusOptions(child.motorGrossStatus).map((label) => ({
-      label,
-      className: "bg-purple-50 text-purple-700",
-    })),
-    ...displayStoredStatusOptions(child.motorFineStatus).map((label) => ({
-      label,
-      className: "bg-green-50 text-green-700",
-    })),
-  ];
-
   return (
       <div className="min-w-0 space-y-5 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-20">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
@@ -592,23 +576,7 @@ const ChildProfile = () => {
         <Card className="border-none shadow-sm" data-testid="child-profile-actions">
           <CardContent className="space-y-3 p-3 md:p-4">
             <h2 className="sr-only">פעולות בתיק</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 w-full whitespace-normal px-3"
-                onClick={() => {
-                  toggleChildSection("sessions");
-                  setSearchParams((current) => {
-                    const next = new URLSearchParams(current);
-                    next.set("section", "sessions");
-                    return next;
-                  });
-                }}
-                data-testid="button-open-annual-work-plan"
-              >
-                תוכנית עבודה שנתית
-              </Button>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <EditChildDialog
                 child={child}
                 onSuccess={invalidateChild}
@@ -757,69 +725,21 @@ const ChildProfile = () => {
               </button>
               <button
                 type="button"
-                aria-pressed={activeTab === "profile"}
-                aria-expanded={activeTab === "profile"}
-                onClick={() => toggleChildSection("profile")}
+                aria-pressed={activeTab === "annual_plan"}
+                aria-expanded={activeTab === "annual_plan"}
+                onClick={() => toggleChildSection("annual_plan")}
                 className={`min-h-11 w-full rounded-lg px-3 py-2 text-right text-sm font-semibold transition-colors ${
-                  activeTab === "profile" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
+                  activeTab === "annual_plan" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
                 }`}
-                data-testid="child-section-profile"
+                data-testid="child-section-annual-plan"
               >
                 <span className="flex items-center gap-2 text-sm font-bold">
-                  <Activity className="h-4 w-4 text-primary" />
-                  פרטי מטופל והתקדמות
+                  <FileDown className="h-4 w-4 text-primary" />
+                  תוכנית שנתית
                 </span>
               </button>
             </div>
           </div>
-
-          {activeTab === "profile" && (
-          <div className="outline-none">
-        <div className="grid grid-cols-1 gap-3">
-          <Card className="border-none shadow-sm overflow-hidden">
-            <div className="h-2 bg-primary" />
-            <CardContent className="p-4 md:p-6 lg:p-8">
-              <div className="flex flex-col md:flex-row gap-4 md:gap-6 items-start">
-                <div className="w-16 h-16 md:w-20 md:h-20 bg-slate-100 rounded-3xl flex items-center justify-center text-xl md:text-2xl font-bold text-primary shrink-0">
-                  {child.getInitial()}
-                </div>
-                <div className="flex-1 space-y-3 md:space-y-4 w-full">
-                  <div className="flex flex-col items-start gap-2">
-                    <div>
-                      <div className="flex items-center gap-2">
-                          <h2 className="break-words text-xl font-bold text-slate-900 md:text-2xl">מאפייני הילד/ה</h2>
-                      </div>
-                    </div>
-                  </div>
-                  {observationChips.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 md:gap-2" aria-label="מאפייני פרופיל">
-                      {observationChips.map((chip) => (
-                        <span
-                          key={`${chip.className}-${chip.label}`}
-                          className={`text-[9px] md:text-[10px] px-2 py-1 rounded-full flex items-center gap-1 ${chip.className}`}
-                        >
-                          <Activity className="w-3 h-3 shrink-0" />
-                          {chip.label}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  {yearlyGoals.length > 0 && (
-                    <div className="max-w-2xl space-y-2 rounded-xl bg-slate-50 px-3 py-2.5" data-testid="child-annual-progress-inline">
-                      <div className="flex items-center justify-between gap-3 text-xs">
-                        <span className="font-semibold text-slate-700">התקדמות שנתית</span>
-                        <span className="tabular-nums text-slate-600">{Math.round(progressPercentage)}%</span>
-                      </div>
-                      <Progress value={progressPercentage} className="h-2" />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-          </div>
-          )}
 
           {activeTab === "sessions" && (
           <div className="flex flex-col gap-8 outline-none">
@@ -960,12 +880,6 @@ const ChildProfile = () => {
                 </p>
               )}
             </div>
-            <AnnualWorkPlanWorkspace
-              childId={child.id}
-              childName={child.name}
-              profession={therapist?.profession}
-              onCompleteProfile={() => launchWizard("profile")}
-            />
             {!sessionsLoading && sessions.length >= 2 && (
               <section className="space-y-3 md:space-y-4" data-testid="session-progress-section">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -1018,6 +932,30 @@ const ChildProfile = () => {
             )}
 
           </div>
+          )}
+
+          {activeTab === "annual_plan" && (
+            <div className="space-y-4 outline-none" data-testid="private-annual-plan-tab">
+              {child.therapistId === user?.id ? (
+                <AnnualWorkPlanWorkspace
+                  scope="private"
+                  childId={child.id}
+                  childName={child.name}
+                  profession={therapist?.profession}
+                  approvedGoals={agreedGoals.map((goal) => ({
+                    id: goal.id,
+                    description: goal.description,
+                    category: goal.category,
+                  }))}
+                  ageBand={child.getAgeDisplay()}
+                  onCompleteProfile={() => launchWizard("profile")}
+                />
+              ) : (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">
+                  התוכנית השנתית זמינה לבעל/ת התיק בלבד. פרטי הילד ניתנים לעריכה דרך הכפתור בכותרת התיק.
+                </p>
+              )}
+            </div>
           )}
 
           {activeTab === "iep_summaries" && (

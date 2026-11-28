@@ -3508,7 +3508,7 @@ export const getGenerateAnnualWorkPlanUrl = () => {
 
 /**
  * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
- * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
+ * @summary Generate and persist an annual work plan and A4 RTL DOCX
  */
 export const generateAnnualWorkPlan = async (annualWorkPlanGenerationInput: AnnualWorkPlanGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AnnualWorkPlanGenerationResponse> => {
 
@@ -3574,7 +3574,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type GenerateAnnualWorkPlanMutationVariables = {data: BodyType<AnnualWorkPlanGenerationInput>}
 
     /**
- * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
+ * @summary Generate and persist an annual work plan and A4 RTL DOCX
  */
 export const useGenerateAnnualWorkPlan = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof generateAnnualWorkPlan>>, TError,GenerateAnnualWorkPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -3586,6 +3586,88 @@ export const useGenerateAnnualWorkPlan = <TError = ErrorType<void>,
       > => {
       return useMutation(getGenerateAnnualWorkPlanMutationOptions(options));
     }
+
+export const getDownloadStoredAnnualWorkPlanDocxUrl = (scope: 'private' | 'organization',
+    childId: string,) => {
+
+
+
+
+  return `/api/annual-work-plans/${scope}/${childId}/docx`
+}
+
+/**
+ * @summary Export an authorized stored annual plan as an A4 RTL DOCX
+ */
+export const downloadStoredAnnualWorkPlanDocx = async (scope: 'private' | 'organization',
+    childId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadStoredAnnualWorkPlanDocxUrl(scope,childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadStoredAnnualWorkPlanDocxQueryKey = (scope: 'private' | 'organization',
+    childId: string,) => {
+    return [
+    `/api/annual-work-plans/${scope}/${childId}/docx`
+    ] as const;
+    }
+
+
+export const getDownloadStoredAnnualWorkPlanDocxQueryOptions = <TData = Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>, TError = ErrorType<void>>(scope: 'private' | 'organization',
+    childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getDownloadStoredAnnualWorkPlanDocxQueryKey(scope,childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>> = ({ signal }) => downloadStoredAnnualWorkPlanDocx(scope,childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: scope !== null && scope !== undefined && childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type DownloadStoredAnnualWorkPlanDocxQueryResult = NonNullable<Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>>
+export type DownloadStoredAnnualWorkPlanDocxQueryError = ErrorType<void>
+
+
+/**
+ * @summary Export an authorized stored annual plan as an A4 RTL DOCX
+ */
+
+export function useDownloadStoredAnnualWorkPlanDocx<TData = Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>, TError = ErrorType<void>>(
+ scope: 'private' | 'organization',
+    childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof downloadStoredAnnualWorkPlanDocx>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getDownloadStoredAnnualWorkPlanDocxQueryOptions(scope,childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetStoredAnnualWorkPlanUrl = (scope: 'private' | 'organization',
     childId: string,) => {

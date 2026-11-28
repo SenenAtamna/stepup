@@ -986,7 +986,7 @@ paths:
   /annual-work-plans/generate:
     post:
       operationId: generateAnnualWorkPlan
-      summary: Generate a non-persisted annual work plan and A4 RTL DOCX
+      summary: Generate and persist an annual work plan and A4 RTL DOCX
       description: Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
       requestBody:
         required: true
@@ -1005,6 +1005,34 @@ paths:
         "404": { description: Child record is unavailable to this user }
         "422": { description: "Incomplete profile, no active approved goals, or unsupported profession" }
         "503": { description: AI service or generation is unavailable }
+  /annual-work-plans/{scope}/{childId}/docx:
+    parameters:
+      - name: scope
+        in: path
+        required: true
+        schema: { type: string, enum: [private, organization] }
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    get:
+      operationId: downloadStoredAnnualWorkPlanDocx
+      tags: [school-clinic]
+      summary: Export an authorized stored annual plan as an A4 RTL DOCX
+      responses:
+        "200":
+          description: Stored annual plan Word document
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: No stored annual plan is available }
+        "503": { description: The annual plan could not be exported }
   /annual-work-plans/{scope}/{childId}:
     parameters:
       - name: scope

@@ -1,9 +1,15 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Download, FileText, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { invokeApi } from "@/lib/apiClient";
+import {
+  getGetStoredAnnualWorkPlanQueryKey,
+  useGetStoredAnnualWorkPlan,
+  useSaveStoredAnnualWorkPlan,
+} from "@workspace/api-client-react";
+import { useAuth } from "@/components/AuthProvider";
+import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
 import { buildExportFilename } from "@/lib/export-filename";
 
 type AnnualPlanPeriod = {
@@ -84,6 +90,10 @@ type AnnualWorkPlanWorkspaceProps = {
   childId: string;
   childName?: string | null;
   profession?: string;
+  scope?: "private" | "organization";
+  organizationId?: string;
+  approvedGoals?: Array<{ id: string; description: string; category?: string }>;
+  ageBand?: string;
   onCompleteProfile: () => void;
 };
 
@@ -97,6 +107,131 @@ function downloadDocx(base64: string, fileName: string) {
   anchor.download = fileName;
   anchor.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function asRecord(value: unknown): Record<string, any> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, any>
+    : {};
+}
+
+function listOfStrings(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function normalizeSavedPlan(value: unknown, profession: string): AnnualWorkPlanResult | null {
+  const source = asRecord(value);
+  const goals = Array.isArray(source.goals)
+    ? source.goals.map((item: unknown, index: number) => {
+        const goal = asRecord(item);
+        const description = typeof goal.description === "string" ? goal.description : "";
+        if (!description.trim()) return null;
+        const periods = Array.isArray(goal.periods) ? goal.periods.map((item: unknown) => {
+          const period = asRecord(item);
+          return {
+            label: typeof period.label === "string" ? period.label : "",
+            objective: typeof period.objective === "string" ? period.objective : "",
+            strategies: listOfStrings(period.strategies),
+            mediation: listOfStrings(period.mediation),
+            activities: listOfStrings(period.activities),
+            successIndicators: listOfStrings(period.successIndicators),
+            sessionActivityBank: Array.isArray(period.sessionActivityBank)
+              ? period.sessionActivityBank.filter((idea: any) => idea && typeof idea.channel === "string" && typeof idea.activity === "string")
+              : [],
+          };
+        }) : [];
+        const practicalGuidance = asRecord(goal.practicalGuidance);
+        return {
+          id: typeof goal.id === "string" ? goal.id : `saved-goal-${index + 1}`,
+          description,
+          ...(typeof goal.category === "string" && goal.category ? { category: goal.category } : {}),
+          ...(typeof goal.matchingTemplateTitle === "string" ? { matchingTemplateTitle: goal.matchingTemplateTitle } : {}),
+          periods,
+          practicalGuidance: {
+            whatToDo: listOfStrings(practicalGuidance.whatToDo),
+            whatToAvoid: listOfStrings(practicalGuidance.whatToAvoid),
+            realTimeMediationExample: typeof practicalGuidance.realTimeMediationExample === "string" ? practicalGuidance.realTimeMediationExample : "",
+            ifTooHard: typeof practicalGuidance.ifTooHard === "string" ? practicalGuidance.ifTooHard : "",
+            ifTooEasy: typeof practicalGuidance.ifTooEasy === "string" ? practicalGuidance.ifTooEasy : "",
+            recommendedMaterials: listOfStrings(practicalGuidance.recommendedMaterials),
+          },
+        } satisfies AnnualPlanGoal;
+      }).filter((goal: AnnualPlanGoal | null): goal is AnnualPlanGoal => Boolean(goal))
+    : [];
+  if (!goals.length) return null;
+  const sessionBreakdown = Array.isArray(source.sessionBreakdown)
+    ? source.sessionBreakdown.map((item: unknown) => {
+        const period = asRecord(item);
+        const allocations = Array.isArray(period.goalAllocations)
+          ? period.goalAllocations.filter((allocation: any) => allocation && typeof allocation.description === "string")
+          : [];
+        return {
+          label: typeof period.label === "string" ? period.label : "",
+          ...(typeof period.sessionStart === "number" ? { sessionStart: period.sessionStart } : {}),
+          ...(typeof period.sessionEnd === "number" ? { sessionEnd: period.sessionEnd } : {}),
+          ...(typeof period.sessionEstimate === "number" ? { sessionEstimate: period.sessionEstimate } : {}),
+          goalAllocations: allocations,
+          blocks: Array.isArray(period.blocks) ? period.blocks.filter((block: any) => block && typeof block.label === "string") : [],
+        };
+      })
+    : [];
+  return {
+    profession: typeof source.profession === "string" ? source.profession : profession,
+    ageBand: typeof source.ageBand === "string" ? source.ageBand : "לא צוין",
+    supportSummary: listOfStrings(source.supportSummary),
+    ...(typeof source.estimatedSessions === "number" ? { estimatedSessions: source.estimatedSessions } : {}),
+    sessionBreakdown,
+    overview: typeof source.overview === "string" ? source.overview : "טיוטת בסיס שנשמרה מהמטרות המאושרות שבתיק.",
+    principles: listOfStrings(source.principles),
+    goals,
+    parentRecommendations: listOfStrings(source.parentRecommendations),
+    classroomActivities: listOfStrings(source.classroomActivities),
+    ...(Array.isArray(source.sessionActivities) ? { sessionActivities: source.sessionActivities } : {}),
+  };
+}
+
+function createOrganizationDraft(
+  profession: string,
+  ageBand: string,
+  approvedGoals: Array<{ id: string; description: string; category?: string }>,
+): AnnualWorkPlanResult {
+  const goals: AnnualPlanGoal[] = approvedGoals
+    .filter((goal) => Boolean(goal.description.trim()))
+    .slice(0, 30)
+    .map((goal) => ({
+      id: goal.id,
+      description: goal.description,
+      ...(goal.category ? { category: goal.category } : {}),
+      periods: [],
+      practicalGuidance: {
+        whatToDo: [],
+        whatToAvoid: [],
+        realTimeMediationExample: "",
+        ifTooHard: "",
+        ifTooEasy: "",
+        recommendedMaterials: [],
+      },
+    }));
+  return {
+    profession,
+    ageBand: ageBand || "לא צוין",
+    supportSummary: [],
+    sessionBreakdown: [],
+    overview: "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.",
+    principles: [],
+    goals,
+    parentRecommendations: [],
+    classroomActivities: [],
+  };
 }
 
 function formatHebrewSessionCount(count: number): string {
@@ -119,19 +254,57 @@ export function AnnualWorkPlanWorkspace({
   childId,
   childName,
   profession,
+  scope = "private",
+  organizationId,
+  approvedGoals = [],
+  ageBand,
   onCompleteProfile,
 }: AnnualWorkPlanWorkspaceProps) {
+  const { session, loading: authLoading } = useAuth();
+  const authReady = !authLoading && Boolean(session?.access_token);
+  const request = scope === "organization" && organizationId
+    ? { headers: { "x-organization-id": organizationId } }
+    : undefined;
+  const planQuery = useGetStoredAnnualWorkPlan(scope, childId, {
+    query: {
+      enabled: authReady && Boolean(childId) && (scope !== "organization" || Boolean(organizationId)),
+      queryKey: getGetStoredAnnualWorkPlanQueryKey(scope, childId),
+    },
+    request,
+  });
+  const savePlan = useSaveStoredAnnualWorkPlan({ request });
   const [estimatedSessions, setEstimatedSessions] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
   const [error, setError] = useState("");
-  const [plan, setPlan] = useState<AnnualWorkPlanResult | null>(null);
+  const [generatedPlan, setGeneratedPlan] = useState<AnnualWorkPlanResult | null>(null);
   const [docxBase64, setDocxBase64] = useState("");
+  const storedPlan = planQuery.data?.plan ?? null;
+  const plan = useMemo(
+    () => generatedPlan ?? normalizeSavedPlan(storedPlan?.planJson, profession || ""),
+    [generatedPlan, profession, storedPlan?.planJson],
+  );
+  const updatedAt = storedPlan?.updatedAt || (generatedPlan ? new Date().toISOString() : "");
+  const planIsBasicDraft = scope === "organization" && Boolean(plan) && !plan?.sessionBreakdown.length;
+
+  const persistPlan = (planJson: AnnualWorkPlanResult, onSuccess: () => void) => {
+    savePlan.mutate(
+      { scope, childId, data: { planJson } },
+      {
+        onSuccess: () => {
+          onSuccess();
+          void planQuery.refetch();
+        },
+        onError: (saveError) => setError(saveError instanceof Error ? saveError.message : "לא ניתן לשמור כרגע את התוכנית."),
+      },
+    );
+  };
 
   const generate = async () => {
     if (isGenerating) return;
     setIsGenerating(true);
     setError("");
-    setPlan(null);
+    setGeneratedPlan(null);
     setDocxBase64("");
     const count = estimatedSessions.trim() ? Number(estimatedSessions) : undefined;
     if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 250)) {
@@ -140,13 +313,29 @@ export function AnnualWorkPlanWorkspace({
       return;
     }
     try {
+      if (scope === "organization") {
+        if (!organizationId) throw new Error("לא נבחר ארגון פעיל לתיק הזה.");
+        if (!approvedGoals.length) throw new Error("לא נמצאו מטרות מאושרות מתאימות למקצוע בתיק.");
+        const draft = createOrganizationDraft(profession || "", ageBand || "", approvedGoals);
+        persistPlan(draft, () => {
+          setGeneratedPlan(draft);
+          setDocxBase64("");
+          setError("");
+        });
+        return;
+      }
       const { data, error: requestError } = await invokeApi("annual-work-plans/generate", {
         childId,
         ...(count ? { estimatedSessions: count } : {}),
       });
       if (requestError) throw requestError;
-      setPlan(data.annualPlan);
-      setDocxBase64(data.docxBase64);
+      const generated = normalizeSavedPlan(data.annualPlan, profession || "");
+      if (!generated) throw new Error("לא התקבלה תוכנית שנתית תקינה.");
+      persistPlan(generated, () => {
+        setGeneratedPlan(generated);
+        setDocxBase64(data.docxBase64);
+        setError("");
+      });
     } catch (requestError: any) {
       setError(requestError?.message || "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב.");
     } finally {
@@ -154,10 +343,34 @@ export function AnnualWorkPlanWorkspace({
     }
   };
 
+  const downloadPlan = async () => {
+    if (!plan || isDownloading) return;
+    const fileName = buildExportFilename("תוכנית עבודה שנתית", childName, "docx");
+    if (docxBase64) {
+      downloadDocx(docxBase64, fileName);
+      return;
+    }
+    setIsDownloading(true);
+    setError("");
+    try {
+      const result = await downloadApiBlob(
+        `annual-work-plans/${scope}/${encodeURIComponent(childId)}/docx`,
+        { organizationId: scope === "organization" ? organizationId : undefined },
+      );
+      if (result.error || !result.blob) throw result.error || new Error("לא ניתן להוריד את התוכנית כרגע.");
+      downloadBlob(result.blob, fileName);
+    } catch (downloadError: any) {
+      setError(downloadError?.message || "לא ניתן להוריד את התוכנית כרגע.");
+    } finally {
+      setIsDownloading(false);
+    }
+  };
+
   return (
     <Card
       className="overflow-hidden border border-blue-100 bg-gradient-to-br from-white via-white to-blue-50/70 shadow-sm"
-      data-testid="annual-work-plan-workspace"
+      data-testid={scope === "organization" ? "organization-annual-work-plan-workspace" : "annual-work-plan-workspace"}
+      data-scope={scope}
       dir="rtl"
     >
       <CardHeader className="space-y-3 pb-3">
@@ -168,7 +381,9 @@ export function AnnualWorkPlanWorkspace({
           <div className="min-w-0 flex-1">
             <CardTitle className="text-lg font-bold text-slate-900">תוכנית עבודה שנתית</CardTitle>
             <p className="mt-1 text-sm leading-6 text-slate-600">
-              הצעה מקצועית המבוססת על הפרופיל, המטרות המאושרות והתמיכות שבתיק. אין צורך במפגש מתוזמן.
+              {scope === "organization"
+                ? "תוכנית בסיסית לפי המטרות המאושרות בתיק הארגוני, ללא גישה לתיק הפרטי."
+                : "הצעה מקצועית המבוססת על הפרופיל, המטרות המאושרות והתמיכות שבתיק. אין צורך במפגש מתוזמן."}
             </p>
           </div>
         </div>
@@ -203,14 +418,43 @@ export function AnnualWorkPlanWorkspace({
           <Button
             type="button"
             onClick={() => void generate()}
-            disabled={isGenerating}
+            disabled={isGenerating || savePlan.isPending || planQuery.isLoading || (scope === "organization" && !organizationId)}
             className="min-h-11 w-full gap-2 sm:w-auto"
             data-testid="button-generate-annual-work-plan"
           >
-            {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            {isGenerating ? "יוצרים תוכנית..." : "יצירת תוכנית שנתית"}
+            {isGenerating || savePlan.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+            {isGenerating || savePlan.isPending
+              ? "יוצרים תוכנית..."
+              : storedPlan
+                ? "עדכון / הפקת תוכנית חדשה"
+                : "הפקת תוכנית שנתית"}
           </Button>
         </div>
+
+        {planQuery.isLoading && (
+          <p className="text-sm text-slate-500" role="status" data-testid="annual-plan-loading">טוענים תוכנית שמורה…</p>
+        )}
+        {planQuery.isError && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" role="alert" data-testid="annual-plan-load-error">
+            <span>לא ניתן לטעון כרגע תוכנית שמורה.</span>
+            <Button type="button" variant="link" className="h-auto p-0 font-semibold" onClick={() => void planQuery.refetch()}>ניסיון חוזר</Button>
+          </div>
+        )}
+        {planQuery.isSuccess && !storedPlan && !plan && !planQuery.isLoading && (
+          <p className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-600" data-testid="annual-plan-empty">
+            עדיין לא נשמרה תוכנית שנתית בתיק. אפשר להפיק תוכנית כדי לשמור ולהציג אותה גם בכניסה הבאה.
+          </p>
+        )}
+        {storedPlan?.updatedAt && (
+          <p className="text-xs text-slate-500" data-testid="annual-plan-updated-at">
+            עדכון אחרון: {new Date(storedPlan.updatedAt).toLocaleDateString("he-IL")}
+          </p>
+        )}
+        {planIsBasicDraft && (
+          <p className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900" data-testid="annual-plan-draft-note">
+            זו טיוטת בסיס מהמטרות המאושרות בלבד. היא אינה כוללת הצעות AI; יש להשלים ולבדוק אותה מקצועית לפני שימוש.
+          </p>
+        )}
 
         <p className="text-xs leading-5 text-slate-500">
           שם הילד/ה אינו נשלח ליצירת התוכנית; הוא מופיע רק בשם הקובץ שיורד למכשיר שלך.
@@ -239,13 +483,11 @@ export function AnnualWorkPlanWorkspace({
                 type="button"
                 variant="outline"
                 className="min-h-11 gap-2"
-                onClick={() => downloadDocx(
-                  docxBase64,
-                  buildExportFilename("תוכנית עבודה שנתית", childName, "docx"),
-                )}
+                onClick={() => void downloadPlan()}
+                disabled={isDownloading}
                 data-testid="button-download-annual-work-plan"
               >
-                <Download className="h-4 w-4" />
+                {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 הורדת תוכנית Word
               </Button>
             </div>
@@ -420,7 +662,7 @@ export function AnnualWorkPlanWorkspace({
               </ul>
             </section>
             <p className="text-xs leading-5 text-slate-500">
-              ההצעה אינה נשמרת בתיק ואינה מחליפה שיקול דעת מקצועי. אפשר להוריד את המסמך, לערוך אותו ולשמור באופן המתאים לכם.
+              התוכנית נשמרת בתיק המתאים ואינה מחליפה שיקול דעת מקצועי. שם המטופל/ת משמש רק להרכבת שם הקובץ בצד המכשיר.
             </p>
           </div>
         )}

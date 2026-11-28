@@ -5,15 +5,55 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
 import { buildExportFilename } from "@/lib/export-filename";
 
-const api = vi.hoisted(() => ({ invokeApi: vi.fn() }));
+const api = vi.hoisted(() => ({
+  invokeApi: vi.fn(),
+  downloadApiBlob: vi.fn(),
+  query: {
+    data: { plan: null as any },
+    isLoading: false,
+    isError: false,
+    isSuccess: true,
+    refetch: vi.fn().mockResolvedValue(undefined),
+  },
+  saveCalls: [] as any[],
+  queryCalls: [] as any[],
+}));
 
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: api.invokeApi,
+  downloadApiBlob: api.downloadApiBlob,
+}));
+
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => ({ session: { access_token: "test-token" }, loading: false }),
+}));
+
+vi.mock("@workspace/api-client-react", () => ({
+  getGetStoredAnnualWorkPlanQueryKey: (...args: any[]) => ["stored-annual-plan", ...args],
+  useGetStoredAnnualWorkPlan: (...args: any[]) => {
+    api.queryCalls.push(args);
+    return api.query;
+  },
+  useSaveStoredAnnualWorkPlan: () => ({
+    isPending: false,
+    mutate: (variables: any, callbacks: any) => {
+      api.saveCalls.push(variables);
+      callbacks?.onSuccess?.({ plan: { planJson: variables.data.planJson, updatedAt: "2026-11-28T10:00:00.000Z" } });
+    },
+  }),
 }));
 
 afterEach(() => {
   cleanup();
   api.invokeApi.mockReset();
+  api.downloadApiBlob.mockReset();
+  api.query.data = { plan: null };
+  api.query.isLoading = false;
+  api.query.isError = false;
+  api.query.isSuccess = true;
+  api.query.refetch.mockReset().mockResolvedValue(undefined);
+  api.saveCalls.length = 0;
+  api.queryCalls.length = 0;
 });
 
 const generatedPlan = {
@@ -228,6 +268,70 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
     expect(screen.getByTestId("annual-work-plan-workspace").querySelector("[role=dialog]")).toBeNull();
     await waitFor(() => expect(screen.queryByText("יוצרים תוכנית...")).toBeNull());
+  });
+
+  it("loads a saved plan on open and downloads it through the scoped endpoint", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-plan",
+        scope: "private",
+        organizationId: null,
+        childId: "synthetic-child-id",
+        planJson: generatedPlan,
+        updatedAt: "2026-11-27T10:00:00.000Z",
+      },
+    };
+    api.downloadApiBlob.mockResolvedValue({ blob: new Blob(["docx"]), error: null });
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        childName="שם מטופל סינתטי"
+        profession="קלינאות תקשורת"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId("annual-plan-result")).toBeTruthy();
+    expect(screen.getByTestId("annual-plan-updated-at").textContent).toContain("27.11.2026");
+    fireEvent.click(screen.getByTestId("button-download-annual-work-plan"));
+    await waitFor(() => {
+      expect(api.downloadApiBlob).toHaveBeenCalledWith(
+        "annual-work-plans/private/synthetic-child-id/docx",
+        { organizationId: undefined },
+      );
+    });
+    expect(screen.getByTestId("button-generate-annual-work-plan").textContent).toContain("עדכון / הפקת תוכנית חדשה");
+  });
+
+  it("loads and saves organizational plans with the organization scope", async () => {
+    api.query.data = { plan: null };
+    render(
+      <AnnualWorkPlanWorkspace
+        scope="organization"
+        organizationId="org-fixture"
+        childId="org-child-fixture"
+        childName="שם מטופל ארגוני סינתטי"
+        profession="ריפוי בעיסוק"
+        ageBand="גיל 6"
+        approvedGoals={[{ id: "goal-org-1", description: "מטרה ארגונית מאושרת", category: "מוטוריקה" }]}
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await screen.findByTestId("annual-plan-result");
+    expect(api.saveCalls).toHaveLength(1);
+    expect(api.saveCalls[0]).toMatchObject({
+      scope: "organization",
+      childId: "org-child-fixture",
+      data: { planJson: { profession: "ריפוי בעיסוק", goals: [{ description: "מטרה ארגונית מאושרת" }] } },
+    });
+    expect(api.queryCalls[0]).toMatchObject([
+      "organization",
+      "org-child-fixture",
+      { request: { headers: { "x-organization-id": "org-fixture" } } },
+    ]);
+    expect(screen.getByTestId("annual-plan-draft-note")).toBeTruthy();
   });
 
   it("shows exact continuous ranges and per-goal allocation when a yearly estimate is entered", async () => {

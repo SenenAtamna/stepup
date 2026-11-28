@@ -1080,7 +1080,7 @@ export const RedeemSessionPreparationDocxResponse = zod.unknown()
 
 /**
  * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
- * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
+ * @summary Generate and persist an annual work plan and A4 RTL DOCX
  */
 export const generateAnnualWorkPlanBodyEstimatedSessionsMax = 250;
 
@@ -1200,6 +1200,21 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "docxBase64": zod.string(),
   "storedPlanId": zod.uuid().nullish()
 })
+
+
+/**
+ * @summary Export an authorized stored annual plan as an A4 RTL DOCX
+ */
+export const DownloadStoredAnnualWorkPlanDocxParams = zod.object({
+  "scope": zod.enum(['private', 'organization']),
+  "childId": zod.uuid()
+})
+
+export const DownloadStoredAnnualWorkPlanDocxHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const DownloadStoredAnnualWorkPlanDocxResponse = zod.unknown()
 
 
 /**

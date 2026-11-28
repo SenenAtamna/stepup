@@ -29,6 +29,7 @@ const fixtures = vi.hoisted(() => ({
   user: { id: "therapist-synthetic" },
   profile: { profession: "ריפוי בעיסוק" },
   tables: [] as string[],
+  persistedPlan: null as Record<string, unknown> | null,
   loadedProfession: "",
   prompts: [] as any[],
   aiResponse: null as any,
@@ -149,9 +150,23 @@ vi.mock("@supabase/supabase-js", () => ({
       fixtures.tables.push(table);
       const query: any = {
         select: () => query,
+        update: () => query,
+        insert: (value: Record<string, unknown>) => {
+          fixtures.persistedPlan = value;
+          return query;
+        },
         eq: () => query,
-        maybeSingle: async () => ({
-          data: table === "children" ? fixtures.child : fixtures.profile,
+        is: () => query,
+        maybeSingle: async () => table === "children"
+          ? { data: fixtures.child, error: null }
+          : table === "profiles"
+            ? { data: fixtures.profile, error: null }
+            : { data: null, error: null },
+        single: async () => ({
+          data: {
+            id: "stored-plan-synthetic",
+            ...(fixtures.persistedPlan || {}),
+          },
           error: null,
         }),
       };
@@ -227,6 +242,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   fixtures.tables.length = 0;
+  fixtures.persistedPlan = null;
   fixtures.loadedProfession = "";
   fixtures.prompts.length = 0;
   fixtures.aiResponseQueue.length = 0;
@@ -237,7 +253,7 @@ afterEach(() => {
 });
 
 describe("annual work plan API", () => {
-  it("generates an in-memory plan without a scheduled session or required frequency and omits child identifiers", async () => {
+  it("generates and persists a plan without a scheduled session or required frequency and omits child identifiers", async () => {
     const app = express();
     app.use(express.json());
     app.use("/api", annualWorkPlansRouter);
@@ -269,7 +285,15 @@ describe("annual work plan API", () => {
     expect(response.body).not.toHaveProperty("quota");
     expect(response.body).not.toHaveProperty("fileName");
     expect(response.body.docxBase64).toBeTruthy();
-    expect(fixtures.tables).toEqual(["children", "profiles"]);
+    expect(fixtures.tables).toEqual(["children", "profiles", "annual_work_plans"]);
+    expect(fixtures.persistedPlan).toMatchObject({
+      scope: "private",
+      organization_id: null,
+      child_id: fixtures.child.id,
+      therapist_id: fixtures.user.id,
+      plan_json: response.body.annualPlan,
+    });
+    expect(JSON.stringify(fixtures.persistedPlan)).not.toContain(fixtures.child.name);
     expect(fixtures.loadedProfession).toBe("ריפוי בעיסוק");
 
     const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];

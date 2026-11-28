@@ -29,6 +29,7 @@ import { OrganizationSessionForm } from "@/components/OrganizationSessionForm";
 import { OrganizationParentConversationDialog } from "@/components/OrganizationParentConversationDialog";
 import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
 import { OrganizationEcologicalPanel } from "@/components/OrganizationEcologicalPanel";
+import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
 import { ChildIdentityBar } from "@/components/ChildIdentityBar";
 import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
 import { getProfessionLabel } from "@/utils/profession-form-config";
@@ -678,13 +679,18 @@ function OrganizationChildRecord() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="w-full min-w-0 space-y-6" data-testid="organization-child-record-tabs">
-        <TabsList className="grid h-auto w-full grid-cols-1 gap-2 rounded-none bg-transparent p-0 sm:grid-cols-3">
+        <TabsList className={`grid h-auto w-full grid-cols-1 gap-2 rounded-none bg-transparent p-0 ${canRecordSession ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
           <TabsTrigger value="sessions" aria-label="מפגשים ותיעוד" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
             <span className="block">מפגשים ותיעוד</span><span className="mt-1 block text-[11px] font-normal text-slate-500">מפגשים, תרגול והתקדמות</span>
           </TabsTrigger>
           <TabsTrigger value="iep" aria-label="תל״א ומסמכים" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
             <span className="block">תל״א ומסמכים</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תוכניות וסיכומים</span>
           </TabsTrigger>
+          {canRecordSession && (
+            <TabsTrigger value="annual_plan" aria-label="תוכנית שנתית" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm" data-testid="organization-tab-annual-plan">
+              <span className="block">תוכנית שנתית</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תוכנית שמורה והפקה</span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="more" aria-label="מידע נוסף" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
             <span className="block">מידע נוסף</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תצפיות, פרופיל וצוות</span>
           </TabsTrigger>
@@ -784,6 +790,21 @@ function OrganizationChildRecord() {
             </section>
           </OrganizationCapabilityBoundary>}
         </TabsContent>
+
+        {canRecordSession && organizationId && child && (
+          <TabsContent value="annual_plan" hidden={activeTab !== "annual_plan"} className="space-y-6 outline-none" forceMount data-testid="organization-annual-plan-tab">
+            <AnnualWorkPlanWorkspace
+              scope="organization"
+              organizationId={organizationId}
+              childId={child.id}
+              childName={child.name}
+              profession={currentProfession || ""}
+              ageBand={typeof child.age === "number" ? `גיל ${child.age}` : ""}
+              approvedGoals={adaptiveApprovedGoals}
+              onCompleteProfile={openProfessionalProfile}
+            />
+          </TabsContent>
+        )}
 
         <TabsContent value="more" hidden={activeTab !== "more"} className="space-y-4 outline-none" forceMount>
           <p className="text-sm text-slate-600">פרטים וכלים נוספים לתיק הארגוני.</p>

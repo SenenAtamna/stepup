@@ -4,8 +4,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const { invokeApi, refetch, showError, showSuccess, adaptiveCycleQuery, annualPlanQuery } = vi.hoisted(() => ({
+const { invokeApi, downloadApiBlob, refetch, showError, showSuccess, adaptiveCycleQuery, annualPlanQuery } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
+  downloadApiBlob: vi.fn(),
   refetch: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
@@ -40,7 +41,7 @@ vi.mock("@/hooks/use-therapist", () => ({
   }),
 }));
 
-vi.mock("@/lib/apiClient", () => ({ invokeApi }));
+vi.mock("@/lib/apiClient", () => ({ invokeApi, downloadApiBlob }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
 import Organizations from "@/pages/Organizations";
@@ -163,6 +164,7 @@ beforeEach(() => {
   childWorkspace.agreedGoals = [...defaultAgreedGoals];
   childWorkspace.children[0].assignments[0].profession = "ריפוי בעיסוק";
   childWorkspace.clinicalProfiles = defaultClinicalProfiles;
+  annualPlanQuery.data = { plan: null };
 
   let sessions = [...childWorkspace.sessions];
   invokeApi.mockImplementation(async (name: string, body: Record<string, unknown>, options?: Record<string, unknown>) => {
@@ -454,6 +456,8 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.queryByRole("tab", { name: "תצפיות" })).toBeNull();
       expect(screen.getByRole("tab", { name: "מפגשים ותיעוד" }).getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("tab", { name: "תל״א ומסמכים" }).getAttribute("aria-selected")).toBe("false");
+      expect(screen.getByRole("tab", { name: "תוכנית שנתית" })).toBeTruthy();
+      expect(screen.getByRole("tab", { name: "תוכנית שנתית" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.getByRole("tab", { name: "מידע נוסף" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
       expect(screen.getByTestId("button-organization-quick-profile").textContent).toContain("תל״א והפרופיל המקצועי שלי");
@@ -475,6 +479,11 @@ describe("assigned organization patient browser flow", () => {
     });
     fireEvent.click(screen.getByRole("tab", { name: "תל״א ומסמכים" }));
     expect(screen.getByTestId("organization-child-identity").textContent).toContain(organization.name);
+    fireEvent.click(screen.getByRole("tab", { name: "תוכנית שנתית" }));
+    await waitFor(() => {
+      expect(screen.getByTestId("organization-annual-work-plan-workspace").getAttribute("data-scope")).toBe("organization");
+    });
+    expect(screen.getByTestId("annual-plan-empty")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים ותיעוד" }));
     await waitFor(() => expect(screen.getByText(existingSession.note)).toBeTruthy());

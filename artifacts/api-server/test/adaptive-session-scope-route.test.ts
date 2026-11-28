@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   ensureCanDocumentChild: vi.fn(),
   privateFilters: [] as Array<Record<string, unknown>>,
   organizationFilters: [] as Array<Record<string, unknown>>,
+  privateWrites: [] as Array<{ filter: Record<string, unknown>; value: Record<string, unknown> }>,
+  organizationWrites: [] as Array<{ filter: Record<string, unknown>; value: Record<string, unknown> }>,
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
@@ -25,12 +27,15 @@ import adaptiveSessionRouter from "../src/routes/adaptive-session-cycles";
 
 function createDatabase(kind: "private" | "organization") {
   const filters = kind === "private" ? mocks.privateFilters : mocks.organizationFilters;
+  const writes = kind === "private" ? mocks.privateWrites : mocks.organizationWrites;
   const client = {
     auth: { getUser: vi.fn(async () => ({ data: { user: { id: "22222222-2222-4222-8222-222222222222" } }, error: null })) },
     from: vi.fn((table: string) => {
       const filter: Record<string, unknown> = { table };
       const builder: any = {
         select: vi.fn(() => builder),
+        update: vi.fn((value: Record<string, unknown>) => { writes.push({ filter, value }); return builder; }),
+        insert: vi.fn((value: Record<string, unknown>) => { writes.push({ filter, value }); return builder; }),
         eq: vi.fn((key: string, value: unknown) => { filter[key] = value; return builder; }),
         is: vi.fn((key: string, value: unknown) => { filter[`${key}:is`] = value; return builder; }),
         order: vi.fn(() => builder),
@@ -63,6 +68,19 @@ function createDatabase(kind: "private" | "organization") {
           }
           return { data: null, error: null };
         }),
+        single: vi.fn(async () => ({
+          data: {
+            id: "44444444-4444-4444-8444-444444444444",
+            scope: kind,
+            organization_id: kind === "private" ? null : "33333333-3333-4333-8333-333333333333",
+            child_id: "11111111-1111-4111-8111-111111111111",
+            therapist_id: "22222222-2222-4222-8222-222222222222",
+            profession: "occupational_therapy",
+            plan_json: { version: 1 },
+            updated_at: "2026-11-28T08:00:00.000Z",
+          },
+          error: null,
+        })),
       };
       return builder;
     }),
@@ -74,6 +92,8 @@ describe("adaptive session API scope separation", () => {
   beforeEach(() => {
     mocks.privateFilters.length = 0;
     mocks.organizationFilters.length = 0;
+    mocks.privateWrites.length = 0;
+    mocks.organizationWrites.length = 0;
     const privateClient = createDatabase("private");
     const organizationAdmin = createDatabase("organization");
     mocks.createClient.mockReturnValue(privateClient);
@@ -129,6 +149,61 @@ describe("adaptive session API scope separation", () => {
       organization_id: "33333333-3333-4333-8333-333333333333",
       profession: "occupational_therapy",
     }));
+  });
+
+  it.each([
+    ["private", null, mocks.privateFilters],
+    ["organization", "33333333-3333-4333-8333-333333333333", mocks.organizationFilters],
+  ] as const)("exports a stored %s plan only from its authorized scope", async (scope, organizationId, filters) => {
+    const app = express();
+    const logError = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: logError }; next(); });
+    app.use("/api", adaptiveSessionRouter);
+    let call = request(app).get(`/api/annual-work-plans/${scope}/11111111-1111-4111-8111-111111111111/docx`)
+      .set("Authorization", "Bearer test");
+    if (organizationId) call = call.set("x-organization-id", organizationId);
+    const response = await call;
+
+    expect(response.status, JSON.stringify({ body: response.body, logs: logError.mock.calls })).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(filters).toContainEqual(expect.objectContaining({
+      table: "annual_work_plans",
+      scope,
+      child_id: "11111111-1111-4111-8111-111111111111",
+      profession: "occupational_therapy",
+    }));
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["private", null, mocks.privateWrites],
+    ["organization", "33333333-3333-4333-8333-333333333333", mocks.organizationWrites],
+  ] as const)("saves a %s annual plan only in the matching scope", async (scope, organizationId, writes) => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+    let call = request(app)
+      .put(`/api/annual-work-plans/${scope}/11111111-1111-4111-8111-111111111111`)
+      .set("Authorization", "Bearer test");
+    if (organizationId) call = call.set("x-organization-id", organizationId);
+    const planJson = { version: 1, goals: [{ id: "goal-1", description: "מטרה סינתטית" }] };
+    const response = await call.send({ planJson });
+
+    expect(response.status).toBe(200);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].value).toMatchObject({
+      profession: "occupational_therapy",
+      plan_json: planJson,
+    });
+    expect(writes[0].filter).toMatchObject({
+      table: "annual_work_plans",
+      scope,
+      child_id: "11111111-1111-4111-8111-111111111111",
+      profession: "occupational_therapy",
+      ...(organizationId
+        ? { organization_id: organizationId }
+        : { "organization_id:is": null }),
+    });
   });
 
   it("rejects organization reads when the selected organization header does not match", async () => {

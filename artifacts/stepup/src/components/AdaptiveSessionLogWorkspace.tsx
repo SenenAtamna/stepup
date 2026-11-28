@@ -4,27 +4,21 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
-  ChevronDown,
   ClipboardCheck,
-  FileText,
   FileDown,
   LockKeyhole,
   RefreshCw,
-  Save,
   Sparkles,
   Target,
 } from "lucide-react";
 import {
   getGetAdaptiveSessionCycleQueryKey,
-  getGetStoredAnnualWorkPlanQueryKey,
   useCreateAdaptiveSessionCycle,
   useDownloadAdaptiveSessionPreparationDocx,
   useGetAdaptiveSessionCycle,
-  useGetStoredAnnualWorkPlan,
   usePrepareNextAdaptiveSessionStep,
   useResolveAdaptiveSessionStepAdaptation,
   useRecordAdaptiveSessionStep,
-  useSaveStoredAnnualWorkPlan,
   useUpdateAdaptiveSessionPreparation,
 } from "@workspace/api-client-react";
 import type {
@@ -121,7 +115,6 @@ export default function AdaptiveSessionLogWorkspace({
   const authReady = !authLoading && Boolean(session?.access_token);
   const request = orgRequest(scope, organizationId);
   const cycleKey = getGetAdaptiveSessionCycleQueryKey(scope, childId);
-  const planKey = getGetStoredAnnualWorkPlanQueryKey(scope, childId);
   const cycleQuery = useGetAdaptiveSessionCycle(scope, childId, {
     query: {
       enabled: authReady && Boolean(childId) && (scope !== "organization" || Boolean(organizationId)),
@@ -129,23 +122,14 @@ export default function AdaptiveSessionLogWorkspace({
     },
     request,
   });
-  const planQuery = useGetStoredAnnualWorkPlan(scope, childId, {
-    query: {
-      enabled: authReady && Boolean(childId) && (scope !== "organization" || Boolean(organizationId)),
-      queryKey: planKey,
-    },
-    request,
-  });
   const createCycle = useCreateAdaptiveSessionCycle({ request });
   const prepareStep = usePrepareNextAdaptiveSessionStep({ request });
   const recordStep = useRecordAdaptiveSessionStep({ request });
-  const savePlan = useSaveStoredAnnualWorkPlan({ request });
   const updatePreparation = useUpdateAdaptiveSessionPreparation({ request });
   const downloadPreparationDocx = useDownloadAdaptiveSessionPreparationDocx({ request });
 
   const response = cycleQuery.data;
   const cycle = response?.cycle ?? null;
-  const storedPlan = planQuery.data?.plan ?? response?.annualPlan ?? null;
   const currentStep = cycle?.steps.find((step) => step.stepNumber === cycle.currentStep) ?? null;
   const [sessionDate, setSessionDate] = useState(localDate);
   const [outcome, setOutcome] = useState<AdaptiveSessionRecordInput["outcome"]>("in_progress");
@@ -154,15 +138,12 @@ export default function AdaptiveSessionLogWorkspace({
   const [recordError, setRecordError] = useState("");
   const [createError, setCreateError] = useState("");
   const [prepareError, setPrepareError] = useState("");
-  const [planError, setPlanError] = useState("");
-  const [planSaved, setPlanSaved] = useState(false);
   const [worksheetError, setWorksheetError] = useState("");
   const [worksheetDownloading, setWorksheetDownloading] = useState(false);
   const [preparation, setPreparation] = useState<{ stepId: string; content: Record<string, unknown> } | null>(null);
   const [preparationDraft, setPreparationDraft] = useState<AdaptiveSessionPreparationEditInput | null>(null);
   const [preparationEditError, setPreparationEditError] = useState("");
   const resolveAdaptation = useResolveAdaptiveSessionStepAdaptation({ request });
-  const [planOpen, setPlanOpen] = useState(false);
 
   const activeGoal = useMemo(
     () => approvedGoals.find((goal) => goal.id === currentStep?.goalId),
@@ -206,7 +187,6 @@ export default function AdaptiveSessionLogWorkspace({
     || ageMatchedTemplates[0];
 
   const refreshCycle = () => void cycleQuery.refetch();
-  const refreshPlan = () => void planQuery.refetch();
 
   const startCycle = () => {
     setCreateError("");
@@ -260,47 +240,6 @@ export default function AdaptiveSessionLogWorkspace({
       {
         onSuccess: () => refreshCycle(),
         onError: (error) => setRecordError(errorMessage(error)),
-      },
-    );
-  };
-
-  const saveExistingPlan = () => {
-    if (!storedPlan) return;
-    setPlanError("");
-    setPlanSaved(false);
-    savePlan.mutate(
-      { scope, childId, data: { planJson: storedPlan.planJson } },
-      {
-        onSuccess: () => { setPlanSaved(true); refreshPlan(); },
-        onError: (error) => setPlanError(errorMessage(error)),
-      },
-    );
-  };
-
-  const savePlanFromApprovedGoals = () => {
-    if (storedPlan || approvedGoals.length === 0) return;
-    setPlanError("");
-    setPlanSaved(false);
-    savePlan.mutate(
-      {
-        scope,
-        childId,
-        data: {
-          planJson: {
-            version: 1,
-            title: "תוכנית עבודה שנתית",
-            goals: approvedGoals.slice(0, 30).map((goal) => ({
-              id: goal.id,
-              description: goal.description,
-              ...(goal.category ? { category: goal.category } : {}),
-            })),
-            sessionActivities: [],
-          },
-        },
-      },
-      {
-        onSuccess: () => { setPlanSaved(true); refreshPlan(); },
-        onError: (error) => setPlanError(errorMessage(error)),
       },
     );
   };
@@ -364,7 +303,7 @@ export default function AdaptiveSessionLogWorkspace({
     }
   };
 
-  if (authLoading || cycleQuery.isLoading || planQuery.isLoading) return <SkeletonWorkspace />;
+  if (authLoading || cycleQuery.isLoading) return <SkeletonWorkspace />;
   if (!session?.access_token) {
     return (
       <section dir="rtl" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-right" role="alert" data-testid="adaptive-session-auth-required">
@@ -389,13 +328,6 @@ export default function AdaptiveSessionLogWorkspace({
       </section>
     );
   }
-
-  const planErrorBlock = planQuery.isError ? (
-    <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="alert" data-testid="adaptive-plan-query-error">
-      <span>לא ניתן לטעון את תוכנית העבודה. אפשר להמשיך לפי נתוני המחזור.</span>
-      <button type="button" onClick={() => void planQuery.refetch()} className="shrink-0 font-bold underline underline-offset-2" data-testid="button-retry-annual-plan">ניסיון חוזר</button>
-    </div>
-  ) : null;
 
   return (
     <section dir="rtl" className="space-y-5 text-right" data-testid="adaptive-session-log-workspace">
@@ -424,36 +356,12 @@ export default function AdaptiveSessionLogWorkspace({
         </div>
       </header>
 
-      {planErrorBlock}
-      {planQuery.isSuccess && !storedPlan && (
-        <div className="flex gap-3 rounded-xl border border-[#e2e8e5] bg-[#fafcfb] p-4" data-testid="adaptive-plan-empty">
-          <FileText className="mt-0.5 h-5 w-5 shrink-0 text-[#718782]" />
-          <div>
-            <p className="text-sm font-bold text-[#354b48]">לא נשמרה תוכנית עבודה שנתית</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">אפשר לשמור את המטרות המאושרות הקיימות כתוכנית בסיס, או ליצור מחזור ישירות מהן. לא יומצאו מטרות חדשות.</p>
-            {approvedGoals.length > 0 && (
-              <button
-                type="button"
-                onClick={savePlanFromApprovedGoals}
-                disabled={savePlan.isPending}
-                className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
-                data-testid="button-save-plan-from-goals"
-              >
-                {savePlan.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                שמירת תוכנית מהמטרות הקיימות
-              </button>
-            )}
-            {planSaved && <p className="mt-2 text-xs font-semibold text-emerald-800" role="status" data-testid="status-save-annual-plan">התוכנית נשמרה.</p>}
-          </div>
-        </div>
-      )}
-
       {!cycle && (
         <div className="rounded-2xl border border-dashed border-[#b9ceca] bg-white p-6 text-center sm:p-8" data-testid="adaptive-cycle-empty">
           <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-[#e8f2ef] text-[#37675f]"><Sparkles className="h-6 w-6" /></div>
           <h3 className="mt-3 text-lg font-bold text-[#263e3b]">אין עדיין מחזור פעיל</h3>
           <p className="mx-auto mt-1 max-w-lg text-sm leading-6 text-slate-600">יצירת מחזור משתמשת בתוכנית השמורה או במטרות המאושרות שהמערכת מחזירה. לא נשלח שם ילד/ה בבקשה.</p>
-          {approvedGoals.length === 0 && !storedPlan && (
+          {approvedGoals.length === 0 && (
             <p className="mx-auto mt-3 max-w-lg rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-700" data-testid="adaptive-cycle-goals-note">
               המערכת תבדוק מטרות פעילות ישירות בתיק. אם אין נתונים מתאימים, תוצג הודעה ברורה לאחר ניסיון היצירה.
             </p>
@@ -752,29 +660,6 @@ export default function AdaptiveSessionLogWorkspace({
             </div>
           )}
         </>
-      )}
-
-      {storedPlan && (
-        <section className="overflow-hidden rounded-xl border border-[#e1e8e5] bg-white" data-testid="adaptive-annual-plan-panel">
-          <button type="button" aria-expanded={planOpen} onClick={() => setPlanOpen((open) => !open)} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-right transition hover:bg-[#fafcfb] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#709b91]" data-testid="button-toggle-adaptive-plan">
-            <span className="flex items-center gap-2 text-sm font-bold text-[#344d48]"><FileText className="h-4 w-4 text-[#66847e]" />תוכנית עבודה שנתית שמורה</span>
-            <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform ${planOpen ? "rotate-180" : ""}`} />
-          </button>
-          {planOpen && (
-            <div className="space-y-3 border-t border-[#e8eeeb] px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500" data-testid="text-adaptive-plan-updated">
-                <span>עדכון אחרון: {new Date(storedPlan.updatedAt).toLocaleDateString("he-IL")}</span>
-                <span>תוכנית קיימת — לא נוצרו נתונים חדשים</span>
-              </div>
-              <button type="button" onClick={saveExistingPlan} disabled={savePlan.isPending} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#c9d8d3] bg-white px-3 text-xs font-bold text-[#42635c] transition hover:bg-[#f3f8f6] disabled:opacity-50" data-testid="button-save-adaptive-plan">
-                {savePlan.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                {savePlan.isPending ? "שומר..." : "שמירת התוכנית הקיימת"}
-              </button>
-              {planSaved && <p className="text-xs font-semibold text-[#397451]" role="status" data-testid="status-adaptive-plan-saved">התוכנית נשמרה.</p>}
-              {planError && <p className="text-xs text-rose-700" role="alert" data-testid="error-save-adaptive-plan">{planError}</p>}
-            </div>
-          )}
-        </section>
       )}
 
       <p className="text-center text-[11px] leading-5 text-slate-500" data-testid="text-adaptive-clinical-note">

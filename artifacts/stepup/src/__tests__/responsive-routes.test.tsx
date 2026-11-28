@@ -1122,7 +1122,6 @@ describe("authenticated therapist routes at responsive viewports", () => {
       const quickActions = screen.getByTestId("child-profile-actions");
       const moreActions = screen.getByTestId("child-profile-more-actions") as HTMLDetailsElement;
       expect(moreActions.open).toBe(false);
-      expectUsableControlWithin(quickActions, "תוכנית עבודה שנתית");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
       expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
@@ -1142,7 +1141,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "תיעוד מפגשים" })).toBeTruthy();
-      expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
+      expect(screen.queryByTestId("annual-work-plan-workspace")).toBeNull();
       expect(screen.queryByTestId("button-download-preparation-docx")).toBeNull();
       expect(screen.getByTestId("button-open-child-session-list")).toBeTruthy();
 
@@ -1156,16 +1155,17 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.queryByText("טרם הוגדרו מטרות שנתיות.")).toBeNull();
       expectNoDocumentOverflow(width);
 
-      fireEvent.click(screen.getByTestId("child-section-profile"));
-      expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
-      expect(screen.getByRole("heading", { name: "מאפייני הילד/ה" })).toBeTruthy();
+      fireEvent.click(screen.getByTestId("child-section-annual-plan"));
+      await screen.findByTestId("annual-work-plan-workspace");
+      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
+      expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expect(screen.queryByRole("heading", { name: "תיעוד מפגשים" })).toBeNull();
       expectNoDocumentOverflow(width);
 
-      fireEvent.click(screen.getByTestId("child-section-profile"));
-      expect(screen.getByRole("heading", { name: "מאפייני הילד/ה" })).toBeTruthy();
+      fireEvent.click(screen.getByTestId("child-section-annual-plan"));
+      expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
-      expect(screen.getByTestId("child-section-profile").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
       expectNoDocumentOverflow(width);
     },
   );
@@ -1187,13 +1187,15 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.queryByRole("heading", { name: "מגמות התקדמות" })).toBeNull();
   });
 
-  it("opens the inline annual work plan section from the child quick action", async () => {
+  it("keeps annual work plans in their own tab and leaves profile editing in the header", async () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
-    fireEvent.click(screen.getByTestId("button-open-annual-work-plan"));
-    await waitFor(() => {
-      expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
-    });
+    expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("button-export-child-dossier")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("child-section-annual-plan"));
+    await screen.findByTestId("annual-work-plan-workspace");
     expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
+    expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText("עריכת פרטי מטופל")).toBeTruthy();
   });
 
   it("opens a prefilled calendar event from the private child dossier", async () => {

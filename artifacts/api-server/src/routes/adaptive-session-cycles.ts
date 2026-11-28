@@ -35,6 +35,7 @@ import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { sanitizeAnnualPlanText } from "./annual-work-plans";
 import { createSessionPreparationDocx } from "../lib/visual-worksheet-docx";
+import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../lib/annual-work-plan-docx";
 import { canUseOrganizationGoalForProfession, deriveAdaptiveAdjustment } from "../lib/adaptive-session-rules";
 
 const router: IRouter = Router();
@@ -304,6 +305,107 @@ async function loadActivePlan(context: ScopeContext, planId?: string | null) {
   return data;
 }
 
+function normalizeStoredPlanForDocx(value: unknown, profession: string): AnnualWorkPlan {
+  const source = isRecord(value) ? value : {};
+  const sourceGoals = Array.isArray(source.goals) ? source.goals : [];
+  const goals = sourceGoals.map((entry: any, index: number) => {
+    const goal = isRecord(entry) ? entry : {};
+    const periods = (Array.isArray(goal.periods) ? goal.periods : []).map((periodEntry: any) => {
+      const period = isRecord(periodEntry) ? periodEntry : {};
+      const ideas = Array.isArray(period.sessionActivityBank) ? period.sessionActivityBank : [];
+      return {
+        label: safeText(period.label, 120) || "תקופה",
+        objective: safeText(period.objective, 600),
+        strategies: Array.isArray(period.strategies) ? period.strategies.map((item: unknown) => safeText(item, 300)).filter(Boolean) : [],
+        mediation: Array.isArray(period.mediation) ? period.mediation.map((item: unknown) => safeText(item, 300)).filter(Boolean) : [],
+        activities: Array.isArray(period.activities) ? period.activities.map((item: unknown) => safeText(item, 300)).filter(Boolean) : [],
+        successIndicators: Array.isArray(period.successIndicators) ? period.successIndicators.map((item: unknown) => safeText(item, 300)).filter(Boolean) : [],
+        sessionActivityBank: ideas.filter((idea: any) => isRecord(idea)).map((idea: any) => ({
+          channel: safeText(idea.channel, 120),
+          activity: safeText(idea.activity, 600),
+        })).filter((idea: any) => idea.channel && idea.activity),
+      };
+    });
+    const guidance = isRecord(goal.practicalGuidance) ? goal.practicalGuidance : {};
+    return {
+      id: safeText(goal.id, 100) || `saved-goal-${index + 1}`,
+      description: safeText(goal.description, 500) || "מטרה מאושרת",
+      ...(safeText(goal.category, 120) ? { category: safeText(goal.category, 120) } : {}),
+      ...(safeText(goal.matchingTemplateTitle, 180) ? { matchingTemplateTitle: safeText(goal.matchingTemplateTitle, 180) } : {}),
+      periods,
+      practicalGuidance: {
+        whatToDo: Array.isArray(guidance.whatToDo) ? guidance.whatToDo.map((item: unknown) => safeText(item, 300)).filter(Boolean) : [],
+        whatToAvoid: Array.isArray(guidance.whatToAvoid) ? guidance.whatToAvoid.map((item: unknown) => safeText(item, 300)).filter(Boolean) : [],
+        realTimeMediationExample: safeText(guidance.realTimeMediationExample, 600),
+        ifTooHard: safeText(guidance.ifTooHard, 400),
+        ifTooEasy: safeText(guidance.ifTooEasy, 400),
+        recommendedMaterials: Array.isArray(guidance.recommendedMaterials) ? guidance.recommendedMaterials.map((item: unknown) => safeText(item, 200)).filter(Boolean) : [],
+      },
+    };
+  });
+  const sessionBreakdown = (Array.isArray(source.sessionBreakdown) ? source.sessionBreakdown : []).map((entry: any) => {
+    const period = isRecord(entry) ? entry : {};
+    const allocations = (Array.isArray(period.goalAllocations) ? period.goalAllocations : [])
+      .filter((item: any) => isRecord(item))
+      .map((item: any) => ({
+        goalId: safeText(item.goalId, 100),
+        description: safeText(item.description, 500),
+        ...(typeof item.sessionCount === "number" ? { sessionCount: item.sessionCount } : {}),
+      }))
+      .filter((item: any) => item.description);
+    const blocks = (Array.isArray(period.blocks) ? period.blocks : [])
+      .filter((item: any) => isRecord(item))
+      .map((item: any) => ({
+        label: safeText(item.label, 120) || "שלב",
+        ...(typeof item.sessionStart === "number" ? { sessionStart: item.sessionStart } : {}),
+        ...(typeof item.sessionEnd === "number" ? { sessionEnd: item.sessionEnd } : {}),
+        ...(typeof item.sessionEstimate === "number" ? { sessionEstimate: item.sessionEstimate } : {}),
+        guidance: safeText(item.guidance, 500),
+        allocationMode: safeText(item.allocationMode, 150),
+        goalAllocations: Array.isArray(item.goalAllocations) ? item.goalAllocations.filter((allocation: any) => isRecord(allocation)).map((allocation: any) => ({
+          goalId: safeText(allocation.goalId, 100),
+          description: safeText(allocation.description, 500),
+          ...(typeof allocation.sessionCount === "number" ? { sessionCount: allocation.sessionCount } : {}),
+        })).filter((allocation: any) => allocation.description) : [],
+      }));
+    return {
+      label: safeText(period.label, 120) || "תקופה",
+      ...(typeof period.sessionStart === "number" ? { sessionStart: period.sessionStart } : {}),
+      ...(typeof period.sessionEnd === "number" ? { sessionEnd: period.sessionEnd } : {}),
+      ...(typeof period.sessionEstimate === "number" ? { sessionEstimate: period.sessionEstimate } : {}),
+      goalAllocations: allocations,
+      blocks,
+    };
+  });
+  const safeList = (items: unknown) =>
+    Array.isArray(items) ? items.map((item) => safeText(item, 500)).filter(Boolean) : [];
+  const activities = Array.isArray(source.sessionActivities) ? source.sessionActivities
+    .filter((item: any) => isRecord(item))
+    .map((item: any) => ({
+      sessionNumber: typeof item.sessionNumber === "number" ? item.sessionNumber : 0,
+      periodLabel: safeText(item.periodLabel, 120),
+      goalId: safeText(item.goalId, 100),
+      goalDescription: safeText(item.goalDescription, 500),
+      channel: safeText(item.channel, 120),
+      activity: safeText(item.activity, 600),
+    }))
+    .filter((item: any) => item.activity)
+    : undefined;
+  return {
+    profession: safeText(source.profession, 120) || profession,
+    ageBand: safeText(source.ageBand, 120) || "לא צוין",
+    supportSummary: safeList(source.supportSummary),
+    ...(typeof source.estimatedSessions === "number" ? { estimatedSessions: source.estimatedSessions } : {}),
+    sessionBreakdown,
+    overview: safeText(source.overview, 1200) || "טיוטת בסיס הכוללת מטרות מאושרות מהתיק.",
+    principles: safeList(source.principles),
+    goals,
+    parentRecommendations: safeList(source.parentRecommendations),
+    classroomActivities: safeList(source.classroomActivities),
+    ...(activities ? { sessionActivities: activities } : {}),
+  };
+}
+
 async function loadCycle(context: ScopeContext) {
   let query = context.db
     .from("adaptive_session_cycles")
@@ -478,6 +580,37 @@ router.get("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
       errorType: String(error?.name || "Error"),
     }, "Stored annual plan could not be loaded");
     res.status(503).json({ error: "לא ניתן לטעון כרגע את התוכנית השנתית." });
+  }
+});
+
+router.get("/annual-work-plans/:scope/:childId/docx", async (req, res): Promise<void> => {
+  const parsed = GetStoredAnnualWorkPlanParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "פרטי התיק אינם תקינים." });
+    return;
+  }
+  try {
+    const context = await authorizeScope(req, res, parsed.data.scope, parsed.data.childId);
+    if (!context) return;
+    const stored = await loadActivePlan(context);
+    if (!stored) {
+      res.status(404).json({ error: "לא נשמרה עדיין תוכנית שנתית בתיק הזה." });
+      return;
+    }
+    const document = await createAnnualWorkPlanDocx(
+      normalizeStoredPlanForDocx(stored.plan_json, context.profession),
+    );
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", 'attachment; filename="annual-work-plan.docx"');
+    res.status(200).send(document);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "annual_work_plan_docx_export_failed", databaseCode: errorCode(error) }, "Annual plan export failed");
+    res.status(503).json({ error: "לא ניתן להפיק כרגע את קובץ התוכנית." });
   }
 });
 
