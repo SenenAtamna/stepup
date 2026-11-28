@@ -213,7 +213,7 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       expect(documentXml).toContain("<w:bidi/>");
       expect(documentXml).toContain("<w:rtl/>");
       expect(documentXml).toContain('w:val="he-IL"');
-      expect(documentXml).toContain("<w:bidiVisual");
+      expect(documentXml).not.toContain("<w:bidiVisual");
       expect(documentText).toContain("פעילות מומלצת לכל מפגש");
       expect(documentText).toContain("פעילויות והתאמות ליישום בכיתה");
       expect(documentText).toContain("דוגמה לתיווך ברגע האמת");

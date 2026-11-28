@@ -686,10 +686,11 @@ function enforceRunRtl(xml: string): string {
   });
 }
 
-function enforceTableRtl(xml: string): string {
+function enforceTableRtl(xml: string, tableVisualRtl = true): string {
   return xml.replace(/<w:tbl\b([^>]*)>([\s\S]*?)<\/w:tbl>/g, (_match, attributes: string, body: string) => {
     const tableProperties = body.match(/<w:tblPr\b([^>]*)>([\s\S]*?)<\/w:tblPr>/);
     if (!tableProperties) {
+      if (!tableVisualRtl) return `<w:tbl${attributes}>${body}</w:tbl>`;
       const emptyTableProperties = body.match(/<w:tblPr\b([^>]*)\/>/);
       if (emptyTableProperties) {
         return `<w:tbl${attributes}>${body.replace(
@@ -700,7 +701,9 @@ function enforceTableRtl(xml: string): string {
       return `<w:tbl${attributes}><w:tblPr><w:bidiVisual/></w:tblPr>${body}</w:tbl>`;
     }
     let properties = tableProperties[2];
-    if (/<w:bidiVisual\b[^>]*\/>/.test(properties)) {
+    if (!tableVisualRtl) {
+      properties = properties.replace(/<w:bidiVisual\b[^>]*\/>/g, "");
+    } else if (/<w:bidiVisual\b[^>]*\/>/.test(properties)) {
       properties = properties.replace(/<w:bidiVisual\b[^>]*\/>/g, "<w:bidiVisual/>");
     } else {
       properties = insertBeforeElementOrEnd(
@@ -751,7 +754,10 @@ function enforceStylesRtl(xml: string): string {
     );
 }
 
-export async function enforceFullRtlInDocxBuffer(buffer: Buffer): Promise<Buffer> {
+export async function enforceFullRtlInDocxBuffer(
+  buffer: Buffer,
+  options: { tableVisualRtl?: boolean } = {},
+): Promise<Buffer> {
   const archive = await JSZip.loadAsync(buffer);
   const documentFile = archive.file("word/document.xml");
   if (!documentFile) throw new Error("מבנה מסמך ה-DOCX אינו תקין");
@@ -768,7 +774,7 @@ export async function enforceFullRtlInDocxBuffer(buffer: Buffer): Promise<Buffer
     } else {
       xml = enforceParagraphRtl(xml);
       xml = enforceRunRtl(xml);
-      xml = enforceTableRtl(xml);
+      xml = enforceTableRtl(xml, options.tableVisualRtl ?? true);
       if (fileName === "word/document.xml") xml = enforceSectionRtl(xml);
       if (fileName === "word/numbering.xml") {
         xml = xml.replace(/<w:lvl\b([^>]*)>([\s\S]*?)<\/w:lvl>/g, (_match, attributes: string, content: string) => {

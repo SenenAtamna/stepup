@@ -191,28 +191,28 @@ function fullWidthRtlTable(rows: TableRow[], columnWidths: number[]) {
 }
 
 function goalTable(goal: AnnualPlanGoal) {
-  const columnWidths = scaledColumnWidths([1450, 4150, 4000]);
+  const columnWidths = scaledColumnWidths([4000, 4150, 1450]);
   const rows = [
     new TableRow({
       tableHeader: true,
       children: [
-        cell("תקופה", columnWidths[0], true),
+        cell("פעילויות ומדדי הצלחה", columnWidths[0], true),
         cell("יעד, אסטרטגיות ותיווך", columnWidths[1], true),
-        cell("פעילויות ומדדי הצלחה", columnWidths[2], true),
+        cell("תקופה", columnWidths[2], true),
       ],
     }),
     ...goal.periods.map((period) => new TableRow({
       children: [
-        cell(period.label, columnWidths[0], true),
+        cell([
+          `רעיונות לפעילות: ${period.activities.join(" · ")}`,
+          `מדדי הצלחה: ${period.successIndicators.join(" · ")}`,
+        ].join("\n"), columnWidths[0]),
         cell([
           `יעד מדורג: ${period.objective}`,
           `אסטרטגיות: ${period.strategies.join(" · ")}`,
           `דרכי תיווך: ${period.mediation.join(" · ")}`,
         ].join("\n"), columnWidths[1]),
-        cell([
-          `רעיונות לפעילות: ${period.activities.join(" · ")}`,
-          `מדדי הצלחה: ${period.successIndicators.join(" · ")}`,
-        ].join("\n"), columnWidths[2]),
+        cell(period.label, columnWidths[2], true),
       ],
     })),
   ];
@@ -239,21 +239,21 @@ function goalAllocationLines(allocations: AnnualPlanSessionGoalAllocation[]): st
 }
 
 function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
-  const columnWidths = scaledColumnWidths([2200, 3400, 4000]);
+  const columnWidths = scaledColumnWidths([4000, 3400, 2200]);
   const rows = [
     new TableRow({
       tableHeader: true,
       children: [
-        cell("בלוק ותחום מפגשים", columnWidths[0], true),
+        cell("הנחיה מעשית", columnWidths[0], true),
         cell("חלוקה בין מטרות", columnWidths[1], true),
-        cell("הנחיה מעשית", columnWidths[2], true),
+        cell("בלוק ותחום מפגשים", columnWidths[2], true),
       ],
     }),
     ...period.blocks.map((block) => new TableRow({
       children: [
-        cell(`${block.label}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, columnWidths[0], true),
+        cell(block.guidance, columnWidths[0]),
         cell(`${block.allocationMode}\n${goalAllocationLines(block.goalAllocations)}`, columnWidths[1]),
-        cell(block.guidance, columnWidths[2]),
+        cell(`${block.label}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, columnWidths[2], true),
       ],
     })),
   ];
@@ -261,21 +261,21 @@ function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
 }
 
 function sessionActivityTable(activities: AnnualPlanSessionActivity[]) {
-  const columnWidths = scaledColumnWidths([1300, 3400, 4900]);
+  const columnWidths = scaledColumnWidths([4900, 3400, 1300]);
   const rows = [
     new TableRow({
       tableHeader: true,
       children: [
-        cell("מפגש", columnWidths[0], true),
+        cell("פעילות וערוץ", columnWidths[0], true),
         cell("מטרה מרכזית", columnWidths[1], true),
-        cell("פעילות וערוץ", columnWidths[2], true),
+        cell("מפגש", columnWidths[2], true),
       ],
     }),
     ...activities.map((item) => new TableRow({
       children: [
-        cell(`מפגש ${item.sessionNumber}`, columnWidths[0], true),
+        cell(`${item.channel}\n${item.activity}`, columnWidths[0]),
         cell(item.goalDescription, columnWidths[1]),
-        cell(`${item.channel}\n${item.activity}`, columnWidths[2]),
+        cell(`מפגש ${item.sessionNumber}`, columnWidths[2], true),
       ],
     })),
   ];
@@ -289,34 +289,34 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
     paragraph("רקע מקצועי", { bold: true, size: 25, color: "17345C" }),
   ];
 
-  const backgroundColumnWidths = scaledColumnWidths([2200, 7400]);
+  const backgroundColumnWidths = scaledColumnWidths([7400, 2200]);
   const backgroundRows = [
     new TableRow({
       children: [
-        cell("מקצוע", backgroundColumnWidths[0], true),
-        cell(plan.profession, backgroundColumnWidths[1]),
+        cell(plan.profession, backgroundColumnWidths[0]),
+        cell("מקצוע", backgroundColumnWidths[1], true),
       ],
     }),
     new TableRow({
       children: [
-        cell("שכבת גיל", backgroundColumnWidths[0], true),
-        cell(plan.ageBand, backgroundColumnWidths[1]),
+        cell(plan.ageBand, backgroundColumnWidths[0]),
+        cell("שכבת גיל", backgroundColumnWidths[1], true),
       ],
     }),
     new TableRow({
       children: [
-        cell("תמיכות, התאמות וחוזקות", backgroundColumnWidths[0], true),
         cell(
           plan.supportSummary.map(cleanSupportSummaryLine).filter(Boolean).join("\n") || "לא נמסרו תמיכות נוספות",
-          backgroundColumnWidths[1],
+          backgroundColumnWidths[0],
         ),
+        cell("תמיכות, התאמות וחוזקות", backgroundColumnWidths[1], true),
       ],
     }),
     ...(plan.estimatedSessions
       ? [new TableRow({
           children: [
-            cell("היקף מפגשים משוער", backgroundColumnWidths[0], true),
-            cell(`${formatHebrewSessionCount(plan.estimatedSessions)} בשנה`, backgroundColumnWidths[1]),
+            cell(`${formatHebrewSessionCount(plan.estimatedSessions)} בשנה`, backgroundColumnWidths[0]),
+            cell("היקף מפגשים משוער", backgroundColumnWidths[1], true),
           ],
         })]
       : []),
@@ -412,5 +412,5 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
     }],
   });
 
-  return enforceFullRtlInDocxBuffer(await Packer.toBuffer(document));
+  return enforceFullRtlInDocxBuffer(await Packer.toBuffer(document), { tableVisualRtl: false });
 }

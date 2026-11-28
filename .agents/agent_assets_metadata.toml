@@ -964,3 +964,17 @@ mtime_ms = 1795833710579
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/cb69384e-c0ee-431f-a769-e6bc0ac95ac0/df2845c0-f31b-4e70-8ae1-759fd5e32765"
 storage_version_token = "1795833809343976"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "4-Fq_vLPobbh9WMcbutpx"
+uri = "file://generated-artifacts/annual-work-plan-universal-rtl-35-synthetic.docx"
+type = "word_document"
+title = "תוכנית עבודה שנתית — בדיקת RTL אוניברסלית"
+description = "DOCX סינתטי עם 35 מפגשים, עמודות RTL בסדר פיזי נכון ורוחב A4 מלא."
+logical_id = "237b07ef-9d94-4f62-96bb-4dc60473f134"
+content_hash = "sha256:eb97c3c3309c6fee74cc614fe7750c94bee1ae5aa03968a704776a6fa7165a79"
+size = 13470
+mtime_ms = 1795843193851
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/237b07ef-9d94-4f62-96bb-4dc60473f134/5b15fc7d-683a-4def-8224-1cad8f7cb86f"
+storage_version_token = "1795843545066830"
+content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"

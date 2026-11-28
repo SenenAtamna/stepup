@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import JSZip from "jszip";
+import { mkdir, writeFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
 import { GenerateAnnualWorkPlanBody } from "@workspace/api-zod";
 import {
   getWorksheetGoalTemplateIds,
@@ -130,7 +132,7 @@ function expectAnnualPlanTablesHaveFullRtlLayout(xml: string) {
     const gridWidths = [...tableGrid.matchAll(/<w:gridCol\b[^>]*\/?>/g)]
       .map(([column]) => Number(attribute(column, "w:w")));
 
-    expect(properties).toMatch(/<w:bidiVisual\s*\/>/);
+    expect(properties).not.toMatch(/<w:bidiVisual\b/);
     expect(properties).toMatch(/<w:jc\b(?=[^>]*w:val="right")[^>]*\/?>/);
     expect(properties).toMatch(/<w:tblLayout\b(?=[^>]*w:type="fixed")[^>]*\/?>/);
     expect(attribute(tableWidth, "w:w")).toBe(String(contentWidth));
@@ -149,6 +151,46 @@ function expectAnnualPlanTablesHaveFullRtlLayout(xml: string) {
       });
       expect(cellWidths).toEqual(gridWidths);
       expect(cellWidths.reduce((sum, width) => sum + width, 0)).toBe(contentWidth);
+      for (const cell of cells) {
+        const paragraphs = [...cell.matchAll(/<w:p\b[^>]*>[\s\S]*?<\/w:p>/g)].map(([paragraph]) => paragraph);
+        expect(paragraphs.length).toBeGreaterThan(0);
+        for (const paragraph of paragraphs) {
+          expect(paragraph).toMatch(/<w:bidi\s*\/>/);
+          for (const [run] of paragraph.matchAll(/<w:r\b[^>]*>[\s\S]*?<\/w:r>/g)) {
+            if (!/<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/u.test(run)) continue;
+            const runProperties = run.match(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>/)?.[0] ?? "";
+            expect(runProperties).toMatch(/<w:rtl\s*\/>/);
+            expect(runProperties).toContain('w:bidi="he-IL"');
+          }
+        }
+      }
+    }
+  }
+
+  const tableRows = tables.map((table) =>
+    [...table.matchAll(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g)].map(([row]) => row),
+  );
+  const rowCellTexts = (row: string) => {
+    const cells = [...row.matchAll(/<w:tc\b[^>]*>([\s\S]*?)<\/w:tc>/g)];
+    return cells.map(([, content]) =>
+      [...content.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)]
+        .map(([, value]) => value)
+        .join(""),
+    );
+  };
+
+  expect(rowCellTexts(tableRows[0][0]).at(-1)).toContain("מקצוע");
+  for (const rows of tableRows) {
+    const headerCells = rowCellTexts(rows[0]);
+    const rowText = headerCells.join(" ");
+    if (rowText.includes("יעד, אסטרטגיות ותיווך")) {
+      expect(headerCells.at(-1)).toContain("תקופה");
+    }
+    if (rowText.includes("חלוקה בין מטרות")) {
+      expect(headerCells.at(-1)).toContain("בלוק ותחום מפגשים");
+    }
+    if (rowText.includes("מטרה מרכזית")) {
+      expect(headerCells.at(-1)).toContain("מפגש");
     }
   }
 }
@@ -319,7 +361,7 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).toContain("<w:pPr><w:bidi/>");
     expect(xml).toContain("<w:rtl/>");
     expect(xml).toContain('w:val="he-IL"');
-    expect(xml).toContain("<w:bidiVisual");
+    expect(xml).not.toContain("<w:bidiVisual");
     expect(xml).toContain("תוכנית עבודה שנתית");
     expect(xml).toContain("המלצות מעשיות להורים לבית");
     expect(xml).toContain("עקרונות התוכנית");
@@ -368,6 +410,45 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).toContain("מפגש 2");
     expect(xml).toContain("נעתיק צורה פשוטה על דף גדול");
     expect(xml).not.toContain("דנה כהן");
+  });
+
+  it("exports a synthetic 35-session DOCX with physically rightmost primary columns", async () => {
+    const sessionActivities = Array.from({ length: 35 }, (_, index) => {
+      const sessionNumber = index + 1;
+      const period = samplePlan.sessionBreakdown.find((candidate) =>
+        candidate.sessionStart !== undefined &&
+        candidate.sessionEnd !== undefined &&
+        sessionNumber >= candidate.sessionStart &&
+        sessionNumber <= candidate.sessionEnd,
+      )!;
+      const goalPeriod = samplePlan.goals[0].periods.find((candidate) => candidate.label === period.label)!;
+      const idea = goalPeriod.sessionActivityBank[(sessionNumber - 1) % goalPeriod.sessionActivityBank.length];
+      return {
+        sessionNumber,
+        periodLabel: period.label,
+        goalId: "synthetic-goal-1",
+        goalDescription: "שיפור תכנון מוטורי עדין",
+        channel: idea.channel,
+        activity: `${idea.activity} גיוון סינתטי ${sessionNumber}`,
+      };
+    });
+    const docx = await createAnnualWorkPlanDocx({
+      ...samplePlan,
+      estimatedSessions: 35,
+      sessionActivities,
+    });
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expectAnnualPlanTablesHaveFullRtlLayout(xml);
+    expect(sessionActivities).toHaveLength(35);
+    expect(xml.match(/מפגש \d+/gu)).toHaveLength(35);
+    expect(xml).not.toContain("דנה כהן");
+
+    if (process.env.ANNUAL_WORK_PLAN_SYNTHETIC_OUTPUT === "1") {
+      const outputDirectory = fileURLToPath(new URL("../../../generated-artifacts/", import.meta.url));
+      await mkdir(outputDirectory, { recursive: true });
+      await writeFile(`${outputDirectory}annual-work-plan-universal-rtl-35-synthetic.docx`, docx);
+    }
   });
 
   it("uses singular wording and a clear middle-dot separator in DOCX goal allocations", async () => {

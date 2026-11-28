@@ -395,7 +395,7 @@ describe("annual work plan API", () => {
     expect(documentXml).toContain("<w:bidi/>");
     expect(documentXml).toContain("<w:rtl/>");
     expect(documentXml).toContain('w:val="he-IL"');
-    expect(documentXml).toContain("<w:bidiVisual");
+    expect(documentXml).not.toContain("<w:bidiVisual");
     expect(documentXml).toContain("המלצות מעשיות להורים לבית");
     expect(documentXml).toContain("חלוקת מפגשים ובלוקים");
     expect(documentXml).toContain("מפגשים 1–12");
