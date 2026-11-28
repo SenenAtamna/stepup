@@ -1463,6 +1463,7 @@ export const RecordAdaptiveSessionStepBody = zod.object({
   "actualSupportLevel": zod.enum(['full', 'partial', 'independent']),
   "sessionDate": zod.coerce.date(),
   "therapistNote": zod.string().max(recordAdaptiveSessionStepBodyTherapistNoteMax).optional(),
+  "calendarOccurrenceId": zod.uuid().optional(),
   "calendarEventId": zod.uuid().optional()
 })
 

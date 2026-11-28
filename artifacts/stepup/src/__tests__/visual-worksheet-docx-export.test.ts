@@ -49,4 +49,39 @@ describe("visual worksheet DOCX export filename", () => {
     expect(click).toHaveBeenCalledOnce();
     expect(clickedDownloadName).toBe("דף עבודה - נועה כהן - 28-11-2026.docx");
   });
+
+  it("uses a session-specific filename while keeping the name and label out of the request", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-27T22:30:00.000Z"));
+    mocks.getSession.mockResolvedValue({ data: { session: { access_token: "test-token" } } });
+    mocks.downloadStandaloneVisualWorksheetDocx.mockResolvedValue(new Blob(["docx"]));
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    let clickedDownloadName = "";
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () {
+      clickedDownloadName = this.download;
+    });
+    const input = {
+      childId: "child-id",
+      scope: "organization",
+      templateId: "tracing-curves",
+      difficulty: "easy",
+    };
+
+    await downloadVisualWorksheetDocx(
+      input as never,
+      "שם מטופל חסוי",
+      { "x-organization-id": "organization-id" },
+      "דף עבודה מפגש 2",
+    );
+
+    expect(mocks.downloadStandaloneVisualWorksheetDocx).toHaveBeenCalledWith(
+      input,
+      { headers: { Authorization: "Bearer test-token", "x-organization-id": "organization-id" } },
+    );
+    expect(JSON.stringify(mocks.downloadStandaloneVisualWorksheetDocx.mock.calls[0])).not.toContain("שם מטופל חסוי");
+    expect(JSON.stringify(mocks.downloadStandaloneVisualWorksheetDocx.mock.calls[0])).not.toContain("דף עבודה מפגש 2");
+    expect(click).toHaveBeenCalledOnce();
+    expect(clickedDownloadName).toBe("דף עבודה מפגש 2 - שם מטופל חסוי - 28-11-2026.docx");
+  });
 });

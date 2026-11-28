@@ -6,6 +6,7 @@ import { logger } from "./lib/logger";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
 import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
 import { metricsMiddleware } from "./lib/metrics";
+import { sanitizeRequestUrl } from "./lib/request-log-sanitization";
 
 const app: Express = express();
 
@@ -27,10 +28,7 @@ app.use(
           id: req.id,
           method: req.method,
           // Record route shape but never a child, cycle, session, or document UUID.
-          url: req.url?.split("?")[0].replace(
-            /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/giu,
-            ":id",
-          ),
+          url: sanitizeRequestUrl(req.url),
         };
       },
       res(res) {

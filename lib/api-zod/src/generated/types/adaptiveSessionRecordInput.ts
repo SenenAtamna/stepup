@@ -14,5 +14,6 @@ export interface AdaptiveSessionRecordInput {
   sessionDate: Date;
   /** @maxLength 2000 */
   therapistNote?: string;
+  calendarOccurrenceId?: string;
   calendarEventId?: string;
 }

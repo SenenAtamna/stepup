@@ -4,12 +4,30 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const { invokeApi, refetch, showError, showSuccess } = vi.hoisted(() => ({
+const { invokeApi, refetch, showError, showSuccess, adaptiveCycleQuery, annualPlanQuery } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   refetch: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  adaptiveCycleQuery: { data: { cycle: null, annualPlan: null }, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
+  annualPlanQuery: { data: { plan: null }, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
 }));
+
+vi.mock("@workspace/api-client-react", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/api-client-react")>();
+  return {
+    ...actual,
+    useGetAdaptiveSessionCycle: () => adaptiveCycleQuery,
+    useGetStoredAnnualWorkPlan: () => annualPlanQuery,
+    useCreateAdaptiveSessionCycle: () => ({ mutate: vi.fn(), isPending: false }),
+    usePrepareNextAdaptiveSessionStep: () => ({ mutate: vi.fn(), isPending: false }),
+    useResolveAdaptiveSessionStepAdaptation: () => ({ mutate: vi.fn(), isPending: false }),
+    useRecordAdaptiveSessionStep: () => ({ mutate: vi.fn(), isPending: false }),
+    useSaveStoredAnnualWorkPlan: () => ({ mutate: vi.fn(), isPending: false }),
+    useUpdateAdaptiveSessionPreparation: () => ({ mutate: vi.fn(), isPending: false }),
+    useDownloadAdaptiveSessionPreparationDocx: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  };
+});
 
 vi.mock("@/hooks/use-therapist", () => ({
   useTherapist: () => ({

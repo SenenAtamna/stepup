@@ -1624,6 +1624,7 @@ components:
         actualSupportLevel: { type: string, enum: [full, partial, independent] }
         sessionDate: { type: string, format: date }
         therapistNote: { type: string, maxLength: 2000 }
+        calendarOccurrenceId: { type: string, format: uuid }
         calendarEventId: { type: string, format: uuid }
     AdaptiveSessionAdaptationInput:
       type: object

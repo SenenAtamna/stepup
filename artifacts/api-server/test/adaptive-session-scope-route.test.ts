@@ -26,7 +26,7 @@ import adaptiveSessionRouter from "../src/routes/adaptive-session-cycles";
 function createDatabase(kind: "private" | "organization") {
   const filters = kind === "private" ? mocks.privateFilters : mocks.organizationFilters;
   const client = {
-    auth: { getUser: vi.fn(async () => ({ data: { user: { id: "therapist-1" } }, error: null })) },
+    auth: { getUser: vi.fn(async () => ({ data: { user: { id: "22222222-2222-4222-8222-222222222222" } }, error: null })) },
     from: vi.fn((table: string) => {
       const filter: Record<string, unknown> = { table };
       const builder: any = {
@@ -37,23 +37,23 @@ function createDatabase(kind: "private" | "organization") {
         limit: vi.fn(() => builder),
         maybeSingle: vi.fn(async () => {
           if (table === "children") {
-            return { data: { id: "child-1", therapist_id: "therapist-1", age: 6 }, error: null };
+            return { data: { id: "11111111-1111-4111-8111-111111111111", therapist_id: "22222222-2222-4222-8222-222222222222", age: 6 }, error: null };
           }
           if (table === "profiles") {
             return { data: { profession: "occupational_therapy" }, error: null };
           }
           if (table === "school_clinic_children") {
-            return { data: { id: "child-1", organization_id: "org-1", age: 6 }, error: null };
+            return { data: { id: "11111111-1111-4111-8111-111111111111", organization_id: "33333333-3333-4333-8333-333333333333", age: 6 }, error: null };
           }
           if (table === "annual_work_plans") {
             filters.push(filter);
             return {
               data: {
-                id: kind === "private" ? "plan-private" : "plan-org",
+                id: kind === "private" ? "44444444-4444-4444-8444-444444444444" : "55555555-5555-4555-8555-555555555555",
                 scope: kind,
-                organization_id: kind === "private" ? null : "org-1",
-                child_id: "child-1",
-                therapist_id: "therapist-1",
+                organization_id: kind === "private" ? null : "33333333-3333-4333-8333-333333333333",
+                child_id: "11111111-1111-4111-8111-111111111111",
+                therapist_id: "22222222-2222-4222-8222-222222222222",
                 profession: "occupational_therapy",
                 plan_json: { overview: "נתון בדיקה" },
                 updated_at: "2026-11-28T08:00:00.000Z",
@@ -80,8 +80,8 @@ describe("adaptive session API scope separation", () => {
     mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
     mocks.ensureCanDocumentChild.mockResolvedValue(true);
     mocks.authenticate.mockResolvedValue({
-      organizationId: "org-1",
-      user: { id: "therapist-1" },
+      organizationId: "33333333-3333-4333-8333-333333333333",
+      user: { id: "22222222-2222-4222-8222-222222222222" },
       profile: { profession: "occupational_therapy" },
       caller: privateClient,
       admin: organizationAdmin,
@@ -92,12 +92,14 @@ describe("adaptive session API scope separation", () => {
 
   it("loads a private annual plan only from the private child scope", async () => {
     const app = express();
+    const logError = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: logError }; next(); });
     app.use("/api", adaptiveSessionRouter);
     const response = await request(app)
       .get("/api/annual-work-plans/private/11111111-1111-4111-8111-111111111111")
       .set("Authorization", "Bearer test");
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify({ body: response.body, logs: logError.mock.calls })).toBe(200);
     expect(response.body.plan.scope).toBe("private");
     expect(mocks.privateFilters).toContainEqual(expect.objectContaining({
       table: "annual_work_plans",
@@ -110,20 +112,34 @@ describe("adaptive session API scope separation", () => {
 
   it("requires the selected organization and filters all plan reads to it", async () => {
     const app = express();
+    const logError = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: logError }; next(); });
     app.use("/api", adaptiveSessionRouter);
     const response = await request(app)
       .get("/api/annual-work-plans/organization/11111111-1111-4111-8111-111111111111")
       .set("Authorization", "Bearer test")
-      .set("x-organization-id", "org-1");
+      .set("x-organization-id", "33333333-3333-4333-8333-333333333333");
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify({ body: response.body, logs: logError.mock.calls })).toBe(200);
     expect(response.body.plan.scope).toBe("organization");
     expect(mocks.organizationFilters).toContainEqual(expect.objectContaining({
       table: "annual_work_plans",
       scope: "organization",
       child_id: "11111111-1111-4111-8111-111111111111",
-      organization_id: "org-1",
+      organization_id: "33333333-3333-4333-8333-333333333333",
       profession: "occupational_therapy",
     }));
+  });
+
+  it("rejects organization reads when the selected organization header does not match", async () => {
+    const app = express();
+    app.use("/api", adaptiveSessionRouter);
+    const response = await request(app)
+      .get("/api/annual-work-plans/organization/11111111-1111-4111-8111-111111111111")
+      .set("Authorization", "Bearer test")
+      .set("x-organization-id", "66666666-6666-4666-8666-666666666666");
+
+    expect(response.status).toBe(403);
+    expect(mocks.organizationFilters).toHaveLength(0);
   });
 });

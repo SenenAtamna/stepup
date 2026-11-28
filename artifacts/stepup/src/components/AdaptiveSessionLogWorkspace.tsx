@@ -10,10 +10,10 @@ import {
   FileDown,
   LockKeyhole,
   RefreshCw,
+  Save,
   Sparkles,
   Target,
 } from "lucide-react";
-import { useQueryClient } from "@tanstack/react-query";
 import {
   getGetAdaptiveSessionCycleQueryKey,
   getGetStoredAnnualWorkPlanQueryKey,
@@ -116,7 +116,6 @@ export default function AdaptiveSessionLogWorkspace({
   worksheetAge,
   worksheetProfileComplete,
 }: Props) {
-  const queryClient = useQueryClient();
   const request = orgRequest(scope, organizationId);
   const cycleKey = getGetAdaptiveSessionCycleQueryKey(scope, childId);
   const planKey = getGetStoredAnnualWorkPlanQueryKey(scope, childId);
@@ -197,8 +196,8 @@ export default function AdaptiveSessionLogWorkspace({
     || ageMatchedTemplates.find((template) => template.templateId === professionModule?.defaultFallbackTemplateId)
     || ageMatchedTemplates[0];
 
-  const refreshCycle = () => void queryClient.invalidateQueries({ queryKey: cycleKey });
-  const refreshPlan = () => void queryClient.invalidateQueries({ queryKey: planKey });
+  const refreshCycle = () => void cycleQuery.refetch();
+  const refreshPlan = () => void planQuery.refetch();
 
   const startCycle = () => {
     setCreateError("");
@@ -262,6 +261,34 @@ export default function AdaptiveSessionLogWorkspace({
     setPlanSaved(false);
     savePlan.mutate(
       { scope, childId, data: { planJson: storedPlan.planJson } },
+      {
+        onSuccess: () => { setPlanSaved(true); refreshPlan(); },
+        onError: (error) => setPlanError(errorMessage(error)),
+      },
+    );
+  };
+
+  const savePlanFromApprovedGoals = () => {
+    if (storedPlan || approvedGoals.length === 0) return;
+    setPlanError("");
+    setPlanSaved(false);
+    savePlan.mutate(
+      {
+        scope,
+        childId,
+        data: {
+          planJson: {
+            version: 1,
+            title: "תוכנית עבודה שנתית",
+            goals: approvedGoals.slice(0, 30).map((goal) => ({
+              id: goal.id,
+              description: goal.description,
+              ...(goal.category ? { category: goal.category } : {}),
+            })),
+            sessionActivities: [],
+          },
+        },
+      },
       {
         onSuccess: () => { setPlanSaved(true); refreshPlan(); },
         onError: (error) => setPlanError(errorMessage(error)),
@@ -386,7 +413,20 @@ export default function AdaptiveSessionLogWorkspace({
           <FileText className="mt-0.5 h-5 w-5 shrink-0 text-[#718782]" />
           <div>
             <p className="text-sm font-bold text-[#354b48]">לא נשמרה תוכנית עבודה שנתית</p>
-            <p className="mt-1 text-xs leading-5 text-slate-600">אפשר ליצור מחזור מתוך מטרות מאושרות הזמינות בתיק. לא יוצגו מטרות או נתונים שלא נשמרו.</p>
+            <p className="mt-1 text-xs leading-5 text-slate-600">אפשר לשמור את המטרות המאושרות הקיימות כתוכנית בסיס, או ליצור מחזור ישירות מהן. לא יומצאו מטרות חדשות.</p>
+            {approvedGoals.length > 0 && (
+              <button
+                type="button"
+                onClick={savePlanFromApprovedGoals}
+                disabled={savePlan.isPending}
+                className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
+                data-testid="button-save-plan-from-goals"
+              >
+                {savePlan.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                שמירת תוכנית מהמטרות הקיימות
+              </button>
+            )}
+            {planSaved && <p className="mt-2 text-xs font-semibold text-emerald-800" role="status" data-testid="status-save-annual-plan">התוכנית נשמרה.</p>}
           </div>
         </div>
       )}

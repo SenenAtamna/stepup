@@ -472,7 +472,11 @@ router.get("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
       failSchema(req, res);
       return;
     }
-    req.log?.error({ code: "adaptive_annual_plan_load_failed" }, "Stored annual plan could not be loaded");
+    req.log?.error({
+      code: "adaptive_annual_plan_load_failed",
+      databaseCode: errorCode(error),
+      errorType: String(error?.name || "Error"),
+    }, "Stored annual plan could not be loaded");
     res.status(503).json({ error: "לא ניתן לטעון כרגע את התוכנית השנתית." });
   }
 });
@@ -972,8 +976,8 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/record", async (req
         therapist_id: context.userId,
         date: `${sessionDate}T12:00:00.000Z`,
         observations,
-        goal_areas: step.goal_area ? [step.goal_area] : [],
-        ...(body.data.calendarEventId ? { calendar_event_id: body.data.calendarEventId } : {}),
+        goal_areas: step.goal_id ? [step.goal_id] : [],
+        ...(body.data.calendarOccurrenceId ? { calendar_occurrence_id: body.data.calendarOccurrenceId } : {}),
       }, { onConflict: "id" });
       if (sessionError) throw sessionError;
     } else {
