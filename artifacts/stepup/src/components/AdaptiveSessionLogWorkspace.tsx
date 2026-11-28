@@ -38,6 +38,7 @@ import {
   getWorksheetGoalTemplateIds,
   getWorksheetProfessionModule,
 } from "@workspace/stepup-catalog/worksheet-professions";
+import { useAuth } from "@/components/AuthProvider";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
 import { downloadVisualWorksheetDocx } from "@/utils/visual-worksheet-docx";
 import { buildExportFilename } from "@/lib/export-filename";
@@ -116,15 +117,23 @@ export default function AdaptiveSessionLogWorkspace({
   worksheetAge,
   worksheetProfileComplete,
 }: Props) {
+  const { session, loading: authLoading } = useAuth();
+  const authReady = !authLoading && Boolean(session?.access_token);
   const request = orgRequest(scope, organizationId);
   const cycleKey = getGetAdaptiveSessionCycleQueryKey(scope, childId);
   const planKey = getGetStoredAnnualWorkPlanQueryKey(scope, childId);
   const cycleQuery = useGetAdaptiveSessionCycle(scope, childId, {
-    query: { enabled: Boolean(childId) && (scope !== "organization" || Boolean(organizationId)), queryKey: cycleKey },
+    query: {
+      enabled: authReady && Boolean(childId) && (scope !== "organization" || Boolean(organizationId)),
+      queryKey: cycleKey,
+    },
     request,
   });
   const planQuery = useGetStoredAnnualWorkPlan(scope, childId, {
-    query: { enabled: Boolean(childId) && (scope !== "organization" || Boolean(organizationId)), queryKey: planKey },
+    query: {
+      enabled: authReady && Boolean(childId) && (scope !== "organization" || Boolean(organizationId)),
+      queryKey: planKey,
+    },
     request,
   });
   const createCycle = useCreateAdaptiveSessionCycle({ request });
@@ -355,7 +364,15 @@ export default function AdaptiveSessionLogWorkspace({
     }
   };
 
-  if (cycleQuery.isLoading || planQuery.isLoading) return <SkeletonWorkspace />;
+  if (authLoading || cycleQuery.isLoading || planQuery.isLoading) return <SkeletonWorkspace />;
+  if (!session?.access_token) {
+    return (
+      <section dir="rtl" className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-right" role="alert" data-testid="adaptive-session-auth-required">
+        <h2 className="font-bold text-amber-950">נדרשת התחברות</h2>
+        <p className="mt-1 text-sm leading-6 text-amber-900">יש להתחבר מחדש כדי לטעון את יומן המפגשים.</p>
+      </section>
+    );
+  }
   if (cycleQuery.isError) {
     return (
       <section dir="rtl" className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-right" data-testid="adaptive-session-query-error" role="alert">

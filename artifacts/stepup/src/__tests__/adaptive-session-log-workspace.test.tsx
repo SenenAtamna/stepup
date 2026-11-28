@@ -5,8 +5,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import AdaptiveSessionLogWorkspace from "@/components/AdaptiveSessionLogWorkspace";
 
 const mocks = vi.hoisted(() => ({
+  auth: { session: { access_token: "test-session-token" } as any, loading: false },
   cycleQuery: { data: null as any, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
   planQuery: { data: { plan: null }, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
+  cycleCalls: [] as any[],
+  planCalls: [] as any[],
   createMutate: vi.fn(),
   prepareMutate: vi.fn(),
   recordMutate: vi.fn(),
@@ -22,12 +25,22 @@ vi.mock("@tanstack/react-query", () => ({
   useQueryClient: () => ({ invalidateQueries: mocks.invalidateQueries }),
 }));
 
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => mocks.auth,
+}));
+
 vi.mock("@workspace/api-client-react", () => ({
   getGetAdaptiveSessionCycleQueryKey: () => ["adaptive-cycle"],
   getGetStoredAnnualWorkPlanQueryKey: () => ["annual-plan"],
   useCreateAdaptiveSessionCycle: () => ({ mutate: mocks.createMutate, isPending: false }),
-  useGetAdaptiveSessionCycle: () => mocks.cycleQuery,
-  useGetStoredAnnualWorkPlan: () => mocks.planQuery,
+  useGetAdaptiveSessionCycle: (...args: any[]) => {
+    mocks.cycleCalls.push(args);
+    return mocks.cycleQuery;
+  },
+  useGetStoredAnnualWorkPlan: (...args: any[]) => {
+    mocks.planCalls.push(args);
+    return mocks.planQuery;
+  },
   usePrepareNextAdaptiveSessionStep: () => ({ mutate: mocks.prepareMutate, isPending: false }),
   useResolveAdaptiveSessionStepAdaptation: () => ({ mutate: mocks.resolveMutate, isPending: false }),
   useRecordAdaptiveSessionStep: () => ({ mutate: mocks.recordMutate, isPending: false }),
@@ -48,9 +61,18 @@ afterEach(() => {
   Object.values(mocks).forEach((mock) => {
     if (typeof mock === "function" && "mockClear" in mock) mock.mockClear();
   });
+  mocks.cycleCalls.length = 0;
+  mocks.planCalls.length = 0;
+  mocks.auth.session = { access_token: "test-session-token" };
+  mocks.auth.loading = false;
 });
 
-function setup() {
+function renderWorkspace(props: {
+  scope?: "private" | "organization";
+  childId?: string;
+  organizationId?: string;
+} = {}) {
+  const scope = props.scope ?? "private";
   const step = {
     id: "step-1",
     stepNumber: 1,
@@ -104,10 +126,11 @@ function setup() {
   mocks.recordMutate.mockImplementation((_variables: unknown, callbacks: any) => {
     callbacks?.onSuccess?.({ adaptationSuggestion: "נשמרה הצעה" });
   });
-  render(
+  return render(
     <AdaptiveSessionLogWorkspace
-      scope="private"
-      childId="child-private"
+      scope={scope}
+      childId={props.childId ?? "child-private"}
+      organizationId={props.organizationId}
       childName="שם מטופל חסוי"
       profession="occupational_therapy"
       approvedGoals={[{ id: "goal-ot", description: "תרגול מוטוריקה עדינה" }]}
@@ -117,7 +140,48 @@ function setup() {
   );
 }
 
+function setup() {
+  renderWorkspace();
+}
+
 describe("adaptive session log workspace", () => {
+  it("waits for an authenticated session before enabling either private query", () => {
+    mocks.auth.session = null;
+    mocks.auth.loading = true;
+    renderWorkspace();
+
+    expect(mocks.cycleCalls.at(-1)[2].query.enabled).toBe(false);
+    expect(mocks.planCalls.at(-1)[2].query.enabled).toBe(false);
+    expect(screen.queryByTestId("adaptive-session-loading")).not.toBeNull();
+  });
+
+  it("enables private and organization reads only after session readiness", () => {
+    mocks.auth.session = null;
+    mocks.auth.loading = true;
+    const props = { scope: "organization" as const, childId: "child-org", organizationId: "org-1" };
+    const view = renderWorkspace(props);
+
+    expect(mocks.cycleCalls.at(-1)[2].query.enabled).toBe(false);
+    expect(mocks.planCalls.at(-1)[2].query.enabled).toBe(false);
+
+    mocks.auth.session = { access_token: "test-session-token" };
+    mocks.auth.loading = false;
+    view.rerender(
+      <AdaptiveSessionLogWorkspace
+        scope={props.scope}
+        childId={props.childId}
+        organizationId={props.organizationId}
+        profession="occupational_therapy"
+        approvedGoals={[]}
+      />,
+    );
+
+    expect(mocks.cycleCalls.at(-1)[2].query.enabled).toBe(true);
+    expect(mocks.planCalls.at(-1)[2].query.enabled).toBe(true);
+    expect(mocks.cycleCalls.at(-1)[2].request.headers["x-organization-id"]).toBe("org-1");
+    expect(mocks.planCalls.at(-1)[2].request.headers["x-organization-id"]).toBe("org-1");
+  });
+
   it("records a quick session without sending the child name or goal text", async () => {
     setup();
     fireEvent.click(screen.getByTestId("button-outcome-achieved"));
