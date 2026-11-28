@@ -1053,7 +1053,7 @@ const ChildProfile = () => {
                       if (!existingIep || openingIepDocx) return;
                       setOpeningIepDocx(true);
                       try {
-                        await openReportDocx(existingIep.id);
+                        await openReportDocx(existingIep.id, child.name, "תל״א");
                       } finally {
                         setOpeningIepDocx(false);
                       }

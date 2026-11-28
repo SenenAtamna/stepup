@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { invokeSmartContentAsync } from "@/lib/smartContent";
+import { buildExportFilename } from "@/lib/export-filename";
 import type {
   SessionPreparationTemplateFallbackInput,
   SessionPreparationTemplateFallbackResponse,
@@ -125,7 +126,7 @@ export async function createSessionPreparationTemplateFallback(
   return json.preparation as unknown as SessionPreparation;
 }
 
-async function authenticatedDocxRequest(url: string): Promise<{ blob: Blob; fileName: string }> {
+async function authenticatedDocxRequest(url: string): Promise<Blob> {
   const token = await getAccessToken();
   if (!token) throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
   const response = await fetch(`${import.meta.env.BASE_URL}api${url}`, {
@@ -142,20 +143,20 @@ async function authenticatedDocxRequest(url: string): Promise<{ blob: Blob; file
     }
     throw new Error(message || "לא ניתן להפיק כרגע את קובץ ההכנה");
   }
-  const fileName =
-    response.headers.get("content-disposition")?.match(/filename="([A-Za-z0-9._-]+)"/)?.[1] ||
-    "STEPUP-session-preparation.docx";
-  return { blob: await response.blob(), fileName };
+  return response.blob();
 }
 
-export async function downloadSessionPreparationDocx(preparationId: string): Promise<void> {
-  const { blob, fileName } = await authenticatedDocxRequest(
+export async function downloadSessionPreparationDocx(
+  preparationId: string,
+  childName?: string | null,
+): Promise<void> {
+  const blob = await authenticatedDocxRequest(
     `/session-preparations/${encodeURIComponent(preparationId)}/docx`,
   );
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = fileName;
+  anchor.download = buildExportFilename("הכנת מפגש", childName, "docx");
   anchor.rel = "noopener";
   document.body.appendChild(anchor);
   anchor.click();

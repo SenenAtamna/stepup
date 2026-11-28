@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { invokeApi } from "@/lib/apiClient";
+import { buildExportFilename } from "@/lib/export-filename";
 
 type AnnualPlanPeriod = {
   label: string;
@@ -85,28 +86,6 @@ type AnnualWorkPlanWorkspaceProps = {
   profession?: string;
   onCompleteProfile: () => void;
 };
-
-export function buildAnnualPlanFileName(
-  childName: string | null | undefined,
-  now = new Date(),
-): string {
-  const dateParts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Asia/Jerusalem",
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-  }).formatToParts(now);
-  const datePart = (type: "day" | "month" | "year") =>
-    dateParts.find((part) => part.type === type)?.value ?? "";
-  const date = `${datePart("day")}-${datePart("month")}-${datePart("year")}`;
-  const safeName = (childName ?? "")
-    .replace(/[<>:"/\\|?*\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  return safeName
-    ? `תוכנית שנתית - ${safeName} - ${date}.docx`
-    : `תוכנית שנתית - ${date}.docx`;
-}
 
 function downloadDocx(base64: string, fileName: string) {
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
@@ -260,7 +239,10 @@ export function AnnualWorkPlanWorkspace({
                 type="button"
                 variant="outline"
                 className="min-h-11 gap-2"
-                onClick={() => downloadDocx(docxBase64, buildAnnualPlanFileName(childName))}
+                onClick={() => downloadDocx(
+                  docxBase64,
+                  buildExportFilename("תוכנית עבודה שנתית", childName, "docx"),
+                )}
                 data-testid="button-download-annual-work-plan"
               >
                 <Download className="h-4 w-4" />

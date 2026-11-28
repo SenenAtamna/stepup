@@ -3,6 +3,7 @@ import { Download, FileText, Loader2, Mail, RefreshCw, RotateCw, Sparkles } from
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { invokeApi } from "@/lib/apiClient";
+import { buildExportFilename } from "@/lib/export-filename";
 import { showError, showSuccess } from "@/utils/toast";
 
 type ReportType = "summary" | "progress";
@@ -177,7 +178,11 @@ export function OrganizationReportsPanel({
       const objectUrl = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = objectUrl;
-      anchor.download = result.data.fileName || "StepUp-report.docx";
+      anchor.download = buildExportFilename(
+        report.type === "progress" ? "דוח התקדמות" : "סיכום טיפול",
+        childName,
+        "docx",
+      );
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();

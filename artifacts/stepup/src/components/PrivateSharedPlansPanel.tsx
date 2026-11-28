@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi, downloadApiBlob } from "@/lib/apiClient";
+import { buildExportFilename } from "@/lib/export-filename";
 import { formatAppDate } from "@/lib/utils";
 import { showError, showSuccess } from "@/utils/toast";
 import {
@@ -499,7 +500,7 @@ export function PrivateSharedPlansPanel({
   };
 
   const download = async (plan: PlanRow) => {
-    const { blob, fileName, error: downloadError } = await downloadApiBlob(`private-plans/${plan.id}/docx`);
+    const { blob, error: downloadError } = await downloadApiBlob(`private-plans/${plan.id}/docx`);
     if (downloadError || !blob) {
       setError(errorMessage(downloadError, "לא ניתן להפיק קובץ Word."));
       return;
@@ -507,7 +508,11 @@ export function PrivateSharedPlansPanel({
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = fileName || `StepUp-${plan.plan_type}-${plan.school_year}.docx`;
+    anchor.download = buildExportFilename(
+      plan.plan_type === "shared_tahi" ? "תח״י" : "תל״א משותפת",
+      childName,
+      "docx",
+    );
     anchor.click();
     URL.revokeObjectURL(url);
   };

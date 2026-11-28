@@ -62,7 +62,7 @@ const HelperPages = () => {
     generatePDF(
       "worksheet",
       { title, instructions: helperMarkdownToHtml(markdown) },
-      `${title}.pdf`,
+      title,
     );
   };
 

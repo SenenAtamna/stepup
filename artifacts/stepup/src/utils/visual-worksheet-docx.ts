@@ -5,9 +5,11 @@ import {
   type StandaloneVisualWorksheetEmailInput,
 } from "@workspace/api-client-react";
 import { supabase } from "@/integrations/supabase/client";
+import { buildExportFilename } from "@/lib/export-filename";
 
 export async function downloadVisualWorksheetDocx(
   input: StandaloneVisualWorksheetDocxInput,
+  childName?: string | null,
 ): Promise<void> {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
@@ -21,7 +23,7 @@ export async function downloadVisualWorksheetDocx(
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `דף-עבודה-${input.templateId}.docx`;
+    anchor.download = buildExportFilename("דף עבודה", childName, "docx");
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();

@@ -194,7 +194,7 @@ export function VisualWorksheetDocxPanel({
         templateId: selectedTemplate.templateId as StandaloneVisualWorksheetDocxInput["templateId"],
         difficulty,
         ...(interestId ? { themeInterest: interestId } : {}),
-      });
+      }, child.name);
       showSuccess("קובץ ה-Word ירד למכשיר");
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : "לא ניתן להוריד את הקובץ כרגע.");

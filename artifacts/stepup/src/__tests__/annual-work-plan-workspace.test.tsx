@@ -2,10 +2,8 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import {
-  AnnualWorkPlanWorkspace,
-  buildAnnualPlanFileName,
-} from "@/components/AnnualWorkPlanWorkspace";
+import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
+import { buildExportFilename } from "@/lib/export-filename";
 
 const api = vi.hoisted(() => ({ invokeApi: vi.fn() }));
 
@@ -188,10 +186,10 @@ function planWithOneSessionAndTwoGoals() {
 describe("annual work plan inline workspace", () => {
   it("builds a safe client-side filename using the Israel date", () => {
     const afterIsraelMidnight = new Date("2026-11-27T22:30:00.000Z");
-    expect(buildAnnualPlanFileName("  דנה / כהן: *בדיקה?  ", afterIsraelMidnight))
-      .toBe("תוכנית שנתית - דנה כהן בדיקה - 28-11-2026.docx");
-    expect(buildAnnualPlanFileName("  ", afterIsraelMidnight))
-      .toBe("תוכנית שנתית - 28-11-2026.docx");
+    expect(buildExportFilename("תוכנית עבודה שנתית", "  דנה / כהן: *בדיקה?  ", "docx", afterIsraelMidnight))
+      .toBe("תוכנית עבודה שנתית - דנה כהן בדיקה - 28-11-2026.docx");
+    expect(buildExportFilename("תוכנית עבודה שנתית", "  ", "docx", afterIsraelMidnight))
+      .toBe("תוכנית עבודה שנתית - 28-11-2026.docx");
   });
 
   it("generates without an estimated session count and presents the plan inline", async () => {

@@ -73,11 +73,11 @@ export default function Documents() {
     });
   }, [documents, search, typeFilter, fromDate, toDate]);
 
-  const handleDownload = async (reportId: string) => {
+  const handleDownload = async (reportId: string, childName: string, label: string) => {
     if (downloadingId) return;
     setDownloadingId(reportId);
     try {
-      await openReportDocx(reportId);
+      await openReportDocx(reportId, childName, label);
     } finally {
       setDownloadingId(null);
     }
@@ -220,7 +220,7 @@ export default function Documents() {
                       <Button
                         variant="outline"
                         className="w-full min-[420px]:w-auto"
-                        onClick={() => void handleDownload(report.id)}
+                        onClick={() => void handleDownload(report.id, child.name, documentKind({ report }))}
                         disabled={downloadingId !== null}
                       >
                         {downloadingId === report.id ? (

@@ -11,7 +11,7 @@ const { downloadMock, emailMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/utils/visual-worksheet-docx", () => ({
-  downloadVisualWorksheetDocx: downloadMock,
+  downloadVisualWorksheetDocx: (input: unknown) => downloadMock(input),
   emailVisualWorksheetDocx: emailMock,
 }));
 

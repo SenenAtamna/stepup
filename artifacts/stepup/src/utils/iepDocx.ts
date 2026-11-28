@@ -1,7 +1,12 @@
 import { supabase } from "@/integrations/supabase/client";
 import { showError, showSuccess } from "@/utils/toast";
+import { buildExportFilename } from "@/lib/export-filename";
 
-export async function openReportDocx(reportId: string): Promise<boolean> {
+export async function openReportDocx(
+  reportId: string,
+  childName?: string | null,
+  documentTypeLabel = "מסמך",
+): Promise<boolean> {
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
@@ -32,13 +37,13 @@ export async function openReportDocx(reportId: string): Promise<boolean> {
 
     const anchor = document.createElement("a");
     anchor.href = json.signedUrl;
-    anchor.download = json.fileName || "מסמך.docx";
+    anchor.download = buildExportFilename(documentTypeLabel, childName, "docx");
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
 
-    showSuccess(`המסמך "${json.fileName || "Word"}" ירד למחשב`);
+    showSuccess("קובץ ה-Word ירד למכשיר");
     return true;
   } catch (err: any) {
     console.error("[iepDocx] Failed to open report docx:", err);
@@ -50,8 +55,8 @@ export async function openReportDocx(reportId: string): Promise<boolean> {
 /**
  * Opens (downloads) the stored Word (.docx) file of a תל"א report.
  */
-export async function openIepDocx(reportId: string): Promise<boolean> {
-  return openReportDocx(reportId);
+export async function openIepDocx(reportId: string, childName?: string | null): Promise<boolean> {
+  return openReportDocx(reportId, childName, "תל״א");
 }
 
 export async function downloadChildDossier(childId: string, childName: string): Promise<boolean> {
@@ -87,7 +92,7 @@ export async function downloadChildDossier(childId: string, childName: string): 
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `תיק-מטופל-${childName.replace(/[\\/:*?"<>|]/g, "-")}.docx`;
+    anchor.download = buildExportFilename("תיק מטופל", childName, "docx");
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();

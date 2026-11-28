@@ -106,7 +106,7 @@ describe("worksheet selection and editing", () => {
     render(<PreparationWorkspace child={{ id: "child-1", name: "Synthetic child", schedule: null } as any} />);
 
     fireEvent.click(screen.getByTestId("button-download-preparation-docx"));
-    await waitFor(() => expect(mocks.downloadDocx).toHaveBeenCalledWith("prep-1"));
+    await waitFor(() => expect(mocks.downloadDocx).toHaveBeenCalledWith("prep-1", "Synthetic child"));
     expect(screen.getByTestId("preparation-docx-status").textContent).toContain("מוכן להורדה");
 
     fireEvent.click(screen.getByTestId("button-email-preparation-docx"));

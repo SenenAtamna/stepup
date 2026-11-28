@@ -741,6 +741,7 @@ function OrganizationChildRecord() {
           />
           <OrganizationIepPanel
             childId={id!}
+            childName={child.name}
             childAge={child.age ?? null}
             settingType={child.educationalSettingType ?? null}
             organizationId={organizationId}
@@ -758,7 +759,7 @@ function OrganizationChildRecord() {
                 <h2 id="organization-ecological-iep-title" className="text-lg font-bold">תל״א אקולוגי</h2>
                 {isTeacherProfile && <Button type="button" className="min-h-11" onClick={openEcologicalProfile} data-testid="button-organization-teacher-profile">הפרופיל שלי · גננת</Button>}
               </div>
-              <OrganizationEcologicalPanel organizationId={organizationId} childId={id!} />
+              <OrganizationEcologicalPanel organizationId={organizationId} childId={id!} childName={child.name} />
             </section>
           </OrganizationCapabilityBoundary>}
         </TabsContent>

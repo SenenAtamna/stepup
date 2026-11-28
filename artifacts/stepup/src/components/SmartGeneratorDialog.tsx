@@ -60,6 +60,13 @@ const typeLabels = {
   parent_snapshot: 'עדכון להורים'
 };
 
+const exportTypeLabels: Record<SmartGeneratorDialogProps["type"], string> = {
+  iep: "תל״א",
+  summary: "סיכום טיפול",
+  report: "דוח התקדמות",
+  parent_snapshot: "עדכון להורים",
+};
+
 const typeToEdge: Record<string, string> = {
   iep: 'initial_iep',
   summary: 'summary',
@@ -475,7 +482,6 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
   };
 
   const handlePrint = async () => {
-    const filename = `${typeLabels[type]}_${childName}.pdf`;
     if (type === 'iep' && generatedContent) {
       const child = initialData?.child;
       await generatePDF(
@@ -492,7 +498,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
           recommendations: generatedContent.recommendations,
           parent_recommendations: generatedContent.parent_recommendations,
         },
-        filename,
+        exportTypeLabels[type],
         childName,
       );
     } else {
@@ -505,7 +511,7 @@ ${(result.recommendations || []).map((r: string) => `• ${r}`).join('\n')}${sec
           summaryText: draft,
           strengths_and_successes: generatedContent?.strengths_and_successes,
         },
-        filename,
+        exportTypeLabels[type],
         childName,
       );
     }

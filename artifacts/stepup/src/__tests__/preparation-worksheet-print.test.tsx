@@ -47,7 +47,9 @@ describe("child-facing worksheet print and export", () => {
         visual: template,
       },
     };
-    const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => {
+      expect(document.title).toMatch(/^דף עבודה למפגש - ילד - \d{2}-\d{2}-\d{4}\.pdf$/);
+    });
     render(<PreparationWorksheet />);
     expect(screen.getByTestId("visual-worksheet")).toBeTruthy();
     expect(document.body.textContent).not.toContain("פרטי למטפל/ת בלבד");
@@ -59,7 +61,8 @@ describe("child-facing worksheet print and export", () => {
     expect(pageMocks.generatePDF).toHaveBeenCalledWith(
       "session_preparation_worksheet",
       expect.objectContaining({ visual: expect.objectContaining({ templateId: template.templateId }) }),
-      expect.stringContaining("דף-עבודה"),
+      "דף עבודה למפגש",
+      "ילד",
     );
   });
 });

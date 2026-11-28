@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useChild } from "@/hooks/use-children";
 import { getSessionPreparationWorksheet } from "@/lib/session-preparations";
 import { generatePDF } from "@/utils/pdf";
+import { buildExportFilename } from "@/lib/export-filename";
 import { useQuery } from "@tanstack/react-query";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { isVisualWorksheetData } from "@/lib/visual-worksheets";
@@ -24,7 +25,15 @@ export default function PreparationWorksheet() {
   const prompts = (worksheet.prompts || []).filter((prompt): prompt is string => Boolean(prompt?.trim()));
   const visualWorksheet = isVisualWorksheetData(worksheet.visual) ? worksheet.visual : null;
   const wrongChild = Boolean(preparation && id && preparation.child_id !== id);
-  const print = () => window.print();
+  const print = () => {
+    const previousTitle = document.title;
+    document.title = buildExportFilename("דף עבודה למפגש", child?.name, "pdf");
+    try {
+      window.print();
+    } finally {
+      document.title = previousTitle;
+    }
+  };
   const exportWorksheet = () => generatePDF(
     "session_preparation_worksheet",
     {
@@ -35,7 +44,8 @@ export default function PreparationWorksheet() {
       prompts: worksheet.prompts || [],
       visual: visualWorksheet,
     },
-    `דף-עבודה-${child?.name || "מטופל"}.pdf`,
+    "דף עבודה למפגש",
+    child?.name,
   );
 
   if (isLoading) return <div className="p-10 text-center text-slate-400"><Loader2 className="mx-auto animate-spin" /></div>;

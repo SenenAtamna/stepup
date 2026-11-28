@@ -20,6 +20,7 @@ import {
   redeemOrganizationEcologicalDocumentDownload,
   redeemSessionPreparationDocx,
 } from "@/lib/smartContent";
+import { buildExportFilename } from "@/lib/export-filename";
 
 type DocumentDownloadProps = { organization?: boolean; ecological?: boolean; preparation?: boolean };
 
@@ -51,7 +52,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
   const [redeeming, setRedeeming] = useState(false);
   const [signedUrl, setSignedUrl] = useState<string | null>(null);
   const [documentBlob, setDocumentBlob] = useState<Blob | null>(null);
-  const [fileName, setFileName] = useState("מסמך.docx");
+  const [fileName, setFileName] = useState(() => buildExportFilename(documentLabel, undefined, "docx"));
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewWarning, setPreviewWarning] = useState("");
   const redeemingTokenRef = useRef<string | null>(null);
@@ -107,7 +108,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
       const secureUrl = "signedUrl" in result ? result.signedUrl : null;
       setSignedUrl(secureUrl);
       if (blob) setDocumentBlob(blob);
-      setFileName(result.fileName || "מסמך.docx");
+      setFileName(buildExportFilename(documentLabel, undefined, "docx"));
       try {
         sessionStorage.removeItem(tokenStorageKey);
       } catch {

@@ -573,7 +573,7 @@ export default function PreparationWorkspace({
     setDocxStatus("");
     try {
       if (!(await save())) return;
-      await downloadSessionPreparationDocx(current.id);
+      await downloadSessionPreparationDocx(current.id, child.name);
       setDocxStatus("קובץ ההכנה המשולב מוכן להורדה.");
     } catch (error: any) {
       setDocxStatus(error?.message || "לא ניתן להפיק את קובץ ההכנה כרגע.");

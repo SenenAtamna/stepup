@@ -1,6 +1,7 @@
 import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "./toast";
 import { restoreRealName } from "./privacy";
+import { buildExportFilename } from "@/lib/export-filename";
 
 export type DocType = 'iep' | 'summary' | 'parent_snapshot' | 'worksheet' | 'session_preparation_worksheet' | 'report';
 
@@ -13,9 +14,20 @@ const escapeHtml = (value: string) =>
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 
-export const generatePDF = async (type: DocType, data: any, filename: string, realName?: string) => {
+export const generatePDF = async (
+  type: DocType,
+  data: any,
+  documentTypeLabel: string,
+  realName?: string,
+) => {
   try {
-    const { data: response, error } = await invokeApi('generate-pdf', { type, data, filename });
+    // The standardized, patient-aware filename is generated in this browser.
+    // The API receives only a document-type label, never a patient name.
+    const { data: response, error } = await invokeApi('generate-pdf', {
+      type,
+      data,
+      filename: documentTypeLabel,
+    });
 
     if (error) throw error;
 
@@ -27,6 +39,7 @@ export const generatePDF = async (type: DocType, data: any, filename: string, re
         finalHtml = restoreRealName(finalHtml, escapeHtml(realName));
       }
 
+      const filename = buildExportFilename(documentTypeLabel, realName, "pdf");
       const safeFilename = escapeHtml(filename);
 
       const printWindow = window.open('', '_blank');

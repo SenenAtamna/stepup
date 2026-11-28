@@ -50,9 +50,12 @@ describe("saved IEP PDF adapter", () => {
   });
 
   it("creates a safe, recognizable print filename", () => {
-    expect(buildIepPdfFilename("נועה/כהן", "2026/2027")).toBe(
-      'תל"א_נועה-כהן_2026-2027.pdf',
+    const date = new Date("2026-11-27T22:30:00.000Z");
+    expect(buildIepPdfFilename("נועה/כהן", "2026/2027", date)).toBe(
+      "תל״א - נועה כהן - 28-11-2026.pdf",
     );
-    expect(buildIepPdfFilename("  ", null)).toBe('תל"א_מטופל.pdf');
+    expect(buildIepPdfFilename("  ", null, date)).toBe(
+      "תל״א - 28-11-2026.pdf",
+    );
   });
 });

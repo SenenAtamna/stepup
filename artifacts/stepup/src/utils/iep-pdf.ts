@@ -1,4 +1,5 @@
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "./diagnosis";
+import { buildExportFilename } from "@/lib/export-filename";
 
 export interface IepPdfChild {
   name: string;
@@ -46,9 +47,6 @@ export function buildIepPdfData(
   };
 }
 
-export function buildIepPdfFilename(childName: string, schoolYear?: unknown): string {
-  const safeName =
-    childName.trim().replace(/[\\/:*?"<>|]/g, "-") || "מטופל";
-  const year = String(schoolYear ?? "").trim().replace(/[\\/:*?"<>|]/g, "-");
-  return `תל"א_${safeName}${year ? `_${year}` : ""}.pdf`;
+export function buildIepPdfFilename(childName: string, _schoolYear?: unknown, date = new Date()): string {
+  return buildExportFilename("תל״א", childName, "pdf", date);
 }

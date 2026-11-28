@@ -22,7 +22,7 @@ import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
 import { openReportDocx } from "@/utils/iepDocx";
 import { generatePDF } from "@/utils/pdf";
-import { buildIepPdfData, buildIepPdfFilename, type IepPdfChild } from "@/utils/iep-pdf";
+import { buildIepPdfData, type IepPdfChild } from "@/utils/iep-pdf";
 import { hebrewCategory, hebrewReportKind, hebrewStatus, isArchivedIepReport } from "@/lib/status-labels";
 import type { DocumentDelivery } from "@/lib/smartContent";
 import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-delivery";
@@ -109,7 +109,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     if (downloadingDocx) return;
     setDownloadingDocx(true);
     try {
-      await openReportDocx(report.id);
+      await openReportDocx(report.id, child?.name, kindLabel);
     } finally {
       setDownloadingDocx(false);
     }
@@ -123,7 +123,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
       await generatePDF(
         "iep",
         buildIepPdfData(content, child),
-        buildIepPdfFilename(child.name, content.school_year),
+        "תל״א",
         child.name,
       );
     } finally {

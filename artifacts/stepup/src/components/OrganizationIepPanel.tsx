@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
+import { buildExportFilename } from "@/lib/export-filename";
 import { showError, showSuccess } from "@/utils/toast";
 import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
 import { getCurrentSchoolYear } from "@/lib/utils";
@@ -150,6 +151,7 @@ function sharedPlanGoalProposals(
 
 type Props = {
   childId: string;
+  childName?: string | null;
   childAge?: number | null;
   settingType?: string | null;
   organizationId?: string;
@@ -164,6 +166,7 @@ type Props = {
 
 export function OrganizationIepPanel({
   childId,
+  childName,
   childAge = null,
   settingType,
   organizationId,
@@ -555,7 +558,7 @@ export function OrganizationIepPanel({
     const url = URL.createObjectURL(result.blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = result.fileName || `תלא-${schoolYear || iep.schoolYear}.docx`;
+    anchor.download = buildExportFilename("תל״א ארגונית", childName, "docx");
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();

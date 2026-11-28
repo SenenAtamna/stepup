@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import type { EcoDraft, EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
+import { buildExportFilename } from "@/lib/export-filename";
 import { useAuth } from "./AuthProvider";
 import { EcologicalLeaveGuard } from "./EcologicalLeaveGuard";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
@@ -12,7 +13,11 @@ function fail(error: any, data: any): never {
   throw err;
 }
 
-export function createStepUpEcoTransport(organizationId: string, childId: string): EcoTransport {
+export function createStepUpEcoTransport(
+  organizationId: string,
+  childId: string,
+  childName?: string | null,
+): EcoTransport {
   const route = `school-clinic/children/${encodeURIComponent(childId)}/ecological`;
   return {
     async load(schoolYear, period) {
@@ -26,12 +31,12 @@ export function createStepUpEcoTransport(organizationId: string, childId: string
       return data as EcoDraft | { ok: true };
     },
     async download(planId, schoolYear, period) {
-      const { blob, fileName, error } = await downloadApiBlob(`${route}/${encodeURIComponent(planId)}/docx`, { query: { schoolYear, period }, organizationId });
+      const { blob, error } = await downloadApiBlob(`${route}/${encodeURIComponent(planId)}/docx`, { query: { schoolYear, period }, organizationId });
       if (error || !blob) fail(error, null);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = fileName || `ecological-plan-${planId}.docx`;
+      a.download = buildExportFilename("תל״א אקולוגית", childName, "docx");
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -54,9 +59,20 @@ export function createStepUpEcoTransport(organizationId: string, childId: string
   };
 }
 
-export function OrganizationEcologicalPanel({ organizationId, childId }: { organizationId: string; childId: string }) {
+export function OrganizationEcologicalPanel({
+  organizationId,
+  childId,
+  childName,
+}: {
+  organizationId: string;
+  childId: string;
+  childName?: string | null;
+}) {
   const { user } = useAuth();
-  const transport = useMemo(() => createStepUpEcoTransport(organizationId, childId), [organizationId, childId]);
+  const transport = useMemo(
+    () => createStepUpEcoTransport(organizationId, childId, childName),
+    [organizationId, childId, childName],
+  );
   return <div className="space-y-3">
     <ClinicalWorkDisclaimer />
     <EcologicalPanel userId={user?.id} organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.png`}
