@@ -7,7 +7,8 @@ The repo's `sql-templates.ts` documents an INTENDED schema that was never fully
 applied to the live Supabase project (no DDL possible). Known live gaps:
 
 - `sessions` has ONLY: id, child_id, observations, date, created_at,
-  worksheet_name, is_locked. NO engagement_level / goal_areas / therapist_id.
+  worksheet_name, is_locked, calendar_occurrence_id. NO engagement_level /
+  goal_areas / therapist_id.
   Inserting those columns fails with PGRST204. SessionDialog therefore encodes
   engagement ("**רמת מעורבות:** N/5") and goals ("**מטרות שנעבדו:** a; b") into
   the observations text and regex-parses them back on edit-load.

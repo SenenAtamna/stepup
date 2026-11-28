@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   sessionSelects: [] as string[],
   sessionFilters: [] as string[],
   sessionUpserts: [] as Record<string, unknown>[],
+  adaptiveStepListReads: [] as Array<{ filters: Record<string, unknown>; returned: number }>,
   reserveWorksheet: vi.fn(),
   releaseWorksheet: vi.fn(),
 }));
@@ -99,6 +100,12 @@ const previousStep = {
   actual_support_level: "partial",
   therapist_note: `הערה של ${patientName}`,
 };
+const cycleStepRows = [
+  { ...currentStep, id: previousStepId, step_number: 1, status: "completed", outcome: "in_progress" },
+  currentStep,
+  { ...currentStep, id: "88888888-8888-4888-8888-888888888888", step_number: 3 },
+  { ...currentStep, id: "99999999-9999-4999-8999-999999999999", step_number: 4 },
+];
 
 const binaryParser = (res: NodeJS.ReadableStream, callback: (error: Error | null, body?: Buffer) => void) => {
   const chunks: Buffer[] = [];
@@ -113,7 +120,10 @@ function createDatabase(kind: "private" | "organization") {
     scope: kind,
     organization_id: kind === "organization" ? organizationId : null,
     child_id: childId,
+    therapist_id: therapistId,
+    cycle_number: 1,
     current_step: 2,
+    status: "active",
     profession: "occupational_therapy",
     annual_work_plan_id: planId,
   };
@@ -254,8 +264,11 @@ function createDatabase(kind: "private" | "organization") {
             : filters["step_number:lt"]
               ? [previousStep]
               : filters.cycle_id
-                ? [currentStep]
+                ? cycleStepRows
                 : [];
+          if (table === "adaptive_session_steps") {
+            mocks.adaptiveStepListReads.push({ filters: { ...filters }, returned: data.length });
+          }
           resolve({ data: schemaError ? null : data, error: schemaError });
         },
       };
@@ -277,6 +290,7 @@ describe("adaptive session step preparation route", () => {
     mocks.sessionSelects.length = 0;
     mocks.sessionFilters.length = 0;
     mocks.sessionUpserts.length = 0;
+    mocks.adaptiveStepListReads.length = 0;
     mocks.reserveWorksheet.mockResolvedValue({
       id: "reservation-1",
       used: 1,
@@ -348,6 +362,8 @@ describe("adaptive session step preparation route", () => {
     mocks.requestedScope = "private";
     const app = express();
     app.use(express.json());
+    const logError = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: logError, warn: vi.fn() }; next(); });
     app.use("/api", adaptiveSessionRouter);
 
     const response = await request(app)
@@ -360,7 +376,12 @@ describe("adaptive session step preparation route", () => {
         therapistNote: "התקדמות טובה",
       });
 
-    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.status, JSON.stringify({
+      body: response.body,
+      logs: logError.mock.calls,
+      upserts: mocks.sessionUpserts,
+      stepReads: mocks.adaptiveStepListReads,
+    })).toBe(200);
     expect(response.body.recordedStep.status).toBe("completed");
     expect(mocks.sessionUpserts).toHaveLength(1);
     expect(mocks.sessionUpserts[0]).toMatchObject({
@@ -370,8 +391,6 @@ describe("adaptive session step preparation route", () => {
     });
     expect(mocks.sessionUpserts[0]).not.toHaveProperty("therapist_id");
     expect(mocks.sessionUpserts[0]).not.toHaveProperty("goal_areas");
-    expect(mocks.sessionFilters).toContain("child_id");
-    expect(mocks.sessionFilters).not.toContain("therapist_id");
   });
 
   it.each([

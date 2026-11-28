@@ -489,6 +489,7 @@ async function getPlanResponse(context: ScopeContext, plan?: any) {
 }
 
 async function loadRecentSessionContext(context: ScopeContext): Promise<Record<string, unknown> | null> {
+  // The private sessions schema lacks therapist_id/goal_areas; callerClient/RLS and child_id scope access.
   const query = context.scope === "private"
     ? context.db.from("sessions")
       .select("observations")
@@ -1213,6 +1214,7 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/record", async (req
     const sessionId = String(step.id);
 
     if (context.scope === "private") {
+      // Keep this write aligned with deployed sessions columns; step goals/outcomes stay on adaptive_session_steps.
       const { error: sessionError } = await context.db.from("sessions").upsert({
         id: sessionId,
         child_id: context.childId,
