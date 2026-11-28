@@ -556,7 +556,7 @@ describe("annual work plan API", () => {
     expect(fixtures.release).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a numbered activity mapped to a different period than the server outline", async () => {
+  it("repairs a numbered activity mapped to a different period than the server outline", async () => {
     fixtures.aiResponse = generatedResponse();
     fixtures.aiResponse.sessionBlocks[0].blocks = [fixtures.aiResponse.sessionBlocks[0].blocks[0]];
     fixtures.aiResponse.sessionBlocks.forEach((period: any, periodIndex: number) => {
@@ -595,9 +595,11 @@ describe("annual work plan API", () => {
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id, estimatedSessions: 1 });
 
-    expect(response.status, JSON.stringify(routeErrors)).toBe(503);
-    expect(routeErrors.at(-1)?.outputValidationFailure).toBe("session_activity_assignment_mismatch|session=1");
-    expect(fixtures.release).toHaveBeenCalledTimes(1);
+    expect(response.status, JSON.stringify(routeErrors)).toBe(200);
+    expect(fixtures.prompts).toHaveLength(3);
+    expect(fixtures.prompts[2][1]).toContain("session_activity_assignment_mismatch|session=1");
+    expect(response.body.annualPlan.sessionActivities[0].sessionNumber).toBe(1);
+    expect(fixtures.release).not.toHaveBeenCalled();
   });
 
   it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {

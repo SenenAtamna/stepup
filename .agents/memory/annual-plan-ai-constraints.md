@@ -20,3 +20,9 @@ Strict JSON Schema output can still pass parsing while failing semantic requirem
 **Why:** A live annual-plan run with strict structured output and one targeted correction still returned a semantically incomplete plan, despite valid JSON on both calls.
 
 **How to apply:** Keep the correction bounded, aggregate independent validation failures before retrying, and treat failed real-AI E2E as a hard stop for DOCX delivery rather than extending retries or relaxing clinical checks.
+
+Represent annual support progression with a strict `supportLevel` enum (`full` → `partial` → `independent`) and validate numbered-session goal/period assignments against the server-owned outline; do not gate Hebrew content on fixed lexical matches.
+
+**Why:** Equivalent Hebrew mediation and activity wording can be clinically appropriate while missing a hand-picked keyword list; explicit structural fields preserve progression and ownership without false 503s.
+
+**How to apply:** Keep non-empty, distinct period content checks, but use canonical enums and server-assigned indices for progression and mapping. Do not treat model self-description as proof that free text is clinically correct.
