@@ -67,6 +67,18 @@ vi.mock("@/components/AuthProvider", () => ({
   }),
 }));
 
+vi.mock("@/components/AdaptiveSessionLogWorkspace", async () => {
+  const ReactModule = await import("react");
+  return {
+    default: ({ scope }: { scope: "private" | "organization" }) =>
+      ReactModule.createElement(
+        "section",
+        { "data-testid": `adaptive-session-log-workspace-${scope}`, "data-scope": scope },
+        "רצף מפגשים מסתגל",
+      ),
+  };
+});
+
 const therapist = new Therapist({
   id: fixture.user.id,
   name: "מטפלת בדיקת מובייל",
@@ -1139,6 +1151,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(privateIdentityBar.compareDocumentPosition(quickActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
       expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
+       expect(within(screen.getByTestId("private-sessions-tab")).queryByTestId("adaptive-session-log-workspace-private")).toBeNull();
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "תיעוד מפגשים" })).toBeTruthy();
       expect(screen.queryByTestId("annual-work-plan-workspace")).toBeNull();
@@ -1157,6 +1170,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       fireEvent.click(screen.getByTestId("child-section-annual-plan"));
       await screen.findByTestId("annual-work-plan-workspace");
+       expect(within(screen.getByTestId("private-annual-plan-tab")).getByTestId("adaptive-session-log-workspace-private")).toBeTruthy();
       expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expect(screen.queryByRole("heading", { name: "תיעוד מפגשים" })).toBeNull();

@@ -742,22 +742,7 @@ const ChildProfile = () => {
           </div>
 
           {activeTab === "sessions" && (
-          <div className="flex flex-col gap-8 outline-none">
-            {child && user && child.therapistId === user.id && id && (
-              <AdaptiveSessionLogWorkspace
-                scope="private"
-                childId={id}
-                childName={child.name}
-                profession={therapist?.profession || ""}
-                approvedGoals={agreedGoals.map((goal) => ({
-                  id: goal.id,
-                  description: goal.description,
-                  category: goal.category,
-                }))}
-                worksheetAge={typeof child.age === "number" ? child.age : undefined}
-                worksheetProfileComplete={isWorksheetProfileComplete(child)}
-              />
-            )}
+          <div className="flex flex-col gap-8 outline-none" data-testid="private-sessions-tab">
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -937,19 +922,34 @@ const ChildProfile = () => {
           {activeTab === "annual_plan" && (
             <div className="space-y-4 outline-none" data-testid="private-annual-plan-tab">
               {child.therapistId === user?.id ? (
-                <AnnualWorkPlanWorkspace
-                  scope="private"
-                  childId={child.id}
-                  childName={child.name}
-                  profession={therapist?.profession}
-                  approvedGoals={agreedGoals.map((goal) => ({
-                    id: goal.id,
-                    description: goal.description,
-                    category: goal.category,
-                  }))}
-                  ageBand={child.getAgeDisplay()}
-                  onCompleteProfile={() => launchWizard("profile")}
-                />
+                <>
+                  <AdaptiveSessionLogWorkspace
+                    scope="private"
+                    childId={child.id}
+                    childName={child.name}
+                    profession={therapist?.profession || ""}
+                    approvedGoals={agreedGoals.map((goal) => ({
+                      id: goal.id,
+                      description: goal.description,
+                      category: goal.category,
+                    }))}
+                    worksheetAge={typeof child.age === "number" ? child.age : undefined}
+                    worksheetProfileComplete={isWorksheetProfileComplete(child)}
+                  />
+                  <AnnualWorkPlanWorkspace
+                    scope="private"
+                    childId={child.id}
+                    childName={child.name}
+                    profession={therapist?.profession}
+                    approvedGoals={agreedGoals.map((goal) => ({
+                      id: goal.id,
+                      description: goal.description,
+                      category: goal.category,
+                    }))}
+                    ageBand={child.getAgeDisplay()}
+                    onCompleteProfile={() => launchWizard("profile")}
+                  />
+                </>
               ) : (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">
                   התוכנית השנתית זמינה לבעל/ת התיק בלבד. פרטי הילד ניתנים לעריכה דרך הכפתור בכותרת התיק.

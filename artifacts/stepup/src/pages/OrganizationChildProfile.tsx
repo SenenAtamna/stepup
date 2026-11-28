@@ -696,19 +696,7 @@ function OrganizationChildRecord() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount>
-          {canRecordSession && organizationId && id && child && (
-            <AdaptiveSessionLogWorkspace
-              scope="organization"
-              organizationId={organizationId}
-              childId={id}
-              childName={child.name}
-              profession={currentProfession || ""}
-              approvedGoals={adaptiveApprovedGoals}
-              worksheetAge={typeof child.age === "number" ? child.age : undefined}
-              worksheetProfileComplete={adaptiveClinicalProfile?.isComplete === true}
-            />
-          )}
+        <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount data-testid="organization-sessions-tab">
           <div className="grid gap-6">
             <Card className="border-none bg-white shadow-sm">
               <CardHeader>
@@ -793,6 +781,16 @@ function OrganizationChildRecord() {
 
         {canRecordSession && organizationId && child && (
           <TabsContent value="annual_plan" hidden={activeTab !== "annual_plan"} className="space-y-6 outline-none" forceMount data-testid="organization-annual-plan-tab">
+            <AdaptiveSessionLogWorkspace
+              scope="organization"
+              organizationId={organizationId}
+              childId={id!}
+              childName={child.name}
+              profession={currentProfession || ""}
+              approvedGoals={adaptiveApprovedGoals}
+              worksheetAge={typeof child.age === "number" ? child.age : undefined}
+              worksheetProfileComplete={adaptiveClinicalProfile?.isComplete === true}
+            />
             <AnnualWorkPlanWorkspace
               scope="organization"
               organizationId={organizationId}

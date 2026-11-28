@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
@@ -40,6 +40,18 @@ vi.mock("@/hooks/use-therapist", () => ({
     refetch,
   }),
 }));
+
+vi.mock("@/components/AdaptiveSessionLogWorkspace", async () => {
+  const ReactModule = await import("react");
+  return {
+    default: ({ scope }: { scope: "private" | "organization" }) =>
+      ReactModule.createElement(
+        "section",
+        { "data-testid": `adaptive-session-log-workspace-${scope}`, "data-scope": scope },
+        "רצף מפגשים מסתגל",
+      ),
+  };
+});
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi, downloadApiBlob }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
@@ -455,6 +467,7 @@ describe("assigned organization patient browser flow", () => {
       expect(screen.queryByRole("tab", { name: "פרופיל מקצועי" })).toBeNull();
       expect(screen.queryByRole("tab", { name: "תצפיות" })).toBeNull();
       expect(screen.getByRole("tab", { name: "מפגשים ותיעוד" }).getAttribute("aria-selected")).toBe("true");
+      expect(within(screen.getByTestId("organization-sessions-tab")).queryByTestId("adaptive-session-log-workspace-organization")).toBeNull();
       expect(screen.getByRole("tab", { name: "תל״א ומסמכים" }).getAttribute("aria-selected")).toBe("false");
       expect(screen.getByRole("tab", { name: "תוכנית שנתית" })).toBeTruthy();
       expect(screen.getByRole("tab", { name: "תוכנית שנתית" }).getAttribute("aria-selected")).toBe("false");
@@ -483,6 +496,7 @@ describe("assigned organization patient browser flow", () => {
     await waitFor(() => {
       expect(screen.getByTestId("organization-annual-work-plan-workspace").getAttribute("data-scope")).toBe("organization");
     });
+    expect(within(screen.getByTestId("organization-annual-plan-tab")).getByTestId("adaptive-session-log-workspace-organization")).toBeTruthy();
     expect(screen.getByTestId("annual-plan-empty")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("tab", { name: "מפגשים ותיעוד" }));
