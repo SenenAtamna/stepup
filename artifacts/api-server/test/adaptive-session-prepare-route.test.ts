@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
     code: string;
     message: string;
   },
+  sessionSelects: [] as string[],
+  sessionFilters: [] as string[],
+  sessionUpserts: [] as Record<string, unknown>[],
   reserveWorksheet: vi.fn(),
   releaseWorksheet: vi.fn(),
 }));
@@ -160,10 +163,23 @@ function createDatabase(kind: "private" | "organization") {
           : null;
       };
       const builder: any = {
-        select: vi.fn(() => builder),
+        select: vi.fn((columns?: string) => {
+          if (table === "sessions" && columns) mocks.sessionSelects.push(columns);
+          return builder;
+        }),
         update: vi.fn((value: Record<string, unknown>) => { mutation = value; operation = "update"; return builder; }),
         insert: vi.fn(() => { operation = "insert"; return builder; }),
-        eq: vi.fn((key: string, value: unknown) => { filters[key] = value; return builder; }),
+        upsert: vi.fn((value: Record<string, unknown>) => {
+          mutation = value;
+          operation = "upsert";
+          if (table === "sessions") mocks.sessionUpserts.push(value);
+          return builder;
+        }),
+        eq: vi.fn((key: string, value: unknown) => {
+          filters[key] = value;
+          if (table === "sessions") mocks.sessionFilters.push(key);
+          return builder;
+        }),
         is: vi.fn((key: string, value: unknown) => { filters[`${key}:is`] = value; return builder; }),
         lt: vi.fn((key: string, value: unknown) => { filters[`${key}:lt`] = value; return builder; }),
         order: vi.fn(() => builder),
@@ -223,15 +239,23 @@ function createDatabase(kind: "private" | "organization") {
         }),
         single: vi.fn(async () => {
           const schemaError = matchingSchemaError();
-          return schemaError
-            ? { data: null, error: schemaError }
-            : { data: { ...currentStep, ...(mutation || {}), status: "prepared" }, error: null };
+          if (schemaError) return { data: null, error: schemaError };
+          return table === "adaptive_session_cycles"
+            ? { data: { ...cycle, ...(mutation || {}) }, error: null }
+            : {
+                data: { ...currentStep, ...(mutation || {}), status: mutation?.status || "prepared" },
+                error: null,
+              };
         }),
         then: (resolve: (value: unknown) => void) => {
           const schemaError = matchingSchemaError();
-          const data = table === "adaptive_session_steps" && filters["step_number:lt"]
-            ? [previousStep]
-            : [];
+          const data = table !== "adaptive_session_steps"
+            ? []
+            : filters["step_number:lt"]
+              ? [previousStep]
+              : filters.cycle_id
+                ? [currentStep]
+                : [];
           resolve({ data: schemaError ? null : data, error: schemaError });
         },
       };
@@ -250,6 +274,9 @@ describe("adaptive session step preparation route", () => {
     mocks.ensureCanDocumentChild.mockResolvedValue(true);
     mocks.stepStatus = "planned";
     mocks.schemaFailure = null;
+    mocks.sessionSelects.length = 0;
+    mocks.sessionFilters.length = 0;
+    mocks.sessionUpserts.length = 0;
     mocks.reserveWorksheet.mockResolvedValue({
       id: "reservation-1",
       used: 1,
@@ -309,7 +336,42 @@ describe("adaptive session step preparation route", () => {
     expect(response.text).not.toContain(patientName);
     if (scope === "organization") {
       expect(response.body.step.id).toBe(currentStepId);
+    } else {
+      expect(mocks.sessionSelects).toEqual(["observations"]);
+      expect(mocks.sessionFilters).toContain("child_id");
+      expect(mocks.sessionFilters).not.toContain("therapist_id");
+      expect(mocks.sessionSelects.join(",")).not.toMatch(/goal_areas|therapist_id/);
     }
+  });
+
+  it("records a private adaptive session using only deployed session columns", async () => {
+    mocks.requestedScope = "private";
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/steps/${currentStepId}/record`)
+      .set("Authorization", "Bearer test")
+      .send({
+        sessionDate: "2026-11-28",
+        outcome: "achieved",
+        actualSupportLevel: "partial",
+        therapistNote: "התקדמות טובה",
+      });
+
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.body.recordedStep.status).toBe("completed");
+    expect(mocks.sessionUpserts).toHaveLength(1);
+    expect(mocks.sessionUpserts[0]).toMatchObject({
+      id: currentStepId,
+      child_id: childId,
+      observations: expect.stringContaining("המטרה הושגה"),
+    });
+    expect(mocks.sessionUpserts[0]).not.toHaveProperty("therapist_id");
+    expect(mocks.sessionUpserts[0]).not.toHaveProperty("goal_areas");
+    expect(mocks.sessionFilters).toContain("child_id");
+    expect(mocks.sessionFilters).not.toContain("therapist_id");
   });
 
   it.each([

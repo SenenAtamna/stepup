@@ -491,9 +491,8 @@ async function getPlanResponse(context: ScopeContext, plan?: any) {
 async function loadRecentSessionContext(context: ScopeContext): Promise<Record<string, unknown> | null> {
   const query = context.scope === "private"
     ? context.db.from("sessions")
-      .select("observations, goal_areas")
+      .select("observations")
       .eq("child_id", context.childId)
-      .eq("therapist_id", context.userId)
       .order("date", { ascending: false })
       .limit(1)
     : context.db.from("school_clinic_sessions")
@@ -1217,10 +1216,8 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/record", async (req
       const { error: sessionError } = await context.db.from("sessions").upsert({
         id: sessionId,
         child_id: context.childId,
-        therapist_id: context.userId,
         date: `${sessionDate}T12:00:00.000Z`,
         observations,
-        goal_areas: step.goal_id ? [step.goal_id] : [],
         ...(body.data.calendarOccurrenceId ? { calendar_occurrence_id: body.data.calendarOccurrenceId } : {}),
       }, { onConflict: "id" });
       if (sessionError) throw sessionError;
