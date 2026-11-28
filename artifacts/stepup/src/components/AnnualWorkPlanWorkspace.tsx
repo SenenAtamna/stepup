@@ -81,9 +81,32 @@ type AnnualWorkPlanResult = {
 
 type AnnualWorkPlanWorkspaceProps = {
   childId: string;
+  childName?: string | null;
   profession?: string;
   onCompleteProfile: () => void;
 };
+
+export function buildAnnualPlanFileName(
+  childName: string | null | undefined,
+  now = new Date(),
+): string {
+  const dateParts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Jerusalem",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(now);
+  const datePart = (type: "day" | "month" | "year") =>
+    dateParts.find((part) => part.type === type)?.value ?? "";
+  const date = `${datePart("day")}-${datePart("month")}-${datePart("year")}`;
+  const safeName = (childName ?? "")
+    .replace(/[<>:"/\\|?*\u0000-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return safeName
+    ? `תוכנית שנתית - ${safeName} - ${date}.docx`
+    : `תוכנית שנתית - ${date}.docx`;
+}
 
 function downloadDocx(base64: string, fileName: string) {
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
@@ -115,6 +138,7 @@ function formatGoalAllocation(allocation: AnnualPlanSessionGoalAllocation): stri
 
 export function AnnualWorkPlanWorkspace({
   childId,
+  childName,
   profession,
   onCompleteProfile,
 }: AnnualWorkPlanWorkspaceProps) {
@@ -123,7 +147,6 @@ export function AnnualWorkPlanWorkspace({
   const [error, setError] = useState("");
   const [plan, setPlan] = useState<AnnualWorkPlanResult | null>(null);
   const [docxBase64, setDocxBase64] = useState("");
-  const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
 
   const generate = async () => {
     if (isGenerating) return;
@@ -145,7 +168,6 @@ export function AnnualWorkPlanWorkspace({
       if (requestError) throw requestError;
       setPlan(data.annualPlan);
       setDocxBase64(data.docxBase64);
-      setQuotaRemaining(data.quota.remaining);
     } catch (requestError: any) {
       setError(requestError?.message || "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב.");
     } finally {
@@ -212,7 +234,7 @@ export function AnnualWorkPlanWorkspace({
         </div>
 
         <p className="text-xs leading-5 text-slate-500">
-          עד 5 הפקות לתיק בכל יום לפי שעון ישראל, במשותף עם יצירת דפי עבודה. המסמך אינו כולל את שם הילד/ה.
+          שם הילד/ה אינו נשלח ליצירת התוכנית; הוא מופיע רק בשם הקובץ שיורד למכשיר שלך.
         </p>
         {error && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert" data-testid="annual-plan-error">
@@ -232,14 +254,13 @@ export function AnnualWorkPlanWorkspace({
                 <p className="font-semibold text-slate-900">התוכנית מוכנה לעיון ולעריכה</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {plan.profession} · {plan.ageBand}
-                  {quotaRemaining !== null ? ` · נותרו ${quotaRemaining} הפקות היום` : ""}
                 </p>
               </div>
               <Button
                 type="button"
                 variant="outline"
                 className="min-h-11 gap-2"
-                onClick={() => downloadDocx(docxBase64, "StepUp-annual-work-plan.docx")}
+                onClick={() => downloadDocx(docxBase64, buildAnnualPlanFileName(childName))}
                 data-testid="button-download-annual-work-plan"
               >
                 <Download className="h-4 w-4" />

@@ -12,7 +12,7 @@ const fixtures = vi.hoisted(() => ({
     name: "שם ילד סינתטי",
     age: 5,
     sensory_status: "תמיכה חזותית",
-    sensory_notes: "רמזים פשוטים",
+    sensory_notes: "רמזים פשוטים [question:ot_sens_01] והתאמה חזותית",
     motor_fine_status: "תרגול הדרגתי",
     motor_fine_notes: "",
     motor_gross_status: "",
@@ -36,8 +36,6 @@ const fixtures = vi.hoisted(() => ({
   activityResponseQueue: [] as any[],
   defaultCoreResponse: null as any,
   makeDefaultActivityResponse: null as any,
-  reserve: vi.fn(),
-  release: vi.fn(),
 }));
 
 function generatedResponse() {
@@ -179,16 +177,6 @@ vi.mock("../src/lib/session-preparation-goals", () => ({
   },
 }));
 
-vi.mock("../src/lib/worksheet-usage-quota", () => ({
-  ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE: "annual_work_plan_quota",
-  WORKSHEET_DAILY_LIMIT: 5,
-  WorksheetQuotaExceededError: class extends Error {},
-  worksheetQuota: {
-    reserve: fixtures.reserve,
-    release: fixtures.release,
-  },
-}));
-
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
   getOpenAIQualityModel: () => "synthetic-test-model",
 }));
@@ -234,13 +222,6 @@ beforeEach(() => {
       })),
     };
   };
-  fixtures.reserve.mockReset().mockResolvedValue({
-    id: "synthetic-quota-reservation",
-    used: 1,
-    remaining: 4,
-    taskType: "annual_work_plan_quota",
-  });
-  fixtures.release.mockReset();
 });
 
 afterEach(() => {
@@ -285,21 +266,19 @@ describe("annual work plan API", () => {
       period.blocks.length === 3 &&
       period.blocks.every((block: any) => block.sessionStart === undefined && block.sessionEnd === undefined),
     )).toBe(true);
-    expect(response.body.quota.remaining).toBe(4);
+    expect(response.body).not.toHaveProperty("quota");
+    expect(response.body).not.toHaveProperty("fileName");
     expect(response.body.docxBase64).toBeTruthy();
     expect(fixtures.tables).toEqual(["children", "profiles"]);
     expect(fixtures.loadedProfession).toBe("ריפוי בעיסוק");
-    expect(fixtures.reserve).toHaveBeenCalledWith(
-      fixtures.user.id,
-      fixtures.child.id,
-      "annual_work_plan_quota",
-    );
 
     const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];
     expect(`${systemPrompt}\n${userPrompt}`).not.toContain(fixtures.child.name);
     expect(userPrompt).toContain("תחילת שנה");
     expect(userPrompt).toContain("הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה");
     expect(userPrompt).toContain("זמן תגובה נוסף");
+    expect(userPrompt).not.toContain("[question:");
+    expect(response.body.annualPlan.supportSummary.join(" ")).not.toContain("[question:");
     expect(redaction.patientName).toBe(fixtures.child.name);
     expect(retry.usageContext.taskType).toBe("annual_work_plan");
     expect(userPrompt).not.toContain("approved-goal-database-id");
@@ -309,6 +288,7 @@ describe("annual work plan API", () => {
 
     const zip = await JSZip.loadAsync(Buffer.from(response.body.docxBase64, "base64"));
     const documentXml = await zip.file("word/document.xml")!.async("string");
+    expect(documentXml).not.toContain("[question:");
     expect(documentXml).not.toContain(fixtures.child.name);
     expect(documentXml).not.toContain(fixtures.child.id);
   });
@@ -322,7 +302,21 @@ describe("annual work plan API", () => {
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id, notes: "unbounded free text" });
     expect(response.status).toBe(400);
-    expect(fixtures.reserve).not.toHaveBeenCalled();
+  });
+
+  it("allows more than five annual-plan generations for the same case without quota fields", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const responses = await Promise.all(Array.from({ length: 6 }, () =>
+      request(app)
+        .post("/api/annual-work-plans/generate")
+        .set("Authorization", "Bearer synthetic-test-token")
+        .send({ childId: fixtures.child.id }),
+    ));
+
+    expect(responses.every((response) => response.status === 200)).toBe(true);
+    expect(responses.every((response) => !("quota" in response.body))).toBe(true);
   });
 
   it("uses the annual-plan model override for both focused AI calls", async () => {
@@ -459,7 +453,7 @@ describe("annual work plan API", () => {
     )).toBe(1);
   });
 
-  it("repairs one semantic failure without reserving quota again", async () => {
+  it("repairs one semantic failure and returns a complete plan", async () => {
     const partial = generatedResponse();
     partial.goals[0].periods[0].objective = "";
     partial.goals[0].periods[0].mediation = ["מתן רמז חזותי קצר בהתאם לשלב התרגול."];
@@ -483,8 +477,6 @@ describe("annual work plan API", () => {
       type: "json_schema",
       json_schema: { strict: true },
     });
-    expect(fixtures.reserve).toHaveBeenCalledTimes(1);
-    expect(response.body.quota.used).toBe(1);
   });
 
   it("accepts natural Hebrew mediation wording when structured support levels progress", async () => {
@@ -512,7 +504,6 @@ describe("annual work plan API", () => {
 
     expect(response.status).toBe(200);
     expect(fixtures.prompts).toHaveLength(2);
-    expect(fixtures.release).not.toHaveBeenCalled();
   });
 
   it("rejects a reversed structured support-level sequence", async () => {
@@ -530,7 +521,6 @@ describe("annual work plan API", () => {
     expect(response.status).toBe(503);
     expect(fixtures.prompts).toHaveLength(2);
     expect(fixtures.prompts[1][1]).toContain("invalid_support_level_progression|goal=0");
-    expect(fixtures.release).toHaveBeenCalledTimes(1);
   });
 
   it("rejects identical mediation text across annual periods", async () => {
@@ -553,7 +543,6 @@ describe("annual work plan API", () => {
 
     expect(response.status).toBe(503);
     expect(fixtures.prompts[1][1]).toContain("repeated_mediation|goal=0");
-    expect(fixtures.release).toHaveBeenCalledTimes(1);
   });
 
   it("repairs a numbered activity mapped to a different period than the server outline", async () => {
@@ -599,7 +588,6 @@ describe("annual work plan API", () => {
     expect(fixtures.prompts).toHaveLength(3);
     expect(fixtures.prompts[2][1]).toContain("session_activity_assignment_mismatch|session=1");
     expect(response.body.annualPlan.sessionActivities[0].sessionNumber).toBe(1);
-    expect(fixtures.release).not.toHaveBeenCalled();
   });
 
   it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {
@@ -613,7 +601,6 @@ describe("annual work plan API", () => {
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id });
     expect(response.status).toBe(503);
-    expect(fixtures.release).toHaveBeenCalled();
   });
 
   it("rejects duplicated strategy text when it is repeated as mediation", async () => {
@@ -628,6 +615,5 @@ describe("annual work plan API", () => {
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id });
     expect(response.status).toBe(503);
-    expect(fixtures.release).toHaveBeenCalled();
   });
 });

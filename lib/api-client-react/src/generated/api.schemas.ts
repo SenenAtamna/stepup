@@ -135,16 +135,9 @@ export interface AnnualWorkPlan {
   sessionActivities?: AnnualWorkPlanSessionActivity[];
 }
 
-export type AnnualWorkPlanGenerationResponseQuota = {
-  used: number;
-  remaining: number;
-};
-
 export interface AnnualWorkPlanGenerationResponse {
   annualPlan: AnnualWorkPlan;
   docxBase64: string;
-  fileName: string;
-  quota: AnnualWorkPlanGenerationResponseQuota;
 }
 
 export type StandaloneVisualWorksheetDocxInputTemplateId = typeof StandaloneVisualWorksheetDocxInputTemplateId[keyof typeof StandaloneVisualWorksheetDocxInputTemplateId];

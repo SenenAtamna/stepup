@@ -28,13 +28,6 @@ import {
   type AnnualPlanSessionPeriod,
   type AnnualWorkPlan,
 } from "../lib/annual-work-plan-docx";
-import {
-  ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE,
-  WORKSHEET_DAILY_LIMIT,
-  WorksheetQuotaExceededError,
-  worksheetQuota,
-  type WorksheetQuotaReservation,
-} from "../lib/worksheet-usage-quota";
 import { callOpenAIWithRetry, normalizeProfession } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 
@@ -63,6 +56,7 @@ export function sanitizeAnnualPlanText(
 ): string {
   if (typeof value !== "string") return "";
   let text = value
+    .replace(/\[question:[^\]]*\]?/giu, " ")
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F\u202A-\u202E\u2066-\u2069<>]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -71,14 +65,22 @@ export function sanitizeAnnualPlanText(
       text = text.replace(new RegExp(identifier.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu"), "הילד/ה");
     }
   }
-  return text
+  text = text
     .replace(/\[PATIENT_NAME\]/gi, "הילד/ה")
     .replace(/\[[A-Z_ -]{2,40}\]/g, "פרט הוסר")
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu, "פרט הוסר")
     .replace(/\b(?:\+?972[-\s.]?|0)(?:[23489]|5\d|77)[-\s.]?\d{3}[-\s.]?\d{4}\b/g, "פרט הוסר")
     .replace(/\b\d{9}\b/g, "פרט הוסר")
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/giu, "פרט הוסר")
-    .slice(0, limit);
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b/giu, "פרט הוסר");
+
+  const characters = Array.from(text);
+  if (characters.length <= limit) return text;
+  if (limit <= 1) return limit === 1 ? "…" : "";
+  const prefix = characters.slice(0, limit - 1).join("");
+  const lastWordBoundary = prefix.lastIndexOf(" ");
+  return lastWordBoundary > 0
+    ? `${prefix.slice(0, lastWordBoundary).trimEnd()}…`
+    : "…";
 }
 
 function ageBand(age: number): string {
@@ -1149,20 +1151,6 @@ function collectSessionActivityFailures(
     : { failures: [], normalized: { activityBanks, ...(sessionActivities ? { sessionActivities } : {}) } };
 }
 
-async function releaseReservation(
-  req: any,
-  therapistId: string,
-  childId: string,
-  reservation: WorksheetQuotaReservation | null,
-) {
-  if (!reservation) return;
-  try {
-    await worksheetQuota.release(therapistId, childId, reservation);
-  } catch {
-    req.log?.error({ code: "annual_work_plan_quota_release_failed" }, "Annual work plan reservation release failed");
-  }
-}
-
 router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
   const parsed = GenerateAnnualWorkPlanBody.strict().safeParse(req.body);
   if (!parsed.success) {
@@ -1175,8 +1163,6 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     return;
   }
 
-  let reservation: WorksheetQuotaReservation | null = null;
-  let therapistId = "";
   let outputValidationFailure: string | undefined;
   const childId = parsed.data.childId;
   try {
@@ -1186,7 +1172,6 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
       return;
     }
-    therapistId = user.id;
     const subscription = await checkSubscriptionAccess(supabase, user.id);
     if (!subscription.allowed) {
       res.status(subscription.status).json(subscription.payload);
@@ -1241,24 +1226,6 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
 
-    try {
-      reservation = await worksheetQuota.reserve(
-        user.id,
-        childId,
-        ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE,
-      );
-    } catch (error) {
-      if (error instanceof WorksheetQuotaExceededError) {
-        res.status(429).json({
-          error: `הגעת למכסה של ${WORKSHEET_DAILY_LIMIT} הפקות לתיק הזה להיום. אפשר לנסות שוב מחר.`,
-        });
-        return;
-      }
-      req.log?.warn({ code: "annual_work_plan_quota_check_failed" }, "Annual work plan quota check failed");
-      res.status(503).json({ error: "לא ניתן לבדוק כרגע את מכסת ההפקות. אפשר לנסות שוב." });
-      return;
-    }
-
     const identifiers = collectKnownIdentifiers(child);
     const childName = typeof child.name === "string" ? child.name : "";
     const supports = profileSupports(child, childName, identifiers);
@@ -1268,8 +1235,6 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       ...(goal.category ? { category: sanitizeAnnualPlanText(goal.category, childName, identifiers, 120) } : {}),
     })).filter((goal) => goal.description);
     if (!approved.length) {
-      await releaseReservation(req, user.id, childId, reservation);
-      reservation = null;
       res.status(422).json({ error: "לא נמצאה בתיק מטרה שניתן להשתמש בה לאחר הסרת פרטים מזהים." });
       return;
     }
@@ -1446,17 +1411,13 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const responseBody = GenerateAnnualWorkPlanResponse.safeParse({
       annualPlan,
       docxBase64: docx.toString("base64"),
-      fileName: "StepUp-annual-work-plan.docx",
-      quota: { used: reservation.used, remaining: reservation.remaining },
     });
     if (!responseBody.success) {
       throw new Error("annual_work_plan_response_invalid");
     }
-    reservation = null;
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.status(200).json(responseBody.data);
   } catch (error: any) {
-    await releaseReservation(req, therapistId, childId, reservation);
     req.log?.error(
       {
         code: "annual_work_plan_generation_failed",

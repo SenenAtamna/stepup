@@ -945,6 +945,7 @@ const ChildProfile = () => {
             </div>
             <AnnualWorkPlanWorkspace
               childId={child.id}
+              childName={child.name}
               profession={therapist?.profession}
               onCompleteProfile={() => launchWizard("profile")}
             />

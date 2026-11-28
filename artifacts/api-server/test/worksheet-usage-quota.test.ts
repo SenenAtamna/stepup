@@ -11,7 +11,7 @@ interface UsageRecord {
   therapistId: string;
   childId: string;
   createdAt: string;
-  taskType: "visual_worksheet" | "annual_work_plan_quota";
+  taskType: string;
 }
 
 function memoryStore(records: UsageRecord[] = []) {
@@ -20,7 +20,7 @@ function memoryStore(records: UsageRecord[] = []) {
       return records.filter((record) =>
         record.childId === childId &&
         record.createdAt >= since &&
-        taskTypes.includes(record.taskType),
+        new Set<string>(taskTypes).has(record.taskType),
       ).length;
     },
     async reserve({ reservationId, therapistId, childId, createdAt, taskType }) {
@@ -86,21 +86,23 @@ describe("visual worksheet daily quota", () => {
     expect(records.length).toBeLessThanOrEqual(5);
   });
 
-  it("shares the same daily cap between worksheet and annual-plan generations", async () => {
-    const { store, records } = memoryStore();
+  it("does not count historical annual-plan reservations toward worksheet quota", async () => {
+    const legacyAnnualPlanRecords: UsageRecord[] = Array.from({ length: 5 }, (_, index) => ({
+      id: `legacy-plan-${index}`,
+      therapistId: "therapist-1",
+      childId: "child-1",
+      createdAt: "2026-06-01T12:00:00.000Z",
+      taskType: "annual_work_plan_quota",
+    }));
+    const { store, records } = memoryStore(legacyAnnualPlanRecords);
     const quota = createWorksheetQuotaService(store, () => new Date("2026-06-01T12:00:00.000Z"));
     for (let index = 0; index < 4; index += 1) {
       await quota.reserve("therapist-1", "child-1");
     }
-    const planReservation = await quota.reserve(
-      "therapist-1",
-      "child-1",
-      "annual_work_plan_quota",
-    );
-    expect(planReservation.used).toBe(5);
+    const worksheetReservation = await quota.reserve("therapist-1", "child-1");
+    expect(worksheetReservation.used).toBe(5);
     await expect(quota.reserve("therapist-1", "child-1"))
       .rejects.toBeInstanceOf(WorksheetQuotaExceededError);
-    expect(records.map((record) => record.taskType).filter((type) => type === "annual_work_plan_quota"))
-      .toHaveLength(1);
+    expect(records.filter((record) => record.taskType === "visual_worksheet")).toHaveLength(5);
   });
 });

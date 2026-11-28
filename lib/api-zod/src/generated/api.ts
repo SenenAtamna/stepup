@@ -1079,7 +1079,7 @@ export const RedeemSessionPreparationDocxResponse = zod.unknown()
 
 
 /**
- * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The response and DOCX omit child identifiers. The five-per-child daily quota is shared with visual worksheet generation.
+ * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
  * @summary Generate a non-persisted annual work plan and A4 RTL DOCX
  */
 export const generateAnnualWorkPlanBodyEstimatedSessionsMax = 250;
@@ -1197,12 +1197,7 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "activity": zod.string()
 })).optional()
 }),
-  "docxBase64": zod.string(),
-  "fileName": zod.string(),
-  "quota": zod.object({
-  "used": zod.int(),
-  "remaining": zod.int()
-})
+  "docxBase64": zod.string()
 })
 
 

@@ -987,7 +987,7 @@ paths:
     post:
       operationId: generateAnnualWorkPlan
       summary: Generate a non-persisted annual work plan and A4 RTL DOCX
-      description: Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The response and DOCX omit child identifiers. The five-per-child daily quota is shared with visual worksheet generation.
+      description: Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
       requestBody:
         required: true
         content:
@@ -1004,8 +1004,7 @@ paths:
         "403": { description: Subscription or child access is not permitted }
         "404": { description: Child record is unavailable to this user }
         "422": { description: "Incomplete profile, no active approved goals, or unsupported profession" }
-        "429": { description: Daily generation limit for this child has been reached }
-        "503": { description: AI service or generation quota is unavailable }
+        "503": { description: AI service or generation is unavailable }
   /visual-worksheets/docx:
     post:
       operationId: downloadStandaloneVisualWorksheetDocx
@@ -1242,18 +1241,10 @@ components:
     AnnualWorkPlanGenerationResponse:
       type: object
       additionalProperties: false
-      required: [annualPlan, docxBase64, fileName, quota]
+      required: [annualPlan, docxBase64]
       properties:
         annualPlan: { $ref: "#/components/schemas/AnnualWorkPlan" }
         docxBase64: { type: string }
-        fileName: { type: string }
-        quota:
-          type: object
-          additionalProperties: false
-          required: [used, remaining]
-          properties:
-            used: { type: integer }
-            remaining: { type: integer }
     StandaloneVisualWorksheetDocxInput:
       type: object
       additionalProperties: false

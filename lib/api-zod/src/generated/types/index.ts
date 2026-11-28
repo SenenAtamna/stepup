@@ -14,7 +14,6 @@ export * from './adminSignupSummary';
 export * from './annualWorkPlan';
 export * from './annualWorkPlanGenerationInput';
 export * from './annualWorkPlanGenerationResponse';
-export * from './annualWorkPlanGenerationResponseQuota';
 export * from './annualWorkPlanGoal';
 export * from './annualWorkPlanGoalPracticalGuidance';
 export * from './annualWorkPlanPeriod';

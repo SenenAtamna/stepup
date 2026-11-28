@@ -3,11 +3,7 @@ import { randomUUID } from "node:crypto";
 
 export const WORKSHEET_DAILY_LIMIT = 5;
 export const WORKSHEET_USAGE_TASK_TYPE = "visual_worksheet";
-export const ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE = "annual_work_plan_quota";
-const DAILY_QUOTA_TASK_TYPES = [
-  WORKSHEET_USAGE_TASK_TYPE,
-  ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE,
-] as const;
+const DAILY_QUOTA_TASK_TYPES = [WORKSHEET_USAGE_TASK_TYPE] as const;
 export type WorksheetQuotaTaskType = typeof DAILY_QUOTA_TASK_TYPES[number];
 
 export interface WorksheetQuotaReservation {

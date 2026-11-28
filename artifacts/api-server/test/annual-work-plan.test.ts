@@ -217,6 +217,21 @@ describe("annual work plan generation contract and document", () => {
     expect(cleaned).not.toContain("4a448e27-5e77-4dd3-a94a-1b2f28f0b111");
   });
 
+  it("strips internal question tags before truncating at a complete word", () => {
+    expect(sanitizeAnnualPlanText(
+      "התאמה [question:ot_sens_01] חזותית ומתאימה",
+      "",
+      [],
+      80,
+    )).toBe("התאמה חזותית ומתאימה");
+    expect(sanitizeAnnualPlanText(
+      "מטרה ארוכה שממשיכה להסבר נוסף",
+      "",
+      [],
+      10,
+    )).toBe("מטרה…");
+  });
+
   it("keeps all seven profession goal-to-template mappings inside their own modules", () => {
     const professions = [
       "occupational_therapy",
@@ -377,6 +392,31 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).not.toContain("התאמות ותמיכות:");
     expect(xml).not.toContain("תמיכה חושית: תמיכה חזותית:");
     expect(xml).not.toContain("דנה כהן");
+  });
+
+  it("removes internal question tags from the DOCX support summary", async () => {
+    const plan: AnnualWorkPlan = {
+      ...samplePlan,
+      supportSummary: ["התאמות ותמיכות: רמזים חזותיים [question:ot_sens_01] בזמן הפעילות"],
+    };
+    const docx = await createAnnualWorkPlanDocx(plan);
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).not.toContain("[question:");
+    expect(xml).toContain("רמזים חזותיים");
+    expect(xml).toContain("בזמן הפעילות");
+  });
+
+  it("truncates DOCX support text after a whole word", async () => {
+    const plan: AnnualWorkPlan = {
+      ...samplePlan,
+      supportSummary: [`רמזים חזותיים: ${"מילה ".repeat(300)}`],
+    };
+    const docx = await createAnnualWorkPlanDocx(plan);
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).toContain("מילה…");
+    expect(xml).not.toContain("מיל…");
   });
 
   it("adds one non-repeating concrete activity row for each generated session in DOCX", async () => {

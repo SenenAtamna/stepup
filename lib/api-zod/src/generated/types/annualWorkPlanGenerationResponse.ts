@@ -6,11 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AnnualWorkPlan } from './annualWorkPlan';
-import type { AnnualWorkPlanGenerationResponseQuota } from './annualWorkPlanGenerationResponseQuota';
 
 export interface AnnualWorkPlanGenerationResponse {
   annualPlan: AnnualWorkPlan;
   docxBase64: string;
-  fileName: string;
-  quota: AnnualWorkPlanGenerationResponseQuota;
 }

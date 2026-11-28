@@ -26,3 +26,9 @@ Represent annual support progression with a strict `supportLevel` enum (`full` â
 **Why:** Equivalent Hebrew mediation and activity wording can be clinically appropriate while missing a hand-picked keyword list; explicit structural fields preserve progression and ownership without false 503s.
 
 **How to apply:** Keep non-empty, distinct period content checks, but use canonical enums and server-assigned indices for progression and mapping. Do not treat model self-description as proof that free text is clinically correct.
+
+Annual work plans have no daily per-child generation quota; the visual-worksheet quota remains separate.
+
+**Why:** Annual plans are staged documents created when needed during the year, so combining them with the daily worksheet cap can block legitimate plan updates.
+
+**How to apply:** Do not reintroduce daily quota checks or quota counters into annual-plan generation. Historical annual-plan usage records must not reduce the separate visual-worksheet allowance.

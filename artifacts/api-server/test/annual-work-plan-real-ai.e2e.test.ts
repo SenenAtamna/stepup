@@ -30,8 +30,6 @@ const synthetic = vi.hoisted(() => {
     child,
     user: { id: child.therapist_id },
     profile: { profession: "ריפוי בעיסוק" },
-    reserve: vi.fn(),
-    release: vi.fn(),
   };
 });
 
@@ -72,16 +70,6 @@ vi.mock("../src/lib/session-preparation-goals", () => ({
   }],
 }));
 
-vi.mock("../src/lib/worksheet-usage-quota", () => ({
-  ANNUAL_WORK_PLAN_QUOTA_TASK_TYPE: "annual_work_plan_quota",
-  WORKSHEET_DAILY_LIMIT: 5,
-  WorksheetQuotaExceededError: class extends Error {},
-  worksheetQuota: {
-    reserve: synthetic.reserve,
-    release: synthetic.release,
-  },
-}));
-
 vi.mock("../src/lib/ai-usage", () => ({
   recordAIUsage: vi.fn().mockResolvedValue(undefined),
 }));
@@ -96,13 +84,6 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
     async () => {
       vi.stubEnv("VITE_SUPABASE_URL", "https://synthetic.invalid");
       vi.stubEnv("VITE_SUPABASE_ANON_KEY", "synthetic-anon-key");
-      synthetic.reserve.mockResolvedValue({
-        id: "synthetic-ai-quota-reservation",
-        used: 1,
-        remaining: 4,
-        taskType: "annual_work_plan_quota",
-      });
-
       const app = express();
       app.use(express.json());
       const routeErrors: Array<Record<string, unknown>> = [];

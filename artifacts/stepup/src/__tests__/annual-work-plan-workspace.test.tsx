@@ -2,7 +2,10 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
+import {
+  AnnualWorkPlanWorkspace,
+  buildAnnualPlanFileName,
+} from "@/components/AnnualWorkPlanWorkspace";
 
 const api = vi.hoisted(() => ({ invokeApi: vi.fn() }));
 
@@ -183,19 +186,26 @@ function planWithOneSessionAndTwoGoals() {
 }
 
 describe("annual work plan inline workspace", () => {
+  it("builds a safe client-side filename using the Israel date", () => {
+    const afterIsraelMidnight = new Date("2026-11-27T22:30:00.000Z");
+    expect(buildAnnualPlanFileName("  דנה / כהן: *בדיקה?  ", afterIsraelMidnight))
+      .toBe("תוכנית שנתית - דנה כהן בדיקה - 28-11-2026.docx");
+    expect(buildAnnualPlanFileName("  ", afterIsraelMidnight))
+      .toBe("תוכנית שנתית - 28-11-2026.docx");
+  });
+
   it("generates without an estimated session count and presents the plan inline", async () => {
     api.invokeApi.mockResolvedValue({
       data: {
         annualPlan: generatedPlan,
         docxBase64: "c3ludGhldGlj",
-        fileName: "StepUp-annual-work-plan.docx",
-        quota: { used: 1, remaining: 4 },
       },
       error: null,
     });
     render(
       <AnnualWorkPlanWorkspace
         childId="synthetic-child-id"
+        childName="שם מטופל סינתטי"
         profession="קלינאות תקשורת"
         onCompleteProfile={vi.fn()}
       />,
@@ -213,6 +223,9 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByTestId("annual-plan-staged-activity-bank")).toBeTruthy();
     expect(screen.getByTestId("annual-plan-classroom-activities")).toBeTruthy();
     expect(screen.getByText("דוגמה לתיווך ברגע האמת:")).toBeTruthy();
+    expect(screen.getByText("קלינאות תקשורת · גיל הרך (5)")).toBeTruthy();
+    expect(screen.queryByText(/נותרו .*הפקות היום/)).toBeNull();
+    expect(screen.queryByText(/עד 5 הפקות לתיק/)).toBeNull();
     expect(screen.getAllByText("שלבים יחסיים")).toHaveLength(3);
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
     expect(screen.getByTestId("annual-work-plan-workspace").querySelector("[role=dialog]")).toBeNull();
@@ -224,8 +237,6 @@ describe("annual work plan inline workspace", () => {
       data: {
         annualPlan: planWithTwentySessions(),
         docxBase64: "c3ludGhldGlj",
-        fileName: "StepUp-annual-work-plan.docx",
-        quota: { used: 1, remaining: 4 },
       },
       error: null,
     });
@@ -260,8 +271,6 @@ describe("annual work plan inline workspace", () => {
       data: {
         annualPlan: planWithOneSessionAndTwoGoals(),
         docxBase64: "c3ludGhldGlj",
-        fileName: "StepUp-annual-work-plan.docx",
-        quota: { used: 1, remaining: 4 },
       },
       error: null,
     });
