@@ -6,6 +6,7 @@ import {
   Packer,
   Paragraph,
   Table,
+  TableLayoutType,
   TableCell,
   TableRow,
   TextRun,
@@ -17,7 +18,8 @@ import { formatHebrewSessionCount } from "./annual-work-plan-session-breakdown";
 
 const PAGE_WIDTH = convertMillimetersToTwip(210);
 const PAGE_HEIGHT = convertMillimetersToTwip(297);
-const CONTENT_WIDTH = 9600;
+const PAGE_MARGIN = convertMillimetersToTwip(16);
+const CONTENT_WIDTH = PAGE_WIDTH - PAGE_MARGIN * 2;
 
 export type AnnualPlanPeriod = {
   label: string;
@@ -136,47 +138,85 @@ function paragraph(text: string, options: { bold?: boolean; size?: number; color
   });
 }
 
-function cell(text: string, bold = false) {
+function scaledColumnWidths(weights: number[]): number[] {
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  if (totalWeight <= 0 || weights.length === 0) {
+    throw new Error("Annual plan tables require positive column width weights.");
+  }
+
+  let assignedWidth = 0;
+  return weights.map((weight, index) => {
+    if (index === weights.length - 1) {
+      return CONTENT_WIDTH - assignedWidth;
+    }
+    const width = Math.round((CONTENT_WIDTH * weight) / totalWeight);
+    assignedWidth += width;
+    return width;
+  });
+}
+
+function cell(text: string, width: number, bold = false) {
   return new TableCell({
+    width: { size: width, type: WidthType.DXA },
     margins: { top: 100, bottom: 100, left: 120, right: 120 },
     children: text.split("\n").map((line) => paragraph(line, { bold, size: 19 })),
   });
 }
 
+function tableBorders() {
+  return {
+    top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+    bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+    left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+    right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
+    insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+    insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
+  };
+}
+
+function fullWidthRtlTable(rows: TableRow[], columnWidths: number[]) {
+  if (columnWidths.reduce((sum, width) => sum + width, 0) !== CONTENT_WIDTH) {
+    throw new Error("Annual plan table columns must exactly match the A4 content width.");
+  }
+
+  return new Table({
+    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
+    columnWidths,
+    layout: TableLayoutType.FIXED,
+    alignment: AlignmentType.RIGHT,
+    visuallyRightToLeft: true,
+    rows,
+    borders: tableBorders(),
+  });
+}
+
 function goalTable(goal: AnnualPlanGoal) {
+  const columnWidths = scaledColumnWidths([1450, 4150, 4000]);
   const rows = [
     new TableRow({
       tableHeader: true,
-      children: [cell("תקופה", true), cell("יעד, אסטרטגיות ותיווך", true), cell("פעילויות ומדדי הצלחה", true)],
+      children: [
+        cell("תקופה", columnWidths[0], true),
+        cell("יעד, אסטרטגיות ותיווך", columnWidths[1], true),
+        cell("פעילויות ומדדי הצלחה", columnWidths[2], true),
+      ],
     }),
     ...goal.periods.map((period) => new TableRow({
       children: [
-        cell(period.label, true),
+        cell(period.label, columnWidths[0], true),
         cell([
           `יעד מדורג: ${period.objective}`,
           `אסטרטגיות: ${period.strategies.join(" · ")}`,
           `דרכי תיווך: ${period.mediation.join(" · ")}`,
-        ].join("\n")),
+        ].join("\n"), columnWidths[1]),
         cell([
           `רעיונות לפעילות: ${period.activities.join(" · ")}`,
           `מדדי הצלחה: ${period.successIndicators.join(" · ")}`,
-        ].join("\n")),
+        ].join("\n"), columnWidths[2]),
       ],
     })),
   ];
-  return new Table({
-    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
-    columnWidths: [1450, 4150, 4000],
-    rows,
-    borders: {
-      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-    },
-  });
+  return fullWidthRtlTable(rows, columnWidths);
 }
 
 function sessionRange(start?: number, end?: number, estimate?: number): string {
@@ -199,61 +239,47 @@ function goalAllocationLines(allocations: AnnualPlanSessionGoalAllocation[]): st
 }
 
 function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
+  const columnWidths = scaledColumnWidths([2200, 3400, 4000]);
   const rows = [
     new TableRow({
       tableHeader: true,
-      children: [cell("בלוק ותחום מפגשים", true), cell("חלוקה בין מטרות", true), cell("הנחיה מעשית", true)],
+      children: [
+        cell("בלוק ותחום מפגשים", columnWidths[0], true),
+        cell("חלוקה בין מטרות", columnWidths[1], true),
+        cell("הנחיה מעשית", columnWidths[2], true),
+      ],
     }),
     ...period.blocks.map((block) => new TableRow({
       children: [
-        cell(`${block.label}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, true),
-        cell(`${block.allocationMode}\n${goalAllocationLines(block.goalAllocations)}`),
-        cell(block.guidance),
+        cell(`${block.label}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, columnWidths[0], true),
+        cell(`${block.allocationMode}\n${goalAllocationLines(block.goalAllocations)}`, columnWidths[1]),
+        cell(block.guidance, columnWidths[2]),
       ],
     })),
   ];
-  return new Table({
-    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
-    columnWidths: [2200, 3400, 4000],
-    rows,
-    borders: {
-      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-    },
-  });
+  return fullWidthRtlTable(rows, columnWidths);
 }
 
 function sessionActivityTable(activities: AnnualPlanSessionActivity[]) {
+  const columnWidths = scaledColumnWidths([1300, 3400, 4900]);
   const rows = [
     new TableRow({
       tableHeader: true,
-      children: [cell("מפגש", true), cell("מטרה מרכזית", true), cell("פעילות וערוץ", true)],
+      children: [
+        cell("מפגש", columnWidths[0], true),
+        cell("מטרה מרכזית", columnWidths[1], true),
+        cell("פעילות וערוץ", columnWidths[2], true),
+      ],
     }),
     ...activities.map((item) => new TableRow({
       children: [
-        cell(`מפגש ${item.sessionNumber}`, true),
-        cell(item.goalDescription),
-        cell(`${item.channel}\n${item.activity}`),
+        cell(`מפגש ${item.sessionNumber}`, columnWidths[0], true),
+        cell(item.goalDescription, columnWidths[1]),
+        cell(`${item.channel}\n${item.activity}`, columnWidths[2]),
       ],
     })),
   ];
-  return new Table({
-    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
-    columnWidths: [1300, 3400, 4900],
-    rows,
-    borders: {
-      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-    },
-  });
+  return fullWidthRtlTable(rows, columnWidths);
 }
 
 export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Buffer> {
@@ -263,32 +289,39 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
     paragraph("רקע מקצועי", { bold: true, size: 25, color: "17345C" }),
   ];
 
+  const backgroundColumnWidths = scaledColumnWidths([2200, 7400]);
   const backgroundRows = [
-    new TableRow({ children: [cell("מקצוע", true), cell(plan.profession)] }),
-    new TableRow({ children: [cell("שכבת גיל", true), cell(plan.ageBand)] }),
     new TableRow({
       children: [
-        cell("תמיכות, התאמות וחוזקות", true),
-        cell(plan.supportSummary.map(cleanSupportSummaryLine).filter(Boolean).join("\n") || "לא נמסרו תמיכות נוספות"),
+        cell("מקצוע", backgroundColumnWidths[0], true),
+        cell(plan.profession, backgroundColumnWidths[1]),
+      ],
+    }),
+    new TableRow({
+      children: [
+        cell("שכבת גיל", backgroundColumnWidths[0], true),
+        cell(plan.ageBand, backgroundColumnWidths[1]),
+      ],
+    }),
+    new TableRow({
+      children: [
+        cell("תמיכות, התאמות וחוזקות", backgroundColumnWidths[0], true),
+        cell(
+          plan.supportSummary.map(cleanSupportSummaryLine).filter(Boolean).join("\n") || "לא נמסרו תמיכות נוספות",
+          backgroundColumnWidths[1],
+        ),
       ],
     }),
     ...(plan.estimatedSessions
-      ? [new TableRow({ children: [cell("היקף מפגשים משוער", true), cell(`${formatHebrewSessionCount(plan.estimatedSessions)} בשנה`)] })]
+      ? [new TableRow({
+          children: [
+            cell("היקף מפגשים משוער", backgroundColumnWidths[0], true),
+            cell(`${formatHebrewSessionCount(plan.estimatedSessions)} בשנה`, backgroundColumnWidths[1]),
+          ],
+        })]
       : []),
   ];
-  children.push(new Table({
-    width: { size: CONTENT_WIDTH, type: WidthType.DXA },
-    columnWidths: [2200, 7400],
-    rows: backgroundRows,
-    borders: {
-      top: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      bottom: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      left: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      right: { style: BorderStyle.SINGLE, size: 3, color: "CBD5E1" },
-      insideHorizontal: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-      insideVertical: { style: BorderStyle.SINGLE, size: 2, color: "E2E8F0" },
-    },
-  }));
+  children.push(fullWidthRtlTable(backgroundRows, backgroundColumnWidths));
   children.push(paragraph("תמצית התוכנית", { bold: true, size: 25, color: "17345C" }));
   children.push(paragraph(plan.overview));
   children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
@@ -372,12 +405,7 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
       properties: {
         page: {
           size: { width: PAGE_WIDTH, height: PAGE_HEIGHT },
-          margin: {
-            top: convertMillimetersToTwip(16),
-            right: convertMillimetersToTwip(16),
-            bottom: convertMillimetersToTwip(16),
-            left: convertMillimetersToTwip(16),
-          },
+          margin: { top: PAGE_MARGIN, right: PAGE_MARGIN, bottom: PAGE_MARGIN, left: PAGE_MARGIN },
         },
       },
       children,

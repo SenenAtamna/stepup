@@ -107,6 +107,52 @@ const samplePlan: AnnualWorkPlan = {
   ],
 };
 
+function expectAnnualPlanTablesHaveFullRtlLayout(xml: string) {
+  const attribute = (tag: string, name: string) =>
+    tag.match(new RegExp(`(?:^|\\s)${name}="([^"]+)"`))?.[1];
+  const sectionProperties = xml.match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/)?.[0];
+  const pageSize = sectionProperties?.match(/<w:pgSz\b[^>]*\/?>/)?.[0];
+  const pageMargins = sectionProperties?.match(/<w:pgMar\b[^>]*\/?>/)?.[0];
+  const pageWidth = Number(pageSize && attribute(pageSize, "w:w"));
+  const leftMargin = Number(pageMargins && attribute(pageMargins, "w:left"));
+  const rightMargin = Number(pageMargins && attribute(pageMargins, "w:right"));
+  const contentWidth = pageWidth - leftMargin - rightMargin;
+  const tables = [...xml.matchAll(/<w:tbl\b[\s\S]*?<\/w:tbl>/g)].map(([table]) => table);
+
+  expect(pageWidth).toBe(11905);
+  expect(contentWidth).toBe(10091);
+  expect(tables.length).toBeGreaterThan(0);
+
+  for (const table of tables) {
+    const properties = table.match(/<w:tblPr\b[^>]*>[\s\S]*?<\/w:tblPr>/)?.[0] ?? "";
+    const tableWidth = properties.match(/<w:tblW\b[^>]*\/?>/)?.[0] ?? "";
+    const tableGrid = table.match(/<w:tblGrid\b[^>]*>[\s\S]*?<\/w:tblGrid>/)?.[0] ?? "";
+    const gridWidths = [...tableGrid.matchAll(/<w:gridCol\b[^>]*\/?>/g)]
+      .map(([column]) => Number(attribute(column, "w:w")));
+
+    expect(properties).toMatch(/<w:bidiVisual\s*\/>/);
+    expect(properties).toMatch(/<w:jc\b(?=[^>]*w:val="right")[^>]*\/?>/);
+    expect(properties).toMatch(/<w:tblLayout\b(?=[^>]*w:type="fixed")[^>]*\/?>/);
+    expect(attribute(tableWidth, "w:w")).toBe(String(contentWidth));
+    expect(attribute(tableWidth, "w:type")).toBe("dxa");
+    expect(gridWidths.length).toBeGreaterThan(0);
+    expect(gridWidths.reduce((sum, width) => sum + width, 0)).toBe(contentWidth);
+
+    const rows = [...table.matchAll(/<w:tr\b[^>]*>[\s\S]*?<\/w:tr>/g)].map(([row]) => row);
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const cells = [...row.matchAll(/<w:tc\b[^>]*>[\s\S]*?<\/w:tc>/g)].map(([cell]) => cell);
+      const cellWidths = cells.map((cell) => {
+        const cellWidth = cell.match(/<w:tcW\b[^>]*\/?>/)?.[0] ?? "";
+        expect(attribute(cellWidth, "w:type")).toBe("dxa");
+        return Number(attribute(cellWidth, "w:w"));
+      });
+      expect(cellWidths).toEqual(gridWidths);
+      expect(cellWidths.reduce((sum, width) => sum + width, 0)).toBe(contentWidth);
+    }
+  }
+}
+
 describe("annual work plan generation contract and document", () => {
   it("accepts a missing session estimate and validates a supplied estimate", () => {
     const childId = "4a448e27-5e77-4dd3-a94a-1b2f28f0b111";
@@ -266,6 +312,7 @@ describe("annual work plan generation contract and document", () => {
     const docx = await createAnnualWorkPlanDocx(samplePlan);
     const zip = await JSZip.loadAsync(docx);
     const xml = await zip.file("word/document.xml")!.async("string");
+    expectAnnualPlanTablesHaveFullRtlLayout(xml);
     expect(xml).toContain('w:w="11905"');
     expect(xml).toContain('w:h="16837"');
     expect(xml).toMatch(/<w:sectPr>[\s\S]*?<w:bidi w:val="1"\/>[\s\S]*?<\/w:sectPr>/);
@@ -316,6 +363,7 @@ describe("annual work plan generation contract and document", () => {
     const zip = await JSZip.loadAsync(docx);
     const xml = await zip.file("word/document.xml")!.async("string");
     expect(xml).toContain("פעילות מומלצת לכל מפגש");
+    expectAnnualPlanTablesHaveFullRtlLayout(xml);
     expect(xml).toContain("מפגש 1");
     expect(xml).toContain("מפגש 2");
     expect(xml).toContain("נעתיק צורה פשוטה על דף גדול");
