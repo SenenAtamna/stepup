@@ -66,6 +66,7 @@ function generatedResponse() {
       },
       periods: [
         {
+          supportLevel: "full",
           objective: "יגזור/תגזור קווים ישרים קצרים תוך אחיזה יציבה במספריים ובסיוע מותאם.",
           strategies: ["נחלק את הדף לרצועות רחבות לתרגול מדורג.", "נשלב בחירה בין צבעים לפני תחילת הגזירה."],
           mediation: ["נציג הדגמה מלאה לפתיחה וסגירה של המספריים.", "נשתמש במסלול חזותי רחב ובתמיכה קרובה."],
@@ -78,6 +79,7 @@ function generatedResponse() {
           successIndicators: ["יגזור/תגזור 4 מתוך 5 קווים תוך שמירה על אחיזה בטוחה."],
         },
         {
+          supportLevel: "partial",
           objective: "יגזור/תגזור צורות פשוטות עם שינויי כיוון תוך הפחתת הסיוע במהלך המשימה.",
           strategies: ["נעלה בהדרגה את מורכבות הצורות בכל דף.", "נעודד עצירה ותכנון לפני שינוי כיוון."],
           mediation: ["ניתן רמז חזותי חלקי בנקודות פנייה.", "נפחית בהדרגה את התמיכה ביד ונמתין לתגובה."],
@@ -90,6 +92,7 @@ function generatedResponse() {
           successIndicators: ["ישלים/תשלים 4 מתוך 5 פניות עם רמז אחד לכל היותר."],
         },
         {
+          supportLevel: "independent",
           objective: "ישתמש/תשתמש בגזירה עצמאית של צורות מורכבות כחלק מיצירה חדשה.",
           strategies: ["נציע בחירה בין דגמים מורכבים המתאימים לגיל.", "נזמין שילוב של צורות גזורות בתוצר אישי."],
           mediation: ["נאפשר תכנון וביצוע עצמאי לפני מתן משוב קצר.", "נזכיר בקצרה לבדוק את המסלול רק אם מתעורר צורך."],
@@ -224,6 +227,8 @@ beforeEach(() => {
       activityBanks,
       sessionActivities: outline.map((item: any) => ({
         sessionNumber: item.sessionNumber,
+        goalIndex: item.goalIndex,
+        periodIndex: item.periodIndex,
         channel: "משחק",
         activity: `${item.goalDescription} במשימה מעשית מגוונת מספר ${item.sessionNumber}, עם בחירה עצמאית של אופן התרגול.`,
       })),
@@ -376,12 +381,18 @@ describe("annual work plan API", () => {
     });
     expect(coreCall[2].responseFormat.json_schema.schema.properties.goals.items.properties.goalIndex.enum)
       .toEqual([0]);
+    expect(coreCall[2].responseFormat.json_schema.schema.properties.goals.items.properties.periods.items.properties.supportLevel)
+      .toEqual({ type: "string", enum: ["full", "partial", "independent"] });
     expect(activityCall[2].responseFormat).toMatchObject({
       type: "json_schema",
       json_schema: { name: "annual_work_plan_activities", strict: true },
     });
     expect(activityCall[2].responseFormat.json_schema.schema.properties.sessionActivities.items.properties.sessionNumber.enum)
       .toHaveLength(36);
+    expect(activityCall[2].responseFormat.json_schema.schema.properties.sessionActivities.items.properties.goalIndex.enum)
+      .toEqual([0]);
+    expect(activityCall[2].responseFormat.json_schema.schema.properties.sessionActivities.items.properties.periodIndex.enum)
+      .toEqual([0, 1, 2]);
     expect(response.body.annualPlan.sessionActivities.every((item: any, index: number, list: any[]) =>
       index === 0 || item.activity !== list[index - 1].activity,
     )).toBe(true);
@@ -474,6 +485,119 @@ describe("annual work plan API", () => {
     });
     expect(fixtures.reserve).toHaveBeenCalledTimes(1);
     expect(response.body.quota.used).toBe(1);
+  });
+
+  it("accepts natural Hebrew mediation wording when structured support levels progress", async () => {
+    fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.goals[0].periods[0].mediation = [
+      "נפרוס לוח תמונות שמציג את סדר הפעולות ונבצע את התרגיל יחד שלב אחר שלב.",
+      "נשב לצד הילד/ה ונראה כיצד מחזיקים את החומר לפני שמתחילים במשימה.",
+    ];
+    fixtures.aiResponse.goals[0].periods[1].mediation = [
+      "נצביע על הכיוון הבא רק לאחר המתנה, ונאפשר להמשיך בכל שלב מוכר.",
+      "נשאיר לילד/ה זמן לבחור את הדרך ולהתקדם לפני שנוסיף הכוונה נוספת.",
+    ];
+    fixtures.aiResponse.goals[0].periods[2].mediation = [
+      "לאחר בחירת החומר והכנת הסביבה, נאפשר לבצע את הרצף בסביבה חדשה.",
+      "נמתין לבחירת מסלול חדש ולביצועו, ונשוחח לאחר סיום המשימה.",
+    ];
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.prompts).toHaveLength(2);
+    expect(fixtures.release).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reversed structured support-level sequence", async () => {
+    fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.goals[0].periods[1].supportLevel = "full";
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(503);
+    expect(fixtures.prompts).toHaveLength(2);
+    expect(fixtures.prompts[1][1]).toContain("invalid_support_level_progression|goal=0");
+    expect(fixtures.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects identical mediation text across annual periods", async () => {
+    fixtures.aiResponse = generatedResponse();
+    const repeatedMediation = [
+      "נציג מסלול צבעוני ונבצע יחד את המשימה תוך המתנה לתגובה.",
+      "נחלק את החומרים לקבוצות ברורות ונשמור על סביבת עבודה מאורגנת.",
+    ];
+    fixtures.aiResponse.goals[0].periods.forEach((period: any) => {
+      period.mediation = [...repeatedMediation];
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(503);
+    expect(fixtures.prompts[1][1]).toContain("repeated_mediation|goal=0");
+    expect(fixtures.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects a numbered activity mapped to a different period than the server outline", async () => {
+    fixtures.aiResponse = generatedResponse();
+    fixtures.aiResponse.sessionBlocks[0].blocks = [fixtures.aiResponse.sessionBlocks[0].blocks[0]];
+    fixtures.aiResponse.sessionBlocks.forEach((period: any, periodIndex: number) => {
+      period.blocks.forEach((block: any, blockIndex: number) => {
+        if (periodIndex !== 0 || blockIndex !== 0) {
+          block.guidance = "הנחיה כללית לבלוק ללא מפגש שנתי משויך";
+        }
+      });
+    });
+    const activityData = generatedResponse();
+    fixtures.activityResponseQueue.push({
+      activityBanks: activityData.goals[0].periods.map((period: any, periodIndex: number) => ({
+        goalIndex: 0,
+        periodIndex,
+        ideas: period.sessionActivityBank,
+      })),
+      sessionActivities: [{
+        sessionNumber: 1,
+        goalIndex: 0,
+        periodIndex: 1,
+        channel: "משחק",
+        activity: "פעילות סינתטית מתוכננת לתרגול מטרה במפגש הראשון.",
+      }],
+    });
+
+    const app = express();
+    app.use(express.json());
+    const routeErrors: Array<Record<string, unknown>> = [];
+    app.use((req: any, _res, next) => {
+      req.log = { warn: () => undefined, error: (fields: Record<string, unknown>) => routeErrors.push(fields) };
+      next();
+    });
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id, estimatedSessions: 1 });
+
+    expect(response.status, JSON.stringify(routeErrors)).toBe(503);
+    expect(routeErrors.at(-1)?.outputValidationFailure).toBe("session_activity_assignment_mismatch|session=1");
+    expect(fixtures.release).toHaveBeenCalledTimes(1);
   });
 
   it("rejects placeholder and repeated-period text instead of returning a shallow plan", async () => {

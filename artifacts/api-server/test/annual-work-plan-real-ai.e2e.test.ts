@@ -193,12 +193,10 @@ describe("annual work plan real-AI E2E (synthetic data only)", () => {
       expect(plan.goals[1].periods.every((period: any) =>
         period.activities.join(" ").match(/קו|צורה|תיאום|עקיבה|דיוק|העתק/iu),
       )).toBe(true);
-      expect(plan.goals.flatMap((goal: any) => goal.periods)[0].mediation.join(" "))
-        .toMatch(/הדגמה מלאה|תיווך מלא|תמיכה חזותית/u);
-      expect(plan.goals.flatMap((goal: any) => goal.periods)[1].mediation.join(" "))
-        .toMatch(/רמז|תיווך חלקי|הפחתת סיוע/u);
-      expect(plan.goals.flatMap((goal: any) => goal.periods)[2].mediation.join(" "))
-        .toMatch(/עצמאי|הכללה|משוב קצר/u);
+      for (const goal of plan.goals) {
+        expect(goal.periods.every((period: any) => period.mediation.length >= 2)).toBe(true);
+        expect(new Set(goal.periods.map((period: any) => period.mediation.join(" "))).size).toBe(3);
+      }
 
       const serializedPlan = JSON.stringify(plan);
       expect(serializedPlan).not.toContain(synthetic.child.name);

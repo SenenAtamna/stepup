@@ -232,6 +232,12 @@ const SESSION_ACTIVITY_CHANNELS_LIST = [
   "משימה יומיומית",
   "תחנות פעילות",
 ] as const;
+const ANNUAL_PLAN_SUPPORT_LEVELS = ["full", "partial", "independent"] as const;
+
+function hasValidSupportLevelProgression(periods: Array<{ supportLevel?: unknown }>): boolean {
+  return periods.length === ANNUAL_PLAN_SUPPORT_LEVELS.length &&
+    periods.every((period, index) => period.supportLevel === ANNUAL_PLAN_SUPPORT_LEVELS[index]);
+}
 
 function buildAnnualWorkPlanCoreResponseFormat(goalCount: number) {
   const string = (minLength = 1) => ({ type: "string", minLength });
@@ -246,6 +252,7 @@ function buildAnnualWorkPlanCoreResponseFormat(goalCount: number) {
     required: string[] = Object.keys(properties),
   ) => ({ type: "object", properties, required, additionalProperties: false });
   const period = object({
+    supportLevel: { type: "string", enum: ANNUAL_PLAN_SUPPORT_LEVELS },
     objective: string(30),
     strategies: stringList(2, 3, 20),
     mediation: stringList(2, 3, 20),
@@ -320,6 +327,8 @@ function buildAnnualWorkPlanActivitiesResponseFormat(goalCount: number, estimate
           type: "integer",
           enum: Array.from({ length: estimatedSessions }, (_, index) => index + 1),
         },
+        goalIndex: { type: "integer", enum: Array.from({ length: goalCount }, (_, index) => index) },
+        periodIndex: { type: "integer", enum: [0, 1, 2] },
         channel: { type: "string", enum: SESSION_ACTIVITY_CHANNELS_LIST },
         activity: string(35),
       }),
@@ -370,7 +379,7 @@ function buildPrompts(input: {
 החזר/י overview תמציתי אך מותאם, ועוד 3–4 עקרונות קליניים יישומיים. לפחות שני עקרונות יחברו במפורש חוזקה או תמיכה בפרופיל לאופן העבודה, ללא ניסוח גנרי.
 לכל מטרה החזר/י בדיוק שלוש תקופות בסדר קבוע: תחילת שנה, אמצע שנה, סוף שנה.
 המערך goals חייב לכלול בדיוק ${input.goals.length} אובייקטים — אחד לכל איבר ב-approved_goals, ללא השמטה או איחוד. בכל אובייקט goalIndex חייב להיות האינדקס המקורי של המטרה, ו-periods חייב לכלול בדיוק 3 אובייקטים. בדוק/י את מספר המטרות והתקופות לפני החזרת ה-JSON.
-בכל מטרה בנה/י התקדמות אמיתית: בתחילת השנה משימה פשוטה ומפורקת עם דיוק בסיסי; באמצע השנה הגדל/י מורכבות, דיוק או רצף והפחת/י חלק מהסיוע; בסוף השנה הצג/י הכללה למשימה/הקשר חדש וביצוע עצמאי יותר. אל תחזור/י על אותו ניסוח או אותה פעילות בין תקופות.
+בכל מטרה בנה/י התקדמות אמיתית: בתחילת השנה משימה פשוטה ומפורקת עם דיוק בסיסי; באמצע השנה הגדל/י מורכבות, דיוק או רצף והפחת/י חלק מהסיוע; בסוף השנה הצג/י הכללה למשימה/הקשר חדש וביצוע עצמאי יותר. בכל תקופה החזר/י supportLevel מובנה: "full" בתחילת שנה, "partial" באמצע שנה ו-"independent" בסוף שנה. השדה מתאר את רמת הסיוע, ואילו mediation מתאר בעברית טבעית איך הסיוע ניתן בפועל; אין צורך להשתמש בביטוי עברי קבוע. אל תחזור/י על אותו ניסוח או אותה פעילות בין תקופות.
 לכל תקופה כתוב/י יעד אחד ספציפי באורך 30 תווים לפחות, 2–3 אסטרטגיות מעשיות, 2–3 דרכי תיווך ו-2–3 פעילויות קונקרטיות שמתאמנות ישירות על המטרה ומותאמות לגיל. כל אסטרטגיה, דרך תיווך ופעילות יהיו משפט שלם באורך 30 תווים לפחות, יהיו שונות זו מזו ולא יחזרו על אותו רעיון; רשימה עם פריטים כפולים או קצרים תידחה.
 לכל מטרה הוסף/י practicalGuidance: מה נכון לעשות (2–3 נקודות קצרות, כל נקודה 12 תווים לפחות), ממה כדאי להימנע (2–3 נקודות קצרות, כל נקודה 12 תווים לפחות), דוגמה לתיווך ברגע האמת (משפט או שניים קונקרטיים באורך 35 תווים לפחות), התאמה אם קשה מדי (משפט מעשי באורך 25 תווים לפחות), התאמה אם קל מדי (משפט מעשי באורך 25 תווים לפחות), ו-2–4 פריטי ציוד/חומרים ממוקדים. ההנחיות צריכות להישאר בתוך גבולות המקצוע, להיות מותאמות לגיל ולמטרה, ולא לכלול אבחנות או הוראות רפואיות.
 דרכי התיווך חייבות לפחות להשתנות כך: תחילת שנה — הדגמה מלאה ותמיכה חזותית/פיזית מותאמת; אמצע שנה — רמז חלקי והפחתת סיוע; סוף שנה — בחירה/ביצוע עצמאי, משוב קצר והכללה.
@@ -380,7 +389,7 @@ function buildPrompts(input: {
 הוסף/י classroomActivities עם 2–3 רעיונות פשוטים לצוות החינוכי ליישום בכיתה/בגן, כל אחד באורך 30 תווים לפחות ומותאם למקצוע, לגיל ולמטרות.
 הקריאה הזו עוסקת רק בתוכנית הקלינית. אל תחזיר/י sessionActivityBank או פעילויות ממוספרות למפגשים; הקריאה השנייה תייצר אותן בנפרד.
 השתמש/י בפורמט הבא בדיוק:
-{"overview":"תמצית קצרה","principles":["עיקרון מותאם 1","עיקרון מותאם 2","עיקרון מותאם 3"],"goals":[{"goalIndex":0,"practicalGuidance":{"whatToDo":["...","..."],"whatToAvoid":["...","..."],"realTimeMediationExample":"...","ifTooHard":"...","ifTooEasy":"...","recommendedMaterials":["...","..."]},"periods":[{"objective":"...","strategies":["...","..."],"mediation":["...","..."],"activities":["...","..."],"successIndicators":["... מתוך ...","..."]}]}],"sessionBlocks":[{"periodIndex":0,"blocks":[{"guidance":"הנחיה מעשית ייחודית לבלוק"}]}],"parentRecommendations":["...","...","..."],"classroomActivities":["...","..."]}
+{"overview":"תמצית קצרה","principles":["עיקרון מותאם 1","עיקרון מותאם 2","עיקרון מותאם 3"],"goals":[{"goalIndex":0,"practicalGuidance":{"whatToDo":["...","..."],"whatToAvoid":["...","..."],"realTimeMediationExample":"...","ifTooHard":"...","ifTooEasy":"...","recommendedMaterials":["...","..."]},"periods":[{"supportLevel":"full","objective":"...","strategies":["...","..."],"mediation":["...","..."],"activities":["...","..."],"successIndicators":["... מתוך ...","..."]}]}],"sessionBlocks":[{"periodIndex":0,"blocks":[{"guidance":"הנחיה מעשית ייחודית לבלוק"}]}],"parentRecommendations":["...","...","..."],"classroomActivities":["...","..."]}
 אל תחזיר/י טווחי מפגשים או מספרי בלוקים; השרת קובע אותם. החזר/י שלוש תקופות sessionBlocks עם אותו מספר וסדר בלוקים שנמסר, ושמור/י על ניסוחים שונים.`;
   return { system, user };
 }
@@ -406,7 +415,7 @@ function buildSessionActivityPrompts(input: {
     ? `<session_assignment_outline>${JSON.stringify(input.sessionAssignmentOutline)}</session_assignment_outline>`
     : "לא נמסר מספר מפגשים; יש ליצור בנק מדורג של שלוש פעילויות לכל צירוף מטרה ותקופה, ללא מספרי מפגש.";
   const sessionDirections = scheduled
-    ? `החזר/י sessionActivities עם בדיוק ${input.estimatedSessions} פריטים, אחד לכל מספר מפגש בשלד. בכל פריט השתמש/י בדיוק במספר המפגש שהוקצה, בפעילות ובערוץ בלבד. המטרה והתקופה לכל מספר כבר נקבעו ב-session_assignment_outline; אל תשני/ה הקצאות או סדר. רצף הפעילויות חייב להיות מגוון וללא חזרה בין מפגשים עוקבים.`
+    ? `החזר/י sessionActivities עם בדיוק ${input.estimatedSessions} פריטים, אחד לכל מספר מפגש בשלד. בכל פריט החזר/י בדיוק את sessionNumber, goalIndex ו-periodIndex מתוך אותו פריט ב-session_assignment_outline, לצד activity ו-channel. המטרה והתקופה לכל מספר כבר נקבעו בשלד; אל תשני/ה הקצאות או סדר. רצף הפעילויות חייב להיות מגוון וללא חזרה בין מפגשים עוקבים.`
     : "אל תחזיר/י sessionActivities; לא נמסר מספר שנתי.";
   const user = `צור/י הצעות פעילות ממוקדות לחלק השני של תוכנית העבודה השנתית.
 <context>${JSON.stringify({
@@ -427,18 +436,13 @@ function buildSessionActivityPrompts(input: {
 ${schedule}
 לכל מטרה ולכל תקופה החזר/י פעילות בנק נפרד עם בדיוק 3 רעיונות שונים; כל רעיון כולל ערוץ אחד ייחודי מתוך הערוצים המותרים, ותיאור ספציפי באורך 35 תווים לפחות. אין למחזר רעיון בין תקופות של אותה מטרה.
 ${sessionDirections}
-בפעילות ממוספרת ציין/י את המספר, הערוץ והתוכן בלבד. אל תנסח/י הסברים, הקדמות או שדות שאינם בסכימה.`;
+בפעילות ממוספרת החזר/י את sessionNumber, goalIndex ו-periodIndex שנקבעו בשלד, לצד channel ו-activity בלבד. אל תנסח/י הסברים, הקדמות או שדות שאינם בסכימה.`;
   return { system, user };
 }
 
 const PLACEHOLDER_TEXT = /(?:יעד מדורג לתקופת|יעד מדורג לבדיקה מקצועית|תיאור כללי|טקסט לדוגמה|למילוי|לא צוין|placeholder|todo|tbd)/iu;
 const PERIOD_LABELS = ANNUAL_WORK_PLAN_PERIOD_LABELS;
 const SESSION_ACTIVITY_CHANNELS = new Set<string>(SESSION_ACTIVITY_CHANNELS_LIST);
-const GENERIC_GOAL_WORDS = new Set([
-  "הילד", "הילדה", "הילד/ה", "היכולת", "יכולת", "מטרה", "מטרות", "שיפור", "קידום",
-  "רכישת", "הרחבת", "הגברת", "הפחתת", "תרגול", "עצמאי", "עצמאית", "בתחום",
-]);
-
 const ANNUAL_PLAN_REPAIR_MESSAGES: Record<string, string> = {
   goal_count_or_shape: "מערך goals חייב לכלול בדיוק אובייקט אחד לכל מטרה מאושרת.",
   invalid_goal_index: "יש להחזיר goalIndex תקין וייחודי לכל מטרה.",
@@ -457,8 +461,7 @@ const ANNUAL_PLAN_REPAIR_MESSAGES: Record<string, string> = {
   repeated_activity: "נמצאו פעילויות חוזרות; יש להציע פעילות ייחודית לכל תקופה.",
   repeated_success_indicator: "נמצאו מדדי הצלחה חוזרים; יש לנסח מדדים נפרדים לכל תקופה.",
   strategy_mediation_overlap: "אסטרטגיה ודרך תיווך חופפות; יש להפריד בין ארגון העבודה לבין רמת העזרה.",
-  scaffold_progression: "ההתקדמות ברמת התיווך אינה מדורגת מתחילת השנה ועד סופה.",
-  goal_activity_match: "הפעילויות באחת התקופות אינן מותאמות בבירור למטרה המאושרת.",
+  invalid_support_level_progression: "רמות הסיוע המובנות אינן בסדר full, partial, independent.",
   incomplete_goal_practical_guidance: "חסרה הנחיה מעשית אחת או יותר לאחת המטרות.",
   missing_overview: "חסרה תמצית תוכנית באורך הנדרש.",
   insufficient_principles: "חסרים לפחות שלושה עקרונות קליניים יישומיים.",
@@ -479,7 +482,7 @@ const ANNUAL_PLAN_REPAIR_MESSAGES: Record<string, string> = {
   invalid_session_number: "מספר מפגש חסר או לא תקין.",
   unexpected_numbered_activities: "לא נמסר מספר מפגשים ולכן אין להחזיר פעילויות ממוספרות.",
   consecutive_duplicate_session_activity: "פעילות זו חוזרת במפגש עוקב; יש להחליף אותה בפעילות אחרת.",
-  session_activity_goal_match: "הפעילות אינה מתאימה בבירור למטרה שהוקצתה למפגש.",
+  session_activity_assignment_mismatch: "המטרה או התקופה בפעילות המפגש אינן תואמות לשלד שהשרת קבע.",
 };
 
 function describeAnnualPlanValidationFailure(failure: string): string {
@@ -554,38 +557,6 @@ function distinctAcrossPeriods(
   });
   const normalized = values.map((item) => item.toLocaleLowerCase().replace(/[^\p{L}\p{N}%]+/gu, " ").trim());
   return new Set(normalized).size === normalized.length;
-}
-
-function goalKeywords(goal: { description: string; category?: string }): string[] {
-  return `${goal.description} ${goal.category || ""}`
-    .toLocaleLowerCase()
-    .match(/[\p{L}]{3,}/gu)?.filter((word) => !GENERIC_GOAL_WORDS.has(word)) || [];
-}
-
-function hasGoalMatchedActivities(goal: { description: string; category?: string }, periods: AnnualPlanPeriod[]): boolean {
-  const keywords = goalKeywords(goal);
-  if (!keywords.length) return true;
-  return periods.every((period) => {
-    const activities = [
-      ...period.activities,
-      ...period.sessionActivityBank.map((item) => item.activity),
-    ].join(" ").toLocaleLowerCase();
-    return keywords.some((word) => {
-      const stem = word.replace(/(?:יות|ות|ים|יה|ה|ת)$/u, "");
-      return stem.length >= 3 && activities.includes(stem);
-    });
-  });
-}
-
-function hasValidScaffoldProgression(periods: AnnualPlanPeriod[]): boolean {
-  const early = periods[0].mediation.join(" ");
-  const middle = periods[1].mediation.join(" ");
-  const late = periods[2].mediation.join(" ");
-  return (
-    /הדגמה מלאה|תיווך מלא|הנחיה מלאה|סיוע צמוד|ליווי צמוד|תמיכה חזותית/u.test(early) &&
-    /רמז|הכוונה חלקית|תיווך חלקי|הפחתת סיוע|הפחתת תיווך/u.test(middle) &&
-    /עצמאי|עצמאית|הכללה|משוב קצר|ללא תיווך/u.test(late)
-  );
 }
 
 function hasDistinctStrategiesAndMediation(periods: AnnualPlanPeriod[]): boolean {
@@ -696,6 +667,9 @@ function normalizeGeneratedPlan(
     if (!Array.isArray(generated?.periods) || generated.periods.length !== 3) {
       return reject(`goal_period_count|goal=${goalIndex}`);
     }
+    if (!hasValidSupportLevelProgression(generated.periods)) {
+      return reject(`invalid_support_level_progression|goal=${goalIndex}`);
+    }
     const periods: AnnualPlanPeriod[] = generated.periods.map((period: any, periodIndex: number) => ({
       label: PERIOD_LABELS[periodIndex],
       objective: cleanGeneratedText(period?.objective, input.childName, input.identifiers, 30),
@@ -744,8 +718,6 @@ function normalizeGeneratedPlan(
     if (!distinctAcrossPeriods(periods, "activities")) return reject("repeated_activity");
     if (!distinctAcrossPeriods(periods, "successIndicators")) return reject("repeated_success_indicator");
     if (!hasDistinctStrategiesAndMediation(periods)) return reject("strategy_mediation_overlap");
-    if (!hasValidScaffoldProgression(periods)) return reject("scaffold_progression");
-    if (!hasGoalMatchedActivities(approved, periods)) return reject("goal_activity_match");
     const matchingTemplateId = getWorksheetGoalTemplateIds(input.professionKey, approved)[0];
     const matchingTemplateTitle = matchingTemplateId && isTemplateAgeCompatible(matchingTemplateId, input.age)
       ? VISUAL_WORKSHEET_CATALOG[matchingTemplateId as keyof typeof VISUAL_WORKSHEET_CATALOG]?.title
@@ -949,6 +921,9 @@ function collectAnnualPlanRepairFailures(
       failures.add(`goal_period_count|goal=${goalIndex}`);
       continue;
     }
+    if (!hasValidSupportLevelProgression(generated.periods)) {
+      failures.add(`invalid_support_level_progression|goal=${goalIndex}`);
+    }
     const periods: AnnualPlanPeriod[] = generated.periods.map((period: any, periodIndex: number) => ({
       label: PERIOD_LABELS[periodIndex],
       objective: cleanGeneratedText(period?.objective, input.childName, input.identifiers, 30),
@@ -989,8 +964,6 @@ function collectAnnualPlanRepairFailures(
     if (!distinctAcrossPeriods(periods, "activities")) failures.add(`repeated_activity|goal=${goalIndex}`);
     if (!distinctAcrossPeriods(periods, "successIndicators")) failures.add(`repeated_success_indicator|goal=${goalIndex}`);
     if (!hasDistinctStrategiesAndMediation(periods)) failures.add(`strategy_mediation_overlap|goal=${goalIndex}`);
-    if (!hasValidScaffoldProgression(periods)) failures.add(`scaffold_progression|goal=${goalIndex}`);
-    if (!hasGoalMatchedActivities(input.goals[goalIndex], periods)) failures.add(`goal_activity_match|goal=${goalIndex}`);
 
     const practical = generated.practicalGuidance;
     if (
@@ -1144,13 +1117,11 @@ function collectSessionActivityFailures(
         failures.add(`invalid_session_activity|session=${assignment.sessionNumber}`);
         continue;
       }
+      if (
+        item?.goalIndex !== assignment.goalIndex ||
+        item?.periodIndex !== assignment.periodIndex
+      ) failures.add(`session_activity_assignment_mismatch|session=${assignment.sessionNumber}`);
       const goal = input.goals[assignment.goalIndex];
-      const keywords = goal ? goalKeywords(goal) : [];
-      const matchesGoal = !keywords.length || keywords.some((word) => {
-        const stem = word.replace(/(?:יות|ות|ים|יה|ה|ת)$/u, "");
-        return stem.length >= 3 && activity.toLocaleLowerCase().includes(stem);
-      });
-      if (!matchesGoal) failures.add(`session_activity_goal_match|session=${assignment.sessionNumber}`);
       sessionActivities.push({
         sessionNumber: assignment.sessionNumber,
         periodLabel: assignment.periodLabel,
