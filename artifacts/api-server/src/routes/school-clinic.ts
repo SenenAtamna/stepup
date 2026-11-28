@@ -293,7 +293,7 @@ function hasOrganizationProfileDetails(content: unknown): boolean {
   );
 }
 
-function isOrganizationProfileComplete(content: unknown): boolean {
+export function isOrganizationProfileComplete(content: unknown): boolean {
   const profile = normalizeOrganizationProfileContent(content);
   if (!profile) return false;
   const hasFunctionalDetail = Object.values(profile.answers)
@@ -330,7 +330,7 @@ async function hasDocumentingChildAssignment(
   return Boolean(assignment && documentingAssignmentRoles.has(assignment.role));
 }
 
-async function ensureCanDocumentChild(
+export async function ensureCanDocumentChild(
   auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
   childId: string,
 ) {
@@ -715,7 +715,7 @@ function clients(authHeader: string): ClientPair {
   };
 }
 
-async function authenticate(req: Request, res: Response) {
+export async function authenticate(req: Request, res: Response) {
   const authHeader = req.headers.authorization;
   if (!authHeader) {
     res.status(401).json({ error: "Unauthorized" });

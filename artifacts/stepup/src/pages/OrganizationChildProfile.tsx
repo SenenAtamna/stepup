@@ -36,6 +36,8 @@ import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 import { GoalSessionProgress } from "@/components/GoalSessionProgress";
 import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from "@/lib/session-loop";
+import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
+import AdaptiveSessionLogWorkspace from "@/components/AdaptiveSessionLogWorkspace";
 
 type Assignment = {
   id: string;
@@ -397,6 +399,13 @@ function OrganizationChildRecord() {
     { idPrefix: `legacy-iep-${id}`, defaultProfession: currentProfession },
   );
   const agreedGoals = savedAgreedGoals.length ? savedAgreedGoals : legacyActiveGoals;
+  const adaptiveClinicalProfile = clinicalProfiles.find((profile) =>
+    profile.therapistId === workspace?.currentUserId
+    && resolveWorksheetProfession(profile.profession) === resolveWorksheetProfession(currentProfession),
+  );
+  const adaptiveApprovedGoals = agreedGoals
+    .filter((goal) => !goal.profession || resolveWorksheetProfession(goal.profession) === resolveWorksheetProfession(currentProfession))
+    .map((goal) => ({ id: goal.id, description: goal.description, category: goal.category }));
   const agreedGoalStatuses = latestGoalStatuses(agreedGoals, sessions, "organization");
   const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "organization");
   const currentProfessionLabel = currentProfession ? getProfessionLabel(currentProfession) : "";
@@ -682,6 +691,18 @@ function OrganizationChildRecord() {
         </TabsList>
 
         <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount>
+          {canRecordSession && organizationId && id && child && (
+            <AdaptiveSessionLogWorkspace
+              scope="organization"
+              organizationId={organizationId}
+              childId={id}
+              childName={child.name}
+              profession={currentProfession || ""}
+              approvedGoals={adaptiveApprovedGoals}
+              worksheetAge={typeof child.age === "number" ? child.age : undefined}
+              worksheetProfileComplete={adaptiveClinicalProfile?.isComplete === true}
+            />
+          )}
           <div className="grid gap-6">
             <Card className="border-none bg-white shadow-sm">
               <CardHeader>

@@ -33,6 +33,7 @@ import privateSharedPlansRouter from "./private-shared-plans";
 import visualWorksheetDocxRouter from "./visual-worksheet-docx";
 import sessionPreparationDocxRouter from "./session-preparation-docx";
 import annualWorkPlansRouter from "./annual-work-plans";
+import adaptiveSessionCyclesRouter from "./adaptive-session-cycles";
 
 const router: IRouter = Router();
 
@@ -68,6 +69,7 @@ router.use(publicDocumentExamplesRouter);
 router.use(visualWorksheetDocxRouter);
 router.use(sessionPreparationDocxRouter);
 router.use(annualWorkPlansRouter);
+router.use(adaptiveSessionCyclesRouter);
 router.use(dailyBriefingRouter);
 router.use(privateSharedPlansRouter);
 export default router;

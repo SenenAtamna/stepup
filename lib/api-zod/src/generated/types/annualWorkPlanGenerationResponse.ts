@@ -10,4 +10,6 @@ import type { AnnualWorkPlan } from './annualWorkPlan';
 export interface AnnualWorkPlanGenerationResponse {
   annualPlan: AnnualWorkPlan;
   docxBase64: string;
+  /** @nullable */
+  storedPlanId?: string | null;
 }

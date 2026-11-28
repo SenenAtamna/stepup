@@ -138,7 +138,286 @@ export interface AnnualWorkPlan {
 export interface AnnualWorkPlanGenerationResponse {
   annualPlan: AnnualWorkPlan;
   docxBase64: string;
+  /** @nullable */
+  storedPlanId?: string | null;
 }
+
+export type StoredAnnualWorkPlanInputPlanJson = { [key: string]: unknown };
+
+export interface StoredAnnualWorkPlanInput {
+  planJson: StoredAnnualWorkPlanInputPlanJson;
+}
+
+export type StoredAnnualWorkPlanScope = typeof StoredAnnualWorkPlanScope[keyof typeof StoredAnnualWorkPlanScope];
+
+
+export const StoredAnnualWorkPlanScope = {
+  private: 'private',
+  organization: 'organization',
+} as const;
+
+export type StoredAnnualWorkPlanPlanJson = { [key: string]: unknown };
+
+export interface StoredAnnualWorkPlan {
+  id: string;
+  scope: StoredAnnualWorkPlanScope;
+  /** @nullable */
+  organizationId: string | null;
+  childId: string;
+  therapistId: string;
+  planJson: StoredAnnualWorkPlanPlanJson;
+  updatedAt: string;
+}
+
+export interface StoredAnnualWorkPlanResponse {
+  plan: StoredAnnualWorkPlan | null;
+}
+
+export interface AdaptiveSessionCycleInput {
+  /** @nullable */
+  annualWorkPlanId?: string | null;
+}
+
+export type AdaptiveSessionStepTargetSupportLevel = typeof AdaptiveSessionStepTargetSupportLevel[keyof typeof AdaptiveSessionStepTargetSupportLevel];
+
+
+export const AdaptiveSessionStepTargetSupportLevel = {
+  full: 'full',
+  partial: 'partial',
+  independent: 'independent',
+} as const;
+
+export type AdaptiveSessionStepDifficultyLevel = typeof AdaptiveSessionStepDifficultyLevel[keyof typeof AdaptiveSessionStepDifficultyLevel];
+
+
+export const AdaptiveSessionStepDifficultyLevel = {
+  foundation: 'foundation',
+  standard: 'standard',
+  challenge: 'challenge',
+} as const;
+
+export type AdaptiveSessionStepStatus = typeof AdaptiveSessionStepStatus[keyof typeof AdaptiveSessionStepStatus];
+
+
+export const AdaptiveSessionStepStatus = {
+  planned: 'planned',
+  prepared: 'prepared',
+  completed: 'completed',
+  postponed: 'postponed',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdaptiveSessionStepOutcome = typeof AdaptiveSessionStepOutcome[keyof typeof AdaptiveSessionStepOutcome] | null;
+
+
+export const AdaptiveSessionStepOutcome = {
+  achieved: 'achieved',
+  in_progress: 'in_progress',
+  needs_more_practice: 'needs_more_practice',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdaptiveSessionStepActualSupportLevel = typeof AdaptiveSessionStepActualSupportLevel[keyof typeof AdaptiveSessionStepActualSupportLevel] | null;
+
+
+export const AdaptiveSessionStepActualSupportLevel = {
+  full: 'full',
+  partial: 'partial',
+  independent: 'independent',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdaptiveSessionStepSuggestedSupportLevel = typeof AdaptiveSessionStepSuggestedSupportLevel[keyof typeof AdaptiveSessionStepSuggestedSupportLevel] | null;
+
+
+export const AdaptiveSessionStepSuggestedSupportLevel = {
+  full: 'full',
+  partial: 'partial',
+  independent: 'independent',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdaptiveSessionStepSuggestedDifficultyLevel = typeof AdaptiveSessionStepSuggestedDifficultyLevel[keyof typeof AdaptiveSessionStepSuggestedDifficultyLevel] | null;
+
+
+export const AdaptiveSessionStepSuggestedDifficultyLevel = {
+  foundation: 'foundation',
+  standard: 'standard',
+  challenge: 'challenge',
+} as const;
+
+export type AdaptiveSessionStepPreparationContent = { [key: string]: unknown };
+
+export interface AdaptiveSessionStep {
+  id: string;
+  /**
+     * @minimum 1
+     * @maximum 4
+     */
+  stepNumber: number;
+  /** @nullable */
+  goalId: string | null;
+  goalTitle: string;
+  goalArea: string;
+  plannedActivity: string;
+  targetSupportLevel: AdaptiveSessionStepTargetSupportLevel;
+  difficultyLevel: AdaptiveSessionStepDifficultyLevel;
+  worksheetRecommended: boolean;
+  status: AdaptiveSessionStepStatus;
+  /** @nullable */
+  linkedPreparationId: string | null;
+  /** @nullable */
+  linkedPrivateSessionId: string | null;
+  /** @nullable */
+  linkedOrganizationSessionId: string | null;
+  /** @nullable */
+  outcome: AdaptiveSessionStepOutcome;
+  /** @nullable */
+  actualSupportLevel: AdaptiveSessionStepActualSupportLevel;
+  /** @nullable */
+  suggestedSupportLevel: AdaptiveSessionStepSuggestedSupportLevel;
+  /** @nullable */
+  suggestedDifficultyLevel: AdaptiveSessionStepSuggestedDifficultyLevel;
+  adaptationSuggestion: string;
+  therapistNote: string;
+  preparationContent: AdaptiveSessionStepPreparationContent;
+}
+
+export type AdaptiveSessionCycleScope = typeof AdaptiveSessionCycleScope[keyof typeof AdaptiveSessionCycleScope];
+
+
+export const AdaptiveSessionCycleScope = {
+  private: 'private',
+  organization: 'organization',
+} as const;
+
+export type AdaptiveSessionCycleStatus = typeof AdaptiveSessionCycleStatus[keyof typeof AdaptiveSessionCycleStatus];
+
+
+export const AdaptiveSessionCycleStatus = {
+  active: 'active',
+  completed: 'completed',
+  archived: 'archived',
+} as const;
+
+export interface AdaptiveSessionCycle {
+  id: string;
+  scope: AdaptiveSessionCycleScope;
+  /** @nullable */
+  organizationId: string | null;
+  childId: string;
+  therapistId: string;
+  profession: string;
+  /** @nullable */
+  annualWorkPlanId: string | null;
+  /** @minimum 1 */
+  cycleNumber: number;
+  /**
+     * @minimum 1
+     * @maximum 4
+     */
+  currentStep: number;
+  status: AdaptiveSessionCycleStatus;
+  /**
+     * @minItems 4
+     * @maxItems 4
+     */
+  steps: AdaptiveSessionStep[];
+}
+
+export interface AdaptiveSessionCycleResponse {
+  cycle: AdaptiveSessionCycle | null;
+  annualPlan?: StoredAnnualWorkPlan | null;
+}
+
+export interface AdaptiveSessionPreparationInput {
+  stepId: string;
+  sessionDate: string;
+}
+
+export interface AdaptiveSessionPreparationEditInput {
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  opening: string;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  core: string;
+  /**
+     * @minLength 1
+     * @maxLength 500
+     */
+  closing: string;
+  /**
+     * @maxItems 10
+     * @items.maxLength 120
+     */
+  materials: string[];
+}
+
+export type AdaptiveSessionPreparationResponsePreparationContent = { [key: string]: unknown };
+
+export interface AdaptiveSessionPreparationResponse {
+  step: AdaptiveSessionStep;
+  preparationContent: AdaptiveSessionPreparationResponsePreparationContent;
+}
+
+export type AdaptiveSessionRecordInputOutcome = typeof AdaptiveSessionRecordInputOutcome[keyof typeof AdaptiveSessionRecordInputOutcome];
+
+
+export const AdaptiveSessionRecordInputOutcome = {
+  achieved: 'achieved',
+  in_progress: 'in_progress',
+  needs_more_practice: 'needs_more_practice',
+} as const;
+
+export type AdaptiveSessionRecordInputActualSupportLevel = typeof AdaptiveSessionRecordInputActualSupportLevel[keyof typeof AdaptiveSessionRecordInputActualSupportLevel];
+
+
+export const AdaptiveSessionRecordInputActualSupportLevel = {
+  full: 'full',
+  partial: 'partial',
+  independent: 'independent',
+} as const;
+
+export interface AdaptiveSessionRecordInput {
+  outcome: AdaptiveSessionRecordInputOutcome;
+  actualSupportLevel: AdaptiveSessionRecordInputActualSupportLevel;
+  sessionDate: string;
+  /** @maxLength 2000 */
+  therapistNote?: string;
+  calendarEventId?: string;
+}
+
+export interface AdaptiveSessionAdaptationInput {
+  accept: boolean;
+}
+
+export interface AdaptiveSessionRecordResponse {
+  cycle: AdaptiveSessionCycle;
+  recordedStep: AdaptiveSessionStep;
+  nextStep: AdaptiveSessionStep | null;
+  adaptationSuggestion: string;
+}
+
+export type StandaloneVisualWorksheetDocxInputScope = typeof StandaloneVisualWorksheetDocxInputScope[keyof typeof StandaloneVisualWorksheetDocxInputScope];
+
+
+export const StandaloneVisualWorksheetDocxInputScope = {
+  private: 'private',
+  organization: 'organization',
+} as const;
 
 export type StandaloneVisualWorksheetDocxInputTemplateId = typeof StandaloneVisualWorksheetDocxInputTemplateId[keyof typeof StandaloneVisualWorksheetDocxInputTemplateId];
 
@@ -189,6 +468,7 @@ export const StandaloneVisualWorksheetDocxInputThemeInterest = {
 
 export interface StandaloneVisualWorksheetDocxInput {
   childId: string;
+  scope?: StandaloneVisualWorksheetDocxInputScope;
   templateId: StandaloneVisualWorksheetDocxInputTemplateId;
   difficulty: StandaloneVisualWorksheetDocxInputDifficulty;
   /**

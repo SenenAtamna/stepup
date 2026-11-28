@@ -1,0 +1,1300 @@
+import { randomUUID } from "node:crypto";
+import { Router, type IRouter, type Request, type Response } from "express";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
+import {
+  CreateAdaptiveSessionCycleBody,
+  CreateAdaptiveSessionCycleParams,
+  CreateAdaptiveSessionCycleResponse,
+  DownloadAdaptiveSessionPreparationDocxParams,
+  GetAdaptiveSessionCycleParams,
+  GetAdaptiveSessionCycleResponse,
+  GetStoredAnnualWorkPlanParams,
+  GetStoredAnnualWorkPlanResponse,
+  PrepareNextAdaptiveSessionStepBody,
+  PrepareNextAdaptiveSessionStepParams,
+  PrepareNextAdaptiveSessionStepResponse,
+  RecordAdaptiveSessionStepBody,
+  RecordAdaptiveSessionStepParams,
+  RecordAdaptiveSessionStepResponse,
+  ResolveAdaptiveSessionStepAdaptationBody,
+  ResolveAdaptiveSessionStepAdaptationParams,
+  ResolveAdaptiveSessionStepAdaptationResponse,
+  UpdateAdaptiveSessionPreparationBody,
+  UpdateAdaptiveSessionPreparationParams,
+  UpdateAdaptiveSessionPreparationResponse,
+  SaveStoredAnnualWorkPlanBody,
+  SaveStoredAnnualWorkPlanParams,
+  SaveStoredAnnualWorkPlanResponse,
+} from "@workspace/api-zod";
+import { getWorksheetProfessionModule, resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
+import { authenticate, ensureCanDocumentChild } from "./school-clinic";
+import { callOpenAIWithRetry } from "./smart-content/engine";
+import { collectKnownIdentifiers } from "./smart-content/redaction";
+import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
+import { checkSubscriptionAccess } from "../lib/subscription";
+import { sanitizeAnnualPlanText } from "./annual-work-plans";
+import { createSessionPreparationDocx } from "../lib/visual-worksheet-docx";
+import { canUseOrganizationGoalForProfession, deriveAdaptiveAdjustment } from "../lib/adaptive-session-rules";
+
+const router: IRouter = Router();
+
+type AdaptiveScope = "private" | "organization";
+type ScopeContext = {
+  scope: AdaptiveScope;
+  childId: string;
+  organizationId: string | null;
+  userId: string;
+  profession: string;
+  professionKey: string;
+  child: Record<string, any>;
+  db: SupabaseClient;
+};
+
+function callerClient(authHeader: string): SupabaseClient {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  return createClient(url, anonKey, {
+    global: { headers: { Authorization: authHeader } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+function errorCode(error: any): string {
+  return String(error?.code || "").toUpperCase();
+}
+
+function isNewSchemaUnavailable(error: any): boolean {
+  return new Set(["42P01", "42703", "PGRST204", "PGRST205"]).has(errorCode(error));
+}
+
+function failSchema(req: Request, res: Response): void {
+  req.log?.warn({ code: "adaptive_session_schema_unavailable" }, "Adaptive session schema is unavailable");
+  res.status(503).json({
+    error: "נדרשת הפעלת סכמת היומן האדפטיבי לפני שניתן לשמור או לטעון את הנתונים.",
+    code: "adaptive_session_schema_unavailable",
+  });
+}
+
+function isRecord(value: unknown): value is Record<string, any> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function mapPlan(row: any) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    scope: row.scope,
+    organizationId: row.organization_id ?? null,
+    childId: row.child_id,
+    therapistId: row.therapist_id,
+    planJson: isRecord(row.plan_json) ? row.plan_json : {},
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapStep(row: any) {
+  return {
+    id: row.id,
+    stepNumber: Number(row.step_number),
+    goalId: row.goal_id ?? null,
+    goalTitle: row.goal_title || "",
+    goalArea: row.goal_area || "",
+    plannedActivity: row.planned_activity || "",
+    targetSupportLevel: row.target_support_level,
+    difficultyLevel: row.difficulty_level,
+    worksheetRecommended: Boolean(row.worksheet_recommended),
+    status: row.status,
+    linkedPreparationId: row.linked_preparation_id ?? null,
+    linkedPrivateSessionId: row.linked_private_session_id ?? null,
+    linkedOrganizationSessionId: row.linked_organization_session_id ?? null,
+    outcome: row.outcome ?? null,
+    actualSupportLevel: row.actual_support_level ?? null,
+    suggestedSupportLevel: row.suggested_support_level ?? null,
+    suggestedDifficultyLevel: row.suggested_difficulty_level ?? null,
+    adaptationSuggestion: row.adaptation_suggestion || "",
+    therapistNote: row.therapist_note || "",
+    preparationContent: isRecord(row.preparation_content) ? row.preparation_content : {},
+  };
+}
+
+function mapCycle(row: any, steps: any[]) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    scope: row.scope,
+    organizationId: row.organization_id ?? null,
+    childId: row.child_id,
+    therapistId: row.therapist_id,
+    profession: row.profession,
+    annualWorkPlanId: row.annual_work_plan_id ?? null,
+    cycleNumber: Number(row.cycle_number),
+    currentStep: Number(row.current_step),
+    status: row.status,
+    steps: [...steps].sort((a, b) => a.stepNumber - b.stepNumber),
+  };
+}
+
+async function authorizeScope(
+  req: Request,
+  res: Response,
+  scope: AdaptiveScope,
+  childId: string,
+): Promise<ScopeContext | null> {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    res.status(401).json({ error: "יש להתחבר כדי לפתוח את יומן המפגשים." });
+    return null;
+  }
+
+  if (scope === "organization") {
+    const organizationAuth = await authenticate(req, res);
+    if (!organizationAuth) return null;
+    if (req.get("x-organization-id") !== organizationAuth.organizationId) {
+      res.status(403).json({ error: "יש לבחור את הארגון המתאים לפני פתיחת התיק." });
+      return null;
+    }
+    const subscription = await checkSubscriptionAccess(organizationAuth.caller, organizationAuth.user.id);
+    if (!subscription.allowed) {
+      res.status(subscription.status).json(subscription.payload);
+      return null;
+    }
+    if (!organizationAuth.organizationId || !(await ensureCanDocumentChild(organizationAuth, childId))) {
+      res.status(403).json({ error: "אין הרשאה לתעד מפגשים בתיק הארגוני הזה." });
+      return null;
+    }
+    const { data: child, error } = await organizationAuth.admin
+      .from("school_clinic_children")
+      .select("id, organization_id, name, age, active_track")
+      .eq("id", childId)
+      .eq("organization_id", organizationAuth.organizationId)
+      .maybeSingle();
+    if (error) {
+      if (isNewSchemaUnavailable(error)) failSchema(req, res);
+      else res.status(503).json({ error: "לא ניתן לטעון כרגע את תיק הארגון." });
+      return null;
+    }
+    if (!child) {
+      res.status(404).json({ error: "התיק הארגוני אינו זמין." });
+      return null;
+    }
+    const profession = String(organizationAuth.profile.profession || "");
+    const professionKey = resolveWorksheetProfession(profession);
+    if (!professionKey || !getWorksheetProfessionModule(profession)) {
+      res.status(422).json({ error: "יש להגדיר מקצוע נתמך בפרופיל לפני יצירת סבב." });
+      return null;
+    }
+    return {
+      scope,
+      childId,
+      organizationId: organizationAuth.organizationId,
+      userId: organizationAuth.user.id,
+      profession,
+      professionKey,
+      child,
+      db: organizationAuth.admin,
+    };
+  }
+
+  const db = callerClient(authHeader);
+  const { data: { user }, error: authError } = await db.auth.getUser();
+  if (authError || !user) {
+    res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
+    return null;
+  }
+  const subscription = await checkSubscriptionAccess(db, user.id);
+  if (!subscription.allowed) {
+    res.status(subscription.status).json(subscription.payload);
+    return null;
+  }
+  const [{ data: child, error: childError }, { data: profile, error: profileError }] = await Promise.all([
+    db.from("children")
+      .select("id, therapist_id, name, age, yearly_goals, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
+      .eq("id", childId)
+      .eq("therapist_id", user.id)
+      .maybeSingle(),
+    db.from("profiles").select("profession").eq("id", user.id).maybeSingle(),
+  ]);
+  if (childError || profileError) {
+    res.status(503).json({ error: "לא ניתן לטעון כרגע את התיק." });
+    return null;
+  }
+  if (!child) {
+    res.status(404).json({ error: "התיק הפרטי אינו זמין." });
+    return null;
+  }
+  const profession = String(profile?.profession || "");
+  const professionKey = resolveWorksheetProfession(profession);
+  if (!professionKey || !getWorksheetProfessionModule(profession)) {
+    res.status(422).json({ error: "יש להגדיר מקצוע נתמך בפרופיל לפני יצירת סבב." });
+    return null;
+  }
+  return {
+    scope,
+    childId,
+    organizationId: null,
+    userId: user.id,
+    profession,
+    professionKey,
+    child,
+    db,
+  };
+}
+
+async function loadGoals(context: ScopeContext): Promise<Array<Record<string, any>>> {
+  if (context.scope === "private") {
+    const goals = await loadSessionPreparationGoals(
+      context.db,
+      context.childId,
+      context.child,
+      context.profession,
+    );
+    return goals.map((goal: any) => ({
+      id: String(goal.id),
+      title: String(goal.description || ""),
+      category: String(goal.category || ""),
+      status: goal.status,
+      progress: goal.progress,
+    })).filter((goal) => goal.title);
+  }
+
+  const { data, error } = await context.db
+    .from("school_clinic_goals")
+    .select("id, title, category, progress, source_metadata, is_active, owner_therapist_id, created_by")
+    .eq("organization_id", context.organizationId)
+    .eq("child_id", context.childId)
+    .eq("is_active", true);
+  if (error) throw error;
+  return (data || [])
+    .filter((goal: any) => {
+      const metadata = isRecord(goal.source_metadata) ? goal.source_metadata : {};
+      const declaredProfession = String(metadata.profession || metadata.ownerProfession || "");
+      const declaredKey = declaredProfession ? resolveWorksheetProfession(declaredProfession) : null;
+      return canUseOrganizationGoalForProfession({
+        declaredProfessionKey: declaredKey,
+        currentProfessionKey: context.professionKey,
+        ownerTherapistId: goal.owner_therapist_id,
+        createdBy: goal.created_by,
+        currentTherapistId: context.userId,
+      });
+    })
+    .map((goal: any) => ({
+      id: String(goal.id),
+      title: String(goal.title || ""),
+      category: String(goal.category || ""),
+      progress: Number(goal.progress || 0),
+    }))
+    .filter((goal: any) => goal.title);
+}
+
+async function loadActivePlan(context: ScopeContext, planId?: string | null) {
+  let query = context.db
+    .from("annual_work_plans")
+    .select("*")
+    .eq("scope", context.scope)
+    .eq("child_id", context.childId)
+    .eq("profession", context.professionKey)
+    .eq("is_active", true);
+  query = context.organizationId
+    ? query.eq("organization_id", context.organizationId)
+    : query.is("organization_id", null);
+  if (planId) query = query.eq("id", planId);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function loadCycle(context: ScopeContext) {
+  let query = context.db
+    .from("adaptive_session_cycles")
+    .select("*")
+    .eq("scope", context.scope)
+    .eq("child_id", context.childId)
+    .eq("profession", context.professionKey)
+    .eq("status", "active");
+  query = context.organizationId
+    ? query.eq("organization_id", context.organizationId)
+    : query.is("organization_id", null);
+  const { data: cycle, error } = await query.maybeSingle();
+  if (error) throw error;
+  if (!cycle) return null;
+  const { data: steps, error: stepsError } = await context.db
+    .from("adaptive_session_steps")
+    .select("*")
+    .eq("cycle_id", cycle.id)
+    .order("step_number", { ascending: true });
+  if (stepsError) throw stepsError;
+  return mapCycle(cycle, (steps || []).map(mapStep));
+}
+
+function stepActivityFromPlan(plan: any, stepNumber: number, goal: Record<string, any>): string {
+  const activities = Array.isArray(plan?.sessionActivities) ? plan.sessionActivities : [];
+  const matching = activities.find((item: any) =>
+    Number(item?.sessionNumber) === stepNumber
+    && (!item?.goalDescription || String(item.goalDescription).trim() === goal.title),
+  ) || activities.find((item: any) => Number(item?.sessionNumber) === stepNumber);
+  return typeof matching?.activity === "string" ? matching.activity.trim().slice(0, 300) : "";
+}
+
+function supportAndDifficulty(goal: Record<string, any>) {
+  const progress = Number(goal.progress ?? 0);
+  const status = String(goal.status || "");
+  if (status === "achieved" || progress >= 80) {
+    return { support: "independent", difficulty: "challenge" };
+  }
+  if (status === "in_progress" || progress >= 35) {
+    return { support: "partial", difficulty: "standard" };
+  }
+  return { support: "full", difficulty: "foundation" };
+}
+
+async function getPlanResponse(context: ScopeContext, plan?: any) {
+  const cycle = await loadCycle(context);
+  return { cycle, annualPlan: mapPlan(plan ?? await loadActivePlan(context)) };
+}
+
+async function loadRecentSessionContext(context: ScopeContext): Promise<Record<string, unknown> | null> {
+  const query = context.scope === "private"
+    ? context.db.from("sessions")
+      .select("observations, goal_areas")
+      .eq("child_id", context.childId)
+      .eq("therapist_id", context.userId)
+      .order("date", { ascending: false })
+      .limit(1)
+    : context.db.from("school_clinic_sessions")
+      .select("note, form_data")
+      .eq("organization_id", context.organizationId)
+      .eq("child_id", context.childId)
+      .eq("therapist_id", context.userId)
+      .order("session_date", { ascending: false })
+      .limit(1);
+  const { data, error } = await query;
+  if (error) throw error;
+  const latest: any = data?.[0];
+  if (!latest) return null;
+  const sessionText = context.scope === "private" ? String(latest.observations || "") : "";
+  const formData = isRecord(latest.form_data) ? latest.form_data : {};
+  const facts: Record<string, unknown> = {};
+  const outcome = context.scope === "private"
+    ? /נדרש(?:ת)?\s+תרגול\s+נוסף/u.test(sessionText) ? "needs_more_practice"
+      : /המטרה\s+הושגה|תוצאה:\s*הושג/u.test(sessionText) ? "achieved"
+        : /נראתה\s+התקדמות|תוצאה:\s*בתהליך/u.test(sessionText) ? "in_progress"
+          : null
+    : ["achieved", "in_progress", "needs_more_practice"].includes(String(formData.outcome))
+      ? String(formData.outcome)
+      : null;
+  const support = context.scope === "private"
+    ? /תיווך\s+מלא/u.test(sessionText) ? "full"
+      : /תיווך\s+חלקי/u.test(sessionText) ? "partial"
+        : /עבודה\s+עצמאית/u.test(sessionText) ? "independent"
+          : null
+    : ["full", "partial", "independent"].includes(String(formData.actual_support_level))
+      ? String(formData.actual_support_level)
+      : null;
+  if (outcome) facts.outcome = outcome;
+  if (support) {
+    facts.actualSupportLevel = support;
+  }
+  return Object.keys(facts).length ? facts : null;
+}
+
+function dateOnly(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return "";
+  if (Number.isNaN(Date.parse(`${value}T00:00:00.000Z`))) return "";
+  return new Date(`${value}T00:00:00.000Z`).toISOString().slice(0, 10) === value ? value : "";
+}
+
+function safeText(value: unknown, maxLength = 700): string {
+  return typeof value === "string"
+    ? value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, maxLength)
+    : "";
+}
+
+async function saveAnnualPlanRow(context: ScopeContext, planJson: Record<string, any>, existingId?: string) {
+  const updatedAt = new Date().toISOString();
+  const base = context.db
+    .from("annual_work_plans")
+    .update({
+      plan_json: planJson,
+      therapist_id: context.userId,
+      profession: context.professionKey,
+      updated_at: updatedAt,
+      is_active: true,
+    })
+    .eq("scope", context.scope)
+    .eq("child_id", context.childId)
+    .eq("profession", context.professionKey)
+    .eq("is_active", true);
+  const updateQuery = context.organizationId
+    ? base.eq("organization_id", context.organizationId)
+    : base.is("organization_id", null);
+  const { data: updated, error: updateError } = existingId
+    ? await updateQuery.eq("id", existingId).select("*").maybeSingle()
+    : await updateQuery.select("*").maybeSingle();
+  if (updateError) throw updateError;
+  if (updated) return updated;
+  const { data: inserted, error: insertError } = await context.db
+    .from("annual_work_plans")
+    .insert({
+      scope: context.scope,
+      organization_id: context.organizationId,
+      child_id: context.childId,
+      therapist_id: context.userId,
+      profession: context.professionKey,
+      plan_json: planJson,
+      is_active: true,
+      updated_at: updatedAt,
+    })
+    .select("*")
+    .single();
+  if (insertError) throw insertError;
+  return inserted;
+}
+
+router.get("/annual-work-plans/:scope/:childId", async (req, res): Promise<void> => {
+  const parsed = GetStoredAnnualWorkPlanParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "פרטי התיק אינם תקינים." });
+    return;
+  }
+  try {
+    const context = await authorizeScope(req, res, parsed.data.scope, parsed.data.childId);
+    if (!context) return;
+    const plan = await loadActivePlan(context);
+    const response = GetStoredAnnualWorkPlanResponse.parse({ plan: mapPlan(plan) });
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_annual_plan_load_failed" }, "Stored annual plan could not be loaded");
+    res.status(503).json({ error: "לא ניתן לטעון כרגע את התוכנית השנתית." });
+  }
+});
+
+router.put("/annual-work-plans/:scope/:childId", async (req, res): Promise<void> => {
+  const params = SaveStoredAnnualWorkPlanParams.safeParse(req.params);
+  const body = SaveStoredAnnualWorkPlanBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "פרטי התוכנית אינם תקינים." });
+    return;
+  }
+  const jsonSize = JSON.stringify(body.data.planJson).length;
+  if (jsonSize > 500_000) {
+    res.status(413).json({ error: "התוכנית גדולה מדי לשמירה." });
+    return;
+  }
+  try {
+    const context = await authorizeScope(req, res, params.data.scope, params.data.childId);
+    if (!context) return;
+    const existing = await loadActivePlan(context);
+    const saved = await saveAnnualPlanRow(context, body.data.planJson, existing?.id);
+    const response = SaveStoredAnnualWorkPlanResponse.parse({ plan: mapPlan(saved) });
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_annual_plan_save_failed" }, "Stored annual plan could not be saved");
+    res.status(503).json({ error: "לא ניתן לשמור כרגע את התוכנית השנתית." });
+  }
+});
+
+router.get("/adaptive-session-cycles/:scope/:childId", async (req, res): Promise<void> => {
+  const parsed = GetAdaptiveSessionCycleParams.safeParse(req.params);
+  if (!parsed.success) {
+    res.status(400).json({ error: "פרטי התיק אינם תקינים." });
+    return;
+  }
+  try {
+    const context = await authorizeScope(req, res, parsed.data.scope, parsed.data.childId);
+    if (!context) return;
+    const response = GetAdaptiveSessionCycleResponse.parse(await getPlanResponse(context));
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_cycle_load_failed" }, "Adaptive cycle could not be loaded");
+    res.status(503).json({ error: "לא ניתן לטעון כרגע את סבב המפגשים." });
+  }
+});
+
+router.post("/adaptive-session-cycles/:scope/:childId", async (req, res): Promise<void> => {
+  const params = CreateAdaptiveSessionCycleParams.safeParse(req.params);
+  const body = CreateAdaptiveSessionCycleBody.safeParse(req.body ?? {});
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "פרטי הסבב אינם תקינים." });
+    return;
+  }
+  try {
+    const context = await authorizeScope(req, res, params.data.scope, params.data.childId);
+    if (!context) return;
+    const existing = await loadCycle(context);
+    if (existing) {
+      res.status(200).json(CreateAdaptiveSessionCycleResponse.parse({
+        cycle: existing,
+        annualPlan: mapPlan(await loadActivePlan(context)),
+      }));
+      return;
+    }
+    const plan = await loadActivePlan(context, body.data.annualWorkPlanId);
+    if (body.data.annualWorkPlanId && !plan) {
+      res.status(404).json({ error: "התוכנית השנתית אינה זמינה בתיק הזה." });
+      return;
+    }
+    const goals = await loadGoals(context);
+    const planGoals = Array.isArray(plan?.plan_json?.goals) ? plan.plan_json.goals : [];
+    const sourceGoals = goals.length
+      ? goals
+      : planGoals.map((goal: any, index: number) => ({
+          id: typeof goal.id === "string" ? goal.id : `annual-goal-${index + 1}`,
+          title: safeText(goal.description, 500),
+          category: safeText(goal.category, 120),
+          progress: 0,
+        })).filter((goal: any) => goal.title);
+    if (!sourceGoals.length) {
+      res.status(404).json({ error: "לא נמצאו מטרות פעילות או תוכנית שממנה ניתן לבנות את הסבב." });
+      return;
+    }
+    const professionModule = getWorksheetProfessionModule(context.profession);
+    const cycleId = randomUUID();
+    let priorCyclesQuery = context.db
+      .from("adaptive_session_cycles")
+      .select("cycle_number")
+      .eq("scope", context.scope)
+      .eq("child_id", context.childId)
+      .eq("profession", context.professionKey);
+    priorCyclesQuery = context.organizationId
+      ? priorCyclesQuery.eq("organization_id", context.organizationId)
+      : priorCyclesQuery.is("organization_id", null);
+    const { data: priorCycles, error: priorError } = await priorCyclesQuery
+      .order("cycle_number", { ascending: false })
+      .limit(1);
+    if (priorError) throw priorError;
+    const nextCycleNumber = Number(priorCycles?.[0]?.cycle_number || 0) + 1;
+    const { data: cycle, error: cycleError } = await context.db
+      .from("adaptive_session_cycles")
+      .insert({
+        id: cycleId,
+        scope: context.scope,
+        organization_id: context.organizationId,
+        child_id: context.childId,
+        therapist_id: context.userId,
+        profession: context.professionKey,
+        annual_work_plan_id: plan?.id || null,
+        cycle_number: nextCycleNumber,
+        current_step: 1,
+        status: "active",
+      })
+      .select("*")
+      .single();
+    if (cycleError) {
+      if (errorCode(cycleError) === "23505") {
+        const current = await loadCycle(context);
+        if (current) {
+          res.status(200).json(CreateAdaptiveSessionCycleResponse.parse({
+            cycle: current,
+            annualPlan: mapPlan(plan),
+          }));
+          return;
+        }
+      }
+      throw cycleError;
+    }
+    const steps = Array.from({ length: 4 }, (_, index) => {
+      const stepNumber = index + 1;
+      const goal = sourceGoals[index % sourceGoals.length];
+      const levels = supportAndDifficulty(goal);
+      return {
+        id: randomUUID(),
+        cycle_id: cycle.id,
+        step_number: stepNumber,
+        goal_id: goal.id,
+        goal_title: safeText(goal.title, 500),
+        goal_area: safeText(goal.category, 120),
+        planned_activity: stepActivityFromPlan(plan?.plan_json, stepNumber, goal),
+        target_support_level: levels.support,
+        difficulty_level: levels.difficulty,
+        worksheet_recommended: Boolean(professionModule?.templateIds?.length),
+        status: "planned",
+      };
+    });
+    const { data: insertedSteps, error: stepsError } = await context.db
+      .from("adaptive_session_steps")
+      .insert(steps)
+      .select("*");
+    if (stepsError) {
+      await context.db.from("adaptive_session_cycles").update({
+        status: "archived",
+        updated_at: new Date().toISOString(),
+      }).eq("id", cycle.id);
+      throw stepsError;
+    }
+    const response = CreateAdaptiveSessionCycleResponse.parse({
+      cycle: mapCycle(cycle, (insertedSteps || []).map(mapStep)),
+      annualPlan: mapPlan(plan),
+    });
+    res.status(201).json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_cycle_create_failed" }, "Adaptive cycle could not be created");
+    res.status(503).json({ error: "לא ניתן ליצור כרגע את סבב המפגשים." });
+  }
+});
+
+router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): Promise<void> => {
+  const params = PrepareNextAdaptiveSessionStepParams.safeParse(req.params);
+  const body = PrepareNextAdaptiveSessionStepBody.safeParse(req.body);
+  if (!params.success || !body.success || !dateOnly(body.success ? body.data.sessionDate : "")) {
+    res.status(400).json({ error: "תאריך ההכנה או מזהי הסבב אינם תקינים." });
+    return;
+  }
+  try {
+    const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
+    if (!probe) return;
+    const { context, cycle } = probe;
+    const sessionDate = dateOnly(body.data.sessionDate);
+    const { data: step, error: stepError } = await context.db
+      .from("adaptive_session_steps")
+      .select("*")
+      .eq("cycle_id", cycle.id)
+      .eq("id", body.data.stepId)
+      .maybeSingle();
+    if (stepError) throw stepError;
+    if (!step || Number(step.step_number) !== Number(cycle.current_step)) {
+      res.status(404).json({ error: "השלב אינו השלב הבא בסבב." });
+      return;
+    }
+    if (step.status === "completed") {
+      res.status(409).json({ error: "השלב הזה כבר תועד כמפגש שהושלם." });
+      return;
+    }
+
+    const goalText = safeText(step.goal_title, 400);
+    const activity = safeText(step.planned_activity, 300);
+    const supportDescription = step.target_support_level === "full"
+      ? "תיווך מלא, מודלינג והנחיות קצרות"
+      : step.target_support_level === "independent"
+        ? "הזדמנות לעצמאות עם תמיכה רק לפי הצורך"
+        : "תיווך חלקי ורמזים מדורגים";
+    const childNameForRedaction = String(context.child.name || "");
+    const knownIdentifiers = collectKnownIdentifiers(context.child);
+    const cleanPromptValue = (value: unknown, limit = 250) =>
+      sanitizeAnnualPlanText(value, childNameForRedaction, knownIdentifiers, limit);
+    let annualPlanContext: Record<string, unknown> = {};
+    if (cycle.annual_work_plan_id) {
+      const { data: storedPlan, error: storedPlanError } = await context.db
+        .from("annual_work_plans")
+        .select("plan_json")
+        .eq("id", cycle.annual_work_plan_id)
+        .eq("scope", context.scope)
+        .eq("child_id", context.childId)
+        .eq("profession", context.professionKey)
+        .maybeSingle();
+      if (storedPlanError) throw storedPlanError;
+      const annualPlan = isRecord(storedPlan?.plan_json) ? storedPlan.plan_json : {};
+      const matchingGoal = (Array.isArray(annualPlan.goals) ? annualPlan.goals : [])
+        .find((goal: any) => safeText(goal?.description, 500) === safeText(step.goal_title, 500));
+      const matchingPeriod = Array.isArray(matchingGoal?.periods) ? matchingGoal.periods[0] : null;
+      annualPlanContext = {
+        overview: cleanPromptValue(annualPlan.overview, 350),
+        objective: cleanPromptValue(matchingPeriod?.objective, 250),
+        strategies: Array.isArray(matchingPeriod?.strategies)
+          ? matchingPeriod.strategies.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 160)).filter(Boolean)
+          : [],
+        plannedActivities: Array.isArray(matchingPeriod?.activities)
+          ? matchingPeriod.activities.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 160)).filter(Boolean)
+          : [],
+      };
+    }
+    const recentSessionContext = await loadRecentSessionContext(context);
+    const promptData = {
+      profession: safeText(context.profession, 120),
+      age: Number(context.child.age) || null,
+      goal: cleanPromptValue(goalText, 350),
+      area: cleanPromptValue(safeText(step.goal_area, 100), 100),
+      activity: cleanPromptValue(activity, 250),
+      annualPlanContext,
+      previousSessionContext: recentSessionContext,
+      difficulty: String(step.difficulty_level),
+      support: supportDescription,
+      previousOutcome: Number(step.step_number) > 1
+        ? (await context.db.from("adaptive_session_steps")
+            .select("outcome, actual_support_level")
+            .eq("cycle_id", cycle.id)
+            .lt("step_number", Number(step.step_number))
+            .order("step_number", { ascending: false })
+            .limit(1)).data?.[0] ?? null
+        : null,
+    };
+    const aiResult = await callOpenAIWithRetry(
+      "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד עם opening, core, closing, materials. כל חלק קצר ומעשי. השתמש/י רק בנתונים שניתנו; אל תמציא/י אבחנה, שם או פרט אישי. הפעילות חייבת להתאים למקצוע, למטרה, לרמת הקושי ולתיווך.",
+      `הכן/י שלושה שלבים למפגש על בסיס נתונים מקצועיים ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
+      {
+        model: getOpenAIFastModel(),
+        temperature: 0.2,
+        maxTokens: 1200,
+        responseFormat: { type: "json_object" },
+      },
+      "session_preparation",
+      { patientName: childNameForRedaction, extraValues: knownIdentifiers },
+      { maxAttempts: 1, suppressClinicalContentLogs: true },
+    );
+    const childName = String(context.child.name || "");
+    const identifiers = collectKnownIdentifiers(context.child);
+    const preparationContent = {
+      opening: sanitizeAnnualPlanText(aiResult?.opening, childName, identifiers, 500),
+      core: sanitizeAnnualPlanText(aiResult?.core, childName, identifiers, 1000),
+      closing: sanitizeAnnualPlanText(aiResult?.closing, childName, identifiers, 500),
+      materials: Array.isArray(aiResult?.materials)
+        ? aiResult.materials.slice(0, 10)
+          .map((item: unknown) => sanitizeAnnualPlanText(item, childName, identifiers, 120))
+          .filter(Boolean)
+        : [],
+      supportDescription,
+      worksheetRecommended: Boolean(step.worksheet_recommended),
+      sessionDate,
+    };
+    if (!preparationContent.opening || !preparationContent.core || !preparationContent.closing) {
+      req.log?.warn({ code: "adaptive_preparation_invalid_output" }, "Adaptive preparation output was rejected");
+      res.status(503).json({ error: "לא התקבלה הכנה מלאה ותקינה. לא נשמר שינוי; אפשר לנסות שוב." });
+      return;
+    }
+
+    let preparationId: string | null = null;
+    if (context.scope === "private") {
+      preparationId = randomUUID();
+      const { error: preparationError } = await context.db.from("session_preparations").insert({
+        id: preparationId,
+        therapist_id: context.userId,
+        child_id: context.childId,
+        session_id: null,
+        session_date: sessionDate,
+        status: "ready",
+        therapist_instruction: "",
+        therapist_plan: {
+          focus: goalText,
+          session_structure: [
+            preparationContent.opening,
+            preparationContent.core,
+            preparationContent.closing,
+          ],
+          therapist_notes: supportDescription,
+        },
+        activities: [{
+          name: activity || goalText,
+          rationale: "נבחרה מתוך השלב הפעיל בסבב האדפטיבי.",
+          steps: [preparationContent.opening, preparationContent.core, preparationContent.closing],
+          materials: preparationContent.materials,
+          scaffolding: { targetSupportLevel: step.target_support_level },
+          goal_links: step.goal_id ? [step.goal_id] : [],
+        }],
+        materials: preparationContent.materials,
+        goal_links: step.goal_id ? [{ id: step.goal_id, description: goalText }] : [],
+        worksheet: {
+          title: `הכנה למפגש ${step.step_number}`,
+          instructions: preparationContent.core,
+          prompts: [preparationContent.opening, preparationContent.closing],
+          visual: null,
+        },
+        generation_metadata: {
+          source: "adaptive_session_cycle",
+          cycle_id: cycle.id,
+          step_number: Number(step.step_number),
+          generated_at: new Date().toISOString(),
+        },
+      });
+      if (preparationError) throw preparationError;
+    }
+    const { data: updatedStep, error: updateError } = await context.db
+      .from("adaptive_session_steps")
+      .update({
+        status: "prepared",
+        linked_preparation_id: preparationId,
+        preparation_content: preparationContent,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", step.id)
+      .eq("cycle_id", cycle.id)
+      .select("*")
+      .single();
+    if (updateError) throw updateError;
+    const response = PrepareNextAdaptiveSessionStepResponse.parse({
+      step: mapStep(updatedStep),
+      preparationContent,
+    });
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_preparation_failed" }, "Adaptive session preparation failed");
+    res.status(503).json({ error: "לא ניתן להכין כרגע את המפגש. אפשר לנסות שוב." });
+  }
+});
+
+async function resolveCycleAuthorization(req: Request, res: Response, cycleId: string) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    res.status(401).json({ error: "יש להתחבר כדי לפתוח את יומן המפגשים." });
+    return null;
+  }
+  const caller = callerClient(authHeader);
+  const { data: { user }, error: authError } = await caller.auth.getUser();
+  if (authError || !user) {
+    res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
+    return null;
+  }
+  const { data: row, error } = await caller
+    .from("adaptive_session_cycles")
+    .select("id, scope, organization_id, child_id, current_step, profession, annual_work_plan_id")
+    .eq("id", cycleId)
+    .maybeSingle();
+  if (error) {
+    if (isNewSchemaUnavailable(error)) failSchema(req, res);
+    else res.status(503).json({ error: "לא ניתן לטעון את הסבב כרגע." });
+    return null;
+  }
+  if (!row) {
+    const orgAuth = await authenticate(req, res);
+    if (!orgAuth) return null;
+    if (req.get("x-organization-id") !== orgAuth.organizationId) {
+      res.status(403).json({ error: "יש לבחור את הארגון המתאים לפני פתיחת הסבב." });
+      return null;
+    }
+    const { data: orgCycle, error: orgError } = await orgAuth.admin
+      .from("adaptive_session_cycles")
+      .select("id, scope, organization_id, child_id, current_step, profession, annual_work_plan_id")
+      .eq("id", cycleId)
+      .eq("scope", "organization")
+      .eq("organization_id", orgAuth.organizationId)
+      .maybeSingle();
+    if (orgError) {
+      if (isNewSchemaUnavailable(orgError)) failSchema(req, res);
+      else res.status(503).json({ error: "לא ניתן לטעון את הסבב כרגע." });
+      return null;
+    }
+    if (!orgCycle || !(await ensureCanDocumentChild(orgAuth, orgCycle.child_id))) {
+      res.status(404).json({ error: "הסבב אינו זמין בהרשאות הנוכחיות." });
+      return null;
+    }
+    const context = await authorizeScope(req, res, "organization", orgCycle.child_id);
+    if (!context) return null;
+    if (orgCycle.profession !== context.professionKey) {
+      res.status(403).json({ error: "הסבב שייך למקצוע אחר ואינו זמין בפרופיל הזה." });
+      return null;
+    }
+    return { context, cycle: orgCycle };
+  }
+  if (row.scope !== "private" || row.organization_id) {
+    res.status(403).json({ error: "הסבב אינו נגיש בהקשר הפרטי." });
+    return null;
+  }
+  const context = await authorizeScope(req, res, "private", row.child_id);
+  if (!context) return null;
+  if (row.profession !== context.professionKey) {
+    res.status(403).json({ error: "הסבב שייך למקצוע אחר ואינו זמין בפרופיל הזה." });
+    return null;
+  }
+  return { context, cycle: row };
+}
+
+router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/record", async (req, res): Promise<void> => {
+  const params = RecordAdaptiveSessionStepParams.safeParse(req.params);
+  const body = RecordAdaptiveSessionStepBody.safeParse(req.body);
+  if (!params.success || !body.success || !dateOnly(body.success ? body.data.sessionDate : "")) {
+    res.status(400).json({ error: "פרטי התיעוד או התאריך אינם תקינים." });
+    return;
+  }
+  try {
+    const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
+    if (!probe) return;
+    const { context, cycle } = probe;
+    const sessionDate = dateOnly(body.data.sessionDate);
+    const { data: step, error: stepError } = await context.db.from("adaptive_session_steps")
+      .select("*")
+      .eq("id", params.data.stepId)
+      .eq("cycle_id", cycle.id)
+      .maybeSingle();
+    if (stepError) throw stepError;
+    if (!step) {
+      res.status(404).json({ error: "השלב אינו זמין בסבב הזה." });
+      return;
+    }
+    if (step.linked_private_session_id || step.linked_organization_session_id || step.status === "completed") {
+      res.status(409).json({ error: "כבר נשמר תיעוד עבור השלב הזה." });
+      return;
+    }
+    if (Number(step.step_number) !== Number(cycle.current_step)) {
+      res.status(409).json({ error: "אפשר לתעד רק את המפגש הפעיל בסבב." });
+      return;
+    }
+    const actualSupportLevel = body.data.actualSupportLevel;
+    const outcome = body.data.outcome;
+    const suggestion = deriveAdaptiveAdjustment(outcome, actualSupportLevel, step.difficulty_level);
+    const therapistNote = safeText(body.data.therapistNote, 2000);
+    const statusText = outcome === "achieved"
+      ? "המטרה הושגה"
+      : outcome === "needs_more_practice"
+        ? "נדרש תרגול נוסף"
+        : "נראתה התקדמות";
+    const supportText = actualSupportLevel === "full"
+      ? "תיווך מלא"
+      : actualSupportLevel === "independent"
+        ? "עבודה עצמאית"
+        : "תיווך חלקי";
+    const observations = [
+      `תיעוד סבב אדפטיבי: ${statusText}; ${supportText}.`,
+      therapistNote,
+    ].filter(Boolean).join("\n");
+    // A step has one deterministic session ID so retries update the same row
+    // instead of creating duplicate clinical records after a network timeout.
+    const sessionId = String(step.id);
+
+    if (context.scope === "private") {
+      const { error: sessionError } = await context.db.from("sessions").upsert({
+        id: sessionId,
+        child_id: context.childId,
+        therapist_id: context.userId,
+        date: `${sessionDate}T12:00:00.000Z`,
+        observations,
+        goal_areas: step.goal_area ? [step.goal_area] : [],
+        ...(body.data.calendarEventId ? { calendar_event_id: body.data.calendarEventId } : {}),
+      }, { onConflict: "id" });
+      if (sessionError) throw sessionError;
+    } else {
+      const { error: sessionError } = await context.db.from("school_clinic_sessions").upsert({
+        id: sessionId,
+        organization_id: context.organizationId,
+        child_id: context.childId,
+        therapist_id: context.userId,
+        session_date: sessionDate,
+        session_type: context.profession,
+        calendar_event_id: body.data.calendarEventId || null,
+        note: observations,
+        form_data: {
+          profession: context.profession,
+          adaptive_cycle_step_id: step.id,
+          outcome,
+          actual_support_level: actualSupportLevel,
+          worked_goals: step.goal_id ? [{
+            id: step.goal_id,
+            description: step.goal_title,
+            status: outcome === "achieved" ? "achieved" : outcome === "in_progress" ? "in_progress" : "not_started",
+          }] : [],
+        },
+      }, { onConflict: "id" });
+      if (sessionError) throw sessionError;
+      if (step.goal_id) {
+        const progress = outcome === "achieved" ? 100 : outcome === "in_progress" ? 50 : 0;
+        const { error: goalError } = await context.db.from("school_clinic_goals")
+          .update({ progress, updated_at: new Date().toISOString() })
+          .eq("organization_id", context.organizationId)
+          .eq("child_id", context.childId)
+          .eq("id", step.goal_id)
+          .eq("is_active", true);
+        if (goalError) throw goalError;
+      }
+    }
+
+    const linkColumn = context.scope === "private"
+      ? { linked_private_session_id: sessionId }
+      : { linked_organization_session_id: sessionId };
+    const { data: updatedRecordedStep, error: updateStepError } = await context.db
+      .from("adaptive_session_steps")
+      .update({
+        ...linkColumn,
+        status: "completed",
+        outcome,
+        actual_support_level: actualSupportLevel,
+        therapist_note: therapistNote,
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", step.id)
+      .eq("cycle_id", cycle.id)
+      .is(context.scope === "private" ? "linked_private_session_id" : "linked_organization_session_id", null)
+      .select("*")
+      .single();
+    if (updateStepError) throw updateStepError;
+
+    const { data: nextRow, error: nextError } = await context.db.from("adaptive_session_steps")
+      .select("*")
+      .eq("cycle_id", cycle.id)
+      .eq("step_number", Number(step.step_number) + 1)
+      .maybeSingle();
+    if (nextError) throw nextError;
+    let nextStep = null;
+    if (nextRow) {
+      const { error: suggestionError } = await context.db.from("adaptive_session_steps")
+        .update({
+          suggested_support_level: suggestion.support,
+          suggested_difficulty_level: suggestion.difficulty,
+          adaptation_suggestion: suggestion.message,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", nextRow.id);
+      if (suggestionError) throw suggestionError;
+      nextStep = mapStep({
+        ...nextRow,
+        suggested_support_level: suggestion.support,
+        suggested_difficulty_level: suggestion.difficulty,
+        adaptation_suggestion: suggestion.message,
+      });
+    }
+    const nextNumber = nextRow ? Number(step.step_number) + 1 : Number(step.step_number);
+    const { data: updatedCycle, error: cycleError } = await context.db.from("adaptive_session_cycles")
+      .update({
+        current_step: nextNumber,
+        status: nextRow ? "active" : "completed",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", cycle.id)
+      .select("*")
+      .single();
+    if (cycleError) throw cycleError;
+    const stepsResult = await context.db.from("adaptive_session_steps")
+      .select("*")
+      .eq("cycle_id", cycle.id)
+      .order("step_number", { ascending: true });
+    if (stepsResult.error) throw stepsResult.error;
+    const response = RecordAdaptiveSessionStepResponse.parse({
+      cycle: mapCycle(updatedCycle, (stepsResult.data || []).map(mapStep)),
+      recordedStep: mapStep(updatedRecordedStep),
+      nextStep,
+      adaptationSuggestion: nextRow ? suggestion.message : "הסבב הושלם. אפשר לפתוח סבב חדש לאחר בדיקת התקדמות.",
+    });
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_session_record_failed" }, "Adaptive session record could not be saved");
+    res.status(503).json({ error: "לא ניתן לשמור כרגע את תיעוד המפגש." });
+  }
+});
+
+router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/adaptation", async (req, res): Promise<void> => {
+  const params = ResolveAdaptiveSessionStepAdaptationParams.safeParse(req.params);
+  const body = ResolveAdaptiveSessionStepAdaptationBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "בחירת התאמת המפגש אינה תקינה." });
+    return;
+  }
+  try {
+    const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
+    if (!probe) return;
+    const { context, cycle } = probe;
+    const { data: step, error: stepError } = await context.db.from("adaptive_session_steps")
+      .select("*")
+      .eq("id", params.data.stepId)
+      .eq("cycle_id", cycle.id)
+      .eq("step_number", Number(cycle.current_step))
+      .maybeSingle();
+    if (stepError) throw stepError;
+    if (!step || !step.adaptation_suggestion || !step.suggested_support_level || !step.suggested_difficulty_level) {
+      res.status(404).json({ error: "לא נמצאה הצעת התאמה לשלב הזה." });
+      return;
+    }
+    const { data: updated, error: updateError } = await context.db.from("adaptive_session_steps")
+      .update({
+        ...(body.data.accept ? {
+          target_support_level: step.suggested_support_level,
+          difficulty_level: step.suggested_difficulty_level,
+        } : {}),
+        suggested_support_level: null,
+        suggested_difficulty_level: null,
+        adaptation_suggestion: "",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", step.id)
+      .select("*")
+      .single();
+    if (updateError) throw updateError;
+    const response = ResolveAdaptiveSessionStepAdaptationResponse.parse({
+      step: mapStep(updated),
+      preparationContent: isRecord(updated.preparation_content) ? updated.preparation_content : {},
+    });
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_adaptation_update_failed" }, "Adaptive suggestion could not be applied");
+    res.status(503).json({ error: "לא ניתן לעדכן כרגע את הצעת ההתאמה." });
+  }
+});
+
+router.put("/adaptive-session-cycles/:cycleId/steps/:stepId/preparation", async (req, res): Promise<void> => {
+  const params = UpdateAdaptiveSessionPreparationParams.safeParse(req.params);
+  const body = UpdateAdaptiveSessionPreparationBody.safeParse(req.body);
+  if (!params.success || !body.success) {
+    res.status(400).json({ error: "תוכן ההכנה אינו תקין." });
+    return;
+  }
+  try {
+    const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
+    if (!probe) return;
+    const { context, cycle } = probe;
+    const { data: step, error: stepError } = await context.db.from("adaptive_session_steps")
+      .select("*")
+      .eq("id", params.data.stepId)
+      .eq("cycle_id", cycle.id)
+      .maybeSingle();
+    if (stepError) throw stepError;
+    if (!step || step.status !== "prepared") {
+      res.status(404).json({ error: "לא נמצאה הכנה שניתן לערוך." });
+      return;
+    }
+    const childName = String(context.child.name || "");
+    const identifiers = collectKnownIdentifiers(context.child);
+    const editedContent = {
+      ...(isRecord(step.preparation_content) ? step.preparation_content : {}),
+      opening: sanitizeAnnualPlanText(body.data.opening, childName, identifiers, 500),
+      core: sanitizeAnnualPlanText(body.data.core, childName, identifiers, 1000),
+      closing: sanitizeAnnualPlanText(body.data.closing, childName, identifiers, 500),
+      materials: body.data.materials
+        .slice(0, 10)
+        .map((item) => sanitizeAnnualPlanText(item, childName, identifiers, 120))
+        .filter(Boolean),
+    };
+    if (!editedContent.opening || !editedContent.core || !editedContent.closing) {
+      res.status(400).json({ error: "יש להשאיר תוכן בכל אחד משלושת חלקי ההכנה." });
+      return;
+    }
+    if (context.scope === "private" && step.linked_preparation_id) {
+      const { data: preparation, error: preparationLoadError } = await context.db
+        .from("session_preparations")
+        .select("therapist_plan, activities, worksheet")
+        .eq("id", step.linked_preparation_id)
+        .eq("therapist_id", context.userId)
+        .maybeSingle();
+      if (preparationLoadError) throw preparationLoadError;
+      if (preparation) {
+        const therapistPlan = isRecord(preparation.therapist_plan) ? preparation.therapist_plan : {};
+        const activity = Array.isArray(preparation.activities) && isRecord(preparation.activities[0])
+          ? preparation.activities[0]
+          : {};
+        const { error: updatePreparationError } = await context.db.from("session_preparations")
+          .update({
+            therapist_plan: {
+              ...therapistPlan,
+              session_structure: [editedContent.opening, editedContent.core, editedContent.closing],
+            },
+            activities: [{
+              ...activity,
+              steps: [editedContent.opening, editedContent.core, editedContent.closing],
+              materials: editedContent.materials,
+            }],
+            worksheet: {
+              ...(isRecord(preparation.worksheet) ? preparation.worksheet : {}),
+              instructions: editedContent.core,
+              prompts: [editedContent.opening, editedContent.closing],
+            },
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", step.linked_preparation_id)
+          .eq("therapist_id", context.userId);
+        if (updatePreparationError) throw updatePreparationError;
+      }
+    }
+    const { data: updatedStep, error: updateError } = await context.db.from("adaptive_session_steps")
+      .update({
+        preparation_content: editedContent,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", step.id)
+      .eq("cycle_id", cycle.id)
+      .select("*")
+      .single();
+    if (updateError) throw updateError;
+    const response = UpdateAdaptiveSessionPreparationResponse.parse({
+      step: mapStep(updatedStep),
+      preparationContent: editedContent,
+    });
+    res.json(response);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_preparation_edit_failed" }, "Adaptive preparation edit could not be saved");
+    res.status(503).json({ error: "לא ניתן לשמור כרגע את עריכת ההכנה." });
+  }
+});
+
+router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, res): Promise<void> => {
+  const params = DownloadAdaptiveSessionPreparationDocxParams.safeParse(req.params);
+  if (!params.success) {
+    res.status(400).json({ error: "מזהי ההכנה אינם תקינים." });
+    return;
+  }
+  try {
+    const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
+    if (!probe) return;
+    const { context, cycle } = probe;
+    const { data: step, error } = await context.db.from("adaptive_session_steps")
+      .select("*")
+      .eq("id", params.data.stepId)
+      .eq("cycle_id", cycle.id)
+      .maybeSingle();
+    if (error) throw error;
+    const content = isRecord(step?.preparation_content) ? step.preparation_content : {};
+    if (!step || step.status !== "prepared" || !content.opening || !content.core || !content.closing) {
+      res.status(404).json({ error: "הכנת המפגש אינה זמינה להורדה." });
+      return;
+    }
+    const professionModule = getWorksheetProfessionModule(context.profession);
+    const identifiers = collectKnownIdentifiers(context.child);
+    const clean = (value: unknown, max = 700) =>
+      sanitizeAnnualPlanText(value, String(context.child.name || ""), identifiers, max);
+    const docx = await createSessionPreparationDocx({
+      guide: {
+        professionLabel: professionModule?.label || context.professionKey,
+        ageBand: Number(context.child.age) ? `גיל ${Number(context.child.age)}` : "לא צוין",
+        goalDescription: clean(step.goal_title, 400),
+        goalOrigin: "approved_goal",
+        activityName: clean(step.planned_activity || step.goal_title, 350),
+        points: [
+          `1. פתיחה וגיוס: ${clean(content.opening, 500)}`,
+          `2. פעילות ליבה: ${clean(content.core, 900)}`,
+          `3. סיום והכללה: ${clean(content.closing, 500)}`,
+          clean(content.supportDescription, 250),
+        ].filter(Boolean),
+        materials: Array.isArray(content.materials)
+          ? content.materials.slice(0, 8).map((item: unknown) => clean(item, 120)).filter(Boolean)
+          : [],
+        childNameToRedact: String(context.child.name || "") || undefined,
+      },
+    });
+    res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    res.setHeader("Content-Disposition", `attachment; filename="adaptive-session-preparation-${Number(step.step_number)}.docx"`);
+    res.setHeader("Cache-Control", "private, no-store, max-age=0");
+    res.status(200).send(docx);
+  } catch (error: any) {
+    if (isNewSchemaUnavailable(error)) {
+      failSchema(req, res);
+      return;
+    }
+    req.log?.error({ code: "adaptive_preparation_docx_failed" }, "Adaptive preparation DOCX could not be generated");
+    res.status(500).json({ error: "לא ניתן להוריד כרגע את הכנת המפגש." });
+  }
+});
+
+export default router;

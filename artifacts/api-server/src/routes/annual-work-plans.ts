@@ -1407,10 +1407,50 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const annualPlan = normalizeGeneratedPlan(rawPlan, normalizationInput);
     if (!annualPlan) throw new Error("annual_work_plan_output_invalid");
 
+    let storedPlanId: string | null = null;
+    try {
+      const { data: existingPlan, error: lookupError } = await supabase
+        .from("annual_work_plans")
+        .select("id")
+        .eq("scope", "private")
+        .is("organization_id", null)
+        .eq("child_id", parsed.data.childId)
+        .eq("profession", professionKey)
+        .eq("is_active", true)
+        .maybeSingle();
+      if (lookupError) throw lookupError;
+      const planRow = {
+        scope: "private",
+        organization_id: null,
+        child_id: parsed.data.childId,
+        therapist_id: user.id,
+        profession: professionKey,
+        plan_json: annualPlan,
+        is_active: true,
+        updated_at: new Date().toISOString(),
+      };
+      const savedPlan = existingPlan
+        ? await supabase.from("annual_work_plans").update(planRow).eq("id", existingPlan.id).select("id").single()
+        : await supabase.from("annual_work_plans").insert(planRow).select("id").single();
+      if (savedPlan.error) throw savedPlan.error;
+      storedPlanId = savedPlan.data?.id ?? null;
+    } catch (storageError: any) {
+      const code = String(storageError?.code || "").toUpperCase();
+      req.log?.warn(
+        {
+          code: ["42P01", "42703", "PGRST204", "PGRST205"].includes(code)
+            ? "annual_work_plan_schema_unavailable"
+            : "annual_work_plan_persistence_failed",
+        },
+        "Generated annual plan was not persisted",
+      );
+    }
+
     const docx = await createAnnualWorkPlanDocx(annualPlan);
     const responseBody = GenerateAnnualWorkPlanResponse.safeParse({
       annualPlan,
       docxBase64: docx.toString("base64"),
+      storedPlanId,
     });
     if (!responseBody.success) {
       throw new Error("annual_work_plan_response_invalid");

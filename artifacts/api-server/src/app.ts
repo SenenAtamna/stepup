@@ -26,7 +26,11 @@ app.use(
         return {
           id: req.id,
           method: req.method,
-          url: req.url?.split("?")[0],
+          // Record route shape but never a child, cycle, session, or document UUID.
+          url: req.url?.split("?")[0].replace(
+            /[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/giu,
+            ":id",
+          ),
         };
       },
       res(res) {

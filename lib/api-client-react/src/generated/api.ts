@@ -20,6 +20,14 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdaptiveSessionAdaptationInput,
+  AdaptiveSessionCycleInput,
+  AdaptiveSessionCycleResponse,
+  AdaptiveSessionPreparationEditInput,
+  AdaptiveSessionPreparationInput,
+  AdaptiveSessionPreparationResponse,
+  AdaptiveSessionRecordInput,
+  AdaptiveSessionRecordResponse,
   AdminSignupAlertsResponse,
   AnnualWorkPlanGenerationInput,
   AnnualWorkPlanGenerationResponse,
@@ -77,6 +85,8 @@ import type {
   StandaloneVisualWorksheetDocxInput,
   StandaloneVisualWorksheetEmailInput,
   StandaloneVisualWorksheetEmailResponse,
+  StoredAnnualWorkPlanInput,
+  StoredAnnualWorkPlanResponse,
   UpdateEcologicalWorkspaceParams
 } from './api.schemas';
 
@@ -3575,6 +3585,784 @@ export const useGenerateAnnualWorkPlan = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getGenerateAnnualWorkPlanMutationOptions(options));
+    }
+
+export const getGetStoredAnnualWorkPlanUrl = (scope: 'private' | 'organization',
+    childId: string,) => {
+
+
+
+
+  return `/api/annual-work-plans/${scope}/${childId}`
+}
+
+/**
+ * @summary Load the active annual plan for an authorized child scope
+ */
+export const getStoredAnnualWorkPlan = async (scope: 'private' | 'organization',
+    childId: string, options?: Parameters<typeof customFetch>[1]): Promise<StoredAnnualWorkPlanResponse> => {
+
+  return customFetch<StoredAnnualWorkPlanResponse>(getGetStoredAnnualWorkPlanUrl(scope,childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStoredAnnualWorkPlanQueryKey = (scope: 'private' | 'organization',
+    childId: string,) => {
+    return [
+    `/api/annual-work-plans/${scope}/${childId}`
+    ] as const;
+    }
+
+
+export const getGetStoredAnnualWorkPlanQueryOptions = <TData = Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>, TError = ErrorType<void>>(scope: 'private' | 'organization',
+    childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStoredAnnualWorkPlanQueryKey(scope,childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>> = ({ signal }) => getStoredAnnualWorkPlan(scope,childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: scope !== null && scope !== undefined && childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetStoredAnnualWorkPlanQueryResult = NonNullable<Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>>
+export type GetStoredAnnualWorkPlanQueryError = ErrorType<void>
+
+
+/**
+ * @summary Load the active annual plan for an authorized child scope
+ */
+
+export function useGetStoredAnnualWorkPlan<TData = Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>, TError = ErrorType<void>>(
+ scope: 'private' | 'organization',
+    childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStoredAnnualWorkPlan>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetStoredAnnualWorkPlanQueryOptions(scope,childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getSaveStoredAnnualWorkPlanUrl = (scope: 'private' | 'organization',
+    childId: string,) => {
+
+
+
+
+  return `/api/annual-work-plans/${scope}/${childId}`
+}
+
+export const saveStoredAnnualWorkPlan = async (scope: 'private' | 'organization',
+    childId: string,
+    storedAnnualWorkPlanInput: StoredAnnualWorkPlanInput, options?: Parameters<typeof customFetch>[1]): Promise<StoredAnnualWorkPlanResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<StoredAnnualWorkPlanResponse>(getSaveStoredAnnualWorkPlanUrl(scope,childId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(storedAnnualWorkPlanInput)
+  }
+);}
+
+
+
+
+
+export const getSaveStoredAnnualWorkPlanMutationKey = () => ['saveStoredAnnualWorkPlan'] as const;
+
+export const getSaveStoredAnnualWorkPlanMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveStoredAnnualWorkPlan>>, TError,SaveStoredAnnualWorkPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof saveStoredAnnualWorkPlan>>, TError,SaveStoredAnnualWorkPlanMutationVariables, TContext> => {
+
+const mutationKey = getSaveStoredAnnualWorkPlanMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveStoredAnnualWorkPlan>>, SaveStoredAnnualWorkPlanMutationVariables> = (props) => {
+          const {scope,childId,data} = props ?? {};
+
+          return  saveStoredAnnualWorkPlan(scope,childId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SaveStoredAnnualWorkPlanMutationResult = NonNullable<Awaited<ReturnType<typeof saveStoredAnnualWorkPlan>>>
+    export type SaveStoredAnnualWorkPlanMutationBody = BodyType<StoredAnnualWorkPlanInput>
+    export type SaveStoredAnnualWorkPlanMutationError = ErrorType<void>
+    export type SaveStoredAnnualWorkPlanMutationVariables = {scope: 'private' | 'organization';childId: string;data: BodyType<StoredAnnualWorkPlanInput>}
+
+    export const useSaveStoredAnnualWorkPlan = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveStoredAnnualWorkPlan>>, TError,SaveStoredAnnualWorkPlanMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof saveStoredAnnualWorkPlan>>,
+        TError,
+        SaveStoredAnnualWorkPlanMutationVariables,
+        TContext
+      > => {
+      return useMutation(getSaveStoredAnnualWorkPlanMutationOptions(options));
+    }
+
+export const getGetAdaptiveSessionCycleUrl = (scope: 'private' | 'organization',
+    childId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${scope}/${childId}`
+}
+
+/**
+ * @summary Load the active four-step session cycle for an authorized child
+ */
+export const getAdaptiveSessionCycle = async (scope: 'private' | 'organization',
+    childId: string, options?: Parameters<typeof customFetch>[1]): Promise<AdaptiveSessionCycleResponse> => {
+
+  return customFetch<AdaptiveSessionCycleResponse>(getGetAdaptiveSessionCycleUrl(scope,childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdaptiveSessionCycleQueryKey = (scope: 'private' | 'organization',
+    childId: string,) => {
+    return [
+    `/api/adaptive-session-cycles/${scope}/${childId}`
+    ] as const;
+    }
+
+
+export const getGetAdaptiveSessionCycleQueryOptions = <TData = Awaited<ReturnType<typeof getAdaptiveSessionCycle>>, TError = ErrorType<void>>(scope: 'private' | 'organization',
+    childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdaptiveSessionCycle>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdaptiveSessionCycleQueryKey(scope,childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdaptiveSessionCycle>>> = ({ signal }) => getAdaptiveSessionCycle(scope,childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: scope !== null && scope !== undefined && childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdaptiveSessionCycle>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdaptiveSessionCycleQueryResult = NonNullable<Awaited<ReturnType<typeof getAdaptiveSessionCycle>>>
+export type GetAdaptiveSessionCycleQueryError = ErrorType<void>
+
+
+/**
+ * @summary Load the active four-step session cycle for an authorized child
+ */
+
+export function useGetAdaptiveSessionCycle<TData = Awaited<ReturnType<typeof getAdaptiveSessionCycle>>, TError = ErrorType<void>>(
+ scope: 'private' | 'organization',
+    childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdaptiveSessionCycle>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdaptiveSessionCycleQueryOptions(scope,childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdaptiveSessionCycleUrl = (scope: 'private' | 'organization',
+    childId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${scope}/${childId}`
+}
+
+/**
+ * @summary Create a four-step cycle from the saved annual plan or active goals
+ */
+export const createAdaptiveSessionCycle = async (scope: 'private' | 'organization',
+    childId: string,
+    adaptiveSessionCycleInput: AdaptiveSessionCycleInput, options?: Parameters<typeof customFetch>[1]): Promise<AdaptiveSessionCycleResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdaptiveSessionCycleResponse>(getCreateAdaptiveSessionCycleUrl(scope,childId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adaptiveSessionCycleInput)
+  }
+);}
+
+
+
+
+
+export const getCreateAdaptiveSessionCycleMutationKey = () => ['createAdaptiveSessionCycle'] as const;
+
+export const getCreateAdaptiveSessionCycleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdaptiveSessionCycle>>, TError,CreateAdaptiveSessionCycleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdaptiveSessionCycle>>, TError,CreateAdaptiveSessionCycleMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdaptiveSessionCycleMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdaptiveSessionCycle>>, CreateAdaptiveSessionCycleMutationVariables> = (props) => {
+          const {scope,childId,data} = props ?? {};
+
+          return  createAdaptiveSessionCycle(scope,childId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdaptiveSessionCycleMutationResult = NonNullable<Awaited<ReturnType<typeof createAdaptiveSessionCycle>>>
+    export type CreateAdaptiveSessionCycleMutationBody = BodyType<AdaptiveSessionCycleInput>
+    export type CreateAdaptiveSessionCycleMutationError = ErrorType<void>
+    export type CreateAdaptiveSessionCycleMutationVariables = {scope: 'private' | 'organization';childId: string;data: BodyType<AdaptiveSessionCycleInput>}
+
+    /**
+ * @summary Create a four-step cycle from the saved annual plan or active goals
+ */
+export const useCreateAdaptiveSessionCycle = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdaptiveSessionCycle>>, TError,CreateAdaptiveSessionCycleMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAdaptiveSessionCycle>>,
+        TError,
+        CreateAdaptiveSessionCycleMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdaptiveSessionCycleMutationOptions(options));
+    }
+
+export const getPrepareNextAdaptiveSessionStepUrl = (cycleId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${cycleId}/prepare-next`
+}
+
+/**
+ * @summary Prepare the current cycle step as an editable 1-2-3 plan
+ */
+export const prepareNextAdaptiveSessionStep = async (cycleId: string,
+    adaptiveSessionPreparationInput: AdaptiveSessionPreparationInput, options?: Parameters<typeof customFetch>[1]): Promise<AdaptiveSessionPreparationResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdaptiveSessionPreparationResponse>(getPrepareNextAdaptiveSessionStepUrl(cycleId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adaptiveSessionPreparationInput)
+  }
+);}
+
+
+
+
+
+export const getPrepareNextAdaptiveSessionStepMutationKey = () => ['prepareNextAdaptiveSessionStep'] as const;
+
+export const getPrepareNextAdaptiveSessionStepMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareNextAdaptiveSessionStep>>, TError,PrepareNextAdaptiveSessionStepMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof prepareNextAdaptiveSessionStep>>, TError,PrepareNextAdaptiveSessionStepMutationVariables, TContext> => {
+
+const mutationKey = getPrepareNextAdaptiveSessionStepMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof prepareNextAdaptiveSessionStep>>, PrepareNextAdaptiveSessionStepMutationVariables> = (props) => {
+          const {cycleId,data} = props ?? {};
+
+          return  prepareNextAdaptiveSessionStep(cycleId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PrepareNextAdaptiveSessionStepMutationResult = NonNullable<Awaited<ReturnType<typeof prepareNextAdaptiveSessionStep>>>
+    export type PrepareNextAdaptiveSessionStepMutationBody = BodyType<AdaptiveSessionPreparationInput>
+    export type PrepareNextAdaptiveSessionStepMutationError = ErrorType<void>
+    export type PrepareNextAdaptiveSessionStepMutationVariables = {cycleId: string;data: BodyType<AdaptiveSessionPreparationInput>}
+
+    /**
+ * @summary Prepare the current cycle step as an editable 1-2-3 plan
+ */
+export const usePrepareNextAdaptiveSessionStep = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof prepareNextAdaptiveSessionStep>>, TError,PrepareNextAdaptiveSessionStepMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof prepareNextAdaptiveSessionStep>>,
+        TError,
+        PrepareNextAdaptiveSessionStepMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPrepareNextAdaptiveSessionStepMutationOptions(options));
+    }
+
+export const getRecordAdaptiveSessionStepUrl = (cycleId: string,
+    stepId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${cycleId}/steps/${stepId}/record`
+}
+
+/**
+ * @summary Save quick session outcome and propose an adjustment for the next step
+ */
+export const recordAdaptiveSessionStep = async (cycleId: string,
+    stepId: string,
+    adaptiveSessionRecordInput: AdaptiveSessionRecordInput, options?: Parameters<typeof customFetch>[1]): Promise<AdaptiveSessionRecordResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdaptiveSessionRecordResponse>(getRecordAdaptiveSessionStepUrl(cycleId,stepId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adaptiveSessionRecordInput)
+  }
+);}
+
+
+
+
+
+export const getRecordAdaptiveSessionStepMutationKey = () => ['recordAdaptiveSessionStep'] as const;
+
+export const getRecordAdaptiveSessionStepMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordAdaptiveSessionStep>>, TError,RecordAdaptiveSessionStepMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordAdaptiveSessionStep>>, TError,RecordAdaptiveSessionStepMutationVariables, TContext> => {
+
+const mutationKey = getRecordAdaptiveSessionStepMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordAdaptiveSessionStep>>, RecordAdaptiveSessionStepMutationVariables> = (props) => {
+          const {cycleId,stepId,data} = props ?? {};
+
+          return  recordAdaptiveSessionStep(cycleId,stepId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordAdaptiveSessionStepMutationResult = NonNullable<Awaited<ReturnType<typeof recordAdaptiveSessionStep>>>
+    export type RecordAdaptiveSessionStepMutationBody = BodyType<AdaptiveSessionRecordInput>
+    export type RecordAdaptiveSessionStepMutationError = ErrorType<void>
+    export type RecordAdaptiveSessionStepMutationVariables = {cycleId: string;stepId: string;data: BodyType<AdaptiveSessionRecordInput>}
+
+    /**
+ * @summary Save quick session outcome and propose an adjustment for the next step
+ */
+export const useRecordAdaptiveSessionStep = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordAdaptiveSessionStep>>, TError,RecordAdaptiveSessionStepMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordAdaptiveSessionStep>>,
+        TError,
+        RecordAdaptiveSessionStepMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordAdaptiveSessionStepMutationOptions(options));
+    }
+
+export const getResolveAdaptiveSessionStepAdaptationUrl = (cycleId: string,
+    stepId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${cycleId}/steps/${stepId}/adaptation`
+}
+
+/**
+ * @summary Apply or dismiss the proposed adjustment for the next session
+ */
+export const resolveAdaptiveSessionStepAdaptation = async (cycleId: string,
+    stepId: string,
+    adaptiveSessionAdaptationInput: AdaptiveSessionAdaptationInput, options?: Parameters<typeof customFetch>[1]): Promise<AdaptiveSessionPreparationResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdaptiveSessionPreparationResponse>(getResolveAdaptiveSessionStepAdaptationUrl(cycleId,stepId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adaptiveSessionAdaptationInput)
+  }
+);}
+
+
+
+
+
+export const getResolveAdaptiveSessionStepAdaptationMutationKey = () => ['resolveAdaptiveSessionStepAdaptation'] as const;
+
+export const getResolveAdaptiveSessionStepAdaptationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveAdaptiveSessionStepAdaptation>>, TError,ResolveAdaptiveSessionStepAdaptationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof resolveAdaptiveSessionStepAdaptation>>, TError,ResolveAdaptiveSessionStepAdaptationMutationVariables, TContext> => {
+
+const mutationKey = getResolveAdaptiveSessionStepAdaptationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof resolveAdaptiveSessionStepAdaptation>>, ResolveAdaptiveSessionStepAdaptationMutationVariables> = (props) => {
+          const {cycleId,stepId,data} = props ?? {};
+
+          return  resolveAdaptiveSessionStepAdaptation(cycleId,stepId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ResolveAdaptiveSessionStepAdaptationMutationResult = NonNullable<Awaited<ReturnType<typeof resolveAdaptiveSessionStepAdaptation>>>
+    export type ResolveAdaptiveSessionStepAdaptationMutationBody = BodyType<AdaptiveSessionAdaptationInput>
+    export type ResolveAdaptiveSessionStepAdaptationMutationError = ErrorType<void>
+    export type ResolveAdaptiveSessionStepAdaptationMutationVariables = {cycleId: string;stepId: string;data: BodyType<AdaptiveSessionAdaptationInput>}
+
+    /**
+ * @summary Apply or dismiss the proposed adjustment for the next session
+ */
+export const useResolveAdaptiveSessionStepAdaptation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof resolveAdaptiveSessionStepAdaptation>>, TError,ResolveAdaptiveSessionStepAdaptationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof resolveAdaptiveSessionStepAdaptation>>,
+        TError,
+        ResolveAdaptiveSessionStepAdaptationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getResolveAdaptiveSessionStepAdaptationMutationOptions(options));
+    }
+
+export const getUpdateAdaptiveSessionPreparationUrl = (cycleId: string,
+    stepId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${cycleId}/steps/${stepId}/preparation`
+}
+
+/**
+ * @summary Save therapist edits to a prepared session
+ */
+export const updateAdaptiveSessionPreparation = async (cycleId: string,
+    stepId: string,
+    adaptiveSessionPreparationEditInput: AdaptiveSessionPreparationEditInput, options?: Parameters<typeof customFetch>[1]): Promise<AdaptiveSessionPreparationResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<AdaptiveSessionPreparationResponse>(getUpdateAdaptiveSessionPreparationUrl(cycleId,stepId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(adaptiveSessionPreparationEditInput)
+  }
+);}
+
+
+
+
+
+export const getUpdateAdaptiveSessionPreparationMutationKey = () => ['updateAdaptiveSessionPreparation'] as const;
+
+export const getUpdateAdaptiveSessionPreparationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdaptiveSessionPreparation>>, TError,UpdateAdaptiveSessionPreparationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAdaptiveSessionPreparation>>, TError,UpdateAdaptiveSessionPreparationMutationVariables, TContext> => {
+
+const mutationKey = getUpdateAdaptiveSessionPreparationMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAdaptiveSessionPreparation>>, UpdateAdaptiveSessionPreparationMutationVariables> = (props) => {
+          const {cycleId,stepId,data} = props ?? {};
+
+          return  updateAdaptiveSessionPreparation(cycleId,stepId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAdaptiveSessionPreparationMutationResult = NonNullable<Awaited<ReturnType<typeof updateAdaptiveSessionPreparation>>>
+    export type UpdateAdaptiveSessionPreparationMutationBody = BodyType<AdaptiveSessionPreparationEditInput>
+    export type UpdateAdaptiveSessionPreparationMutationError = ErrorType<void>
+    export type UpdateAdaptiveSessionPreparationMutationVariables = {cycleId: string;stepId: string;data: BodyType<AdaptiveSessionPreparationEditInput>}
+
+    /**
+ * @summary Save therapist edits to a prepared session
+ */
+export const useUpdateAdaptiveSessionPreparation = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAdaptiveSessionPreparation>>, TError,UpdateAdaptiveSessionPreparationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAdaptiveSessionPreparation>>,
+        TError,
+        UpdateAdaptiveSessionPreparationMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateAdaptiveSessionPreparationMutationOptions(options));
+    }
+
+export const getDownloadAdaptiveSessionPreparationDocxUrl = (cycleId: string,
+    stepId: string,) => {
+
+
+
+
+  return `/api/adaptive-session-cycles/${cycleId}/steps/${stepId}/docx`
+}
+
+/**
+ * @summary Download the prepared session as a private Word document
+ */
+export const downloadAdaptiveSessionPreparationDocx = async (cycleId: string,
+    stepId: string, options?: Parameters<typeof customFetch>[1]): Promise<Blob> => {
+
+  return customFetch<Blob>(getDownloadAdaptiveSessionPreparationDocxUrl(cycleId,stepId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getDownloadAdaptiveSessionPreparationDocxMutationKey = () => ['downloadAdaptiveSessionPreparationDocx'] as const;
+
+export const getDownloadAdaptiveSessionPreparationDocxMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadAdaptiveSessionPreparationDocx>>, TError,DownloadAdaptiveSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof downloadAdaptiveSessionPreparationDocx>>, TError,DownloadAdaptiveSessionPreparationDocxMutationVariables, TContext> => {
+
+const mutationKey = getDownloadAdaptiveSessionPreparationDocxMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof downloadAdaptiveSessionPreparationDocx>>, DownloadAdaptiveSessionPreparationDocxMutationVariables> = (props) => {
+          const {cycleId,stepId} = props ?? {};
+
+          return  downloadAdaptiveSessionPreparationDocx(cycleId,stepId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DownloadAdaptiveSessionPreparationDocxMutationResult = NonNullable<Awaited<ReturnType<typeof downloadAdaptiveSessionPreparationDocx>>>
+
+    export type DownloadAdaptiveSessionPreparationDocxMutationError = ErrorType<void>
+    export type DownloadAdaptiveSessionPreparationDocxMutationVariables = {cycleId: string;stepId: string}
+
+    /**
+ * @summary Download the prepared session as a private Word document
+ */
+export const useDownloadAdaptiveSessionPreparationDocx = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof downloadAdaptiveSessionPreparationDocx>>, TError,DownloadAdaptiveSessionPreparationDocxMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof downloadAdaptiveSessionPreparationDocx>>,
+        TError,
+        DownloadAdaptiveSessionPreparationDocxMutationVariables,
+        TContext
+      > => {
+      return useMutation(getDownloadAdaptiveSessionPreparationDocxMutationOptions(options));
     }
 
 export const getDownloadStandaloneVisualWorksheetDocxUrl = () => {

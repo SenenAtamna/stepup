@@ -10,6 +10,8 @@ import { buildExportFilename } from "@/lib/export-filename";
 export async function downloadVisualWorksheetDocx(
   input: StandaloneVisualWorksheetDocxInput,
   childName?: string | null,
+  extraHeaders: Record<string, string> = {},
+  documentTypeLabel = "דף עבודה",
 ): Promise<void> {
   const { data: sessionData } = await supabase.auth.getSession();
   const token = sessionData.session?.access_token;
@@ -17,13 +19,13 @@ export async function downloadVisualWorksheetDocx(
 
   try {
     const blob = await downloadStandaloneVisualWorksheetDocx(input, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${token}`, ...extraHeaders },
     });
     if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = buildExportFilename("דף עבודה", childName, "docx");
+    anchor.download = buildExportFilename(documentTypeLabel, childName, "docx");
     anchor.rel = "noopener";
     document.body.appendChild(anchor);
     anchor.click();

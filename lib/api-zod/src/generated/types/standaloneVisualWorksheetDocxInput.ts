@@ -6,11 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { StandaloneVisualWorksheetDocxInputDifficulty } from './standaloneVisualWorksheetDocxInputDifficulty';
+import type { StandaloneVisualWorksheetDocxInputScope } from './standaloneVisualWorksheetDocxInputScope';
 import type { StandaloneVisualWorksheetDocxInputTemplateId } from './standaloneVisualWorksheetDocxInputTemplateId';
 import type { StandaloneVisualWorksheetDocxInputThemeInterest } from './standaloneVisualWorksheetDocxInputThemeInterest';
 
 export interface StandaloneVisualWorksheetDocxInput {
   childId: string;
+  scope?: StandaloneVisualWorksheetDocxInputScope;
   templateId: StandaloneVisualWorksheetDocxInputTemplateId;
   difficulty: StandaloneVisualWorksheetDocxInputDifficulty;
   /**

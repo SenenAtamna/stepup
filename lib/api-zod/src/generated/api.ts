@@ -1197,20 +1197,511 @@ export const GenerateAnnualWorkPlanResponse = zod.object({
   "activity": zod.string()
 })).optional()
 }),
-  "docxBase64": zod.string()
+  "docxBase64": zod.string(),
+  "storedPlanId": zod.uuid().nullish()
 })
+
+
+/**
+ * @summary Load the active annual plan for an authorized child scope
+ */
+export const GetStoredAnnualWorkPlanParams = zod.object({
+  "scope": zod.enum(['private', 'organization']),
+  "childId": zod.uuid()
+})
+
+export const GetStoredAnnualWorkPlanHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const GetStoredAnnualWorkPlanResponse = zod.object({
+  "plan": zod.union([zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "planJson": zod.record(zod.string(), zod.unknown()),
+  "updatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+export const SaveStoredAnnualWorkPlanParams = zod.object({
+  "scope": zod.enum(['private', 'organization']),
+  "childId": zod.uuid()
+})
+
+export const SaveStoredAnnualWorkPlanHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const SaveStoredAnnualWorkPlanBody = zod.object({
+  "planJson": zod.record(zod.string(), zod.unknown())
+})
+
+export const SaveStoredAnnualWorkPlanResponse = zod.object({
+  "plan": zod.union([zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "planJson": zod.record(zod.string(), zod.unknown()),
+  "updatedAt": zod.coerce.date()
+}),zod.null()])
+})
+
+
+/**
+ * @summary Load the active four-step session cycle for an authorized child
+ */
+export const GetAdaptiveSessionCycleParams = zod.object({
+  "scope": zod.enum(['private', 'organization']),
+  "childId": zod.uuid()
+})
+
+export const GetAdaptiveSessionCycleHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+
+export const getAdaptiveSessionCycleResponseCycleOneCurrentStepMax = 4;
+
+export const getAdaptiveSessionCycleResponseCycleOneStepsItemStepNumberMax = 4;
+
+export const getAdaptiveSessionCycleResponseCycleOneStepsMin = 4;
+export const getAdaptiveSessionCycleResponseCycleOneStepsMax = 4;
+
+
+
+export const GetAdaptiveSessionCycleResponse = zod.object({
+  "cycle": zod.union([zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "profession": zod.string(),
+  "annualWorkPlanId": zod.uuid().nullable(),
+  "cycleNumber": zod.int().min(1),
+  "currentStep": zod.int().min(1).max(getAdaptiveSessionCycleResponseCycleOneCurrentStepMax),
+  "status": zod.enum(['active', 'completed', 'archived']),
+  "steps": zod.array(zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(getAdaptiveSessionCycleResponseCycleOneStepsItemStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+})).min(getAdaptiveSessionCycleResponseCycleOneStepsMin).max(getAdaptiveSessionCycleResponseCycleOneStepsMax)
+}),zod.null()]),
+  "annualPlan": zod.union([zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "planJson": zod.record(zod.string(), zod.unknown()),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]).optional()
+})
+
+
+/**
+ * @summary Create a four-step cycle from the saved annual plan or active goals
+ */
+export const CreateAdaptiveSessionCycleParams = zod.object({
+  "scope": zod.enum(['private', 'organization']),
+  "childId": zod.uuid()
+})
+
+export const CreateAdaptiveSessionCycleHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const CreateAdaptiveSessionCycleBody = zod.object({
+  "annualWorkPlanId": zod.uuid().nullish()
+})
+
+
+export const createAdaptiveSessionCycleResponseCycleOneCurrentStepMax = 4;
+
+export const createAdaptiveSessionCycleResponseCycleOneStepsItemStepNumberMax = 4;
+
+export const createAdaptiveSessionCycleResponseCycleOneStepsMin = 4;
+export const createAdaptiveSessionCycleResponseCycleOneStepsMax = 4;
+
+
+
+export const CreateAdaptiveSessionCycleResponse = zod.object({
+  "cycle": zod.union([zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "profession": zod.string(),
+  "annualWorkPlanId": zod.uuid().nullable(),
+  "cycleNumber": zod.int().min(1),
+  "currentStep": zod.int().min(1).max(createAdaptiveSessionCycleResponseCycleOneCurrentStepMax),
+  "status": zod.enum(['active', 'completed', 'archived']),
+  "steps": zod.array(zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(createAdaptiveSessionCycleResponseCycleOneStepsItemStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+})).min(createAdaptiveSessionCycleResponseCycleOneStepsMin).max(createAdaptiveSessionCycleResponseCycleOneStepsMax)
+}),zod.null()]),
+  "annualPlan": zod.union([zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "planJson": zod.record(zod.string(), zod.unknown()),
+  "updatedAt": zod.coerce.date()
+}),zod.null()]).optional()
+})
+
+
+/**
+ * @summary Prepare the current cycle step as an editable 1-2-3 plan
+ */
+export const PrepareNextAdaptiveSessionStepParams = zod.object({
+  "cycleId": zod.uuid()
+})
+
+export const PrepareNextAdaptiveSessionStepHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const PrepareNextAdaptiveSessionStepBody = zod.object({
+  "stepId": zod.uuid(),
+  "sessionDate": zod.coerce.date()
+})
+
+export const prepareNextAdaptiveSessionStepResponseStepStepNumberMax = 4;
+
+
+
+export const PrepareNextAdaptiveSessionStepResponse = zod.object({
+  "step": zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(prepareNextAdaptiveSessionStepResponseStepStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+}),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary Save quick session outcome and propose an adjustment for the next step
+ */
+export const RecordAdaptiveSessionStepParams = zod.object({
+  "cycleId": zod.uuid(),
+  "stepId": zod.uuid()
+})
+
+export const RecordAdaptiveSessionStepHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const recordAdaptiveSessionStepBodyTherapistNoteMax = 2000;
+
+
+
+export const RecordAdaptiveSessionStepBody = zod.object({
+  "outcome": zod.enum(['achieved', 'in_progress', 'needs_more_practice']),
+  "actualSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "sessionDate": zod.coerce.date(),
+  "therapistNote": zod.string().max(recordAdaptiveSessionStepBodyTherapistNoteMax).optional(),
+  "calendarEventId": zod.uuid().optional()
+})
+
+
+export const recordAdaptiveSessionStepResponseCycleCurrentStepMax = 4;
+
+export const recordAdaptiveSessionStepResponseCycleStepsItemStepNumberMax = 4;
+
+export const recordAdaptiveSessionStepResponseCycleStepsMin = 4;
+export const recordAdaptiveSessionStepResponseCycleStepsMax = 4;
+
+export const recordAdaptiveSessionStepResponseRecordedStepStepNumberMax = 4;
+
+export const recordAdaptiveSessionStepResponseNextStepOneStepNumberMax = 4;
+
+
+
+export const RecordAdaptiveSessionStepResponse = zod.object({
+  "cycle": zod.object({
+  "id": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']),
+  "organizationId": zod.uuid().nullable(),
+  "childId": zod.uuid(),
+  "therapistId": zod.uuid(),
+  "profession": zod.string(),
+  "annualWorkPlanId": zod.uuid().nullable(),
+  "cycleNumber": zod.int().min(1),
+  "currentStep": zod.int().min(1).max(recordAdaptiveSessionStepResponseCycleCurrentStepMax),
+  "status": zod.enum(['active', 'completed', 'archived']),
+  "steps": zod.array(zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(recordAdaptiveSessionStepResponseCycleStepsItemStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+})).min(recordAdaptiveSessionStepResponseCycleStepsMin).max(recordAdaptiveSessionStepResponseCycleStepsMax)
+}),
+  "recordedStep": zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(recordAdaptiveSessionStepResponseRecordedStepStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+}),
+  "nextStep": zod.union([zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(recordAdaptiveSessionStepResponseNextStepOneStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+}),zod.null()]),
+  "adaptationSuggestion": zod.string()
+})
+
+
+/**
+ * @summary Apply or dismiss the proposed adjustment for the next session
+ */
+export const ResolveAdaptiveSessionStepAdaptationParams = zod.object({
+  "cycleId": zod.uuid(),
+  "stepId": zod.uuid()
+})
+
+export const ResolveAdaptiveSessionStepAdaptationHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const ResolveAdaptiveSessionStepAdaptationBody = zod.object({
+  "accept": zod.boolean()
+})
+
+export const resolveAdaptiveSessionStepAdaptationResponseStepStepNumberMax = 4;
+
+
+
+export const ResolveAdaptiveSessionStepAdaptationResponse = zod.object({
+  "step": zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(resolveAdaptiveSessionStepAdaptationResponseStepStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+}),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary Save therapist edits to a prepared session
+ */
+export const UpdateAdaptiveSessionPreparationParams = zod.object({
+  "cycleId": zod.uuid(),
+  "stepId": zod.uuid()
+})
+
+export const UpdateAdaptiveSessionPreparationHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const updateAdaptiveSessionPreparationBodyOpeningMax = 500;
+
+export const updateAdaptiveSessionPreparationBodyCoreMax = 1000;
+
+export const updateAdaptiveSessionPreparationBodyClosingMax = 500;
+
+export const updateAdaptiveSessionPreparationBodyMaterialsItemMax = 120;
+
+export const updateAdaptiveSessionPreparationBodyMaterialsMax = 10;
+
+
+
+export const UpdateAdaptiveSessionPreparationBody = zod.object({
+  "opening": zod.string().min(1).max(updateAdaptiveSessionPreparationBodyOpeningMax),
+  "core": zod.string().min(1).max(updateAdaptiveSessionPreparationBodyCoreMax),
+  "closing": zod.string().min(1).max(updateAdaptiveSessionPreparationBodyClosingMax),
+  "materials": zod.array(zod.string().max(updateAdaptiveSessionPreparationBodyMaterialsItemMax)).max(updateAdaptiveSessionPreparationBodyMaterialsMax)
+})
+
+export const updateAdaptiveSessionPreparationResponseStepStepNumberMax = 4;
+
+
+
+export const UpdateAdaptiveSessionPreparationResponse = zod.object({
+  "step": zod.object({
+  "id": zod.uuid(),
+  "stepNumber": zod.int().min(1).max(updateAdaptiveSessionPreparationResponseStepStepNumberMax),
+  "goalId": zod.string().nullable(),
+  "goalTitle": zod.string(),
+  "goalArea": zod.string(),
+  "plannedActivity": zod.string(),
+  "targetSupportLevel": zod.enum(['full', 'partial', 'independent']),
+  "difficultyLevel": zod.enum(['foundation', 'standard', 'challenge']),
+  "worksheetRecommended": zod.boolean(),
+  "status": zod.enum(['planned', 'prepared', 'completed', 'postponed']),
+  "linkedPreparationId": zod.uuid().nullable(),
+  "linkedPrivateSessionId": zod.uuid().nullable(),
+  "linkedOrganizationSessionId": zod.uuid().nullable(),
+  "outcome": zod.union([zod.literal('achieved'),zod.literal('in_progress'),zod.literal('needs_more_practice'),zod.literal(null)]).nullable(),
+  "actualSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedSupportLevel": zod.union([zod.literal('full'),zod.literal('partial'),zod.literal('independent'),zod.literal(null)]).nullable(),
+  "suggestedDifficultyLevel": zod.union([zod.literal('foundation'),zod.literal('standard'),zod.literal('challenge'),zod.literal(null)]).nullable(),
+  "adaptationSuggestion": zod.string(),
+  "therapistNote": zod.string(),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+}),
+  "preparationContent": zod.record(zod.string(), zod.unknown())
+})
+
+
+/**
+ * @summary Download the prepared session as a private Word document
+ */
+export const DownloadAdaptiveSessionPreparationDocxParams = zod.object({
+  "cycleId": zod.uuid(),
+  "stepId": zod.uuid()
+})
+
+export const DownloadAdaptiveSessionPreparationDocxHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
+export const DownloadAdaptiveSessionPreparationDocxResponse = zod.unknown()
 
 
 /**
  * Generates a non-persisted worksheet DOCX from a safe catalog template. It does not create or depend on a session preparation.
  * @summary Download an independent printable visual worksheet as Word
  */
+export const DownloadStandaloneVisualWorksheetDocxHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
 export const downloadStandaloneVisualWorksheetDocxBodyGoalIdMax = 100;
 
 
 
 export const DownloadStandaloneVisualWorksheetDocxBody = zod.object({
   "childId": zod.uuid(),
+  "scope": zod.enum(['private', 'organization']).optional(),
   "templateId": zod.enum(['coloring-garden', 'coloring-weather', 'cut-paste-shapes', 'cut-paste-pattern', 'maze-garden', 'maze-home', 'matching-shapes', 'matching-objects', 'tracing-curves', 'tracing-paths', 'slp-speech-sounds', 'slp-vocabulary-network', 'slp-listening-sequence', 'slp-dialogue-turns', 'slp-aac-choice-board', 'kt-transition-board', 'kt-activity-steps', 'kt-choice-board', 'kt-turn-taking', 'kt-personal-routine']),
   "difficulty": zod.enum(['easy', 'medium', 'challenge']),
   "goalId": zod.string().max(downloadStandaloneVisualWorksheetDocxBodyGoalIdMax).nullish(),

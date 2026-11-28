@@ -1005,7 +1005,258 @@ paths:
         "404": { description: Child record is unavailable to this user }
         "422": { description: "Incomplete profile, no active approved goals, or unsupported profession" }
         "503": { description: AI service or generation is unavailable }
+  /annual-work-plans/{scope}/{childId}:
+    parameters:
+      - name: scope
+        in: path
+        required: true
+        schema: { type: string, enum: [private, organization] }
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getStoredAnnualWorkPlan
+      tags: [school-clinic]
+      summary: Load the active annual plan for an authorized child scope
+      responses:
+        "200":
+          description: Active stored plan, if any
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoredAnnualWorkPlanResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Child is unavailable }
+    put:
+      operationId: saveStoredAnnualWorkPlan
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StoredAnnualWorkPlanInput" }
+      responses:
+        "200":
+          description: Stored annual plan
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StoredAnnualWorkPlanResponse" }
+        "400": { description: Invalid plan payload }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Child is unavailable }
+  /adaptive-session-cycles/{scope}/{childId}:
+    parameters:
+      - name: scope
+        in: path
+        required: true
+        schema: { type: string, enum: [private, organization] }
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getAdaptiveSessionCycle
+      tags: [school-clinic]
+      summary: Load the active four-step session cycle for an authorized child
+      responses:
+        "200":
+          description: Active cycle and its four steps, if one exists
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdaptiveSessionCycleResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Child is unavailable }
+    post:
+      operationId: createAdaptiveSessionCycle
+      tags: [school-clinic]
+      summary: Create a four-step cycle from the saved annual plan or active goals
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdaptiveSessionCycleInput" }
+      responses:
+        "201":
+          description: Created or returned active cycle
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdaptiveSessionCycleResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Child or active goals are unavailable }
+        "409": { description: An active cycle already exists }
+  /adaptive-session-cycles/{cycleId}/prepare-next:
+    parameters:
+      - name: cycleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    post:
+      operationId: prepareNextAdaptiveSessionStep
+      tags: [school-clinic]
+      summary: Prepare the current cycle step as an editable 1-2-3 plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdaptiveSessionPreparationInput" }
+      responses:
+        "200":
+          description: Saved preparation and updated step
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdaptiveSessionPreparationResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Cycle or step is unavailable }
+  /adaptive-session-cycles/{cycleId}/steps/{stepId}/record:
+    parameters:
+      - name: cycleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    post:
+      operationId: recordAdaptiveSessionStep
+      tags: [school-clinic]
+      summary: Save quick session outcome and propose an adjustment for the next step
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdaptiveSessionRecordInput" }
+      responses:
+        "200":
+          description: Saved session, outcome, and adaptation suggestion
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdaptiveSessionRecordResponse" }
+        "400": { description: Invalid outcome or session date }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Cycle or step is unavailable }
+        "409": { description: This step already has a recorded session }
+  /adaptive-session-cycles/{cycleId}/steps/{stepId}/adaptation:
+    parameters:
+      - name: cycleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    post:
+      operationId: resolveAdaptiveSessionStepAdaptation
+      tags: [school-clinic]
+      summary: Apply or dismiss the proposed adjustment for the next session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdaptiveSessionAdaptationInput" }
+      responses:
+        "200":
+          description: Updated next step
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdaptiveSessionPreparationResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Cycle or step is unavailable }
+  /adaptive-session-cycles/{cycleId}/steps/{stepId}/preparation:
+    parameters:
+      - name: cycleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    put:
+      operationId: updateAdaptiveSessionPreparation
+      tags: [school-clinic]
+      summary: Save therapist edits to a prepared session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AdaptiveSessionPreparationEditInput" }
+      responses:
+        "200":
+          description: Updated preparation
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdaptiveSessionPreparationResponse" }
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Cycle or step is unavailable }
+  /adaptive-session-cycles/{cycleId}/steps/{stepId}/docx:
+    parameters:
+      - name: cycleId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: stepId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
+    post:
+      operationId: downloadAdaptiveSessionPreparationDocx
+      tags: [school-clinic]
+      summary: Download the prepared session as a private Word document
+      responses:
+        "200":
+          description: Hebrew RTL Word preparation without child identifiers
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "401": { description: Missing or invalid session }
+        "403": { description: Child scope access is not permitted }
+        "404": { description: Prepared session is unavailable }
   /visual-worksheets/docx:
+    parameters:
+      - name: x-organization-id
+        in: header
+        required: false
+        schema: { type: string, format: uuid }
     post:
       operationId: downloadStandaloneVisualWorksheetDocx
       summary: Download an independent printable visual worksheet as Word
@@ -1245,12 +1496,162 @@ components:
       properties:
         annualPlan: { $ref: "#/components/schemas/AnnualWorkPlan" }
         docxBase64: { type: string }
+        storedPlanId: { type: ["string", "null"], format: uuid }
+    StoredAnnualWorkPlanInput:
+      type: object
+      additionalProperties: false
+      required: [planJson]
+      properties:
+        planJson:
+          type: object
+          additionalProperties: true
+    StoredAnnualWorkPlan:
+      type: object
+      additionalProperties: false
+      required: [id, scope, organizationId, childId, therapistId, planJson, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        scope: { type: string, enum: [private, organization] }
+        organizationId: { type: ["string", "null"], format: uuid }
+        childId: { type: string, format: uuid }
+        therapistId: { type: string, format: uuid }
+        planJson: { type: object, additionalProperties: true }
+        updatedAt: { type: string, format: date-time }
+    StoredAnnualWorkPlanResponse:
+      type: object
+      additionalProperties: false
+      required: [plan]
+      properties:
+        plan:
+          oneOf:
+            - $ref: "#/components/schemas/StoredAnnualWorkPlan"
+            - type: "null"
+    AdaptiveSessionCycleInput:
+      type: object
+      additionalProperties: false
+      properties:
+        annualWorkPlanId: { type: ["string", "null"], format: uuid }
+    AdaptiveSessionStep:
+      type: object
+      additionalProperties: false
+      required: [id, stepNumber, goalId, goalTitle, goalArea, plannedActivity, targetSupportLevel, difficultyLevel, worksheetRecommended, status, linkedPreparationId, linkedPrivateSessionId, linkedOrganizationSessionId, outcome, actualSupportLevel, suggestedSupportLevel, suggestedDifficultyLevel, adaptationSuggestion, therapistNote, preparationContent]
+      properties:
+        id: { type: string, format: uuid }
+        stepNumber: { type: integer, minimum: 1, maximum: 4 }
+        goalId: { type: ["string", "null"] }
+        goalTitle: { type: string }
+        goalArea: { type: string }
+        plannedActivity: { type: string }
+        targetSupportLevel: { type: string, enum: [full, partial, independent] }
+        difficultyLevel: { type: string, enum: [foundation, standard, challenge] }
+        worksheetRecommended: { type: boolean }
+        status: { type: string, enum: [planned, prepared, completed, postponed] }
+        linkedPreparationId: { type: ["string", "null"], format: uuid }
+        linkedPrivateSessionId: { type: ["string", "null"], format: uuid }
+        linkedOrganizationSessionId: { type: ["string", "null"], format: uuid }
+        outcome: { type: ["string", "null"], enum: [achieved, in_progress, needs_more_practice, null] }
+        actualSupportLevel: { type: ["string", "null"], enum: [full, partial, independent, null] }
+        suggestedSupportLevel: { type: ["string", "null"], enum: [full, partial, independent, null] }
+        suggestedDifficultyLevel: { type: ["string", "null"], enum: [foundation, standard, challenge, null] }
+        adaptationSuggestion: { type: string }
+        therapistNote: { type: string }
+        preparationContent: { type: object, additionalProperties: true }
+    AdaptiveSessionCycle:
+      type: object
+      additionalProperties: false
+      required: [id, scope, organizationId, childId, therapistId, profession, annualWorkPlanId, cycleNumber, currentStep, status, steps]
+      properties:
+        id: { type: string, format: uuid }
+        scope: { type: string, enum: [private, organization] }
+        organizationId: { type: ["string", "null"], format: uuid }
+        childId: { type: string, format: uuid }
+        therapistId: { type: string, format: uuid }
+        profession: { type: string }
+        annualWorkPlanId: { type: ["string", "null"], format: uuid }
+        cycleNumber: { type: integer, minimum: 1 }
+        currentStep: { type: integer, minimum: 1, maximum: 4 }
+        status: { type: string, enum: [active, completed, archived] }
+        steps:
+          type: array
+          minItems: 4
+          maxItems: 4
+          items: { $ref: "#/components/schemas/AdaptiveSessionStep" }
+    AdaptiveSessionCycleResponse:
+      type: object
+      additionalProperties: false
+      required: [cycle]
+      properties:
+        cycle:
+          oneOf:
+            - $ref: "#/components/schemas/AdaptiveSessionCycle"
+            - type: "null"
+        annualPlan:
+          oneOf:
+            - $ref: "#/components/schemas/StoredAnnualWorkPlan"
+            - type: "null"
+    AdaptiveSessionPreparationInput:
+      type: object
+      additionalProperties: false
+      required: [stepId, sessionDate]
+      properties:
+        stepId: { type: string, format: uuid }
+        sessionDate: { type: string, format: date }
+    AdaptiveSessionPreparationEditInput:
+      type: object
+      additionalProperties: false
+      required: [opening, core, closing, materials]
+      properties:
+        opening: { type: string, minLength: 1, maxLength: 500 }
+        core: { type: string, minLength: 1, maxLength: 1000 }
+        closing: { type: string, minLength: 1, maxLength: 500 }
+        materials:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 120 }
+    AdaptiveSessionPreparationResponse:
+      type: object
+      additionalProperties: false
+      required: [step, preparationContent]
+      properties:
+        step: { $ref: "#/components/schemas/AdaptiveSessionStep" }
+        preparationContent: { type: object, additionalProperties: true }
+    AdaptiveSessionRecordInput:
+      type: object
+      additionalProperties: false
+      required: [outcome, actualSupportLevel, sessionDate]
+      properties:
+        outcome: { type: string, enum: [achieved, in_progress, needs_more_practice] }
+        actualSupportLevel: { type: string, enum: [full, partial, independent] }
+        sessionDate: { type: string, format: date }
+        therapistNote: { type: string, maxLength: 2000 }
+        calendarEventId: { type: string, format: uuid }
+    AdaptiveSessionAdaptationInput:
+      type: object
+      additionalProperties: false
+      required: [accept]
+      properties:
+        accept: { type: boolean }
+    AdaptiveSessionRecordResponse:
+      type: object
+      additionalProperties: false
+      required: [cycle, recordedStep, nextStep, adaptationSuggestion]
+      properties:
+        cycle: { $ref: "#/components/schemas/AdaptiveSessionCycle" }
+        recordedStep: { $ref: "#/components/schemas/AdaptiveSessionStep" }
+        nextStep:
+          oneOf:
+            - $ref: "#/components/schemas/AdaptiveSessionStep"
+            - type: "null"
+        adaptationSuggestion: { type: string }
     StandaloneVisualWorksheetDocxInput:
       type: object
       additionalProperties: false
       required: [childId, templateId, difficulty]
       properties:
         childId: { type: string, format: uuid }
+        scope:
+          type: string
+          enum: [private, organization]
         templateId:
           type: string
           enum:

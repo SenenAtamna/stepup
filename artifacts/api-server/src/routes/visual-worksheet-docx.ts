@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { buildEmailBrandHeader, buildEmailDocument } from "../lib/email-brand";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import {
   createStandaloneWorksheetDocx,
 } from "../lib/visual-worksheet-docx";
@@ -115,7 +116,7 @@ async function releaseWorksheetQuota(
 }
 
 router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
-  const allowedInputKeys = new Set(["childId", "templateId", "difficulty", "goalId", "themeInterest"]);
+  const allowedInputKeys = new Set(["childId", "scope", "templateId", "difficulty", "goalId", "themeInterest"]);
   if (
     !req.body ||
     typeof req.body !== "object" ||
@@ -140,53 +141,108 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
   let userId = "";
   let reservation: WorksheetQuotaReservation | null = null;
   try {
-    const supabase = callerClient(authHeader);
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError || !user) {
-      res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-      return;
+    const scope = parsed.data.scope ?? "private";
+    let child: any;
+    let profession: string | null = null;
+    if (scope === "organization") {
+      const organizationAuth = await authenticate(req, res);
+      if (!organizationAuth) return;
+      if (req.get("x-organization-id") !== organizationAuth.organizationId) {
+        res.status(403).json({ error: "יש לבחור את הארגון המתאים לפני יצירת דף העבודה." });
+        return;
+      }
+      const subscription = await checkSubscriptionAccess(organizationAuth.caller, organizationAuth.user.id);
+      if (!subscription.allowed) {
+        res.status(subscription.status).json(subscription.payload);
+        return;
+      }
+      if (!organizationAuth.organizationId || !(await ensureCanDocumentChild(organizationAuth, parsed.data.childId))) {
+        res.status(403).json({ error: "אין הרשאה ליצור דף עבודה בתיק הארגוני הזה." });
+        return;
+      }
+      const { data: organizationChild, error: childError } = await organizationAuth.admin
+        .from("school_clinic_children")
+        .select("id, organization_id, age")
+        .eq("id", parsed.data.childId)
+        .eq("organization_id", organizationAuth.organizationId)
+        .maybeSingle();
+      if (childError) {
+        req.log?.warn({ code: "worksheet_child_lookup_failed" }, "Standalone worksheet access lookup failed");
+        res.status(503).json({ error: "לא ניתן לבדוק כרגע את הגישה לתיק. אפשר לנסות שוב." });
+        return;
+      }
+      if (!organizationChild) {
+        res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
+        return;
+      }
+      const { data: childProfile, error: profileError } = await organizationAuth.admin
+        .from("school_clinic_child_profiles")
+        .select("profession, content")
+        .eq("organization_id", organizationAuth.organizationId)
+        .eq("child_id", parsed.data.childId)
+        .eq("therapist_id", organizationAuth.user.id)
+        .maybeSingle();
+      if (profileError) {
+        res.status(503).json({ error: "לא ניתן לטעון כרגע את הפרופיל המקצועי של התיק." });
+        return;
+      }
+      if (!childProfile || !isOrganizationProfileComplete(childProfile.content)) {
+        res.status(422).json({ error: "כדי ליצור דף עבודה יש להשלים פרופיל מקצועי ופרטי תפקוד בתיק הארגוני." });
+        return;
+      }
+      if (resolveWorksheetProfession(childProfile.profession) !== resolveWorksheetProfession(organizationAuth.profile.profession)) {
+        res.status(403).json({ error: "ניתן ליצור דף עבודה רק לפי הפרופיל המקצועי שלך." });
+        return;
+      }
+      child = organizationChild;
+      profession = String(childProfile.profession || "");
+      userId = organizationAuth.user.id;
+    } else {
+      const privateDb = callerClient(authHeader);
+      const { data: { user }, error: authError } = await privateDb.auth.getUser();
+      if (authError || !user) {
+        res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
+        return;
+      }
+      userId = user.id;
+      const subscription = await checkSubscriptionAccess(privateDb, user.id);
+      if (!subscription.allowed) {
+        res.status(subscription.status).json(subscription.payload);
+        return;
+      }
+      // This is intentionally a read-only, RLS-scoped lookup. Do not select the
+      // child's name or profile/clinical narrative for artwork generation.
+      const { data: privateChild, error: childError } = await privateDb
+        .from("children")
+        .select("id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
+        .eq("id", parsed.data.childId)
+        .maybeSingle();
+      if (childError) {
+        req.log?.warn({ code: "worksheet_child_lookup_failed" }, "Standalone worksheet access lookup failed");
+        res.status(503).json({ error: "לא ניתן לבדוק כרגע את הגישה לתיק. אפשר לנסות שוב." });
+        return;
+      }
+      if (!privateChild) {
+        res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
+        return;
+      }
+      if (!hasCompleteWorksheetProfile(privateChild as Record<string, unknown>)) {
+        res.status(422).json({
+          error: "כדי ליצור דף עבודה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
+        });
+        return;
+      }
+      const { data: privateProfile } = await privateDb
+        .from("profiles")
+        .select("profession")
+        .eq("id", user.id)
+        .maybeSingle();
+      child = privateChild;
+      profession = privateProfile?.profession ?? null;
     }
-    userId = user.id;
 
-    const subscription = await checkSubscriptionAccess(supabase, user.id);
-    if (!subscription.allowed) {
-      res.status(subscription.status).json(subscription.payload);
-      return;
-    }
-
-    // This is intentionally a read-only, RLS-scoped lookup. Do not select the
-    // child's name or profile/clinical narrative for artwork generation.
-    const { data: child, error: childError } = await supabase
-      .from("children")
-      .select("id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
-      .eq("id", parsed.data.childId)
-      .maybeSingle();
-    if (childError) {
-      req.log?.warn({ code: "worksheet_child_lookup_failed" }, "Standalone worksheet access lookup failed");
-      res.status(503).json({ error: "לא ניתן לבדוק כרגע את הגישה לתיק. אפשר לנסות שוב." });
-      return;
-    }
-    if (!child) {
-      res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
-      return;
-    }
-    if (!hasCompleteWorksheetProfile(child as Record<string, unknown>)) {
-      res.status(422).json({
-        error: "כדי ליצור דף עבודה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
-      });
-      return;
-    }
-
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("profession")
-      .eq("id", user.id)
-      .maybeSingle();
-    const professionModule = getWorksheetProfessionModule(profile?.profession);
-    const professionKey = resolveWorksheetProfession(profile?.profession);
+    const professionModule = getWorksheetProfessionModule(profession);
+    const professionKey = resolveWorksheetProfession(profession);
     if (!professionModule || !professionKey || professionModule.implementation !== "implemented") {
       res.status(422).json({ error: "דפי עבודה מותאמים למקצוע זה עדיין אינם זמינים. לא נשתמש בתבנית של מקצוע אחר." });
       return;
@@ -227,7 +283,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       res.status(422).json({ error: "לא ניתן לבנות מפרט חזותי בטוח לבחירה הזאת." });
       return;
     }
-    reservation = await reserveWorksheetQuota(req, res, user.id, child.id);
+    reservation = await reserveWorksheetQuota(req, res, userId, child.id);
     if (!reservation) return;
     const docx = await createStandaloneWorksheetDocx({
       worksheet,

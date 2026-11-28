@@ -62,6 +62,8 @@ import { GoalSessionProgress } from '@/components/GoalSessionProgress';
 import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
 import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
 import { resolveWorksheetProfession } from '@workspace/stepup-catalog/worksheet-professions';
+import { isWorksheetProfileComplete } from '@/lib/worksheet-recommendation';
+import AdaptiveSessionLogWorkspace from '@/components/AdaptiveSessionLogWorkspace';
 import ParentConversationDialog from '@/components/ParentConversationDialog';
 import OnboardingWizard from '@/components/OnboardingWizard';
 import AIReportCard from '@/components/AIReportCard';
@@ -821,6 +823,21 @@ const ChildProfile = () => {
 
           {activeTab === "sessions" && (
           <div className="flex flex-col gap-8 outline-none">
+            {child && user && child.therapistId === user.id && id && (
+              <AdaptiveSessionLogWorkspace
+                scope="private"
+                childId={id}
+                childName={child.name}
+                profession={therapist?.profession || ""}
+                approvedGoals={agreedGoals.map((goal) => ({
+                  id: goal.id,
+                  description: goal.description,
+                  category: goal.category,
+                }))}
+                worksheetAge={typeof child.age === "number" ? child.age : undefined}
+                worksheetProfileComplete={isWorksheetProfileComplete(child)}
+              />
+            )}
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
