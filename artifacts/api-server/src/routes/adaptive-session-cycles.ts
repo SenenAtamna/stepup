@@ -815,10 +815,12 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     res.status(400).json({ error: "תאריך ההכנה או מזהי הסבב אינם תקינים." });
     return;
   }
+  let failureStage = "authorization";
   try {
     const probe = await resolveCycleAuthorization(req, res, params.data.cycleId);
     if (!probe) return;
     const { context, cycle } = probe;
+    failureStage = "step_lookup";
     const sessionDate = dateOnly(body.data.sessionDate);
     const { data: step, error: stepError } = await context.db
       .from("adaptive_session_steps")
@@ -848,6 +850,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     const cleanPromptValue = (value: unknown, limit = 250) =>
       sanitizeAnnualPlanText(value, childNameForRedaction, knownIdentifiers, limit);
     let annualPlanContext: Record<string, unknown> = {};
+    failureStage = "annual_plan_context";
     if (cycle.annual_work_plan_id) {
       let planQuery = context.db
         .from("annual_work_plans")
@@ -877,7 +880,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       annualPlanContext = {
         overview: cleanPromptValue(annualPlan.overview, 350),
         periodLabel: cleanPromptValue(matchingPeriod?.label, 100),
-        supportLevel: safeText(matchingPeriod?.supportLevel, 30),
+        supportLevel: cleanPromptValue(matchingPeriod?.supportLevel, 30),
         objective: cleanPromptValue(matchingPeriod?.objective, 250),
         strategies: Array.isArray(matchingPeriod?.strategies)
           ? matchingPeriod.strategies.slice(0, 3).map((value: unknown) => cleanPromptValue(value, 160)).filter(Boolean)
@@ -901,6 +904,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         },
       };
     }
+    failureStage = "session_context";
     const recentSessionContext = await loadRecentSessionContext(context);
     let previousStepDocumentation: Record<string, unknown> | null = null;
     if (Number(step.step_number) > 1) {
@@ -910,7 +914,6 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         .lt("step_number", Number(step.step_number))
         .order("step_number", { ascending: false })
         .limit(1);
-      previousStepQuery = previousStepQuery;
       const { data: priorRows, error: priorStepError } = await previousStepQuery;
       if (priorStepError) throw priorStepError;
       const priorStep = Array.isArray(priorRows) ? priorRows[0] : null;
@@ -939,15 +942,14 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       difficulty: String(step.difficulty_level),
       targetSupportLevel: String(step.target_support_level),
       support: supportDescription,
-      previousOutcome: Number(step.step_number) > 1
-        ? (await context.db.from("adaptive_session_steps")
-            .select("outcome, actual_support_level")
-            .eq("cycle_id", cycle.id)
-            .lt("step_number", Number(step.step_number))
-            .order("step_number", { ascending: false })
-            .limit(1)).data?.[0] ?? null
+      previousOutcome: previousStepDocumentation
+        ? {
+            outcome: previousStepDocumentation.outcome,
+            actualSupportLevel: previousStepDocumentation.actualSupportLevel,
+          }
         : null,
     };
+    failureStage = "ai_generation";
     const aiResult = await callOpenAIWithRetry(
       "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד עם opening, core, closing, materials. opening כולל פתיחה וגיוס קצר; core כולל שלבים ממוספרים מעשיים, ציוד נדרש ורמת תיווך מדויקת; closing כולל סיכום והכללה. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. הפעילות חייבת להתאים למקצוע, למטרה ולרמת הקושי.",
       `הכן/י מערך ברור למפגש הנוכחי על בסיס הנתונים המקצועיים הבאים, ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
@@ -982,6 +984,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       return;
     }
 
+    failureStage = "persist_preparation";
     let preparationId: string | null = null;
     if (context.scope === "private") {
       preparationId = randomUUID();
@@ -1050,7 +1053,14 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       failSchema(req, res);
       return;
     }
-    req.log?.error({ code: "adaptive_preparation_failed" }, "Adaptive session preparation failed");
+    req.log?.error(
+      {
+        code: "adaptive_preparation_failed",
+        failureStage,
+        errorType: typeof error?.name === "string" ? error.name.slice(0, 60) : "unknown",
+      },
+      "Adaptive session preparation failed",
+    );
     res.status(503).json({ error: "לא ניתן להכין כרגע את המפגש. אפשר לנסות שוב." });
   }
 });

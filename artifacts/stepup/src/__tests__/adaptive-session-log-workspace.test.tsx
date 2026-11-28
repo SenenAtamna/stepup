@@ -79,9 +79,9 @@ function renderWorkspace(props: {
     id: "step-1",
     stepNumber: 1,
     goalId: "goal-ot",
-    goalTitle: "תרגול מוטוריקה עדינה",
+    goalTitle: "שיפור אחיזת עיפרון לאחיזה פונקציונלית",
     goalArea: "מוטוריקה עדינה",
-    plannedActivity: "התאמת צורות",
+    plannedActivity: "מעקב אחר קו",
     targetSupportLevel: "partial",
     difficultyLevel: "standard",
     worksheetRecommended: true,
@@ -135,7 +135,7 @@ function renderWorkspace(props: {
       organizationId={props.organizationId}
       childName="שם מטופל חסוי"
       profession="occupational_therapy"
-      approvedGoals={[{ id: "goal-ot", description: "תרגול מוטוריקה עדינה" }]}
+       approvedGoals={[{ id: "goal-ot", description: "שיפור אחיזת עיפרון לאחיזה פונקציונלית" }]}
       worksheetAge={5}
       worksheetProfileComplete
     />,
@@ -214,7 +214,7 @@ describe("adaptive session log workspace", () => {
     expect(request.data.stepId).toBe("step-1");
     expect(request.data.sessionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const options = mocks.prepareCalls.at(-1) as any;
-    expect(options.headers?.["x-organization-id"]).toBe(organizationId || undefined);
+    expect(options.request?.headers?.["x-organization-id"]).toBe(organizationId || undefined);
     expect(JSON.stringify(request)).not.toContain("שם מטופל חסוי");
   });
 
@@ -231,7 +231,7 @@ describe("adaptive session log workspace", () => {
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:adaptive-test") });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     const clicked: HTMLAnchorElement[] = [];
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { clicked.push(this); });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this); });
     fireEvent.click(screen.getByTestId("button-download-adaptive-preparation"));
 
     await waitFor(() => expect(mocks.downloadBundle).toHaveBeenCalledTimes(1));

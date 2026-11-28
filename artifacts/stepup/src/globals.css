@@ -961,6 +961,21 @@ img {
 }
 
 @media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .adaptive-print-layout,
+  .adaptive-print-layout * {
+    visibility: visible !important;
+  }
+
+  .adaptive-print-layout {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+  }
+
   body {
     background: #fff !important;
   }

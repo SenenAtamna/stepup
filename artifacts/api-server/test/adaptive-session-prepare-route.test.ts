@@ -1,4 +1,5 @@
 import express from "express";
+import JSZip from "jszip";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -10,14 +11,21 @@ const mocks = vi.hoisted(() => ({
   callOpenAIWithRetry: vi.fn(),
   aiPrompts: [] as string[],
   requestedScope: "private" as "private" | "organization",
+  stepStatus: "planned" as "planned" | "prepared",
+  reserveWorksheet: vi.fn(),
+  releaseWorksheet: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
-vi.mock("@workspace/integrations-openai-ai-server", () => ({ getOpenAIFastModel: () => "test-model" }));
-vi.mock("../src/lib/subscription", () => ({ checkSubscriptionAccess: mocks.checkSubscriptionAccess }));
-vi.mock("../src/lib/smart-content/engine", () => ({
-  callOpenAIWithRetry: mocks.callOpenAIWithRetry,
+vi.mock("@workspace/integrations-openai-ai-server", () => ({
+  getOpenAIFastModel: () => "test-model",
+  getOpenAIQualityModel: () => "test-model",
 }));
+vi.mock("../src/lib/subscription", () => ({ checkSubscriptionAccess: mocks.checkSubscriptionAccess }));
+vi.mock("../src/routes/smart-content/engine", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/routes/smart-content/engine")>();
+  return { ...actual, callOpenAIWithRetry: mocks.callOpenAIWithRetry };
+});
 vi.mock("../src/routes/annual-work-plans", () => ({
   sanitizeAnnualPlanText: (value: unknown, childName: string, identifiers: string[], limit = 250) => {
     let result = typeof value === "string" ? value : "";
@@ -32,6 +40,16 @@ vi.mock("../src/routes/school-clinic", () => ({
   ensureCanDocumentChild: mocks.ensureCanDocumentChild,
   isOrganizationProfileComplete: vi.fn(() => true),
 }));
+vi.mock("../src/lib/worksheet-usage-quota", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/worksheet-usage-quota")>();
+  return {
+    ...actual,
+    worksheetQuota: {
+      reserve: mocks.reserveWorksheet,
+      release: mocks.releaseWorksheet,
+    },
+  };
+});
 
 import adaptiveSessionRouter from "../src/routes/adaptive-session-cycles";
 
@@ -49,14 +67,20 @@ const currentStep = {
   cycle_id: cycleId,
   step_number: 2,
   goal_id: "goal-1",
-  goal_title: "תרגול מוטוריקה עדינה",
+  goal_title: "שיפור אחיזת עיפרון לאחיזה פונקציונלית",
   goal_area: "מוטוריקה עדינה",
-  planned_activity: "השחלת חרוזים",
+  planned_activity: "מעקב אחר קו",
   target_support_level: "partial",
   difficulty_level: "standard",
   worksheet_recommended: true,
   status: "planned",
-  preparation_content: {},
+  preparation_content: {
+    opening: "פתיחה קצרה",
+    core: "תרגול קו",
+    closing: "סיכום והכללה",
+    materials: ["עיפרון וכרטיס"],
+    supportDescription: "תיווך חלקי",
+  },
 };
 const previousStep = {
   id: previousStepId,
@@ -65,6 +89,13 @@ const previousStep = {
   outcome: "in_progress",
   actual_support_level: "partial",
   therapist_note: `הערה של ${patientName}`,
+};
+
+const binaryParser = (res: NodeJS.ReadableStream, callback: (error: Error | null, body?: Buffer) => void) => {
+  const chunks: Buffer[] = [];
+  res.on("data", (chunk: Buffer | string) => chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk)));
+  res.on("end", () => callback(null, Buffer.concat(chunks)));
+  res.on("error", (error) => callback(error as Error));
 };
 
 function createDatabase(kind: "private" | "organization") {
@@ -87,7 +118,7 @@ function createDatabase(kind: "private" | "organization") {
       overview: `תוכנית עבור ${patientName}`,
       goals: [{
         id: "goal-1",
-        description: "תרגול מוטוריקה עדינה",
+        description: "שיפור אחיזת עיפרון לאחיזה פונקציונלית",
         periods: [
           { label: "שלב ראשון", objective: `יעד עבור ${patientName}`, strategies: ["רמז חזותי"], activities: ["השחלה"] },
           { label: "שלב שני", objective: "דיוק בתנועה", strategies: ["הדגמה"], activities: ["מיון חרוזים"] },
@@ -150,6 +181,12 @@ function createDatabase(kind: "private" | "organization") {
               error: null,
             };
           }
+          if (table === "school_clinic_child_profiles") {
+            return {
+              data: { profession: "occupational_therapy", content: { age: 6, completed: true } },
+              error: null,
+            };
+          }
           if (table === "adaptive_session_cycles") {
             if (filters.scope === "organization" && kind === "organization") return { data: cycle, error: null };
             if (!filters.scope && kind === "private" && mocks.requestedScope === "private") return { data: cycle, error: null };
@@ -157,7 +194,7 @@ function createDatabase(kind: "private" | "organization") {
           }
           if (table === "adaptive_session_steps") {
             return {
-              data: filters.id === currentStepId ? currentStep : null,
+              data: filters.id === currentStepId ? { ...currentStep, status: mocks.stepStatus } : null,
               error: null,
             };
           }
@@ -193,6 +230,14 @@ describe("adaptive session step preparation route", () => {
     mocks.createClient.mockReturnValue(privateClient);
     mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
     mocks.ensureCanDocumentChild.mockResolvedValue(true);
+    mocks.stepStatus = "planned";
+    mocks.reserveWorksheet.mockResolvedValue({
+      id: "reservation-1",
+      used: 1,
+      remaining: 4,
+      taskType: "visual_worksheet",
+    });
+    mocks.releaseWorksheet.mockResolvedValue(undefined);
     mocks.authenticate.mockResolvedValue({
       organizationId,
       user: { id: therapistId },
@@ -210,6 +255,8 @@ describe("adaptive session step preparation route", () => {
       };
     });
     mocks.aiPrompts.length = 0;
+    mocks.reserveWorksheet.mockClear();
+    mocks.releaseWorksheet.mockClear();
     process.env.VITE_SUPABASE_URL = "https://example.invalid";
     process.env.VITE_SUPABASE_ANON_KEY = "test-anon";
   });
@@ -221,6 +268,8 @@ describe("adaptive session step preparation route", () => {
     mocks.requestedScope = scope;
     const app = express();
     app.use(express.json());
+    const logError = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: logError, warn: vi.fn() }; next(); });
     app.use("/api", adaptiveSessionRouter);
 
     let call = request(app)
@@ -229,17 +278,45 @@ describe("adaptive session step preparation route", () => {
     if (selectedOrganizationId) call = call.set("x-organization-id", selectedOrganizationId);
     const response = await call.send({ stepId: currentStepId, sessionDate: "2026-11-28" });
 
-    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.status, JSON.stringify({ body: response.body, logs: logError.mock.calls, aiCalls: mocks.callOpenAIWithRetry.mock.calls.length })).toBe(200);
     expect(response.body.step.status).toBe("prepared");
     expect(response.body.preparationContent.opening).toBeTruthy();
     const prompt = mocks.aiPrompts.join("\n");
     expect(prompt).toContain("דיוק בתנועה");
     expect(prompt).toContain("הדגמה קצרה");
+    expect(prompt).toContain("הערה של [פרט הוסר]");
     expect(prompt).toContain("[פרט הוסר]");
     expect(prompt).not.toContain(patientName);
     expect(response.text).not.toContain(patientName);
     if (scope === "organization") {
       expect(response.body.step.id).toBe(currentStepId);
     }
+  });
+
+  it.each([
+    ["private", null],
+    ["organization", organizationId],
+  ] as const)("includes a matching worksheet in the %s session DOCX bundle", async (scope, selectedOrganizationId) => {
+    mocks.requestedScope = scope;
+    mocks.stepStatus = "prepared";
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+    let call = request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/steps/${currentStepId}/docx`)
+      .set("Authorization", "Bearer test")
+      .buffer(true)
+      .parse(binaryParser);
+    if (selectedOrganizationId) call = call.set("x-organization-id", selectedOrganizationId);
+    const response = await call;
+
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
+    expect(response.headers["content-type"]).toContain("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(response.headers["x-stepup-worksheet-included"]).toBe("true");
+    expect(mocks.reserveWorksheet).toHaveBeenCalledWith(therapistId, childId);
+    const archive = await JSZip.loadAsync(response.body);
+    const documentXml = await archive.file("word/document.xml")?.async("string");
+    expect(documentXml).toBeTruthy();
+    expect(documentXml).not.toContain(patientName);
   });
 });

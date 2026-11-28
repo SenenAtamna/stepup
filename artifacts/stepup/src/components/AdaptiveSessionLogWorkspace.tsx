@@ -172,7 +172,7 @@ export default function AdaptiveSessionLogWorkspace({
     closing: text(content.closing),
     materials: list(content.materials),
   };
-  const preparationExists = currentStep?.status === "prepared" || preparation?.stepId === currentStep?.id;
+  const preparationExists = hasCompletePreparationContent(content);
   const recordedCount = cycle?.steps.filter((step) => step.status === "completed").length ?? 0;
   const pendingSuggestion = currentStep?.adaptationSuggestion?.trim()
     && currentStep.suggestedSupportLevel
@@ -499,7 +499,7 @@ export default function AdaptiveSessionLogWorkspace({
                         <h4 className="text-base font-bold text-[#263e3b]" data-testid="adaptive-session-plan-heading">1. מה עושים במפגש {currentStep.stepNumber}</h4>
                         {preparationExists && <span className="rounded-full bg-[#dceee5] px-2.5 py-1 text-[11px] font-bold text-[#286047]" data-testid="badge-preparation-ready">מוכן לביצוע</span>}
                       </div>
-                      <p className="mt-1 text-xs text-slate-600">המערך נבנה מהתוכנית השנתית ומהתיעוד הקודם, ונשאר לעיון ולהתאמה מקצועית.</p>
+                      <p className="mt-1 text-xs text-slate-600">המערך נוצר מהמטרה ומהמידע הקיים בתוכנית ובתיעוד, ונשאר לעיון ולהתאמה מקצועית.</p>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       <button

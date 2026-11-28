@@ -23,7 +23,7 @@
 - [StepUp secure document delivery](stepup-secure-document-delivery.md) — email only generic authenticated links; tokens are hashed, single-use, access rechecked, and crash recovery fails safe to manual retry.
 - [Google Forms integration limits](google-forms-integration-limits.md) — Drive and Sheets connections alone do not provide the Forms API or response-sheet linking; verify Forms-capable access before promising an end-to-end form.
 - [Session preparation sheets](session-preparation.md) — future-session AI suggestions need historical regeneration, date-scoped dedupe, authoritative goal filtering, and worksheet separation.
-- [Session context isolation](session-context-isolation.md) — "continue where we left off" reminders must use only sessions authored by the current therapist.
+- [Session context isolation](session-context-isolation.md) — keep prior sessions therapist-scoped and project only sanitized, minimal prior-step data into AI prompts.
 - [StepUp sharing concurrency](stepup-sharing-concurrency.md) — sharing lifecycle uses one child-first lock order; privileged PostgREST RPC arguments must be explicitly named.
 - [Organization leave concurrency](organization-leave-concurrency.md) — assignment replacement locks therapist profiles and rechecks membership after leave-sensitive serialization.
 - [Expo Worklets startup](expo-worklets-startup.md) — Reanimated 4 needs the Worklets Babel plugin; clear Metro caches after Babel changes or the old crashing bundle may persist.
