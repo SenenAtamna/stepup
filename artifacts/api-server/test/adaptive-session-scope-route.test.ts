@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => ({
   organizationFilters: [] as Array<Record<string, unknown>>,
   privateWrites: [] as Array<{ filter: Record<string, unknown>; value: Record<string, unknown> }>,
   organizationWrites: [] as Array<{ filter: Record<string, unknown>; value: Record<string, unknown> }>,
+  privatePlanExists: true,
+  organizationPlanExists: true,
+  annualPlanInsertErrorCode: "",
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
@@ -53,23 +56,25 @@ function createDatabase(kind: "private" | "organization") {
           if (table === "annual_work_plans") {
             filters.push(filter);
             return {
-              data: {
-                id: kind === "private" ? "44444444-4444-4444-8444-444444444444" : "55555555-5555-4555-8555-555555555555",
-                scope: kind,
-                organization_id: kind === "private" ? null : "33333333-3333-4333-8333-333333333333",
-                child_id: "11111111-1111-4111-8111-111111111111",
-                therapist_id: "22222222-2222-4222-8222-222222222222",
-                profession: "occupational_therapy",
-                plan_json: { overview: "נתון בדיקה" },
-                updated_at: "2026-11-28T08:00:00.000Z",
-              },
+              data: (kind === "private" ? mocks.privatePlanExists : mocks.organizationPlanExists)
+                ? {
+                    id: kind === "private" ? "44444444-4444-4444-8444-444444444444" : "55555555-5555-4555-8555-555555555555",
+                    scope: kind,
+                    organization_id: kind === "private" ? null : "33333333-3333-4333-8333-333333333333",
+                    child_id: "11111111-1111-4111-8111-111111111111",
+                    therapist_id: "22222222-2222-4222-8222-222222222222",
+                    profession: "occupational_therapy",
+                    plan_json: { overview: "נתון בדיקה" },
+                    updated_at: "2026-11-28T08:00:00.000Z",
+                  }
+                : null,
               error: null,
             };
           }
           return { data: null, error: null };
         }),
         single: vi.fn(async () => ({
-          data: {
+          data: mocks.annualPlanInsertErrorCode ? null : {
             id: "44444444-4444-4444-8444-444444444444",
             scope: kind,
             organization_id: kind === "private" ? null : "33333333-3333-4333-8333-333333333333",
@@ -79,7 +84,9 @@ function createDatabase(kind: "private" | "organization") {
             plan_json: { version: 1 },
             updated_at: "2026-11-28T08:00:00.000Z",
           },
-          error: null,
+          error: mocks.annualPlanInsertErrorCode
+            ? { code: mocks.annualPlanInsertErrorCode }
+            : null,
         })),
       };
       return builder;
@@ -94,6 +101,9 @@ describe("adaptive session API scope separation", () => {
     mocks.organizationFilters.length = 0;
     mocks.privateWrites.length = 0;
     mocks.organizationWrites.length = 0;
+    mocks.privatePlanExists = true;
+    mocks.organizationPlanExists = true;
+    mocks.annualPlanInsertErrorCode = "";
     const privateClient = createDatabase("private");
     const organizationAdmin = createDatabase("organization");
     mocks.createClient.mockReturnValue(privateClient);
@@ -178,7 +188,37 @@ describe("adaptive session API scope separation", () => {
   it.each([
     ["private", null, mocks.privateWrites],
     ["organization", "33333333-3333-4333-8333-333333333333", mocks.organizationWrites],
-  ] as const)("saves a %s annual plan only in the matching scope", async (scope, organizationId, writes) => {
+  ] as const)("blocks replacing an active %s annual plan", async (scope, organizationId, writes) => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+    let call = request(app)
+      .put(`/api/annual-work-plans/${scope}/11111111-1111-4111-8111-111111111111`)
+      .set("Authorization", "Bearer test");
+    if (organizationId) call = call.set("x-organization-id", organizationId);
+    const planJson = { version: 1, goals: [{ id: "goal-1", description: "מטרה סינתטית" }] };
+    const response = await call.send({ planJson });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toContain("התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
+    expect(writes).toHaveLength(0);
+    const filters = scope === "private" ? mocks.privateFilters : mocks.organizationFilters;
+    expect(filters).toContainEqual(expect.objectContaining({
+      table: "annual_work_plans",
+      scope,
+      child_id: "11111111-1111-4111-8111-111111111111",
+      profession: "occupational_therapy",
+      ...(organizationId
+        ? { organization_id: organizationId }
+        : { "organization_id:is": null }),
+    }));
+  });
+
+  it.each([
+    ["private", null, mocks.privateWrites, "privatePlanExists"],
+    ["organization", "33333333-3333-4333-8333-333333333333", mocks.organizationWrites, "organizationPlanExists"],
+  ] as const)("allows the first %s plan save when none is active", async (scope, organizationId, writes, existsKey) => {
+    mocks[existsKey] = false;
     const app = express();
     app.use(express.json());
     app.use("/api", adaptiveSessionRouter);
@@ -192,18 +232,29 @@ describe("adaptive session API scope separation", () => {
     expect(response.status).toBe(200);
     expect(writes).toHaveLength(1);
     expect(writes[0].value).toMatchObject({
+      scope,
+      child_id: "11111111-1111-4111-8111-111111111111",
+      organization_id: organizationId,
       profession: "occupational_therapy",
       plan_json: planJson,
     });
-    expect(writes[0].filter).toMatchObject({
-      table: "annual_work_plans",
-      scope,
-      child_id: "11111111-1111-4111-8111-111111111111",
-      profession: "occupational_therapy",
-      ...(organizationId
-        ? { organization_id: organizationId }
-        : { "organization_id:is": null }),
-    });
+  });
+
+  it("returns a conflict when another request wins the organization plan insert race", async () => {
+    mocks.organizationPlanExists = false;
+    mocks.annualPlanInsertErrorCode = "23505";
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+    const response = await request(app)
+      .put("/api/annual-work-plans/organization/11111111-1111-4111-8111-111111111111")
+      .set("Authorization", "Bearer test")
+      .set("x-organization-id", "33333333-3333-4333-8333-333333333333")
+      .send({ planJson: { version: 1 } });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toContain("התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
+    expect(mocks.organizationWrites).toHaveLength(1);
   });
 
   it("rejects organization reads when the selected organization header does not match", async () => {

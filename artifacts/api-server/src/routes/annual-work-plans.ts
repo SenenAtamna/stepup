@@ -1215,6 +1215,27 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
 
+    const { data: activePlan, error: activePlanError } = await supabase
+      .from("annual_work_plans")
+      .select("id")
+      .eq("scope", "private")
+      .is("organization_id", null)
+      .eq("child_id", childId)
+      .eq("profession", professionKey)
+      .eq("is_active", true)
+      .maybeSingle();
+    if (activePlanError) {
+      req.log?.warn({ code: "annual_work_plan_active_lookup_failed" }, "Could not verify active annual plan");
+      res.status(503).json({ error: "לא ניתן לבדוק כרגע אם קיימת תוכנית שנתית שמורה. לא בוצעה הפקה; אפשר לנסות שוב." });
+      return;
+    }
+    if (activePlan) {
+      res.status(409).json({
+        error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
+      });
+      return;
+    }
+
     const approvedGoals = await loadSessionPreparationGoals(
       supabase,
       childId,
@@ -1409,16 +1430,6 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
 
     let storedPlanId: string | null = null;
     try {
-      const { data: existingPlan, error: lookupError } = await supabase
-        .from("annual_work_plans")
-        .select("id")
-        .eq("scope", "private")
-        .is("organization_id", null)
-        .eq("child_id", parsed.data.childId)
-        .eq("profession", professionKey)
-        .eq("is_active", true)
-        .maybeSingle();
-      if (lookupError) throw lookupError;
       const planRow = {
         scope: "private",
         organization_id: null,
@@ -1429,13 +1440,17 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         is_active: true,
         updated_at: new Date().toISOString(),
       };
-      const savedPlan = existingPlan
-        ? await supabase.from("annual_work_plans").update(planRow).eq("id", existingPlan.id).select("id").single()
-        : await supabase.from("annual_work_plans").insert(planRow).select("id").single();
+      const savedPlan = await supabase.from("annual_work_plans").insert(planRow).select("id").single();
       if (savedPlan.error) throw savedPlan.error;
       storedPlanId = savedPlan.data?.id ?? null;
     } catch (storageError: any) {
       const code = String(storageError?.code || "").toUpperCase();
+      if (code === "23505") {
+        res.status(409).json({
+          error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
+        });
+        return;
+      }
       req.log?.warn(
         {
           code: ["42P01", "42703", "PGRST204", "PGRST205"].includes(code)

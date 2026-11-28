@@ -1,6 +1,6 @@
 ---
-name: Annual plan AI constraints
-description: Prompt and validator alignment for structured annual-plan generation.
+name: Annual plan generation and lifecycle safeguards
+description: Structured annual-plan quality rules and the single-active-plan lifecycle.
 ---
 
 The annual-plan prompt must state per-field minimum lengths and measurable-indicator thresholds explicitly, using concrete examples that match the output validator.
@@ -32,3 +32,9 @@ Annual work plans have no daily per-child generation quota; the visual-worksheet
 **Why:** Annual plans are staged documents created when needed during the year, so combining them with the daily worksheet cap can block legitimate plan updates.
 
 **How to apply:** Do not reintroduce daily quota checks or quota counters into annual-plan generation. Historical annual-plan usage records must not reduce the separate visual-worksheet allowance.
+
+Allow only one active annual plan per child, profession, and exact private or organization scope. Once present, mid-year changes belong in the adaptive session cycle; keep the existing plan viewable and downloadable rather than replacing it.
+
+**Why:** The user requires mid-year adjustments to build on the approved yearly plan instead of creating a competing plan; the database also enforces a unique active-plan row per scope.
+
+**How to apply:** Check for an active plan before private AI generation and before scoped plan insertion; fail closed if that check is unavailable, return 409 on an existing-plan or unique-index conflict, and never cross private/organization scope boundaries.

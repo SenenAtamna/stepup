@@ -1003,6 +1003,7 @@ paths:
         "401": { description: Missing or invalid session }
         "403": { description: Subscription or child access is not permitted }
         "404": { description: Child record is unavailable to this user }
+        "409": { description: An active annual plan already exists; use the adaptive session cycle for mid-year adjustments }
         "422": { description: "Incomplete profile, no active approved goals, or unsupported profession" }
         "503": { description: AI service or generation is unavailable }
   /annual-work-plans/{scope}/{childId}/docx:
@@ -1078,6 +1079,7 @@ paths:
         "401": { description: Missing or invalid session }
         "403": { description: Child scope access is not permitted }
         "404": { description: Child is unavailable }
+        "409": { description: An active annual plan already exists in this child scope }
   /adaptive-session-cycles/{scope}/{childId}:
     parameters:
       - name: scope

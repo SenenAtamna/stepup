@@ -280,6 +280,7 @@ export function AnnualWorkPlanWorkspace({
   const [generatedPlan, setGeneratedPlan] = useState<AnnualWorkPlanResult | null>(null);
   const [docxBase64, setDocxBase64] = useState("");
   const storedPlan = planQuery.data?.plan ?? null;
+  const hasExistingPlan = Boolean(storedPlan || generatedPlan);
   const plan = useMemo(
     () => generatedPlan ?? normalizeSavedPlan(storedPlan?.planJson, profession || ""),
     [generatedPlan, profession, storedPlan?.planJson],
@@ -331,11 +332,10 @@ export function AnnualWorkPlanWorkspace({
       if (requestError) throw requestError;
       const generated = normalizeSavedPlan(data.annualPlan, profession || "");
       if (!generated) throw new Error("לא התקבלה תוכנית שנתית תקינה.");
-      persistPlan(generated, () => {
-        setGeneratedPlan(generated);
-        setDocxBase64(data.docxBase64);
-        setError("");
-      });
+      setGeneratedPlan(generated);
+      setDocxBase64(data.docxBase64);
+      setError("");
+      void planQuery.refetch();
     } catch (requestError: any) {
       setError(requestError?.message || "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב.");
     } finally {
@@ -395,41 +395,39 @@ export function AnnualWorkPlanWorkspace({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
-          <div className="space-y-1.5">
-            <label htmlFor="annual-plan-estimated-sessions" className="text-sm font-medium text-slate-800">
-              מספר מפגשים משוער לשנה <span className="font-normal text-slate-500">(לא חובה)</span>
-            </label>
-            <Input
-              id="annual-plan-estimated-sessions"
-              type="number"
-              min={1}
-              max={250}
-              step={1}
-              inputMode="numeric"
-              placeholder="השאירו ריק לתוכנית שנתית כללית"
-              value={estimatedSessions}
-              onChange={(event) => setEstimatedSessions(event.target.value)}
-              disabled={isGenerating}
-              className="bg-white"
-              data-testid="input-annual-plan-estimated-sessions"
-            />
+        {!hasExistingPlan && (
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <div className="space-y-1.5">
+              <label htmlFor="annual-plan-estimated-sessions" className="text-sm font-medium text-slate-800">
+                מספר מפגשים משוער לשנה <span className="font-normal text-slate-500">(לא חובה)</span>
+              </label>
+              <Input
+                id="annual-plan-estimated-sessions"
+                type="number"
+                min={1}
+                max={250}
+                step={1}
+                inputMode="numeric"
+                placeholder="השאירו ריק לתוכנית שנתית כללית"
+                value={estimatedSessions}
+                onChange={(event) => setEstimatedSessions(event.target.value)}
+                disabled={isGenerating}
+                className="bg-white"
+                data-testid="input-annual-plan-estimated-sessions"
+              />
+            </div>
+            <Button
+              type="button"
+              onClick={() => void generate()}
+              disabled={isGenerating || savePlan.isPending || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
+              className="min-h-11 w-full gap-2 sm:w-auto"
+              data-testid="button-generate-annual-work-plan"
+            >
+              {isGenerating || savePlan.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {isGenerating || savePlan.isPending ? "יוצרים תוכנית..." : "הפקת תוכנית שנתית"}
+            </Button>
           </div>
-          <Button
-            type="button"
-            onClick={() => void generate()}
-            disabled={isGenerating || savePlan.isPending || planQuery.isLoading || (scope === "organization" && !organizationId)}
-            className="min-h-11 w-full gap-2 sm:w-auto"
-            data-testid="button-generate-annual-work-plan"
-          >
-            {isGenerating || savePlan.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-            {isGenerating || savePlan.isPending
-              ? "יוצרים תוכנית..."
-              : storedPlan
-                ? "עדכון / הפקת תוכנית חדשה"
-                : "הפקת תוכנית שנתית"}
-          </Button>
-        </div>
+        )}
 
         {planQuery.isLoading && (
           <p className="text-sm text-slate-500" role="status" data-testid="annual-plan-loading">טוענים תוכנית שמורה…</p>
@@ -439,6 +437,11 @@ export function AnnualWorkPlanWorkspace({
             <span>לא ניתן לטעון כרגע תוכנית שמורה.</span>
             <Button type="button" variant="link" className="h-auto p-0 font-semibold" onClick={() => void planQuery.refetch()}>ניסיון חוזר</Button>
           </div>
+        )}
+        {hasExistingPlan && (
+          <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm leading-6 text-emerald-900" role="status" data-testid="annual-plan-existing-notice">
+            קיימת תוכנית שנתית פעילה בתיק. התאמות אמצע שנה מתבצעות דרך רצף המפגשים המסתגל, ולא באמצעות הפקת תוכנית נוספת.
+          </p>
         )}
         {planQuery.isSuccess && !storedPlan && !plan && !planQuery.isLoading && (
           <p className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm leading-6 text-slate-600" data-testid="annual-plan-empty">
@@ -474,7 +477,7 @@ export function AnnualWorkPlanWorkspace({
           <div className="space-y-4 border-t border-blue-100 pt-4" data-testid="annual-plan-result" aria-live="polite">
             <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="font-semibold text-slate-900">התוכנית מוכנה לעיון ולעריכה</p>
+                <p className="font-semibold text-slate-900">התוכנית השנתית מוכנה לעיון ולהורדה</p>
                 <p className="mt-1 text-xs text-slate-500">
                   {plan.profession} · {plan.ageBand}
                 </p>

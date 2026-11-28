@@ -515,29 +515,8 @@ function safeText(value: unknown, maxLength = 700): string {
     : "";
 }
 
-async function saveAnnualPlanRow(context: ScopeContext, planJson: Record<string, any>, existingId?: string) {
+async function saveAnnualPlanRow(context: ScopeContext, planJson: Record<string, any>) {
   const updatedAt = new Date().toISOString();
-  const base = context.db
-    .from("annual_work_plans")
-    .update({
-      plan_json: planJson,
-      therapist_id: context.userId,
-      profession: context.professionKey,
-      updated_at: updatedAt,
-      is_active: true,
-    })
-    .eq("scope", context.scope)
-    .eq("child_id", context.childId)
-    .eq("profession", context.professionKey)
-    .eq("is_active", true);
-  const updateQuery = context.organizationId
-    ? base.eq("organization_id", context.organizationId)
-    : base.is("organization_id", null);
-  const { data: updated, error: updateError } = existingId
-    ? await updateQuery.eq("id", existingId).select("*").maybeSingle()
-    : await updateQuery.select("*").maybeSingle();
-  if (updateError) throw updateError;
-  if (updated) return updated;
   const { data: inserted, error: insertError } = await context.db
     .from("annual_work_plans")
     .insert({
@@ -630,13 +609,25 @@ router.put("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
     const context = await authorizeScope(req, res, params.data.scope, params.data.childId);
     if (!context) return;
     const existing = await loadActivePlan(context);
-    const saved = await saveAnnualPlanRow(context, body.data.planJson, existing?.id);
+    if (existing) {
+      res.status(409).json({
+        error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
+      });
+      return;
+    }
+    const saved = await saveAnnualPlanRow(context, body.data.planJson);
     const response = SaveStoredAnnualWorkPlanResponse.parse({ plan: mapPlan(saved) });
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.json(response);
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
       failSchema(req, res);
+      return;
+    }
+    if (errorCode(error) === "23505") {
+      res.status(409).json({
+        error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
+      });
       return;
     }
     req.log?.error({ code: "adaptive_annual_plan_save_failed" }, "Stored annual plan could not be saved");

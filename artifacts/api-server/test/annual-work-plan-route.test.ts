@@ -30,6 +30,9 @@ const fixtures = vi.hoisted(() => ({
   profile: { profession: "ריפוי בעיסוק" },
   tables: [] as string[],
   persistedPlan: null as Record<string, unknown> | null,
+  existingAnnualPlan: null as Record<string, unknown> | null,
+  activePlanLookupErrorCode: "",
+  insertErrorCode: "",
   loadedProfession: "",
   prompts: [] as any[],
   aiResponse: null as any,
@@ -153,6 +156,10 @@ vi.mock("@supabase/supabase-js", () => ({
         update: () => query,
         insert: (value: Record<string, unknown>) => {
           fixtures.persistedPlan = value;
+          fixtures.existingAnnualPlan = {
+            id: "44444444-4444-4444-8444-444444444444",
+            ...value,
+          };
           return query;
         },
         eq: () => query,
@@ -161,13 +168,20 @@ vi.mock("@supabase/supabase-js", () => ({
           ? { data: fixtures.child, error: null }
           : table === "profiles"
             ? { data: fixtures.profile, error: null }
+            : table === "annual_work_plans"
+              ? {
+                  data: fixtures.existingAnnualPlan,
+                  error: fixtures.activePlanLookupErrorCode
+                    ? { code: fixtures.activePlanLookupErrorCode }
+                    : null,
+                }
             : { data: null, error: null },
         single: async () => ({
-          data: {
+          data: fixtures.insertErrorCode ? null : {
             id: "44444444-4444-4444-8444-444444444444",
             ...(fixtures.persistedPlan || {}),
           },
-          error: null,
+          error: fixtures.insertErrorCode ? { code: fixtures.insertErrorCode } : null,
         }),
       };
       return query;
@@ -243,6 +257,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
   fixtures.tables.length = 0;
   fixtures.persistedPlan = null;
+  fixtures.existingAnnualPlan = null;
+  fixtures.activePlanLookupErrorCode = "";
+  fixtures.insertErrorCode = "";
   fixtures.loadedProfession = "";
   fixtures.prompts.length = 0;
   fixtures.aiResponseQueue.length = 0;
@@ -330,19 +347,71 @@ describe("annual work plan API", () => {
     expect(response.status).toBe(400);
   });
 
-  it("allows more than five annual-plan generations for the same case without quota fields", async () => {
+  it("blocks a second generation before calling AI when an active annual plan exists", async () => {
+    fixtures.existingAnnualPlan = {
+      id: "44444444-4444-4444-8444-444444444444",
+      scope: "private",
+      child_id: fixtures.child.id,
+      profession: "occupational_therapy",
+      is_active: true,
+    };
     const app = express();
     app.use(express.json());
     app.use("/api", annualWorkPlansRouter);
-    const responses = await Promise.all(Array.from({ length: 6 }, () =>
-      request(app)
-        .post("/api/annual-work-plans/generate")
-        .set("Authorization", "Bearer synthetic-test-token")
-        .send({ childId: fixtures.child.id }),
-    ));
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
 
-    expect(responses.every((response) => response.status === 200)).toBe(true);
-    expect(responses.every((response) => !("quota" in response.body))).toBe(true);
+    expect(response.status).toBe(409);
+    expect(response.body.error).toContain("התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
+    expect(fixtures.prompts).toHaveLength(0);
+    expect(fixtures.persistedPlan).toBeNull();
+    expect(fixtures.tables).toEqual(["children", "profiles", "annual_work_plans"]);
+  });
+
+  it("fails closed without calling AI if the active-plan check is unavailable", async () => {
+    fixtures.activePlanLookupErrorCode = "08006";
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(503);
+    expect(response.body.error).toContain("לא ניתן לבדוק כרגע אם קיימת תוכנית שנתית");
+    expect(response.body.error).toContain("לא בוצעה הפקה");
+    expect(fixtures.prompts).toHaveLength(0);
+  });
+
+  it("returns 409 if another request creates the active plan during generation", async () => {
+    fixtures.insertErrorCode = "23505";
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toContain("התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
+    expect(fixtures.persistedPlan).not.toBeNull();
+  });
+
+  it("generates normally when no active plan exists", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.prompts).toHaveLength(2);
   });
 
   it("uses the annual-plan model override for both focused AI calls", async () => {

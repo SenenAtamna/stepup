@@ -255,6 +255,7 @@ describe("annual work plan inline workspace", () => {
     expect(api.invokeApi).toHaveBeenCalledWith("annual-work-plans/generate", {
       childId: "synthetic-child-id",
     });
+    expect(api.saveCalls).toHaveLength(0);
     expect(screen.getByText("רעיונות פשוטים לבית")).toBeTruthy();
     expect(screen.getByText("נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.")).toBeTruthy();
     expect(screen.getByTestId("annual-plan-session-breakdown")).toBeTruthy();
@@ -300,7 +301,9 @@ describe("annual work plan inline workspace", () => {
         { organizationId: undefined },
       );
     });
-    expect(screen.getByTestId("button-generate-annual-work-plan").textContent).toContain("עדכון / הפקת תוכנית חדשה");
+    expect(screen.getByTestId("annual-plan-existing-notice").textContent).toContain("התאמות אמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
+    expect(screen.queryByTestId("button-generate-annual-work-plan")).toBeNull();
+    expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
   });
 
   it("loads and saves organizational plans with the organization scope", async () => {
@@ -332,6 +335,45 @@ describe("annual work plan inline workspace", () => {
       { request: { headers: { "x-organization-id": "org-fixture" } } },
     ]);
     expect(screen.getByTestId("annual-plan-draft-note")).toBeTruthy();
+  });
+
+  it("blocks a second organization plan while keeping the active plan downloadable", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-org-plan",
+        scope: "organization",
+        organizationId: "org-fixture",
+        childId: "org-child-fixture",
+        planJson: generatedPlan,
+        updatedAt: "2026-11-27T10:00:00.000Z",
+      },
+    };
+    api.downloadApiBlob.mockResolvedValue({ blob: new Blob(["docx"]), error: null });
+    render(
+      <AnnualWorkPlanWorkspace
+        scope="organization"
+        organizationId="org-fixture"
+        childId="org-child-fixture"
+        childName="שם מטופל ארגוני סינתטי"
+        profession="ריפוי בעיסוק"
+        ageBand="גיל 6"
+        approvedGoals={[{ id: "goal-org-1", description: "מטרה ארגונית מאושרת" }]}
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId("annual-plan-result")).toBeTruthy();
+    expect(screen.getByTestId("annual-plan-existing-notice").textContent)
+      .toContain("התאמות אמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
+    expect(screen.queryByTestId("button-generate-annual-work-plan")).toBeNull();
+    expect(screen.queryByTestId("input-annual-plan-estimated-sessions")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-download-annual-work-plan"));
+    await waitFor(() => {
+      expect(api.downloadApiBlob).toHaveBeenCalledWith(
+        "annual-work-plans/organization/org-child-fixture/docx",
+        { organizationId: "org-fixture" },
+      );
+    });
   });
 
   it("shows exact continuous ranges and per-goal allocation when a yearly estimate is entered", async () => {
