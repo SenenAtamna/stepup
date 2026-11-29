@@ -961,6 +961,23 @@ export function validateSessionPreparationResponse(value: unknown): boolean {
   );
 }
 
+export function validateAdaptiveSessionPreparationResponse(value: unknown): boolean {
+  if (!isPlainObject(value)) return false;
+  if (
+    typeof value.opening !== "string" ||
+    !value.opening.trim() ||
+    typeof value.core !== "string" ||
+    !value.core.trim() ||
+    typeof value.closing !== "string" ||
+    !value.closing.trim() ||
+    !Array.isArray(value.materials) ||
+    !value.materials.every((item: unknown) => typeof item === "string")
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function validateJsonResponse(text: string, expectedType: string): any | null {
   try {
     // Strip markdown fences if model forgot to use json_object mode correctly
@@ -1023,6 +1040,9 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
     }
     if (expectedType === 'session_preparation') {
       if (!validateSessionPreparationResponse(parsed)) return null;
+    }
+    if (expectedType === 'adaptive_session_preparation') {
+      if (!validateAdaptiveSessionPreparationResponse(parsed)) return null;
     }
 
     return parsed;

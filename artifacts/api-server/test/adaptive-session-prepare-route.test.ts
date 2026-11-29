@@ -21,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   sessionSelects: [] as string[],
   sessionFilters: [] as string[],
   sessionUpserts: [] as Record<string, unknown>[],
+  preparationInserts: [] as Record<string, unknown>[],
+  adaptiveStepUpdates: [] as Record<string, unknown>[],
   adaptiveStepListReads: [] as Array<{ filters: Record<string, unknown>; returned: number }>,
   reserveWorksheet: vi.fn(),
   releaseWorksheet: vi.fn(),
@@ -177,8 +179,17 @@ function createDatabase(kind: "private" | "organization") {
           if (table === "sessions" && columns) mocks.sessionSelects.push(columns);
           return builder;
         }),
-        update: vi.fn((value: Record<string, unknown>) => { mutation = value; operation = "update"; return builder; }),
-        insert: vi.fn(() => { operation = "insert"; return builder; }),
+        update: vi.fn((value: Record<string, unknown>) => {
+          mutation = value;
+          operation = "update";
+          if (table === "adaptive_session_steps") mocks.adaptiveStepUpdates.push(value);
+          return builder;
+        }),
+        insert: vi.fn((value?: Record<string, unknown>) => {
+          operation = "insert";
+          if (table === "session_preparations" && value) mocks.preparationInserts.push(value);
+          return builder;
+        }),
         upsert: vi.fn((value: Record<string, unknown>) => {
           mutation = value;
           operation = "upsert";
@@ -290,6 +301,8 @@ describe("adaptive session step preparation route", () => {
     mocks.sessionSelects.length = 0;
     mocks.sessionFilters.length = 0;
     mocks.sessionUpserts.length = 0;
+    mocks.preparationInserts.length = 0;
+    mocks.adaptiveStepUpdates.length = 0;
     mocks.adaptiveStepListReads.length = 0;
     mocks.reserveWorksheet.mockResolvedValue({
       id: "reservation-1",
@@ -305,8 +318,8 @@ describe("adaptive session step preparation route", () => {
       caller: privateClient,
       admin: organizationAdmin,
     });
-    mocks.callOpenAIWithRetry.mockImplementation(async (_system: string, prompt: string) => {
-      mocks.aiPrompts.push(prompt);
+    mocks.callOpenAIWithRetry.mockImplementation(async (system: string, prompt: string) => {
+      mocks.aiPrompts.push(`${system}\n${prompt}`);
       return {
         opening: "פתיחה והכנה קצרה",
         core: "1. הדגימי. 2. תרגול צעד אחר צעד עם חרוזים. 3. הפחיתי רמזים לפי הצורך.",
@@ -314,6 +327,7 @@ describe("adaptive session step preparation route", () => {
         materials: ["חרוזים גדולים"],
       };
     });
+    mocks.callOpenAIWithRetry.mockClear();
     mocks.aiPrompts.length = 0;
     mocks.reserveWorksheet.mockClear();
     mocks.releaseWorksheet.mockClear();
@@ -341,7 +355,19 @@ describe("adaptive session step preparation route", () => {
     expect(response.status, JSON.stringify({ body: response.body, logs: logError.mock.calls, aiCalls: mocks.callOpenAIWithRetry.mock.calls.length })).toBe(200);
     expect(response.body.step.status).toBe("prepared");
     expect(response.body.preparationContent.opening).toBeTruthy();
+    expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[3]).toBe("adaptive_session_preparation");
+    if (scope === "private") {
+      expect(mocks.preparationInserts).toHaveLength(1);
+      expect(mocks.preparationInserts[0]).toMatchObject({
+        status: "ready",
+        activities: [{ materials: ["חרוזים גדולים"] }],
+      });
+    } else {
+      expect(mocks.preparationInserts).toHaveLength(0);
+    }
     const prompt = mocks.aiPrompts.join("\n");
+    expect(prompt).toContain('"materials":["..."]');
+    expect(prompt).toContain("רמת התמיכה עצמה נקבעת על ידי המערכת");
     expect(prompt).toContain("דיוק בתנועה");
     expect(prompt).toContain("הדגמה קצרה");
     expect(prompt).toContain("הערה של [פרט הוסר]");
@@ -356,6 +382,43 @@ describe("adaptive session step preparation route", () => {
       expect(mocks.sessionFilters).not.toContain("therapist_id");
       expect(mocks.sessionSelects.join(",")).not.toMatch(/goal_areas|therapist_id/);
     }
+  });
+
+  it("rejects malformed adaptive AI output without saving or logging its clinical text", async () => {
+    mocks.requestedScope = "private";
+    const rawClinicalText = `מידע קליני רגיש של ${patientName}`;
+    mocks.callOpenAIWithRetry.mockResolvedValueOnce({
+      opening: "פתיחה",
+      core: rawClinicalText,
+      closing: "סיכום",
+      materials: "לא מערך",
+    });
+    const app = express();
+    app.use(express.json());
+    const logWarn = vi.fn();
+    const logError = vi.fn();
+    app.use((req, _res, next) => {
+      (req as any).log = { error: logError, warn: logWarn };
+      next();
+    });
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/prepare-next`)
+      .set("Authorization", "Bearer test")
+      .send({ stepId: currentStepId, sessionDate: "2026-11-28" });
+
+    expect(response.status).toBe(503);
+    expect(response.body.error).toContain("לא התקבלה הכנה מלאה ותקינה");
+    expect(mocks.preparationInserts).toHaveLength(0);
+    expect(mocks.adaptiveStepUpdates).toHaveLength(0);
+    expect(logWarn).toHaveBeenCalledWith(
+      { code: "adaptive_preparation_invalid_output" },
+      "Adaptive preparation output was rejected",
+    );
+    expect(JSON.stringify(logWarn.mock.calls)).not.toContain(rawClinicalText);
+    expect(JSON.stringify(logError.mock.calls)).not.toContain(rawClinicalText);
+    expect(response.text).not.toContain(patientName);
   });
 
   it("records a private adaptive session using only deployed session columns", async () => {

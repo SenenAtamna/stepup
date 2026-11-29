@@ -35,7 +35,10 @@ import {
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
-import { callOpenAIWithRetry } from "./smart-content/engine";
+import {
+  callOpenAIWithRetry,
+  validateAdaptiveSessionPreparationResponse,
+} from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { checkSubscriptionAccess } from "../lib/subscription";
@@ -973,7 +976,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     failureStage = "ai_generation";
     failureTargetTable = "none";
     const aiResult = await callOpenAIWithRetry(
-      "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד עם opening, core, closing, materials. opening כולל פתיחה וגיוס קצר; core כולל שלבים ממוספרים מעשיים, ציוד נדרש ורמת תיווך מדויקת; closing כולל סיכום והכללה. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. הפעילות חייבת להתאים למקצוע, למטרה ולרמת הקושי.",
+      "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד במבנה: {\"opening\":\"...\",\"core\":\"...\",\"closing\":\"...\",\"materials\":[\"...\"]}. opening כולל פתיחה וגיוס קצר; core כולל שלבים ממוספרים מעשיים; closing כולל סיכום והכללה; materials הוא מערך מחרוזות של ציוד נדרש, או מערך ריק אם אין צורך בציוד. התאם/י את הפעילות למקצוע, למטרה, לרמת הקושי ולהנחיות התמיכה שסופקו. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. רמת התמיכה עצמה נקבעת על ידי המערכת ואסור לשנותה.",
       `הכן/י מערך ברור למפגש הנוכחי על בסיס הנתונים המקצועיים הבאים, ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
       {
         model: getOpenAIFastModel(),
@@ -981,10 +984,15 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         maxTokens: 1200,
         responseFormat: { type: "json_object" },
       },
-      "session_preparation",
+      "adaptive_session_preparation",
       { patientName: childNameForRedaction, extraValues: knownIdentifiers },
       { maxAttempts: 1, suppressClinicalContentLogs: true },
     );
+    if (!validateAdaptiveSessionPreparationResponse(aiResult)) {
+      req.log?.warn({ code: "adaptive_preparation_invalid_output" }, "Adaptive preparation output was rejected");
+      res.status(503).json({ error: "לא התקבלה הכנה מלאה ותקינה. לא נשמר שינוי; אפשר לנסות שוב." });
+      return;
+    }
     const childName = String(context.child.name || "");
     const identifiers = collectKnownIdentifiers(context.child);
     const preparationContent = {

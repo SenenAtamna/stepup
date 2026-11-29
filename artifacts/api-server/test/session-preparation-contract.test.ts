@@ -14,6 +14,7 @@ import {
   salvageJsonResponse,
   sanitizeDocumentEvidenceText,
   selectClinicalDecisionEngineKnowledge,
+  validateAdaptiveSessionPreparationResponse,
   validateSessionPreparationResponse,
 } from "../src/routes/smart-content/engine";
 import { PATIENT_NAME_TOKEN } from "../src/routes/smart-content/redaction";
@@ -114,6 +115,21 @@ describe("session preparation contract", () => {
     expect(validateSessionPreparationResponse({ activities: [], goal_links: "goal-1" })).toBe(false);
     expect(validateSessionPreparationResponse({ activities: ["גזירה"] })).toBe(false);
     expect(salvageJsonResponse('{"therapist_plan":', "session_preparation")).toBeNull();
+  });
+
+  it("validates adaptive preparation separately from the general activities contract", () => {
+    const adaptive = {
+      opening: "פתיחה קצרה",
+      core: "שלבי הפעילות",
+      closing: "סיכום והכללה",
+      materials: ["כרטיסים"],
+    };
+    expect(validateAdaptiveSessionPreparationResponse(adaptive)).toBe(true);
+    expect(validateAdaptiveSessionPreparationResponse({ ...adaptive, materials: "כרטיסים" })).toBe(false);
+    expect(validateAdaptiveSessionPreparationResponse({ ...adaptive, core: " " })).toBe(false);
+    expect(validateAdaptiveSessionPreparationResponse({ activities: [{ name: "פעילות" }] })).toBe(false);
+    expect(validateSessionPreparationResponse({ activities: [{ name: "פעילות" }] })).toBe(true);
+    expect(validateSessionPreparationResponse(adaptive)).toBe(false);
   });
 
   it("retries with the quality model only when finalized output fails safety checks", async () => {
