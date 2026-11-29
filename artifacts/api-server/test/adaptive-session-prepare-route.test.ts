@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   aiPrompts: [] as string[],
   requestedScope: "private" as "private" | "organization",
   stepStatus: "planned" as "planned" | "prepared",
+  savedPreparationContent: null as Record<string, unknown> | null,
+  linkedPreparationId: null as string | null,
+  savedPreparationRow: null as Record<string, unknown> | null,
   schemaFailure: null as null | {
     table: string;
     operation: string;
@@ -246,7 +249,20 @@ function createDatabase(kind: "private" | "organization") {
           }
           if (table === "adaptive_session_steps") {
             return {
-              data: filters.id === currentStepId ? { ...currentStep, status: mocks.stepStatus } : null,
+              data: filters.id === currentStepId
+                ? {
+                    ...currentStep,
+                    status: mocks.stepStatus,
+                    preparation_content: mocks.savedPreparationContent ?? currentStep.preparation_content,
+                    linked_preparation_id: mocks.linkedPreparationId,
+                  }
+                : null,
+              error: null,
+            };
+          }
+          if (table === "session_preparations") {
+            return {
+              data: filters.id === mocks.linkedPreparationId ? mocks.savedPreparationRow : null,
               error: null,
             };
           }
@@ -297,6 +313,9 @@ describe("adaptive session step preparation route", () => {
     mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
     mocks.ensureCanDocumentChild.mockResolvedValue(true);
     mocks.stepStatus = "planned";
+    mocks.savedPreparationContent = null;
+    mocks.linkedPreparationId = null;
+    mocks.savedPreparationRow = null;
     mocks.schemaFailure = null;
     mocks.sessionSelects.length = 0;
     mocks.sessionFilters.length = 0;
@@ -356,6 +375,11 @@ describe("adaptive session step preparation route", () => {
     expect(response.body.step.status).toBe("prepared");
     expect(response.body.preparationContent.opening).toBeTruthy();
     expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[3]).toBe("adaptive_session_preparation");
+    expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[5]?.usageContext).toEqual({
+      therapistId,
+      childId,
+      taskType: "adaptive_session_preparation",
+    });
     if (scope === "private") {
       expect(mocks.preparationInserts).toHaveLength(1);
       expect(mocks.preparationInserts[0]).toMatchObject({
@@ -386,6 +410,99 @@ describe("adaptive session step preparation route", () => {
       expect(mocks.sessionFilters).not.toContain("therapist_id");
       expect(mocks.sessionSelects.join(",")).not.toMatch(/goal_areas|therapist_id/);
     }
+  });
+
+  it("returns a current saved private preparation without another AI call", async () => {
+    mocks.requestedScope = "private";
+    mocks.stepStatus = "prepared";
+    mocks.linkedPreparationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    mocks.savedPreparationContent = {
+      opening: "פתיחה שמורה",
+      core: "פעילות שמורה",
+      closing: "סגירה שמורה",
+      materials: ["ציוד"],
+      sessionDate: "2026-11-28",
+    };
+    mocks.savedPreparationRow = {
+      id: mocks.linkedPreparationId,
+      session_date: "2026-11-28",
+      status: "ready",
+    };
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/prepare-next`)
+      .set("Authorization", "Bearer test")
+      .send({ stepId: currentStepId, sessionDate: "2026-11-28" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.preparationContent).toMatchObject({
+      opening: "פתיחה שמורה",
+      core: "פעילות שמורה",
+      closing: "סגירה שמורה",
+    });
+    expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+    expect(mocks.preparationInserts).toHaveLength(0);
+    expect(mocks.adaptiveStepUpdates).toHaveLength(0);
+  });
+
+  it("returns an organization step's saved preparation without another AI call", async () => {
+    mocks.requestedScope = "organization";
+    mocks.stepStatus = "prepared";
+    mocks.savedPreparationContent = {
+      opening: "פתיחה שמורה",
+      core: "פעילות שמורה",
+      closing: "סגירה שמורה",
+      materials: ["ציוד"],
+      sessionDate: "2026-11-28",
+    };
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/prepare-next`)
+      .set("Authorization", "Bearer test")
+      .set("x-organization-id", organizationId)
+      .send({ stepId: currentStepId, sessionDate: "2026-11-28" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.preparationContent.opening).toBe("פתיחה שמורה");
+    expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+    expect(mocks.adaptiveStepUpdates).toHaveLength(0);
+  });
+
+  it("regenerates a saved preparation only when forceRegenerate is true", async () => {
+    mocks.requestedScope = "private";
+    mocks.stepStatus = "prepared";
+    mocks.linkedPreparationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    mocks.savedPreparationContent = {
+      opening: "פתיחה שמורה",
+      core: "פעילות שמורה",
+      closing: "סגירה שמורה",
+      materials: ["ציוד"],
+      sessionDate: "2026-11-28",
+    };
+    mocks.savedPreparationRow = {
+      id: mocks.linkedPreparationId,
+      session_date: "2026-11-28",
+      status: "ready",
+    };
+    const app = express();
+    app.use(express.json());
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/prepare-next`)
+      .set("Authorization", "Bearer test")
+      .send({ stepId: currentStepId, sessionDate: "2026-11-28", forceRegenerate: true });
+
+    expect(response.status).toBe(200);
+    expect(mocks.callOpenAIWithRetry).toHaveBeenCalledTimes(1);
+    expect(mocks.preparationInserts).toHaveLength(1);
+    expect(mocks.adaptiveStepUpdates).toHaveLength(1);
   });
 
   it("normalizes wrapped adaptive AI content before saving the private preparation", async () => {

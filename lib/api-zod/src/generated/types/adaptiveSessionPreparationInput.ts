@@ -9,4 +9,5 @@
 export interface AdaptiveSessionPreparationInput {
   stepId: string;
   sessionDate: Date;
+  forceRegenerate?: boolean;
 }

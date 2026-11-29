@@ -341,6 +341,7 @@ export interface AdaptiveSessionCycleResponse {
 export interface AdaptiveSessionPreparationInput {
   stepId: string;
   sessionDate: string;
+  forceRegenerate?: boolean;
 }
 
 export interface AdaptiveSessionPreparationEditInput {

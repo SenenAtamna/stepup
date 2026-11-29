@@ -1208,6 +1208,7 @@ export async function executeSmartContent(
             patientName: childData?.name,
             extraValues: collectKnownIdentifiers(childData),
           },
+          aiRetry,
         );
         noteResult = restorePatientName(noteResult, childData?.name);
         noteResult = normalizeAutismWording(noteResult);
@@ -2510,7 +2511,15 @@ router.post("/goal-recommendations", async (req, res) => {
           patientName: child.name,
           extraValues: collectKnownIdentifiers(child),
         },
-        { maxAttempts: 2, overallTimeoutMs: 45_000 },
+        {
+          maxAttempts: 2,
+          overallTimeoutMs: 45_000,
+          usageContext: {
+            therapistId: user.id,
+            childId,
+            taskType: "goal_recommendations",
+          },
+        },
       );
       const recommendations = normalizeGoalRecommendations(
         modelResult,

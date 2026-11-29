@@ -1,5 +1,6 @@
 import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
@@ -979,6 +980,11 @@ describe("school/clinic care-team regression coverage", () => {
         await new Promise((resolve) => setTimeout(resolve, 1));
       }
       expect(mocks.callOpenAIWithRetry).toHaveBeenCalledTimes(1);
+      expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[5]?.usageContext).toEqual({
+        therapistId: mocks.userId,
+        childId,
+        taskType: "organization_treatment_summary",
+      });
       expect(organizationDocumentWorkCount).toBe(1);
 
       const admin = mocks.createClient("https://supabase.test", "service-key");
@@ -1022,6 +1028,37 @@ describe("school/clinic care-team regression coverage", () => {
         p_organization_id: organizationId,
         p_admin_id: "tm-admin",
       });
+    });
+  });
+
+  it("records child-scoped usage for an organization parent update", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+      mocks.callOpenAIWithRetry.mockResolvedValue({
+        summary: "עדכון להורים",
+        progress: "תוכן בדיקה",
+        strengths_and_successes: [],
+        recommendations: [],
+      });
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/reports`,
+        { method: "POST", body: JSON.stringify({ type: "parent_snapshot" }) },
+      );
+
+      expect(response.status).toBe(201);
+      expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[5]?.usageContext).toEqual({
+        therapistId: mocks.userId,
+        childId,
+        taskType: "organization_parent_update",
+      });
+      expect(JSON.stringify(mocks.callOpenAIWithRetry.mock.calls[0]?.[5]?.usageContext))
+        .not.toContain("PRIVATE");
     });
   });
 
@@ -1715,6 +1752,13 @@ describe("school/clinic care-team regression coverage", () => {
 
       expect(started.status).toBe(202);
       expect(job.stage).toBe("done");
+      const [, , modelConfig, , , retry] = mocks.callOpenAIWithRetry.mock.calls[0];
+      expect(modelConfig.model).toBe(getOpenAIQualityModel());
+      expect(retry.usageContext).toEqual({
+        therapistId: "tm-2",
+        childId,
+        taskType: "organization_iep_draft",
+      });
       expect(job.draft.sourceSummary).toEqual({
         observations: [{
           id: "org-observation-1",

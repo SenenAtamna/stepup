@@ -862,6 +862,50 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       return;
     }
 
+    const savedPreparationDate = isRecord(step.preparation_content)
+      ? step.preparation_content.sessionDate
+      : null;
+    const savedPreparationContent = isRecord(step.preparation_content)
+      ? normalizeAdaptiveSessionPreparationResponse(step.preparation_content)
+      : null;
+    const hasCurrentSavedPreparation =
+      !body.data.forceRegenerate
+      && step.status === "prepared"
+      && savedPreparationDate === sessionDate
+      && validateAdaptiveSessionPreparationResponse(savedPreparationContent);
+    if (hasCurrentSavedPreparation) {
+      if (context.scope === "organization") {
+        res.json(PrepareNextAdaptiveSessionStepResponse.parse({
+          step: mapStep(step),
+          preparationContent: savedPreparationContent,
+        }));
+        return;
+      }
+      if (step.linked_preparation_id) {
+        failureStage = "saved_preparation_lookup";
+        failureTargetTable = "session_preparations";
+        const { data: savedRow, error: savedRowError } = await context.db
+          .from("session_preparations")
+          .select("id, session_date, status")
+          .eq("id", step.linked_preparation_id)
+          .eq("child_id", context.childId)
+          .eq("therapist_id", context.userId)
+          .maybeSingle();
+        if (savedRowError) throw savedRowError;
+        if (
+          savedRow?.id
+          && savedRow.session_date === sessionDate
+          && savedRow.status === "ready"
+        ) {
+          res.json(PrepareNextAdaptiveSessionStepResponse.parse({
+            step: mapStep(step),
+            preparationContent: savedPreparationContent,
+          }));
+          return;
+        }
+      }
+    }
+
     const goalText = safeText(step.goal_title, 400);
     const activity = safeText(step.planned_activity, 300);
     const supportDescription = step.target_support_level === "full"
@@ -1037,6 +1081,11 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       {
         maxAttempts: 1,
         suppressClinicalContentLogs: true,
+        usageContext: {
+          therapistId: context.userId,
+          childId: context.childId,
+          taskType: "adaptive_session_preparation",
+        },
         onAdaptiveValidationFailure: (diagnostics) => {
           req.log?.warn(
             { code: "adaptive_preparation_validation_failed", ...diagnostics },

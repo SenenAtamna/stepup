@@ -382,7 +382,11 @@ router.post(path, async (req, res): Promise<void> => {
           { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
           "initial_iep", undefined,
           { maxAttempts: 1, overallTimeoutMs: 45_000, suppressClinicalContentLogs: true,
-            usageContext: { taskType: "organization_ecological_iep" } },
+            usageContext: {
+              therapistId: auth.actor,
+              childId: auth.child,
+              taskType: "organization_ecological_iep",
+            } },
         );
         draft.goals = applySharedEcologicalGoalRules(
           ecologicalGoalsFromModelSelection(output, draft.candidates),

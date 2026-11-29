@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import express from "express";
+import request from "supertest";
 import {
   selectClinicalDecisionEngineKnowledge,
 } from "../src/routes/smart-content/engine";
@@ -31,6 +33,8 @@ const fixtures = vi.hoisted(() => ({
   lastPrompt: "",
   insertError: null as { message: string } | null,
   providerFailure: false,
+  usageEvents: [] as Array<Record<string, unknown>>,
+  apiClient: null as any,
 }));
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
@@ -44,7 +48,10 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
         create: async (request: any) => {
           if (fixtures.providerFailure) throw new Error("simulated provider outage");
           fixtures.lastPrompt = String(request?.messages?.[1]?.content || "");
-          return { choices: [{ message: { content: fixtures.aiContent } }] };
+          return {
+            choices: [{ message: { content: fixtures.aiContent } }],
+            usage: { prompt_tokens: 123, completion_tokens: 45, total_tokens: 168 },
+          };
         },
       },
     },
@@ -52,7 +59,15 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => ({}),
+  createClient: () => fixtures.apiClient ?? ({}),
+}));
+vi.mock("../src/lib/subscription", () => ({
+  checkSubscriptionAccess: async () => ({ allowed: true }),
+}));
+vi.mock("../src/lib/ai-usage", () => ({
+  recordAIUsage: async (event: Record<string, unknown>) => {
+    fixtures.usageEvents.push(event);
+  },
 }));
 
 function makeSupabaseFixture() {
@@ -130,7 +145,7 @@ function makeSupabaseFixture() {
   };
 }
 
-import { executeSmartContent } from "../src/routes/smart-content";
+import smartContentRouter, { executeSmartContent } from "../src/routes/smart-content";
 
 describe("session preparation generation route", () => {
   beforeEach(() => {
@@ -161,6 +176,8 @@ describe("session preparation generation route", () => {
     fixtures.lastPrompt = "";
     fixtures.insertError = null;
     fixtures.providerFailure = false;
+    fixtures.usageEvents = [];
+    fixtures.apiClient = null;
   });
 
   it("saves an approved-goal preparation with blank options and no scheduled session", async () => {
@@ -212,6 +229,89 @@ describe("session preparation generation route", () => {
         difficulty_scaffolding_level: null,
       },
     });
+    expect(fixtures.usageEvents.at(-1)).toMatchObject({
+      therapistId: "therapist-1",
+      childId: "child-1",
+      taskType: "session_preparation",
+    });
+  });
+
+  it("records session-note AI usage with technical IDs and no patient text", async () => {
+    fixtures.aiContent = JSON.stringify({ note: "נוסח מקצועי לבדיקה" });
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_note_improvement",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDraft: { notes: "הערה סינתטית לבדיקה" },
+      },
+    );
+
+    expect(result.status).toBe(200);
+    const usage = fixtures.usageEvents.at(-1);
+    expect(usage).toMatchObject({
+      therapistId: "therapist-1",
+      childId: "child-1",
+      taskType: "session_note_improvement",
+    });
+    expect(Object.keys(usage || {}).sort()).not.toContain("patientName");
+    expect(JSON.stringify(usage)).not.toContain("Synthetic child");
+  });
+
+  it("records goal recommendation usage with technical IDs only", async () => {
+    const childId = "00000000-0000-4000-8000-000000000001";
+    const child = { ...fixtures.child, id: childId };
+    const bankRows = [{
+      profession: "ריפוי בעיסוק",
+      category: "מוטוריקה עדינה",
+      base_goal: "ישפר תיאום עדין",
+      indicators: ["ישלים תרגול"],
+      strategies: ["הדגמה"],
+      age_min: 4,
+      age_max: 10,
+    }];
+    fixtures.apiClient = {
+      auth: {
+        getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }),
+      },
+      from(table: string) {
+        const query: any = {
+          select: () => query,
+          eq: () => query,
+          in: () => query,
+          maybeSingle: async () => table === "profiles"
+            ? { data: { profession: "occupational_therapy" }, error: null }
+            : { data: null, error: null },
+          single: async () => table === "children"
+            ? { data: child, error: null }
+            : { data: null, error: null },
+          then: (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
+            Promise.resolve({ data: table === "goal_bank" ? bankRows : [], error: null }).then(resolve, reject),
+        };
+        return query;
+      },
+    };
+    fixtures.aiContent = JSON.stringify({ recommendations: [] });
+    const app = express();
+    app.use(express.json());
+    app.use("/api", smartContentRouter);
+
+    const response = await request(app)
+      .post("/api/goal-recommendations")
+      .set("Authorization", "Bearer unit-test")
+      .send({ childId });
+
+    expect(response.status).toBe(200);
+    const usage = fixtures.usageEvents.at(-1);
+    expect(usage).toMatchObject({
+      therapistId: "therapist-1",
+      childId,
+      taskType: "goal_recommendations",
+    });
+    expect(Object.keys(usage || {}).sort()).not.toContain("patientName");
+    expect(JSON.stringify(usage)).not.toContain("Synthetic child");
   });
 
   it("automatically chooses one least-recently-worked approved goal for this therapist", async () => {

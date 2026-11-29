@@ -1626,6 +1626,7 @@ components:
       properties:
         stepId: { type: string, format: uuid }
         sessionDate: { type: string, format: date }
+        forceRegenerate: { type: boolean, default: false }
     AdaptiveSessionPreparationEditInput:
       type: object
       additionalProperties: false

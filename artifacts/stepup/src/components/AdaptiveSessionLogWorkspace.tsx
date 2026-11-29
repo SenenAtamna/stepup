@@ -222,11 +222,18 @@ export default function AdaptiveSessionLogWorkspace({
     );
   };
 
-  const prepareCurrentStep = useCallback(() => {
+  const prepareCurrentStep = useCallback((forceRegenerate = false) => {
     if (!cycle || !currentStep || !sessionDate) return;
     setPrepareError("");
     prepareStep.mutate(
-      { cycleId: cycle.id, data: { stepId: currentStep.id, sessionDate } },
+      {
+        cycleId: cycle.id,
+        data: {
+          stepId: currentStep.id,
+          sessionDate,
+          ...(forceRegenerate ? { forceRegenerate: true } : {}),
+        },
+      },
       {
         onSuccess: (result) => {
           setPreparation({ stepId: result.step.id, content: asRecord(result.preparationContent) });
@@ -608,7 +615,7 @@ export default function AdaptiveSessionLogWorkspace({
                       </button>
                       <button
                         type="button"
-                        onClick={prepareCurrentStep}
+                        onClick={() => prepareCurrentStep(true)}
                         disabled={prepareStep.isPending || !sessionDate || currentStep.status === "completed"}
                         className="min-h-11 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-semibold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
                         data-testid="button-prepare-current-step"

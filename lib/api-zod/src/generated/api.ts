@@ -1421,9 +1421,12 @@ export const PrepareNextAdaptiveSessionStepHeader = zod.object({
   "x-organization-id": zod.uuid().optional()
 })
 
+export const prepareNextAdaptiveSessionStepBodyForceRegenerateDefault = false;
+
 export const PrepareNextAdaptiveSessionStepBody = zod.object({
   "stepId": zod.uuid(),
-  "sessionDate": zod.coerce.date()
+  "sessionDate": zod.coerce.date(),
+  "forceRegenerate": zod.boolean().default(prepareNextAdaptiveSessionStepBodyForceRegenerateDefault)
 })
 
 export const prepareNextAdaptiveSessionStepResponseStepStepNumberMax = 4;

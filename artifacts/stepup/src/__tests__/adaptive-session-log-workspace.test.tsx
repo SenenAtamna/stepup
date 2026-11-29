@@ -218,6 +218,17 @@ describe("adaptive session log workspace", () => {
     expect(JSON.stringify(request)).not.toContain("שם מטופל חסוי");
   });
 
+  it("sends forceRegenerate for an intentional preparation refresh", () => {
+    setup();
+    fireEvent.click(screen.getByTestId("button-prepare-current-step"));
+
+    expect(mocks.prepareMutate).toHaveBeenCalledTimes(1);
+    expect(mocks.prepareMutate.mock.calls[0][0].data).toMatchObject({
+      stepId: "step-1",
+      forceRegenerate: true,
+    });
+  });
+
   it("shows separated planning and documentation cards, plus a clean print action", () => {
     setup();
     expect(screen.getByTestId("adaptive-session-plan-heading").textContent).toContain("מה עושים במפגש 1");

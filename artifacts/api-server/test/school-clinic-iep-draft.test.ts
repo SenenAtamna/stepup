@@ -13,6 +13,7 @@ vi.mock("@supabase/supabase-js", () => ({
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
   getOpenAIFastModel: () => "gpt-4o-mini",
+  getOpenAIQualityModel: () => "gpt-4o",
 }));
 
 vi.mock("../src/routes/smart-content/engine", () => ({
@@ -293,6 +294,7 @@ function queryFor(table: string) {
       logEntry.operation = "delete";
       return builder;
     },
+    single: async () => resolve(true),
     maybeSingle: async () => resolve(true),
     then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
       return Promise.resolve(resolve(false)).then(onFulfilled, onRejected);
@@ -470,10 +472,15 @@ describe("organization IEP AI draft privacy and authorization", () => {
       expect(prompt).not.toContain("SESSION_FROM_COWORKER_DO_NOT_USE");
       expect(prompt).not.toContain("NOTE_FROM_COWORKER_DO_NOT_USE");
       expect(expectedType).toBe("initial_iep");
+      expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[2]).toMatchObject({
+        model: "gpt-4o",
+        maxTokens: 8000,
+      });
       expect(redaction).toEqual({ patientName: currentChild.name });
       expect(retry.usageContext).toEqual({
         therapistId: "therapist-assigned",
-        taskType: "school_clinic_iep_draft",
+        childId,
+        taskType: "organization_iep_draft",
       });
       expect(tableReads).not.toContain("children");
       expect(tableReads).not.toContain("ai_reports");
@@ -494,6 +501,37 @@ describe("organization IEP AI draft privacy and authorization", () => {
         }
       }
       expect(queryLog.every((query) => query.operation === "select")).toBe(true);
+    });
+  });
+
+  it("records only technical IDs for organization parent-conversation AI usage", async () => {
+    await withServer(async (baseUrl) => {
+      mocks.callOpenAIWithRetry.mockResolvedValueOnce({ draft: "טיוטה לבדיקה" });
+      const response = await fetch(
+        `${baseUrl}/school-clinic/children/${childId}/parent-conversation/draft`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer test-token",
+            "Content-Type": "application/json",
+            "x-organization-id": organizationId,
+          },
+          body: JSON.stringify({ notes: "סיכום שיחה לצורך בדיקה", method: "phone" }),
+        },
+      );
+
+      expect(response.status, await response.clone().text()).toBe(200);
+      const retry = mocks.callOpenAIWithRetry.mock.calls[0]?.[5];
+      expect(retry.usageContext).toEqual({
+        therapistId: "therapist-assigned",
+        childId,
+        taskType: "organization_parent_conversation_draft",
+      });
+      expect(Object.keys(retry.usageContext).sort()).toEqual([
+        "childId",
+        "taskType",
+        "therapistId",
+      ]);
     });
   });
 

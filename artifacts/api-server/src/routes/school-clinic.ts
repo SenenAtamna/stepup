@@ -602,7 +602,11 @@ async function createOrganizationIepDraft(input: {
       {
         maxAttempts: 2,
         overallTimeoutMs: 150_000,
-        usageContext: { taskType: "organization_iep_draft" },
+        usageContext: {
+          therapistId: auth.user.id,
+          childId,
+          taskType: "organization_iep_draft",
+        },
         suppressClinicalContentLogs: true,
       },
     );
@@ -3805,7 +3809,7 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
     const generated = await callOpenAIWithRetry(
       organizationIepDraftSystemPrompt,
       `נסח/י טיוטת תל״א לתקופה המבוקשת לפי נתוני הארגון הבאים בלבד. התבסס/י על הפרופיל המקצועי שנבחר ועל התיעוד הארגוני, ללא השלמת עובדות חסרות. החזר/י את מבנה ה-JSON המדויק שהתבקש בהוראות.\n\n${JSON.stringify(organizationContext)}`,
-      { model: getOpenAIFastModel(), temperature: 0.25, maxTokens: 8192 },
+      { model: getOpenAIQualityModel(), temperature: 0.2, maxTokens: 8000 },
       "initial_iep",
       { patientName: childResult.data.name },
       {
@@ -3813,7 +3817,8 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
         overallTimeoutMs: 120_000,
         usageContext: {
           therapistId: auth.user.id,
-          taskType: "school_clinic_iep_draft",
+          childId,
+          taskType: "organization_iep_draft",
         },
       },
     );
@@ -4471,7 +4476,11 @@ router.post("/school-clinic/children/:childId/parent-conversation/draft", async 
       {
         maxAttempts: 2,
         overallTimeoutMs: 60_000,
-        usageContext: { therapistId: auth.user.id, taskType: "organization_parent_conversation_draft" },
+        usageContext: {
+          therapistId: auth.user.id,
+          childId: req.params.childId,
+          taskType: "organization_parent_conversation_draft",
+        },
         suppressClinicalContentLogs: true,
       },
     );
@@ -4686,6 +4695,7 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
         overallTimeoutMs: 60_000,
         usageContext: {
           therapistId: auth.user.id,
+          childId,
           taskType: isParentUpdate ? "organization_parent_update" : "organization_treatment_summary",
         },
         suppressClinicalContentLogs: true,
