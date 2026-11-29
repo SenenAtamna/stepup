@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  buildAdaptiveSessionPreparationPrompts,
   buildSessionPreparationPrompt,
   buildFallbackResponse,
   buildUntrustedDocumentEvidenceContext,
@@ -132,6 +133,32 @@ describe("session preparation contract", () => {
     expect(validateAdaptiveSessionPreparationResponse({ activities: [{ name: "פעילות" }] })).toBe(false);
     expect(validateSessionPreparationResponse({ activities: [{ name: "פעילות" }] })).toBe(true);
     expect(validateSessionPreparationResponse(adaptive)).toBe(false);
+  });
+
+  it("requires individualized, age-matched, playful preparation while preserving the flat JSON contract", () => {
+    const prompts = buildAdaptiveSessionPreparationPrompts({
+      profession: "ריפוי בעיסוק",
+      age: 6,
+      goal: "מטרה מאושרת",
+      targetSupportLevel: "partial",
+      worksheet: {
+        title: "עוקבים אחרי הגלים",
+        instructions: "עברו על הקווים המקווקווים באיטיות, מהנקודה אל הכוכב.",
+      },
+    });
+    expect(prompts.systemPrompt).toContain('"opening": "מחרוזת פתיחה וחימום"');
+    expect(prompts.systemPrompt).toContain('"core": "מחרוזת עם 3–4 צעדים מעשיים"');
+    expect(prompts.systemPrompt).toContain('"closing": "מחרוזת סיום והכללה"');
+    expect(prompts.systemPrompt).toContain('"materials": ["שם של פריט ציוד"]');
+    expect(prompts.systemPrompt).toContain("מפגש 1:1");
+    expect(prompts.systemPrompt).toContain("3–5 דקות");
+    expect(prompts.systemPrompt).toContain("3–4 שלבים ממוספרים");
+    expect(prompts.systemPrompt).toContain("להקלה");
+    expect(prompts.systemPrompt).toContain("לאתגר");
+    expect(prompts.systemPrompt).toContain("עד 2 דקות להכללה בבית או בגן");
+    expect(prompts.systemPrompt).toContain("אין לפנות לקבוצה");
+    expect(prompts.userPrompt).toContain('"title":"עוקבים אחרי הגלים"');
+    expect(prompts.systemPrompt).not.toContain('"activities"');
   });
 
   it("normalizes wrapped adaptive output, nested activity text, aliases, and materials strings", () => {

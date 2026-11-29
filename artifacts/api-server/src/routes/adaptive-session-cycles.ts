@@ -37,6 +37,7 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import {
+  buildAdaptiveSessionPreparationPrompts,
   callOpenAIWithRetry,
   getAdaptiveSessionPreparationValidationDiagnostics,
   normalizeAdaptiveSessionPreparationResponse,
@@ -957,7 +958,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         };
       }
     }
-    const promptData = {
+    const promptData: Record<string, unknown> = {
       profession: safeText(context.profession, 120),
       age: Number(context.child.age) || null,
       goal: cleanPromptValue(goalText, 350),
@@ -976,22 +977,49 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
           }
         : null,
     };
+    const worksheetProfessionModule = getWorksheetProfessionModule(context.professionKey);
+    const age = Number(context.child.age);
+    const goalTemplateIds = getWorksheetGoalTemplateIds(context.professionKey, {
+      description: goalText,
+      category: step.goal_area,
+    });
+    const ageMatchedTemplateIds = Number.isFinite(age) && age > 0
+      ? (worksheetProfessionModule?.templateIds || []).filter((templateId) => {
+          const template = VISUAL_WORKSHEET_CATALOG[
+            templateId as keyof typeof VISUAL_WORKSHEET_CATALOG
+          ];
+          const range = template?.ageRange.match(/^(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)$/);
+          return Boolean(range && age >= Number(range[1]) && age <= Number(range[2]));
+        })
+      : [];
+    const selectedWorksheetTemplateId = selectFirstPreferredWorksheetTemplate(
+      goalTemplateIds,
+      ageMatchedTemplateIds,
+    );
+    const selectedWorksheet = selectedWorksheetTemplateId
+      ? VISUAL_WORKSHEET_CATALOG[
+          selectedWorksheetTemplateId as keyof typeof VISUAL_WORKSHEET_CATALOG
+        ]
+      : null;
+    promptData.worksheet = selectedWorksheet
+      ? {
+          title: selectedWorksheet.title,
+          instructions: selectedWorksheet.instructions,
+          skill: selectedWorksheet.skill,
+          ageRange: selectedWorksheet.ageRange,
+        }
+      : null;
+    promptData.worksheetRecommended = Boolean(step.worksheet_recommended);
     failureStage = "ai_generation";
     failureTargetTable = "none";
+    const preparationPrompts = buildAdaptiveSessionPreparationPrompts(promptData);
     const rawAiResult = await callOpenAIWithRetry(
-      `את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י אובייקט JSON בלבד ובדיוק במבנה הבא:
-{
-  "opening": "מחרוזת שטוחה עם פתיחה וגיוס קצר",
-  "core": "מחרוזת שטוחה עם שלבים מעשיים ממוספרים",
-  "closing": "מחרוזת שטוחה עם סיכום והכללה",
-  "materials": ["מחרוזת של ציוד נדרש"]
-}
-הערכים של opening, core ו-closing חייבים להיות מחרוזות רגילות, לא אובייקטים ולא מערכים. materials חייב להיות מערך של מחרוזות; אם אין צורך בציוד, יש להחזיר מערך ריק. אין לעטוף את המבנה במפתח נוסף. התאם/י את הפעילות למקצוע, למטרה, לרמת הקושי ולהנחיות התמיכה שסופקו. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. רמת התמיכה עצמה נקבעת על ידי המערכת ואסור לשנותה.`,
-      `הכן/י מערך ברור למפגש הנוכחי על בסיס הנתונים המקצועיים הבאים, ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
+      preparationPrompts.systemPrompt,
+      preparationPrompts.userPrompt,
       {
         model: getOpenAIFastModel(),
         temperature: 0.2,
-        maxTokens: 1200,
+        maxTokens: 1600,
         responseFormat: { type: "json_object" },
       },
       "adaptive_session_preparation",

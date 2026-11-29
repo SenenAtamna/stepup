@@ -21,7 +21,7 @@ export function buildAdaptiveSessionPrintHtml(input: {
       html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; direction: rtl; }
       body { color: #0f172a; font-family: Arial, sans-serif; text-align: right; }
        #stepup-print-document { position: static !important; inset: auto !important; width: auto !important; color: #0f172a !important; }
-       .adaptive-print-controls { position: fixed; top: 12px; right: 12px; z-index: 10; }
+       .adaptive-print-controls { position: static; display: flex; justify-content: flex-start; padding: 0 0 8mm; }
        .adaptive-print-controls button { border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; padding: 8px 14px; font: inherit; cursor: pointer; }
       .adaptive-print-page {
         box-sizing: border-box;

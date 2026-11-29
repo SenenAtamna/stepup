@@ -15,6 +15,11 @@ describe("adaptive session isolated print document", () => {
     expect(html).toContain("page-break-after: always; break-after: page;");
     expect(html).toContain('id="stepup-print-document"');
     expect(html).toContain('onclick="window.print()"');
+    expect(html).toContain(".adaptive-print-controls { position: static");
+    expect(html.indexOf('class="adaptive-print-controls"')).toBeLessThan(
+      html.indexOf('<main class="adaptive-print-layout"'),
+    );
+    expect(html).toContain(".adaptive-print-controls { display: none !important; }");
     expect(html).toContain("width: 182mm");
     expect(html).toContain("height: 269mm");
     expect(html.match(/class="adaptive-print-page(?: adaptive-print-page-session| adaptive-print-page-worksheet)"/g))

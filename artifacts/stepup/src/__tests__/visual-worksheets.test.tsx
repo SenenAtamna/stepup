@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
+import {
+  buildTracingWorksheetArtwork,
+  getTracingWorksheetTracks,
+} from "@workspace/stepup-catalog/worksheet-professions";
 
 afterEach(cleanup);
 
@@ -55,9 +59,35 @@ describe("original visual worksheet templates", () => {
         }}
       />,
     );
-    expect(screen.getByTestId("pt-visual-tracking-preview")).toBeTruthy();
+    expect(screen.getByTestId("tracing-worksheet-preview")).toBeTruthy();
     expect(container.textContent).toContain("מעקב חזותי");
   });
+
+  it.each(["tracing-curves", "tracing-paths"] as const)(
+    "%s uses three separate circle-to-star tracks in the approved artwork",
+    (templateId) => {
+      const template = VISUAL_WORKSHEET_TEMPLATES.find((item) => item.templateId === templateId)!;
+      const { container } = render(
+        <VisualWorksheetCanvas
+          professionKey="occupational_therapy"
+          visual={template}
+        />,
+      );
+      const svg = screen.getByTestId("tracing-worksheet-preview");
+      const tracks = getTracingWorksheetTracks("easy");
+      expect(tracks).toHaveLength(3);
+      expect(tracks.every((track, index) =>
+        index === 0 ||
+        tracks[index - 1].centerY + tracks[index - 1].maxDeviation <
+          track.centerY - track.maxDeviation,
+      )).toBe(true);
+      expect(svg.querySelectorAll("path")).toHaveLength(3);
+      expect(svg.querySelectorAll("circle[cx='75']")).toHaveLength(3);
+      expect(svg.querySelectorAll("polygon")).toHaveLength(3);
+      expect(svg.innerHTML).toContain(buildTracingWorksheetArtwork(templateId, "easy"));
+      expect(container.textContent).toContain(template.instructions);
+    },
+  );
 
   it("previews emotional therapy as open-ended, non-evaluative creative work", () => {
     render(

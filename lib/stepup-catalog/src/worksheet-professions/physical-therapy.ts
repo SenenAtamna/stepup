@@ -12,11 +12,11 @@ export const PHYSICAL_THERAPY_WORKSHEETS: WorksheetProfessionModule = {
   ],
   templateInstructions: {
     "tracing-curves":
-      "עקבו בעיניים או בכלי כתיבה אחר הקו החזותי, החוצה את מרכז הדף, במנח נוח ונתמך לפי הנחיית הפיזיותרפיסט/ית.",
+      "עקבו אחרי שלושת המסלולים המקווקווים, מהעיגול אל הכוכב, בעיניים או בכלי כתיבה; בחרו מנח ישיבה נוח ונתמך לפי הנחיית הפיזיותרפיסט/ית.",
     "maze-garden":
       "עקבו באצבע או בעיפרון אחר המסלול החזותי הרחב. אפשר לתכנן את הדרך יחד; זו פעילות שולחנית ולא תרגול הליכה או שיווי משקל.",
     "tracing-paths":
-      "עקבו בעיניים או בכלי כתיבה אחר המסלולים החזותיים החוצים את מרכז הדף. התרגול החזותי אינו מחליף תרגול תנועתי.",
+      "עקבו אחרי שלושת המסלולים המקווקווים, מהעיגול אל הכוכב, בעיניים או בכלי כתיבה. התרגול החזותי אינו מחליף תרגול תנועתי.",
     "maze-home":
       "תכננו ועקבו אחר המסלול החזותי בקצב נוח. זו פעילות שולחנית בלבד, ללא תרגול מדרגות, הליכה או שיווי משקל.",
   },
@@ -86,11 +86,11 @@ export const PHYSICAL_THERAPY_WORKSHEETS: WorksheetProfessionModule = {
   ],
   imageDirections: {
     "tracing-curves":
-      "Create a few broad, easy curves that cross a subtle vertical center guide from left to right, with clear unlettered start and finish dots; keep the page suitable for seated visual tracking.",
+      "Create exactly three broad horizontal wave paths in separate non-overlapping lanes, each starting at a clear circle and ending at a clear star; use generous spacing and no crossing paths.",
     "maze-garden":
       "Create a simple wide-path visual maze with one clear route and friendly decorative landmarks; depict no stairs, unstable surfaces, or physical movement.",
     "tracing-paths":
-      "Create several spacious left-to-right paths that cross the page center, with clear unlettered start and finish markers and no narrow or crowded turns.",
+      "Create exactly three broad horizontal paths in separate non-overlapping lanes, each starting at a clear circle and ending at a clear star; keep every route distinct and uncluttered.",
     "maze-home":
       "Create a moderately complex but solvable wide-path maze for visual planning at a table; avoid any visual suggestion of gait, stairs, or balance practice.",
   },

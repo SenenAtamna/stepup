@@ -6,7 +6,10 @@ import {
   type VisualWorksheetData,
 } from "@/lib/visual-worksheets";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
-import type { WorksheetProfessionKey } from "@workspace/stepup-catalog/worksheet-professions";
+import {
+  buildTracingWorksheetArtwork,
+  type WorksheetProfessionKey,
+} from "@workspace/stepup-catalog/worksheet-professions";
 
 function SymbolDrawing({ name, size = 56 }: { name: string; size?: number }) {
   const common = {
@@ -342,57 +345,16 @@ function MatchingScene({ templateId, difficulty }: { templateId: string; difficu
 }
 
 function TracingScene({ templateId, difficulty }: { templateId: string; difficulty: VisualWorksheetData["difficulty"] }) {
-  const allPaths = templateId === "tracing-paths"
-    ? ["M25 35H125V75H225V35H325V75H425", "M25 75C65 5 105 5 145 75S225 145 265 75 345 5 385 75 425 110 450 50", "M25 55H85V25H145V85H205V25H265V85H325V55H425"]
-    : ["M25 55C65 15 105 15 145 55S225 95 265 55 345 15 385 55 425 85 450 45", "M25 30Q75 100 125 30T225 30T325 30T425 30", "M25 75C75 75 75 25 125 25S175 75 225 75 275 25 325 25 375 75 425 75"];
-  const pathCount = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
-  const paths = Array.from({ length: pathCount }, (_, index) => allPaths[index % allPaths.length]);
-  return (
-    <svg viewBox="0 0 475 115" className="w-full max-w-2xl" role="img" aria-label="שלושה מסלולים מקווקווים לתרגול עקיבה">
-      {paths.map((path, index) => (
-        <g key={path} transform={`translate(0 ${index * 4})`}>
-          <circle cx="13" cy={index === 1 ? 30 : 55} r="8" fill="white" stroke="#334155" strokeWidth="2" />
-          <path d={path} fill="none" stroke="#64748b" strokeWidth="4" strokeDasharray="3 8" strokeLinecap="round" />
-          <path d="M448 48l10 7-10 7" fill="none" stroke="#334155" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-        </g>
-      ))}
-    </svg>
-  );
-}
-
-function PhysicalTherapyTrackingScene({
-  difficulty,
-}: {
-  difficulty: VisualWorksheetData["difficulty"];
-}) {
-  const count = difficulty === "easy" ? 2 : difficulty === "medium" ? 3 : 4;
+  const artwork = buildTracingWorksheetArtwork(templateId, difficulty);
   return (
     <svg
-      viewBox="0 0 475 330"
+      viewBox="0 0 1650 1060"
       className="w-full max-w-2xl"
       role="img"
-      aria-label="מסלולים חזותיים החוצים קו אמצע לתרגול מעקב"
-      data-testid="pt-visual-tracking-preview"
+      aria-label="שלושה מסלולי גלים נפרדים, כל אחד מתחיל בעיגול ומסתיים בכוכב"
+      data-testid="tracing-worksheet-preview"
+      dangerouslySetInnerHTML={{ __html: artwork }}
     >
-      <path d="M237 10v310" fill="none" stroke="#cbd5e1" strokeWidth="2" strokeDasharray="6 8" />
-      {Array.from({ length: count }, (_, index) => {
-        const y = 50 + index * 76;
-        const control = index % 2 === 0 ? 20 : 80;
-        return (
-          <g key={index}>
-            <circle cx="20" cy={y} r="8" fill="white" stroke="#334155" strokeWidth="2" />
-            <path
-              d={`M32 ${y} C120 ${y - control}, 165 ${y + control}, 237 ${y} S355 ${y - control}, 443 ${y}`}
-              fill="none"
-              stroke="#64748b"
-              strokeWidth="4"
-              strokeDasharray="5 8"
-              strokeLinecap="round"
-            />
-            <circle cx="455" cy={y} r="8" fill="white" stroke="#334155" strokeWidth="2" />
-          </g>
-        );
-      })}
     </svg>
   );
 }
@@ -652,11 +614,8 @@ export function VisualWorksheetCanvas({
             ? <BehaviorChoiceScene />
             : <MatchingScene templateId={visual.templateId} difficulty={visual.difficulty} />
         )}
-        {visual.activityType === "tracing" && (
-          resolvedProfessionKey === "physical_therapy"
-            ? <PhysicalTherapyTrackingScene difficulty={visual.difficulty} />
-            : <TracingScene templateId={visual.templateId} difficulty={visual.difficulty} />
-        )}
+        {visual.activityType === "tracing" &&
+          <TracingScene templateId={visual.templateId} difficulty={visual.difficulty} />}
         {visual.activityType === "visual-sequence" &&
           resolvedProfessionKey === "kindergarten_teacher" && (
             <KindergartenVisualScene templateId={visual.templateId} difficulty={visual.difficulty} />

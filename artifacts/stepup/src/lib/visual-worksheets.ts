@@ -144,7 +144,7 @@ export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
     templateId: "tracing-paths",
     activityType: "tracing",
     title: "עוקבים אחרי המסלול",
-    instructions: "עקבו אחר המסלולים בלי להרים את העיפרון.",
+    instructions: "עקבו אחרי כל מסלול מקווקו מהעיגול אל הכוכב, בלי להרים את העיפרון.",
     skill: "שליטה בקו ותכנון תנועה",
     goalSkills: ["graphomotor", "visual_planning", "visual_tracking"],
     difficulty: "challenge",

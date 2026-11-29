@@ -5,6 +5,11 @@ import { OCCUPATIONAL_THERAPY_WORKSHEETS } from "./occupational-therapy";
 import { PHYSICAL_THERAPY_WORKSHEETS } from "./physical-therapy";
 import { SPECIAL_EDUCATION_WORKSHEETS } from "./special-education";
 import { SPEECH_LANGUAGE_PATHOLOGY_WORKSHEETS } from "./speech-language-pathology";
+export {
+  buildTracingWorksheetArtwork,
+  getTracingWorksheetTracks,
+  type TracingWorksheetTrack,
+} from "./tracing-artwork";
 import {
   WORKSHEET_PROFESSION_KEYS,
   type WorksheetDifficulty,

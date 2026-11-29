@@ -331,7 +331,7 @@ describe("standalone printable worksheet DOCX", () => {
     }
   });
 
-  it("includes the physical-therapy scope notice and a center-crossing SVG worksheet", async () => {
+  it("includes the physical-therapy scope notice and the shared three-lane circle-to-star worksheet art", async () => {
     const template = VISUAL_WORKSHEET_CATALOG["tracing-curves"];
     const visualSpec = {
       professionKey: "physical_therapy" as const,
@@ -344,9 +344,17 @@ describe("standalone printable worksheet DOCX", () => {
       { templateId: "tracing-curves", difficulty: "easy" },
       visualSpec,
     );
-    expect(svg).toContain("M 825 95 V 935");
+    expect(svg.match(/<path d="M 117 /g)).toHaveLength(3);
+    expect(svg.match(/<circle cx="75"/g)).toHaveLength(3);
+    expect(svg.match(/<polygon points=/g)).toHaveLength(3);
+    expect(svg).not.toContain("M 825 95 V 935");
     expect(svg).toContain("Synthetic physical therapy visual tracking specification");
     expect(svg).not.toContain("שם חסוי");
+    expect(svg).toContain(
+      await import("@workspace/stepup-catalog/worksheet-professions")
+        .then(({ buildTracingWorksheetArtwork }) =>
+          buildTracingWorksheetArtwork("tracing-curves", "easy")),
+    );
 
     const docx = await createStandaloneWorksheetDocx({
       worksheet: {

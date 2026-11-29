@@ -369,8 +369,11 @@ describe("adaptive session step preparation route", () => {
     expect(prompt).toContain('"opening": "מחרוזת שטוחה');
     expect(prompt).toContain('"materials": ["מחרוזת של ציוד נדרש"]');
     expect(prompt).toContain("רמת התמיכה עצמה נקבעת על ידי המערכת");
-    expect(prompt).toContain("דיוק בתנועה");
-    expect(prompt).toContain("הדגמה קצרה");
+    expect(prompt).toContain("דף עבודה חזותי");
+    expect(prompt).toContain("גוזרים וממיינים צורות");
+    expect(prompt).toContain("הדגמה");
+    expect(prompt).toContain("להקלה");
+    expect(prompt).toContain("1:1");
     expect(prompt).toContain("הערה של [פרט הוסר]");
     expect(prompt).toContain("[פרט הוסר]");
     expect(prompt).not.toContain(patientName);

@@ -8,6 +8,7 @@ import {
   TextRun,
   convertMillimetersToTwip,
 } from "docx";
+import { buildTracingWorksheetArtwork } from "@workspace/stepup-catalog/worksheet-professions";
 import JSZip from "jszip";
 import { Resvg } from "@resvg/resvg-js";
 import {
@@ -387,15 +388,6 @@ function buildMatchingArt(
   }).join("");
 }
 
-function buildTracingArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
-  const count = difficulty === "easy" ? 3 : difficulty === "medium" ? 4 : 5;
-  return Array.from({ length: count }, (_, index) => {
-    const y = 165 + index * (730 / count);
-    const amplitude = 34 + (index % 2) * 20;
-    return `<circle cx="135" cy="${y}" r="28"/><path d="M 200 ${y} C 330 ${y - amplitude}, 430 ${y + amplitude}, 560 ${y} S 790 ${y - amplitude}, 930 ${y} S 1170 ${y + amplitude}, 1435 ${y}" stroke-dasharray="18 16"/>${shapeSvg("star", 1510, y, 54)}`;
-  }).join("");
-}
-
 function buildMazeArt(difficulty: SafeVisualWorksheet["difficulty"]): string {
   const columns = difficulty === "easy" ? 5 : difficulty === "medium" ? 7 : 9;
   const rows = difficulty === "easy" ? 4 : difficulty === "medium" ? 5 : 6;
@@ -494,17 +486,8 @@ export function renderWorksheetArtworkSvg(
   ) {
     artwork = buildEmotionalCreativeArt(worksheet.difficulty);
   }
-  if (
-    imageSpec?.professionKey === "physical_therapy" &&
-    (worksheet.templateId === "tracing-curves" || worksheet.templateId === "tracing-paths")
-  ) {
-    const rows = worksheet.difficulty === "easy" ? 2 : worksheet.difficulty === "medium" ? 3 : 4;
-    const paths = Array.from({ length: rows }, (_, index) => {
-      const y = 205 + index * 205;
-      const offset = index % 2 === 0 ? 0 : 70;
-      return `<circle cx="155" cy="${y}" r="24"/><path d="M 195 ${y} C ${370 + offset} ${y - 75}, ${510 + offset} ${y + 75}, 760 ${y} S ${1120 - offset} ${y - 75}, 1425 ${y}" stroke-dasharray="18 15"/><circle cx="1500" cy="${y}" r="24"/>`;
-    }).join("");
-    artwork = `<path d="M 825 95 V 935" stroke="#CBD5E1" stroke-dasharray="12 18"/>${paths}`;
+  if (worksheet.templateId === "tracing-curves" || worksheet.templateId === "tracing-paths") {
+    artwork = buildTracingWorksheetArtwork(worksheet.templateId, worksheet.difficulty);
   }
   if (imageSpec?.professionKey === "behavior_analysis" && worksheet.templateId === "matching-shapes") {
     artwork = buildBehaviorChoiceArt(worksheet.difficulty);
@@ -545,7 +528,7 @@ export function renderWorksheetArtworkSvg(
         artwork = buildMatchingArt(worksheet.difficulty, worksheet.templateId);
         break;
       case "tracing":
-        artwork = buildTracingArt(worksheet.difficulty);
+        artwork = buildTracingWorksheetArtwork(worksheet.templateId, worksheet.difficulty);
         break;
       case "visual-sequence":
       case "choice-board":
