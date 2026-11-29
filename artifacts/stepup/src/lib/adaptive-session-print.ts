@@ -86,3 +86,81 @@ export function buildAdaptiveSessionPrintHtml(input: {
   </body>
 </html>`;
 }
+
+export function buildStandalonePrintHtml(input: {
+  title: string;
+  contentHtml: string;
+  stylesheets?: string[];
+}): string {
+  const title = input.title
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  return `<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${title}</title>
+    ${(input.stylesheets || []).join("\n")}
+    <style>
+      @page { size: A4 portrait; margin: 12mm; }
+      html, body { margin: 0; padding: 0; background: #fff; direction: rtl; }
+      body { color: #0f172a; font-family: Arial, sans-serif; text-align: right; }
+      .worksheet-print-card { width: 100%; max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+      .visual-worksheet svg, .visual-worksheet img { max-width: 100%; height: auto; }
+      .visual-worksheet { break-inside: avoid; page-break-inside: avoid; }
+      @media print {
+        html, body { width: 100%; }
+        .worksheet-print-card { overflow: visible !important; }
+      }
+    </style>
+  </head>
+  <body><main dir="rtl">${input.contentHtml}</main></body>
+</html>`;
+}
+
+type PrintNavigator = Navigator & {
+  standalone?: boolean;
+  canShare?: (data?: ShareData) => boolean;
+  share?: (data: ShareData) => Promise<void>;
+};
+
+export function isIosPwaStandalone(navigatorLike: PrintNavigator = navigator as PrintNavigator): boolean {
+  const isIos = /iPad|iPhone|iPod/i.test(navigatorLike.userAgent)
+    || (navigatorLike.platform === "MacIntel" && navigatorLike.maxTouchPoints > 1);
+  const standalone = navigatorLike.standalone === true
+    || (typeof window !== "undefined" && window.matchMedia?.("(display-mode: standalone)").matches === true);
+  return isIos && standalone;
+}
+
+export async function shareOrDownloadPrintableHtml(input: {
+  html: string;
+  filename: string;
+  title: string;
+}): Promise<"shared" | "downloaded" | "cancelled"> {
+  const file = new File([input.html], input.filename, { type: "text/html" });
+  const shareNavigator = navigator as PrintNavigator;
+  if (typeof shareNavigator.share === "function" && shareNavigator.canShare?.({ files: [file] })) {
+    try {
+      await shareNavigator.share({ files: [file], title: input.title });
+      return "shared";
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return "cancelled";
+    }
+  }
+
+  const url = URL.createObjectURL(new Blob([input.html], { type: "text/html;charset=utf-8" }));
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = input.filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  return "downloaded";
+}

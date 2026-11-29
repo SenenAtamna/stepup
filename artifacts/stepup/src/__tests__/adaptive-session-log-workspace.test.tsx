@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import AdaptiveSessionLogWorkspace from "@/components/AdaptiveSessionLogWorkspace";
+import { isIosPwaStandalone } from "@/lib/adaptive-session-print";
 
 const mocks = vi.hoisted(() => ({
   auth: { session: { access_token: "test-session-token" } as any, loading: false },
@@ -225,16 +226,20 @@ describe("adaptive session log workspace", () => {
   });
 
   it("sends forceRegenerate for an intentional preparation refresh", () => {
-    setup();
-    fireEvent.click(screen.getByTestId("button-prepare-current-step"));
+    renderWorkspace({ autoPrepare: true });
+    const refreshButton = screen.getByTestId("button-prepare-current-step") as HTMLButtonElement;
+    expect(refreshButton.disabled).toBe(true);
 
-    expect(mocks.startAIGenerationJob).toHaveBeenCalledTimes(1);
-    expect(mocks.startAIGenerationJob.mock.calls[0][0]).toMatchObject({
+    return waitFor(() => expect(refreshButton.disabled).toBe(false)).then(() => {
+      fireEvent.click(refreshButton);
+      expect(mocks.startAIGenerationJob).toHaveBeenCalledTimes(2);
+      expect(mocks.startAIGenerationJob.mock.calls[1][0]).toMatchObject({
       operation: "adaptive_session_preparation",
       input: {
         stepId: "step-1",
         forceRegenerate: true,
       },
+      });
     });
   });
 
@@ -243,6 +248,7 @@ describe("adaptive session log workspace", () => {
     expect(screen.getByTestId("adaptive-session-plan-heading").textContent).toContain("מה עושים במפגש 1");
     expect(screen.getByTestId("adaptive-documentation-heading").textContent).toContain("תיעוד לאחר המפגש");
     expect(screen.getByTestId("button-print-adaptive-session")).not.toBeNull();
+    expect(screen.queryByTestId("button-prepare-current-step")).toBeNull();
     expect(screen.getByTestId("adaptive-print-layout").textContent).not.toContain("שם מטופל חסוי");
     expect(screen.getByTestId("visual-worksheet").getAttribute("data-template-id")).toBe("cut-paste-shapes");
     expect(screen.getByTestId("visual-worksheet").getAttribute("dir")).toBe("rtl");
@@ -272,6 +278,39 @@ describe("adaptive session log workspace", () => {
 
     fireEvent.click(screen.getByTestId("button-back-adaptive-print"));
     await waitFor(() => expect(screen.getByTestId("adaptive-session-log-workspace")).toBeTruthy());
+  });
+
+  it("shares a print-ready file instead of calling window.print in iOS standalone mode", async () => {
+    setup();
+    const descriptors = ["userAgent", "standalone", "canShare", "share"]
+      .map((key) => [key, Object.getOwnPropertyDescriptor(navigator, key)] as const);
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperties(navigator, {
+      userAgent: { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" },
+      standalone: { configurable: true, value: true },
+      canShare: { configurable: true, value: vi.fn(() => true) },
+      share: { configurable: true, value: share },
+    });
+    const pagePrint = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    pagePrint.mockClear();
+
+    try {
+      expect(isIosPwaStandalone()).toBe(true);
+      fireEvent.click(screen.getByTestId("button-print-adaptive-session"));
+      fireEvent.click(screen.getByTestId("button-print-adaptive-print-view"));
+      expect(share).toHaveBeenCalledOnce();
+      await screen.findByText("נפתח תפריט השיתוף. בחרו ״הדפסה״.");
+      expect(share).toHaveBeenCalledOnce();
+      const sharedFile = share.mock.calls[0][0].files[0] as File;
+      expect(sharedFile.name).toBe("stepup-session-print.html");
+      expect(await sharedFile.text()).toContain("הכנה ממוקדת למפגש הבא");
+      expect(pagePrint).not.toHaveBeenCalled();
+    } finally {
+      for (const [key, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(navigator, key, descriptor);
+        else delete (navigator as unknown as Record<string, unknown>)[key];
+      }
+    }
   });
 
   it("downloads the combined session and matching worksheet with a local child-name filename", async () => {

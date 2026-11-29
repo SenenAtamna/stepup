@@ -80,6 +80,54 @@ describe("child-facing worksheet print and export", () => {
     );
   });
 
+  it("shares a standalone worksheet file instead of calling window.print in iOS PWA mode", async () => {
+    pageMocks.preparation = {
+      id: "preparation-1",
+      child_id: "child-1",
+      session_date: "2026-11-20",
+      status: "ready",
+      worksheet: {
+        title: "תרגול חזותי",
+        child_message: "בהצלחה",
+        visual: VISUAL_WORKSHEET_TEMPLATES[0],
+      },
+    };
+    const descriptors = ["userAgent", "standalone", "canShare", "share"]
+      .map((key) => [key, Object.getOwnPropertyDescriptor(navigator, key)] as const);
+    const urlDescriptors = ["createObjectURL", "revokeObjectURL"]
+      .map((key) => [key, Object.getOwnPropertyDescriptor(URL, key)] as const);
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperties(navigator, {
+      userAgent: { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" },
+      standalone: { configurable: true, value: true },
+      canShare: { configurable: true, value: vi.fn(() => false) },
+      share: { configurable: true, value: share },
+    });
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:worksheet-print") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
+
+    try {
+      render(<PreparationWorksheet />);
+      fireEvent.click(screen.getByTestId("button-print-worksheet"));
+
+      expect(await screen.findByText("הקובץ נפתח — בחרו שתף > הדפסה.")).toBeTruthy();
+      expect(share).not.toHaveBeenCalled();
+      expect(downloadClick).toHaveBeenCalledOnce();
+      expect(printSpy).not.toHaveBeenCalled();
+    } finally {
+      for (const [key, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(navigator, key, descriptor);
+        else delete (navigator as unknown as Record<string, unknown>)[key];
+      }
+      for (const [key, descriptor] of urlDescriptors) {
+        if (descriptor) Object.defineProperty(URL, key, descriptor);
+        else delete (URL as unknown as Record<string, unknown>)[key];
+      }
+    }
+  });
+
   it("returns to the child case from a standalone worksheet URL", () => {
     pageMocks.preparation = {
       id: "preparation-1",

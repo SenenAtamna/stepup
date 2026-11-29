@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { isIosPwaStandalone, shareOrDownloadPrintableHtml } from "@/lib/adaptive-session-print";
 
 export function AdaptiveSessionPrintView({
   documentHtml,
@@ -9,6 +10,7 @@ export function AdaptiveSessionPrintView({
   documentHtml: string;
   onBack: () => void;
 }) {
+  const [printStatus, setPrintStatus] = useState("");
   const parsedDocument = useMemo(() => {
     const parsed = new DOMParser().parseFromString(documentHtml, "text/html");
     const printDocument = parsed.getElementById("stepup-print-document");
@@ -31,6 +33,26 @@ export function AdaptiveSessionPrintView({
     document.head.appendChild(style);
     return () => style.remove();
   }, [parsedDocument.styles]);
+
+  const printDocument = async () => {
+    if (!isIosPwaStandalone()) {
+      window.print();
+      return;
+    }
+
+    const result = await shareOrDownloadPrintableHtml({
+      html: documentHtml,
+      filename: "stepup-session-print.html",
+      title: "הכנה למפגש להדפסה",
+    });
+    setPrintStatus(
+      result === "shared"
+        ? "נפתח תפריט השיתוף. בחרו ״הדפסה״."
+        : result === "downloaded"
+          ? "הקובץ נפתח — בחרו שתף > הדפסה."
+          : "השיתוף בוטל. אפשר ללחוץ שוב כדי לפתוח את הקובץ.",
+    );
+  };
 
   return (
     <div
@@ -56,13 +78,14 @@ export function AdaptiveSessionPrintView({
         <Button
           type="button"
           className="min-h-11 min-w-28 gap-2"
-          onClick={() => window.print()}
+          onClick={() => void printDocument()}
           data-testid="button-print-adaptive-print-view"
         >
           <Printer className="h-4 w-4" />
           הדפסה
         </Button>
       </nav>
+      {printStatus && <p className="px-3 pt-2 text-center text-sm text-slate-700" role="status">{printStatus}</p>}
       <main className="adaptive-print-layout mx-auto w-full max-w-full min-w-0 px-3 py-4 sm:px-5" dir="rtl">
         <div
           id="stepup-print-document"

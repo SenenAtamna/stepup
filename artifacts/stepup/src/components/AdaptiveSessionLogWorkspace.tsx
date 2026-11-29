@@ -562,15 +562,17 @@ export default function AdaptiveSessionLogWorkspace({
                       >
                         תצוגת הדפסה
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => prepareCurrentStep(true)}
-                        disabled={isBackgroundPreparing || !sessionDate || currentStep.status === "completed"}
-                        className="min-h-11 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-semibold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
-                        data-testid="button-prepare-current-step"
-                      >
-                        {isBackgroundPreparing ? "מתחילים..." : "רענון הכנה"}
-                      </button>
+                      {!preparationExists && (
+                        <button
+                          type="button"
+                          onClick={() => prepareCurrentStep(true)}
+                          disabled={isBackgroundPreparing || !sessionDate || currentStep.status === "completed"}
+                          className="min-h-11 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-semibold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
+                          data-testid="button-prepare-current-step"
+                        >
+                          {isBackgroundPreparing ? "מתחילים..." : "רענון הכנה"}
+                        </button>
+                      )}
                     </div>
                   </div>
                 {prepareError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert" data-testid="error-prepare-adaptive-step">{prepareError}</p>}

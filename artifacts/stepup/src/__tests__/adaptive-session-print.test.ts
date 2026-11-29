@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
+import {
+  buildAdaptiveSessionPrintHtml,
+  buildStandalonePrintHtml,
+  isIosPwaStandalone,
+} from "@/lib/adaptive-session-print";
 
 describe("adaptive session isolated print document", () => {
   it("creates an RTL A4 document with exactly the session and matching worksheet pages", () => {
@@ -42,5 +46,32 @@ describe("adaptive session isolated print document", () => {
 
     expect(html.match(/class="adaptive-print-page/g)).toHaveLength(1);
     expect(html).not.toContain("page-break-after: always");
+  });
+
+  it("wraps the standalone worksheet content as an RTL A4 document", () => {
+    const html = buildStandalonePrintHtml({
+      title: "דף עבודה",
+      contentHtml: '<section class="worksheet-print-card"><h1>פעילות</h1></section>',
+      stylesheets: ['<link rel="stylesheet" href="https://stepup.example/app.css">'],
+    });
+
+    expect(html).toContain('<html lang="he" dir="rtl">');
+    expect(html).toContain("@page { size: A4 portrait; margin: 12mm; }");
+    expect(html).toContain('<section class="worksheet-print-card"><h1>פעילות</h1></section>');
+    expect(html).toContain("https://stepup.example/app.css");
+    expect(html).toContain("<title>דף עבודה</title>");
+  });
+
+  it("detects iOS standalone mode but not regular browser mode", () => {
+    const standaloneNavigator = {
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+      platform: "iPhone",
+      maxTouchPoints: 1,
+      standalone: true,
+    } as Navigator & { standalone: boolean };
+    const regularNavigator = { ...standaloneNavigator, standalone: false } as Navigator & { standalone: boolean };
+
+    expect(isIosPwaStandalone(standaloneNavigator)).toBe(true);
+    expect(isIosPwaStandalone(regularNavigator)).toBe(false);
   });
 });

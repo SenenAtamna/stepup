@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowRight, CalendarDays, CheckCircle2, FileText, Heart, Loader2, PenLine, Printer, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,10 +11,17 @@ import { useQuery } from "@tanstack/react-query";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { isVisualWorksheetData } from "@/lib/visual-worksheets";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import {
+  buildStandalonePrintHtml,
+  isIosPwaStandalone,
+  shareOrDownloadPrintableHtml,
+} from "@/lib/adaptive-session-print";
 
 export default function PreparationWorksheet() {
   const { id, preparationId } = useParams();
   const navigate = useNavigate();
+  const printCardRef = useRef<HTMLDivElement>(null);
+  const [printStatus, setPrintStatus] = useState("");
   useEffect(() => {
     document.body.classList.add("worksheet-print-active");
     return () => document.body.classList.remove("worksheet-print-active");
@@ -30,7 +37,37 @@ export default function PreparationWorksheet() {
   const prompts = (worksheet.prompts || []).filter((prompt): prompt is string => Boolean(prompt?.trim()));
   const visualWorksheet = isVisualWorksheetData(worksheet.visual) ? worksheet.visual : null;
   const wrongChild = Boolean(preparation && id && preparation.child_id !== id);
-  const print = () => {
+  const print = async () => {
+    if (isIosPwaStandalone()) {
+      const cardHtml = printCardRef.current?.outerHTML;
+      if (!cardHtml) {
+        setPrintStatus("לא ניתן להכין את הקובץ להדפסה. אפשר לנסות שוב.");
+        return;
+      }
+      const stylesheets = [...document.head.querySelectorAll('link[rel="stylesheet"], style')]
+        .map((style) => style instanceof HTMLLinkElement
+          ? `<link rel="stylesheet" href="${style.href}">`
+          : style.outerHTML);
+      const html = buildStandalonePrintHtml({
+        title: "דף עבודה למפגש",
+        contentHtml: cardHtml,
+        stylesheets,
+      });
+      const result = await shareOrDownloadPrintableHtml({
+        html,
+        filename: "stepup-worksheet-print.html",
+        title: "דף עבודה להדפסה",
+      });
+      setPrintStatus(
+        result === "shared"
+          ? "נפתח תפריט השיתוף. בחרו ״הדפסה״."
+          : result === "downloaded"
+            ? "הקובץ נפתח — בחרו שתף > הדפסה."
+            : "השיתוף בוטל. אפשר ללחוץ שוב כדי לפתוח את הקובץ.",
+      );
+      return;
+    }
+
     const previousTitle = document.title;
     document.title = buildExportFilename("דף עבודה למפגש", child?.name, "pdf");
     try {
@@ -73,6 +110,7 @@ export default function PreparationWorksheet() {
           <Printer className="h-4 w-4" /> הדפסה
         </Button>
       </div>
+      {printStatus && <p className="w-full text-sm text-slate-700" role="status">{printStatus}</p>}
     </div>
   );
 
@@ -96,7 +134,7 @@ export default function PreparationWorksheet() {
   return (
      <div className="worksheet-print-route box-border min-h-screen w-full max-w-full overflow-x-hidden bg-slate-100 px-3 pb-4 md:px-8 md:pb-8 print:min-h-0 print:overflow-visible print:bg-white print:p-0" dir="rtl">
        {renderActionBar(`דף עבודה לילד/ה · ${new Date(`${preparation.session_date}T12:00:00`).toLocaleDateString("he-IL")}`, true)}
-        <Card className="worksheet-print-card mx-auto w-full min-w-0 max-w-4xl overflow-hidden border-0 shadow-xl print:max-w-none print:overflow-visible print:shadow-none">
+        <Card ref={printCardRef} className="worksheet-print-card mx-auto w-full min-w-0 max-w-4xl overflow-hidden border-0 shadow-xl print:max-w-none print:overflow-visible print:shadow-none">
          <CardContent className="p-0">
             <header className="relative overflow-hidden bg-gradient-to-br from-primary to-blue-700 px-7 py-8 text-white print:border-b-2 print:border-slate-400 print:bg-white print:px-0 print:py-3 print:text-slate-900 md:px-14">
               <div className="absolute -left-8 -top-10 h-32 w-32 rounded-full bg-white/10 print:hidden" />
