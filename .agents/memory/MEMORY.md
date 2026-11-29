@@ -86,3 +86,4 @@
 - [One-off meeting session links](calendar-event-session-links.md) — link notes by an explicit event ID; keep meeting edits independent, but preserve the child identity while a note is linked.
 - [Private shared plan lock history](private-shared-plan-lock-history.md) — a locked plan's preceding version snapshot records whether it was approved, returned, or still a draft.
 - [Annual plan constraints](annual-plan-ai-constraints.md) — keep AI validation aligned with prompts; annual plans are exempt from the visual-worksheet daily quota.
+- [iOS PWA print handoff](ios-pwa-print-handoff.md) — shared HTML files do not expose AirPrint in the iPhone PWA share sheet; use PDF for print handoff.
