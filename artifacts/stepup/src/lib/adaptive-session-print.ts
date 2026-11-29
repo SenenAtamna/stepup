@@ -17,15 +17,17 @@ export function buildAdaptiveSessionPrintHtml(input: {
     <title>מערך מפגש ודף עבודה</title>
     ${(input.stylesheets || []).join("\n")}
     <style>
-      @page { size: A4 portrait; margin: 8mm; }
+       @page { size: A4 portrait; margin: 14mm; }
       html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; direction: rtl; }
       body { color: #0f172a; font-family: Arial, sans-serif; text-align: right; }
-      .adaptive-print-layout { position: static !important; inset: auto !important; width: auto !important; color: #0f172a !important; }
+       #stepup-print-document { position: static !important; inset: auto !important; width: auto !important; color: #0f172a !important; }
+       .adaptive-print-controls { position: fixed; top: 12px; right: 12px; z-index: 10; }
+       .adaptive-print-controls button { border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; padding: 8px 14px; font: inherit; cursor: pointer; }
       .adaptive-print-page {
         box-sizing: border-box;
-        width: 194mm;
-        height: 281mm;
-        max-height: 281mm;
+         width: 182mm;
+         height: 269mm;
+         max-height: 269mm;
         overflow: hidden;
         direction: rtl;
         text-align: right;
@@ -55,18 +57,24 @@ export function buildAdaptiveSessionPrintHtml(input: {
       .adaptive-print-page-worksheet .visual-worksheet > div:nth-last-child(2) { margin-top: 2mm !important; padding-top: 2mm !important; }
       .adaptive-print-page-worksheet > div:last-child { margin-top: 4mm !important; direction: rtl; text-align: right; }
       @media print {
-        html, body { width: 194mm; height: auto; }
-        .adaptive-print-layout { visibility: visible !important; }
-        .adaptive-print-layout, .adaptive-print-layout * { visibility: visible !important; }
+         html, body { width: 182mm; height: auto; }
+         .adaptive-print-controls { display: none !important; }
+         #stepup-print-document { visibility: visible !important; }
+         #stepup-print-document, #stepup-print-document * { visibility: visible !important; }
         .adaptive-print-page { margin: 0; }
       }
     </style>
   </head>
   <body>
-    <main class="adaptive-print-layout" dir="rtl">
-      <section class="adaptive-print-page adaptive-print-page-session" dir="rtl">${input.sessionHtml}</section>
-      ${worksheetPage}
-    </main>
+    <div id="stepup-print-document" dir="rtl">
+      <nav class="adaptive-print-controls" aria-label="אפשרויות הדפסה">
+        <button type="button" onclick="window.print()">הדפסה</button>
+      </nav>
+      <main class="adaptive-print-layout" dir="rtl">
+        <section class="adaptive-print-page adaptive-print-page-session" dir="rtl">${input.sessionHtml}</section>
+        ${worksheetPage}
+      </main>
+    </div>
   </body>
 </html>`;
 }

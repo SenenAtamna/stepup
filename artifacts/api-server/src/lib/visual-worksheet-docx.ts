@@ -607,14 +607,9 @@ function forceParagraphProperties(properties: string, alignRight: boolean): stri
   return result;
 }
 
-function hasHebrewText(xml: string): boolean {
-  return [...xml.matchAll(/<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g)]
-    .some(([, text]) => /[\u0590-\u05FF]/.test(text));
-}
-
 function enforceParagraphRtl(xml: string): string {
   return xml.replace(/<w:p\b([^>]*)>([\s\S]*?)<\/w:p>/g, (_match, attributes: string, body: string) => {
-    const alignRight = hasHebrewText(body);
+    const alignRight = true;
     const pPr = body.match(/<w:pPr\b([^>]*)>([\s\S]*?)<\/w:pPr>/);
     if (!pPr) {
       const emptyPPr = body.match(/<w:pPr\b([^>]*)\/>/);
@@ -669,7 +664,6 @@ function forceRunProperties(properties: string): string {
 
 function enforceRunRtl(xml: string): string {
   return xml.replace(/<w:r\b([^>]*)>([\s\S]*?)<\/w:r>/g, (_match, attributes: string, body: string) => {
-    if (!hasHebrewText(body)) return `<w:r${attributes}>${body}</w:r>`;
     const rPr = body.match(/<w:rPr\b([^>]*)>([\s\S]*?)<\/w:rPr>/);
     if (!rPr) {
       const emptyRPr = body.match(/<w:rPr\b([^>]*)\/>/);

@@ -10,9 +10,13 @@ describe("adaptive session isolated print document", () => {
     });
 
     expect(html).toContain('<html lang="he" dir="rtl">');
-    expect(html).toContain("@page { size: A4 portrait; margin: 8mm; }");
+    expect(html).toContain("@page { size: A4 portrait; margin: 14mm; }");
     expect(html).toContain("text-align: right");
     expect(html).toContain("page-break-after: always; break-after: page;");
+    expect(html).toContain('id="stepup-print-document"');
+    expect(html).toContain('onclick="window.print()"');
+    expect(html).toContain("width: 182mm");
+    expect(html).toContain("height: 269mm");
     expect(html.match(/class="adaptive-print-page(?: adaptive-print-page-session| adaptive-print-page-worksheet)"/g))
       .toHaveLength(2);
     expect(html).toContain('data-template-id="tracing-curves"');

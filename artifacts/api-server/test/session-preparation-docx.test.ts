@@ -55,15 +55,13 @@ function expectFullTextRtl(xml: string) {
   expect(paragraphs.length).toBeGreaterThan(0);
   for (const paragraphXml of paragraphs) {
     expect(paragraphXml).toContain("<w:bidi/>");
-    if (/<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(paragraphXml)) {
-      expect(paragraphXml).toContain('<w:jc w:val="right"/>');
-    }
+    expect(paragraphXml).toContain('<w:jc w:val="right"/>');
   }
-  const HebrewRuns = [...xml.matchAll(/<w:r\b[\s\S]*?<\/w:r>/g)]
+  const textRuns = [...xml.matchAll(/<w:r\b[\s\S]*?<\/w:r>/g)]
     .map(([value]) => value)
-    .filter((value) => /<w:t\b[^>]*>[^<]*[\u0590-\u05FF]/.test(value));
-  expect(HebrewRuns.length).toBeGreaterThan(0);
-  for (const runXml of HebrewRuns) {
+    .filter((value) => /<w:t\b/.test(value));
+  expect(textRuns.length).toBeGreaterThan(0);
+  for (const runXml of textRuns) {
     expect(runXml).toContain("<w:rtl/>");
     expect(runXml).toContain("w:val=\"he-IL\"");
     expect(runXml).toContain("w:bidi=\"he-IL\"");
@@ -74,6 +72,7 @@ describe("session preparation combined DOCX", () => {
   it("combines one focused RTL A4 guide with reviewed SVG and PNG worksheet art", async () => {
     const archive = await JSZip.loadAsync(await createSessionPreparationDocx(guideData()));
     const xml = await archive.file("word/document.xml")!.async("string");
+    const stylesXml = await archive.file("word/styles.xml")!.async("string");
     const media = Object.keys(archive.files).filter((name) => name.startsWith("word/media/"));
 
     expect(xml).toContain("הכנה ממוקדת למפגש הבא");
@@ -89,7 +88,12 @@ describe("session preparation combined DOCX", () => {
     expect(xml).toContain("תאריך:");
     expect([...xml.matchAll(/<w:br w:type="page"\/>/g)]).toHaveLength(1);
     expect(xml).not.toContain("שם בדיקה");
+    expect(xml).toContain("• הדגימו גזירה קצרה");
+    expect(xml).not.toMatch(/<w:numPr\b/);
+    expect(xml).not.toMatch(/<w:jc w:val="(?:center|left)"\/>/);
     expectFullTextRtl(xml);
+    expect(stylesXml).toMatch(/<w:pPr\b[^>]*>[\s\S]*?<w:bidi\/>[\s\S]*?<w:jc w:val="right"\/>[\s\S]*?<\/w:pPr>/);
+    expect(stylesXml).toContain("<w:rtl/>");
     expect(xml).toContain('w:w="11905"');
     expect(xml).toContain('w:h="16837"');
     expect(media.some((name) => name.endsWith(".svg"))).toBe(true);
@@ -102,11 +106,14 @@ describe("session preparation combined DOCX", () => {
       await createSessionPreparationDocx({ guide: data.guide }),
     );
     const xml = await archive.file("word/document.xml")!.async("string");
+    const stylesXml = await archive.file("word/styles.xml")!.async("string");
 
     expect(xml).toContain("המיקוד מבוסס על מטרה מאושרת אחת");
     expect(xml).toContain("הקובץ כולל הנחיות בלבד");
     expect(xml).toContain("פעילות מוצעת: גוזרים וממיינים צורות");
     expectFullTextRtl(xml);
+    expect(stylesXml).toMatch(/<w:pPr\b[^>]*>[\s\S]*?<w:bidi\/>[\s\S]*?<w:jc w:val="right"\/>[\s\S]*?<\/w:pPr>/);
+    expect(stylesXml).toContain("<w:rtl/>");
     expect(Object.keys(archive.files).some((name) => name.startsWith("word/media/"))).toBe(false);
     expect(xml).not.toContain("שם בדיקה");
   });

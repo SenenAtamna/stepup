@@ -347,19 +347,6 @@ export default function AdaptiveSessionLogWorkspace({
     const sessionHtml = printSessionPageRef.current?.innerHTML;
     const worksheetHtml = printWorksheetPageRef.current?.innerHTML;
     if (!sessionHtml) return;
-    const iframe = document.createElement("iframe");
-    iframe.title = "מסמך מפגש להדפסה";
-    iframe.setAttribute("aria-hidden", "true");
-    iframe.tabIndex = -1;
-    iframe.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0;";
-    document.body.appendChild(iframe);
-    const frameDocument = iframe.contentDocument;
-    const frameWindow = iframe.contentWindow;
-    if (!frameDocument || !frameWindow) {
-      iframe.remove();
-      setPrepareError("לא ניתן לפתוח את מסמך ההדפסה. אפשר לנסות שוב.");
-      return;
-    }
     const stylesheets = [...document.head.querySelectorAll('link[rel="stylesheet"]')]
       .map((link) => {
         const clone = link.cloneNode(false) as HTMLLinkElement;
@@ -368,18 +355,77 @@ export default function AdaptiveSessionLogWorkspace({
       });
     const inlineStyles = [...document.head.querySelectorAll("style")]
       .map((style) => style.outerHTML);
-    frameDocument.open();
-    frameDocument.write(buildAdaptiveSessionPrintHtml({
+    const printHtml = buildAdaptiveSessionPrintHtml({
       sessionHtml,
       worksheetHtml: printVisual && worksheetProfileComplete ? worksheetHtml || "" : "",
       stylesheets: [...stylesheets, ...inlineStyles],
-    }));
-    frameDocument.close();
-    const cleanup = () => window.setTimeout(() => iframe.remove(), 1_000);
-    frameWindow.addEventListener("afterprint", cleanup, { once: true });
-    void frameDocument.fonts?.ready.then(() => {
-      frameWindow.requestAnimationFrame(() => frameWindow.print());
-    }).catch(() => frameWindow.requestAnimationFrame(() => frameWindow.print()));
+    });
+    const popup = window.open("", "_blank");
+    if (popup) {
+      try {
+        popup.opener = null;
+        let printScheduled = false;
+        const printWhenReady = () => {
+          if (printScheduled) return;
+          printScheduled = true;
+          void (popup.document.fonts?.ready ?? Promise.resolve())
+            .then(() => new Promise<void>((resolve) => popup.requestAnimationFrame(() => resolve())))
+            .then(() => {
+              if (!popup.closed) popup.print();
+            })
+            .catch(() => {
+              if (!popup.closed) popup.print();
+            });
+        };
+        popup.addEventListener("load", printWhenReady, { once: true });
+        popup.document.open();
+        popup.document.write(printHtml);
+        popup.document.close();
+        if (popup.document.readyState === "complete") printWhenReady();
+        return;
+      } catch {
+        popup.close();
+      }
+    }
+
+    const parsedPrintDocument = new DOMParser().parseFromString(printHtml, "text/html");
+    const printSource = parsedPrintDocument.getElementById("stepup-print-document");
+    if (!printSource) {
+      setPrepareError("לא ניתן להכין מסמך להדפסה. אפשר לנסות שוב.");
+      return;
+    }
+    const printRoot = document.createElement("div");
+    printRoot.id = "stepup-print-only";
+    printRoot.dir = "rtl";
+    printRoot.innerHTML = printSource.innerHTML;
+    const injectedStyles = [...parsedPrintDocument.head.querySelectorAll("style")].map((style) => {
+      const clone = style.cloneNode(true) as HTMLElement;
+      clone.setAttribute("data-stepup-print-style", "true");
+      document.head.appendChild(clone);
+      return clone;
+    });
+    const fallbackStyles = document.createElement("style");
+    fallbackStyles.setAttribute("data-stepup-print-style", "true");
+    fallbackStyles.textContent = `
+      @media print {
+        html, body { width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; direction: rtl !important; text-align: right !important; }
+        body > *:not(#stepup-print-only) { display: none !important; }
+        body > #stepup-print-only { display: block !important; position: static !important; inset: auto !important; width: auto !important; height: auto !important; max-height: none !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; direction: rtl !important; text-align: right !important; visibility: visible !important; }
+        body > #stepup-print-only * { visibility: visible !important; }
+      }
+    `;
+    document.head.appendChild(fallbackStyles);
+    document.body.appendChild(printRoot);
+    const cleanup = () => {
+      printRoot.remove();
+      injectedStyles.forEach((style) => style.remove());
+      fallbackStyles.remove();
+    };
+    window.addEventListener("afterprint", cleanup, { once: true });
+    void (document.fonts?.ready ?? Promise.resolve())
+      .then(() => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve())))
+      .then(() => window.print())
+      .catch(() => window.print());
   };
 
   if (authLoading || cycleQuery.isLoading) return <SkeletonWorkspace />;
