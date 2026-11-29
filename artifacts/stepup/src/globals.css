@@ -961,7 +961,7 @@ img {
 }
 
 @media print {
-  body * {
+  body:not(.worksheet-print-active) * {
     visibility: hidden !important;
   }
 
@@ -984,5 +984,41 @@ img {
     color: #0f172a;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
+  }
+
+  body.worksheet-print-active * {
+    visibility: hidden !important;
+  }
+
+  body.worksheet-print-active .worksheet-print-route,
+  body.worksheet-print-active .worksheet-print-card,
+  body.worksheet-print-active .worksheet-print-card * {
+    visibility: visible !important;
+  }
+
+  body.worksheet-print-active .worksheet-print-route {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+  }
+
+  body.worksheet-print-active .worksheet-print-route .no-print {
+    display: none !important;
+  }
+
+  body.worksheet-print-active .worksheet-print-card {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    border: 0 !important;
+    box-shadow: none !important;
   }
 }

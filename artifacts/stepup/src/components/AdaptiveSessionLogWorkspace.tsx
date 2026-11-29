@@ -33,6 +33,7 @@ import {
 import { useAuth } from "@/components/AuthProvider";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
 import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
+import { AdaptiveSessionPrintView } from "@/components/AdaptiveSessionPrintView";
 import { buildExportFilename } from "@/lib/export-filename";
 import { downloadAdaptiveSessionBundle } from "@/lib/session-preparations";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
@@ -156,6 +157,7 @@ export default function AdaptiveSessionLogWorkspace({
   const [isBackgroundPreparing, setIsBackgroundPreparing] = useState(false);
   const [backgroundJobId, setBackgroundJobId] = useState("");
   const [bundleDownloading, setBundleDownloading] = useState(false);
+  const [printHtml, setPrintHtml] = useState<string | null>(null);
   const [preparation, setPreparation] = useState<{ stepId: string; content: Record<string, unknown> } | null>(null);
   const [preparationDraft, setPreparationDraft] = useState<AdaptiveSessionPreparationEditInput | null>(null);
   const [preparationEditError, setPreparationEditError] = useState("");
@@ -371,72 +373,12 @@ export default function AdaptiveSessionLogWorkspace({
       worksheetHtml: printVisual && worksheetProfileComplete ? worksheetHtml || "" : "",
       stylesheets: [...stylesheets, ...inlineStyles],
     });
-    const popup = window.open("", "_blank");
-    if (popup) {
-      try {
-        popup.opener = null;
-        let printScheduled = false;
-        const printWhenReady = () => {
-          if (printScheduled) return;
-          printScheduled = true;
-          void (popup.document.fonts?.ready ?? Promise.resolve())
-            .then(() => new Promise<void>((resolve) => popup.requestAnimationFrame(() => resolve())))
-            .then(() => {
-              if (!popup.closed) popup.print();
-            })
-            .catch(() => {
-              if (!popup.closed) popup.print();
-            });
-        };
-        popup.addEventListener("load", printWhenReady, { once: true });
-        popup.document.open();
-        popup.document.write(printHtml);
-        popup.document.close();
-        if (popup.document.readyState === "complete") printWhenReady();
-        return;
-      } catch {
-        popup.close();
-      }
-    }
-
     const parsedPrintDocument = new DOMParser().parseFromString(printHtml, "text/html");
-    const printSource = parsedPrintDocument.getElementById("stepup-print-document");
-    if (!printSource) {
+    if (!parsedPrintDocument.getElementById("stepup-print-document")) {
       setPrepareError("לא ניתן להכין מסמך להדפסה. אפשר לנסות שוב.");
       return;
     }
-    const printRoot = document.createElement("div");
-    printRoot.id = "stepup-print-only";
-    printRoot.dir = "rtl";
-    printRoot.innerHTML = printSource.innerHTML;
-    const injectedStyles = [...parsedPrintDocument.head.querySelectorAll("style")].map((style) => {
-      const clone = style.cloneNode(true) as HTMLElement;
-      clone.setAttribute("data-stepup-print-style", "true");
-      document.head.appendChild(clone);
-      return clone;
-    });
-    const fallbackStyles = document.createElement("style");
-    fallbackStyles.setAttribute("data-stepup-print-style", "true");
-    fallbackStyles.textContent = `
-      @media print {
-        html, body { width: auto !important; height: auto !important; margin: 0 !important; padding: 0 !important; direction: rtl !important; text-align: right !important; }
-        body > *:not(#stepup-print-only) { display: none !important; }
-        body > #stepup-print-only { display: block !important; position: static !important; inset: auto !important; width: auto !important; height: auto !important; max-height: none !important; overflow: visible !important; margin: 0 !important; padding: 0 !important; direction: rtl !important; text-align: right !important; visibility: visible !important; }
-        body > #stepup-print-only * { visibility: visible !important; }
-      }
-    `;
-    document.head.appendChild(fallbackStyles);
-    document.body.appendChild(printRoot);
-    const cleanup = () => {
-      printRoot.remove();
-      injectedStyles.forEach((style) => style.remove());
-      fallbackStyles.remove();
-    };
-    window.addEventListener("afterprint", cleanup, { once: true });
-    void (document.fonts?.ready ?? Promise.resolve())
-      .then(() => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve())))
-      .then(() => window.print())
-      .catch(() => window.print());
+    setPrintHtml(printHtml);
   };
 
   if (authLoading || cycleQuery.isLoading) return <SkeletonWorkspace />;
@@ -463,6 +405,9 @@ export default function AdaptiveSessionLogWorkspace({
         </div>
       </section>
     );
+  }
+  if (printHtml) {
+    return <AdaptiveSessionPrintView documentHtml={printHtml} onBack={() => setPrintHtml(null)} />;
   }
 
   return (
@@ -615,7 +560,7 @@ export default function AdaptiveSessionLogWorkspace({
                         className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-bold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
                         data-testid="button-print-adaptive-session"
                       >
-                        הדפסה נקייה
+                        תצוגת הדפסה
                       </button>
                       <button
                         type="button"

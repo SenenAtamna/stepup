@@ -20,8 +20,12 @@ describe("adaptive session isolated print document", () => {
       html.indexOf('<main class="adaptive-print-layout"'),
     );
     expect(html).toContain(".adaptive-print-controls { display: none !important; }");
-    expect(html).toContain("width: 182mm");
-    expect(html).toContain("height: 269mm");
+    expect(html).toContain("width: 100%;");
+    expect(html).toContain("max-width: 100%;");
+    const printRulesStart = html.indexOf("@media print");
+    expect(printRulesStart).toBeGreaterThan(-1);
+    expect(html.indexOf("width: 182mm", printRulesStart)).toBeGreaterThan(printRulesStart);
+    expect(html.indexOf("height: 269mm", printRulesStart)).toBeGreaterThan(printRulesStart);
     expect(html.match(/class="adaptive-print-page(?: adaptive-print-page-session| adaptive-print-page-worksheet)"/g))
       .toHaveLength(2);
     expect(html).toContain('data-template-id="tracing-curves"');

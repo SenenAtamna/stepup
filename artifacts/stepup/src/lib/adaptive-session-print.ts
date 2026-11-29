@@ -17,23 +17,30 @@ export function buildAdaptiveSessionPrintHtml(input: {
     <title>מערך מפגש ודף עבודה</title>
     ${(input.stylesheets || []).join("\n")}
     <style>
-       @page { size: A4 portrait; margin: 14mm; }
-      html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; direction: rtl; }
+      @page { size: A4 portrait; margin: 14mm; }
+      html, body { width: 100%; max-width: 100%; margin: 0 !important; padding: 0 !important; overflow-x: hidden; background: #fff !important; direction: rtl; }
       body { color: #0f172a; font-family: Arial, sans-serif; text-align: right; }
-       #stepup-print-document { position: static !important; inset: auto !important; width: auto !important; color: #0f172a !important; }
+       #stepup-print-document { position: static !important; inset: auto !important; box-sizing: border-box; width: 100% !important; max-width: 100% !important; min-width: 0; color: #0f172a !important; }
        .adaptive-print-controls { position: static; display: flex; justify-content: flex-start; padding: 0 0 8mm; }
-       .adaptive-print-controls button { border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; padding: 8px 14px; font: inherit; cursor: pointer; }
+       .adaptive-print-controls button { min-height: 44px; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; color: #0f172a; padding: 8px 14px; font: inherit; cursor: pointer; }
+      .adaptive-print-layout { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
       .adaptive-print-page {
         box-sizing: border-box;
-         width: 182mm;
-         height: 269mm;
-         max-height: 269mm;
-        overflow: hidden;
+          width: 100%;
+          max-width: 100%;
+          min-width: 0;
+          height: auto;
+          max-height: none;
+         overflow: visible;
+         overflow-wrap: anywhere;
         direction: rtl;
         text-align: right;
         page-break-inside: avoid;
         break-inside: avoid;
+         padding: 1rem;
       }
+       .adaptive-print-page svg, .adaptive-print-page img { max-width: 100%; height: auto; }
+       .adaptive-print-page table { width: 100%; max-width: 100%; table-layout: fixed; overflow-wrap: anywhere; }
       .adaptive-print-page-session { ${pageBreak} }
       .adaptive-print-page-session header { margin-bottom: 5mm !important; padding-bottom: 3mm !important; }
       .adaptive-print-page-session h1 { font-size: 19pt !important; margin-top: 2mm !important; }
@@ -57,11 +64,12 @@ export function buildAdaptiveSessionPrintHtml(input: {
       .adaptive-print-page-worksheet .visual-worksheet > div:nth-last-child(2) { margin-top: 2mm !important; padding-top: 2mm !important; }
       .adaptive-print-page-worksheet > div:last-child { margin-top: 4mm !important; direction: rtl; text-align: right; }
       @media print {
-         html, body { width: 182mm; height: auto; }
+          html, body { width: 182mm; height: auto; overflow: visible; }
          .adaptive-print-controls { display: none !important; }
          #stepup-print-document { visibility: visible !important; }
          #stepup-print-document, #stepup-print-document * { visibility: visible !important; }
-        .adaptive-print-page { margin: 0; }
+         .adaptive-print-layout { width: 182mm; max-width: none; }
+         .adaptive-print-page { width: 182mm; max-width: none; height: 269mm; max-height: 269mm; overflow: hidden; margin: 0; padding: 0; }
       }
     </style>
   </head>

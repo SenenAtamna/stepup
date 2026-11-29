@@ -250,61 +250,28 @@ describe("adaptive session log workspace", () => {
     expect(screen.getByTestId("adaptive-print-worksheet-page").textContent).toContain("תאריך:");
   });
 
-  it("opens a standalone RTL print document instead of printing the app page", async () => {
+  it("opens an in-app RTL print view with working back and print actions", async () => {
     setup();
-    const printDocument = {
-      open: vi.fn(),
-      write: vi.fn(),
-      close: vi.fn(),
-      readyState: "complete",
-      fonts: { ready: Promise.resolve() },
-    };
-    const popup = {
-      document: printDocument,
-      opener: window,
-      closed: false,
-      addEventListener: vi.fn(),
-      requestAnimationFrame: (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0),
-      print: vi.fn(),
-      close: vi.fn(),
-    } as unknown as Window;
-    const openSpy = vi.spyOn(window, "open").mockReturnValue(popup);
+    const openSpy = vi.spyOn(window, "open").mockReturnValue(null);
     const pagePrint = vi.spyOn(window, "print").mockImplementation(() => undefined);
 
     fireEvent.click(screen.getByTestId("button-print-adaptive-session"));
 
-    await waitFor(() => expect(printDocument.write).toHaveBeenCalledTimes(1));
-    const html = printDocument.write.mock.calls[0][0] as string;
-    expect(openSpy).toHaveBeenCalledWith("", "_blank");
-    expect(html).toContain('<html lang="he" dir="rtl">');
-    expect(html).toContain("הכנה ממוקדת למפגש הבא");
-    expect(html).toContain("גוזרים וממיינים צורות");
-    expect(html).not.toContain("שם מטופל חסוי");
-    expect(html.match(/class="adaptive-print-page/g)).toHaveLength(2);
-    expect(popup.opener).toBeNull();
-    await waitFor(() => expect(popup.print).toHaveBeenCalledTimes(1));
+    const printView = screen.getByTestId("adaptive-session-print-view");
+    const printDocument = screen.getByTestId("adaptive-session-print-document");
+    expect(printView.getAttribute("dir")).toBe("rtl");
+    expect(printDocument.textContent).toContain("הכנה ממוקדת למפגש הבא");
+    expect(printDocument.textContent).toContain("גוזרים וממיינים צורות");
+    expect(printDocument.textContent).not.toContain("שם מטופל חסוי");
+    expect(openSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId("button-back-adaptive-print")).toBeTruthy();
     expect(pagePrint).not.toHaveBeenCalled();
-  });
 
-  it("uses an isolated print-only fallback when the browser blocks the popup", async () => {
-    setup();
-    vi.spyOn(window, "open").mockReturnValue(null);
-    const pagePrint = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    fireEvent.click(screen.getByTestId("button-print-adaptive-print-view"));
+    expect(pagePrint).toHaveBeenCalledOnce();
 
-    fireEvent.click(screen.getByTestId("button-print-adaptive-session"));
-
-    const printOnly = document.body.querySelector<HTMLElement>("#stepup-print-only");
-    expect(printOnly).not.toBeNull();
-    expect([...document.head.querySelectorAll("[data-stepup-print-style]")].at(-1)?.textContent).toContain(
-      "body > *:not(#stepup-print-only)",
-    );
-    expect(printOnly?.innerHTML).toContain("גוזרים וממיינים צורות");
-    expect(printOnly?.textContent).not.toContain("שם מטופל חסוי");
-    await waitFor(() => expect(pagePrint).toHaveBeenCalledTimes(1));
-
-    window.dispatchEvent(new Event("afterprint"));
-    expect(document.body.querySelector("#stepup-print-only")).toBeNull();
-    expect(document.head.querySelector("[data-stepup-print-style]")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-back-adaptive-print"));
+    await waitFor(() => expect(screen.getByTestId("adaptive-session-log-workspace")).toBeTruthy());
   });
 
   it("downloads the combined session and matching worksheet with a local child-name filename", async () => {

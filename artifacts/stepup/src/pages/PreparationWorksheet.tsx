@@ -1,6 +1,6 @@
-import React from "react";
-import { useParams } from "react-router-dom";
-import { CalendarDays, CheckCircle2, FileText, Heart, Loader2, PenLine, Printer, Sparkles } from "lucide-react";
+import React, { useEffect } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { ArrowRight, CalendarDays, CheckCircle2, FileText, Heart, Loader2, PenLine, Printer, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useChild } from "@/hooks/use-children";
@@ -14,6 +14,11 @@ import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 
 export default function PreparationWorksheet() {
   const { id, preparationId } = useParams();
+  const navigate = useNavigate();
+  useEffect(() => {
+    document.body.classList.add("worksheet-print-active");
+    return () => document.body.classList.remove("worksheet-print-active");
+  }, []);
   const { data: child } = useChild(id);
   const { data: preparation, isLoading, error } = useQuery({
     queryKey: ["session-preparation-worksheet", id, preparationId],
@@ -34,6 +39,7 @@ export default function PreparationWorksheet() {
       document.title = previousTitle;
     }
   };
+  const backToChildCase = () => navigate(id ? `/child/${encodeURIComponent(id)}` : "/children");
   const exportWorksheet = () => generatePDF(
     "session_preparation_worksheet",
     {
@@ -47,23 +53,50 @@ export default function PreparationWorksheet() {
     "דף עבודה למפגש",
     child?.name,
   );
+  const renderActionBar = (dateLabel: string, worksheetReady: boolean) => (
+    <div
+      className="worksheet-mobile-actions no-print sticky top-0 z-50 mx-auto mb-4 flex w-full max-w-4xl flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/95 px-1 pb-3 backdrop-blur print:hidden"
+      style={{ paddingTop: "calc(env(safe-area-inset-top, 0px) + 0.5rem)" }}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-2 text-sm text-slate-500">
+        <CalendarDays className="h-4 w-4 shrink-0 text-primary" />
+        <span className="truncate">{dateLabel || "דף עבודה לילד/ה"}</span>
+      </div>
+      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+        <Button variant="outline" className="min-h-11 min-w-24 flex-1 gap-2 sm:flex-none" onClick={backToChildCase} data-testid="button-back-worksheet">
+          <ArrowRight className="h-4 w-4" /> חזרה
+        </Button>
+        <Button variant="outline" className="min-h-11 min-w-24 flex-1 gap-2 sm:flex-none" onClick={exportWorksheet} disabled={!worksheetReady}>
+          <FileText className="h-4 w-4" /> ייצוא
+        </Button>
+        <Button className="min-h-11 min-w-28 flex-1 gap-2 sm:flex-none" onClick={print} disabled={!worksheetReady} data-testid="button-print-worksheet">
+          <Printer className="h-4 w-4" /> הדפסה
+        </Button>
+      </div>
+    </div>
+  );
 
-  if (isLoading) return <div className="p-10 text-center text-slate-400"><Loader2 className="mx-auto animate-spin" /></div>;
-  if (error || !preparation || wrongChild) return <div className="p-10 text-center text-red-600">לא ניתן לטעון את דף העבודה כרגע.</div>;
+  if (isLoading) {
+    return (
+      <div className="worksheet-print-route box-border min-h-screen w-full max-w-full overflow-x-hidden bg-slate-100 px-3 pb-4 print:bg-white print:p-0" dir="rtl">
+        {renderActionBar("", false)}
+        <div className="p-10 text-center text-slate-400" role="status"><Loader2 className="mx-auto animate-spin" /> טוען דף עבודה…</div>
+      </div>
+    );
+  }
+  if (error || !preparation || wrongChild) {
+    return (
+      <div className="worksheet-print-route box-border min-h-screen w-full max-w-full overflow-x-hidden bg-slate-100 px-3 pb-4 print:bg-white print:p-0" dir="rtl">
+        {renderActionBar("", false)}
+        <div className="p-10 text-center text-red-600" role="alert">לא ניתן לטעון את דף העבודה כרגע.</div>
+      </div>
+    );
+  }
 
   return (
-     <div className="min-h-screen bg-slate-100 p-4 md:p-8 print:min-h-0 print:bg-white print:p-0" dir="rtl">
-       <div className="no-print mx-auto mb-4 flex max-w-4xl justify-between items-center gap-3">
-         <div className="text-sm text-slate-500 flex items-center gap-2">
-           <CalendarDays className="w-4 h-4 text-primary" />
-           דף עבודה לילד/ה · {new Date(`${preparation.session_date}T12:00:00`).toLocaleDateString("he-IL")}
-         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={exportWorksheet}><FileText className="w-4 h-4 ml-2" /> ייצוא</Button>
-          <Button onClick={print}><Printer className="w-4 h-4 ml-2" /> הדפסה</Button>
-        </div>
-      </div>
-        <Card className="worksheet-print-card mx-auto max-w-4xl overflow-hidden border-0 shadow-xl print:max-w-none print:overflow-visible print:shadow-none">
+     <div className="worksheet-print-route box-border min-h-screen w-full max-w-full overflow-x-hidden bg-slate-100 px-3 pb-4 md:px-8 md:pb-8 print:min-h-0 print:overflow-visible print:bg-white print:p-0" dir="rtl">
+       {renderActionBar(`דף עבודה לילד/ה · ${new Date(`${preparation.session_date}T12:00:00`).toLocaleDateString("he-IL")}`, true)}
+        <Card className="worksheet-print-card mx-auto w-full min-w-0 max-w-4xl overflow-hidden border-0 shadow-xl print:max-w-none print:overflow-visible print:shadow-none">
          <CardContent className="p-0">
             <header className="relative overflow-hidden bg-gradient-to-br from-primary to-blue-700 px-7 py-8 text-white print:border-b-2 print:border-slate-400 print:bg-white print:px-0 print:py-3 print:text-slate-900 md:px-14">
               <div className="absolute -left-8 -top-10 h-32 w-32 rounded-full bg-white/10 print:hidden" />
