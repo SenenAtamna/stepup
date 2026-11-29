@@ -4,12 +4,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-const { invokeApi, downloadApiBlob, refetch, showError, showSuccess, adaptiveCycleQuery, annualPlanQuery } = vi.hoisted(() => ({
+const { invokeApi, downloadApiBlob, refetch, showError, showSuccess, startAIGenerationJob, adaptiveCycleQuery, annualPlanQuery } = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   downloadApiBlob: vi.fn(),
   refetch: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  startAIGenerationJob: vi.fn(),
   adaptiveCycleQuery: { data: { cycle: null, annualPlan: null }, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
   annualPlanQuery: { data: { plan: null }, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
 }));
@@ -55,6 +56,7 @@ vi.mock("@/components/AdaptiveSessionLogWorkspace", async () => {
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi, downloadApiBlob }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
+vi.mock("@/lib/smartContent", () => ({ startAIGenerationJob }));
 
 import Organizations from "@/pages/Organizations";
 import OrganizationChildProfile from "@/pages/OrganizationChildProfile";
@@ -170,6 +172,7 @@ beforeEach(() => {
   refetch.mockReset();
   showError.mockReset();
   showSuccess.mockReset();
+  startAIGenerationJob.mockReset().mockResolvedValue({ ok: true, jobId: "organization-iep-job-1" });
   childWorkspace.currentUserProfession = "ריפוי בעיסוק";
   childWorkspace.childActions.canRecordSession = true;
   childWorkspace.children[0].assignments = [...defaultAssignments];
@@ -201,6 +204,11 @@ beforeEach(() => {
     if (name === `school-clinic/children/${patient.id}/reports`) {
       expect(options).toEqual({ method: "GET", organizationId: organization.id });
       return { data: { reports: [] }, error: null };
+    }
+
+    if (name === `school-clinic/children/${patient.id}/iep-ai-drafts`) {
+      expect(options).toEqual({ method: "GET", organizationId: organization.id });
+      return { data: { drafts: [] }, error: null };
     }
 
     if (name === `school-clinic/children/${patient.id}/sessions`) {
@@ -624,6 +632,10 @@ describe("assigned organization patient browser flow", () => {
         expect(options).toEqual({ method: "GET", organizationId: organization.id });
         return { data: { reports: [] }, error: null };
       }
+      if (name === `school-clinic/children/${patient.id}/iep-ai-drafts`) {
+        expect(options).toEqual({ method: "GET", organizationId: organization.id });
+        return { data: { drafts: [] }, error: null };
+      }
       if (name === `school-clinic/children/${patient.id}/notes`) {
         expect(_body).toEqual({ body: "עדכון חדש של מנהלת הארגון" });
         expect(options).toEqual({ organizationId: organization.id });
@@ -899,6 +911,10 @@ describe("assigned organization patient browser flow", () => {
         expect(options).toEqual({ method: "GET", organizationId: organization.id });
         return { data: { reports: [] }, error: null };
       }
+      if (name === `school-clinic/children/${patient.id}/iep-ai-drafts`) {
+        expect(options).toEqual({ method: "GET", organizationId: organization.id });
+        return { data: { drafts: [] }, error: null };
+      }
       if (name === `school-clinic/children/${patient.id}/ieps/draft`) {
         expect(body).toEqual({
           profileId: "00000000-0000-4000-8000-000000000099",
@@ -938,7 +954,7 @@ describe("assigned organization patient browser flow", () => {
         expect(body).toMatchObject({
           schoolYear: "2027–2028",
           period: "mid",
-          content: { summary: "טיוטה שנוצרה מתוך התיק הארגוני" },
+          content: { summary: "טיוטה שנערכה ידנית" },
         });
         expect(options).toEqual({ method: "PATCH", organizationId: organization.id });
         return { data: { iep: {} }, error: null };
@@ -984,13 +1000,31 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.click(screen.getByTestId("checkbox-organization-iep-approved-goal-organization-goal-1"));
     fireEvent.click(screen.getByTestId("button-generate-organization-iep-ai"));
     await waitFor(() => {
-      expect(screen.getByTestId("textarea-organization-iep-summary")).toHaveProperty("value", "טיוטה שנוצרה מתוך התיק הארגוני");
-    }, { timeout: 5000 });
+      expect(startAIGenerationJob).toHaveBeenCalledWith({
+        operation: "organization_iep_draft",
+        childId: patient.id,
+        organizationId: organization.id,
+        input: {
+          profileId: "00000000-0000-4000-8000-000000000099",
+          schoolYear: expect.any(String),
+          period: "beginning",
+          goalIds: ["organization-goal-1"],
+          suggestedGoalIds: [],
+        },
+      });
+    });
+    expect((screen.getByTestId("textarea-organization-iep-summary") as HTMLTextAreaElement).value).toBe("תוכנית פתיחה");
+    expect(showSuccess).toHaveBeenCalledWith(
+      "הבקשה התקבלה. הטיוטה תישמר בנפרד ברקע, בלי לשנות את התוכנית הפעילה.",
+    );
     fireEvent.change(screen.getByTestId("input-organization-iep-school-year"), {
       target: { value: "2027–2028" },
     });
     fireEvent.change(screen.getByTestId("select-organization-iep-period"), {
       target: { value: "אמצע שנה" },
+    });
+    fireEvent.change(screen.getByTestId("textarea-organization-iep-summary"), {
+      target: { value: "טיוטה שנערכה ידנית" },
     });
     fireEvent.click(screen.getByTestId("button-save-organization-iep"));
     await waitFor(() => {

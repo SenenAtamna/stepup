@@ -12,7 +12,7 @@ vi.mock("../src/lib/subscription", () => ({
   checkSubscriptionAccess: mocks.checkSubscriptionAccess,
 }));
 
-import aiJobsRouter, { buildCompletionEmail } from "../src/routes/ai-jobs";
+import aiJobsRouter, { buildCompletionEmail, notificationCopy } from "../src/routes/ai-jobs";
 
 type Row = Record<string, any>;
 const tables: Record<string, Row[]> = {};
@@ -102,6 +102,19 @@ afterEach(() => {
 });
 
 describe("shared background AI jobs", () => {
+  it("uses Hebrew agreement that matches each document label", () => {
+    expect(notificationCopy("annual_work_plan", true).message)
+      .toBe("תוכנית העבודה השנתית מוכנה לצפייה.");
+    expect(notificationCopy("adaptive_session_preparation", true).message)
+      .toBe("הכנת המפגש מוכנה לצפייה.");
+    expect(notificationCopy("organization_iep_draft", true).message)
+      .toBe("טיוטת התל״א מוכנה לצפייה.");
+    expect(notificationCopy("summary", true).message)
+      .toBe("סיכום הטיפול מוכן לצפייה.");
+    expect(notificationCopy("organization_parent_update", true).message)
+      .toBe("עדכון ההורים מוכן לצפייה.");
+  });
+
   it("returns 202 and reuses a running job during concurrent starts", async () => {
     const app = express();
     app.use(express.json());

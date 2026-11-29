@@ -316,6 +316,7 @@ describe("annual work plan API", () => {
     expect(fixtures.loadedProfession).toBe("ריפוי בעיסוק");
 
     const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];
+    expect(coreConfig.maxTokens).toBe(28000);
     expect(`${systemPrompt}\n${userPrompt}`).not.toContain(fixtures.child.name);
     expect(userPrompt).toContain("תחילת שנה");
     expect(userPrompt).toContain("הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה");

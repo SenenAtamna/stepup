@@ -8,6 +8,7 @@ import { buildExportFilename } from "@/lib/export-filename";
 const api = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   downloadApiBlob: vi.fn(),
+  startAIGenerationJob: vi.fn(),
   query: {
     data: { plan: null as any },
     isLoading: false,
@@ -22,6 +23,9 @@ const api = vi.hoisted(() => ({
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: api.invokeApi,
   downloadApiBlob: api.downloadApiBlob,
+}));
+vi.mock("@/lib/smartContent", () => ({
+  startAIGenerationJob: api.startAIGenerationJob,
 }));
 
 vi.mock("@/components/AuthProvider", () => ({
@@ -47,6 +51,7 @@ afterEach(() => {
   cleanup();
   api.invokeApi.mockReset();
   api.downloadApiBlob.mockReset();
+  api.startAIGenerationJob.mockReset().mockResolvedValue({ ok: true, jobId: "annual-plan-job-1" });
   api.query.data = { plan: null };
   api.query.isLoading = false;
   api.query.isError = false;
@@ -233,28 +238,37 @@ describe("annual work plan inline workspace", () => {
   });
 
   it("generates without an estimated session count and presents the plan inline", async () => {
-    api.invokeApi.mockResolvedValue({
-      data: {
-        annualPlan: generatedPlan,
-        docxBase64: "c3ludGhldGlj",
-      },
-      error: null,
-    });
-    render(
+    const props = {
+      childId: "synthetic-child-id",
+      childName: "שם מטופל סינתטי",
+      profession: "קלינאות תקשורת",
+      onCompleteProfile: vi.fn(),
+    };
+    const view = render(
       <AnnualWorkPlanWorkspace
-        childId="synthetic-child-id"
-        childName="שם מטופל סינתטי"
-        profession="קלינאות תקשורת"
-        onCompleteProfile={vi.fn()}
+        {...props}
       />,
     );
 
     fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "annual_work_plan",
+      childId: "synthetic-child-id",
+      input: {},
+    }));
+    expect(screen.getByTestId("annual-plan-background-status")).toBeTruthy();
+    api.query.data = {
+      plan: {
+        id: "stored-annual-plan",
+        childId: props.childId,
+        planJson: generatedPlan,
+        updatedAt: "2026-11-28T10:00:00.000Z",
+      },
+    };
+    view.rerender(<AnnualWorkPlanWorkspace {...props} />);
     await screen.findByTestId("annual-plan-result");
 
-    expect(api.invokeApi).toHaveBeenCalledWith("annual-work-plans/generate", {
-      childId: "synthetic-child-id",
-    });
+    expect(api.invokeApi).not.toHaveBeenCalled();
     expect(api.saveCalls).toHaveLength(0);
     expect(screen.getByText("רעיונות פשוטים לבית")).toBeTruthy();
     expect(screen.getByText("נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.")).toBeTruthy();
@@ -377,30 +391,37 @@ describe("annual work plan inline workspace", () => {
   });
 
   it("shows exact continuous ranges and per-goal allocation when a yearly estimate is entered", async () => {
-    api.invokeApi.mockResolvedValue({
-      data: {
-        annualPlan: planWithTwentySessions(),
-        docxBase64: "c3ludGhldGlj",
-      },
-      error: null,
-    });
-    render(
+    const props = {
+      childId: "synthetic-child-id",
+      profession: "קלינאות תקשורת",
+      onCompleteProfile: vi.fn(),
+    };
+    const view = render(
       <AnnualWorkPlanWorkspace
-        childId="synthetic-child-id"
-        profession="קלינאות תקשורת"
-        onCompleteProfile={vi.fn()}
+        {...props}
       />,
     );
     fireEvent.change(screen.getByTestId("input-annual-plan-estimated-sessions"), {
       target: { value: "20" },
     });
     fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "annual_work_plan",
+      childId: props.childId,
+      input: { estimatedSessions: 20 },
+    }));
+    api.query.data = {
+      plan: {
+        id: "stored-annual-plan",
+        childId: props.childId,
+        planJson: planWithTwentySessions(),
+        updatedAt: "2026-11-28T10:00:00.000Z",
+      },
+    };
+    view.rerender(<AnnualWorkPlanWorkspace {...props} />);
     await screen.findByTestId("annual-plan-result");
 
-    expect(api.invokeApi).toHaveBeenCalledWith("annual-work-plans/generate", {
-      childId: "synthetic-child-id",
-      estimatedSessions: 20,
-    });
+    expect(api.invokeApi).not.toHaveBeenCalled();
     expect(screen.getByText("מפגשים 1–7")).toBeTruthy();
     expect(screen.getByText("מפגשים 8–14")).toBeTruthy();
     expect(screen.getByText("מפגשים 15–20")).toBeTruthy();
@@ -411,21 +432,31 @@ describe("annual work plan inline workspace", () => {
   });
 
   it("uses singular session wording and separates period goals with a middle dot", async () => {
-    api.invokeApi.mockResolvedValue({
-      data: {
-        annualPlan: planWithOneSessionAndTwoGoals(),
-        docxBase64: "c3ludGhldGlj",
-      },
-      error: null,
-    });
-    render(
+    const props = {
+      childId: "synthetic-child-id",
+      profession: "קלינאות תקשורת",
+      onCompleteProfile: vi.fn(),
+    };
+    const view = render(
       <AnnualWorkPlanWorkspace
-        childId="synthetic-child-id"
-        profession="קלינאות תקשורת"
-        onCompleteProfile={vi.fn()}
+        {...props}
       />,
     );
     fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "annual_work_plan",
+      childId: props.childId,
+      input: {},
+    }));
+    api.query.data = {
+      plan: {
+        id: "stored-annual-plan",
+        childId: props.childId,
+        planJson: planWithOneSessionAndTwoGoals(),
+        updatedAt: "2026-11-28T10:00:00.000Z",
+      },
+    };
+    view.rerender(<AnnualWorkPlanWorkspace {...props} />);
     await screen.findByTestId("annual-plan-result");
 
     expect(screen.getByText("חלוקה רציפה של מפגש אחד, עם איזון בין המטרות.")).toBeTruthy();
@@ -438,7 +469,10 @@ describe("annual work plan inline workspace", () => {
   });
 
   it("shows server errors without opening a popup", async () => {
-    api.invokeApi.mockResolvedValue({ data: null, error: new Error("לא נמצאה מטרה מאושרת") });
+    api.startAIGenerationJob.mockResolvedValue({
+      ok: false,
+      error: "לא נמצאה מטרה מאושרת",
+    });
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(
       <AnnualWorkPlanWorkspace

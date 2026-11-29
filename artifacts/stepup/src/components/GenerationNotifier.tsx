@@ -58,6 +58,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
   const [items, setItems] = useState<any[]>([]);
   const [activeCount, setActiveCount] = useState(0);
   const [unreadCount, setUnreadCount] = useState(0);
+  const openRef = useRef(false);
   const primed = useRef(false);
   const seenToasts = useRef<Set<string>>(loadSeenToastIds());
 
@@ -92,7 +93,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
         detail: { jobId: note.jobId, kind: note.kind },
       }));
       const msg = note.message || "היצירה מוכנה לצפייה.";
-      if (note.kind === "ready") {
+      if (note.kind === "ready" && !openRef.current) {
         void queryClient.invalidateQueries();
         toast.success(msg, {
           id: note.id,
@@ -100,7 +101,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
             ? { label: "לצפייה", onClick: () => void openResult(note) }
             : undefined,
         });
-      } else if (note.kind === "error") {
+      } else if (note.kind === "error" && !openRef.current) {
         toast.error(msg, {
           id: note.id,
           action: note.jobId
@@ -180,7 +181,13 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
   };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        openRef.current = nextOpen;
+        setOpen(nextOpen);
+      }}
+    >
       <PopoverTrigger asChild>
         <Button
           variant="ghost"

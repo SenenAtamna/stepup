@@ -60,7 +60,7 @@ describe("session and child-profile mobile layout contracts", () => {
     const organizationProfile = source("../pages/OrganizationChildProfile.tsx");
     const sidebar = source("../components/DashboardLayout.tsx");
     expect(privateProfile).toContain('searchParams.get("report") ? "iep_summaries" : initialSection');
-    expect(privateProfile).toContain('requestedSection === "iep_summaries" || requestedSection === "profile"');
+    expect(privateProfile).toContain('requestedSection === "annual_plan" || requestedSection === "profile"');
     expect(privateProfile).toContain("private-child-identity");
     expect(organizationProfile).toContain("organization-child-identity");
     expect(organizationProfile).toContain("תל״א והפרופיל המקצועי שלי");

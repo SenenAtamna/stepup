@@ -1294,7 +1294,9 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const coreConfig = {
       model: getAnnualWorkPlanModel(),
       temperature: 0.3,
-      maxTokens: 14000,
+      // The expanded structured plan can exceed 14k completion tokens; the
+      // provider otherwise returns an empty body at the exact configured cap.
+      maxTokens: 28000,
       responseFormat: buildAnnualWorkPlanCoreResponseFormat(approved.length),
     };
     const coreValidationInput = {

@@ -79,8 +79,8 @@ describe("background AI notification bell", () => {
           id: "notification-1",
           jobId,
           kind: "ready",
-          title: "סיכום הטיפול מוכנה",
-          message: "סיכום הטיפול מוכנה לצפייה.",
+          title: "סיכום הטיפול מוכן",
+          message: "סיכום הטיפול מוכן לצפייה.",
           targetRoute,
           isRead: false,
           createdAt: new Date().toISOString(),
@@ -95,12 +95,41 @@ describe("background AI notification bell", () => {
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText("1")).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "יצירות AI" }));
-    expect(await screen.findByText("סיכום הטיפול מוכנה לצפייה.")).toBeTruthy();
+    expect(await screen.findByText("סיכום הטיפול מוכן לצפייה.")).toBeTruthy();
 
     const toastOptions = mocks.toastSuccess.mock.calls[0][1];
     expect(toastOptions.action.label).toBe("לצפייה");
     toastOptions.action.onClick();
     await waitFor(() => expect(screen.getByTestId("current-path").textContent).toBe(targetRoute));
     expect(mocks.markAIGenerationJobRead).toHaveBeenCalledWith(jobId);
+  });
+
+  it("keeps completion details visible without showing a toast over an open bell", async () => {
+    mocks.overviewQueue.push(
+      { jobs: [], notifications: [], unreadCount: 0 },
+      {
+        jobs: [{ jobId: "job-2", status: "done" }],
+        notifications: [{
+          id: "notification-2",
+          jobId: "job-2",
+          kind: "ready",
+          title: "תוכנית העבודה השנתית מוכנה",
+          message: "תוכנית העבודה השנתית מוכנה לצפייה.",
+          targetRoute: "/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          isRead: false,
+          createdAt: new Date().toISOString(),
+        }],
+        unreadCount: 1,
+      },
+    );
+    renderNotifier();
+
+    await waitFor(() => expect(mocks.fetchAIGenerationOverview).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "יצירות AI" }));
+    act(() => window.dispatchEvent(new CustomEvent("stepup:ai-job-started")));
+
+    expect(await screen.findByText("תוכנית העבודה השנתית מוכנה לצפייה.")).toBeTruthy();
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
   });
 });

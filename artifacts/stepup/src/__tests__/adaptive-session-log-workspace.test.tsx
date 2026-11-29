@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   planCalls: [] as any[],
   createMutate: vi.fn(),
   prepareMutate: vi.fn(),
+  startAIGenerationJob: vi.fn().mockResolvedValue({ ok: true, jobId: "background-job-1" }),
   prepareCalls: [] as any[],
   recordMutate: vi.fn(),
   resolveMutate: vi.fn(),
@@ -53,6 +54,9 @@ vi.mock("@workspace/api-client-react", () => ({
 
 vi.mock("@/lib/session-preparations", () => ({
   downloadAdaptiveSessionBundle: mocks.downloadBundle,
+}));
+vi.mock("@/lib/smartContent", () => ({
+  startAIGenerationJob: mocks.startAIGenerationJob,
 }));
 
 afterEach(() => {
@@ -208,13 +212,15 @@ describe("adaptive session log workspace", () => {
     });
     renderWorkspace({ scope, childId: scope === "private" ? "child-private" : "child-org", organizationId: organizationId || undefined, autoPrepare: true });
 
-    await waitFor(() => expect(mocks.prepareMutate).toHaveBeenCalledTimes(1));
-    const request = mocks.prepareMutate.mock.calls[0][0];
-    expect(request.cycleId).toBe("cycle-private");
-    expect(request.data.stepId).toBe("step-1");
-    expect(request.data.sessionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    const options = mocks.prepareCalls.at(-1) as any;
-    expect(options.request?.headers?.["x-organization-id"]).toBe(organizationId || undefined);
+    await waitFor(() => expect(mocks.startAIGenerationJob).toHaveBeenCalledTimes(1));
+    const request = mocks.startAIGenerationJob.mock.calls[0][0];
+    expect(request).toMatchObject({
+      operation: "adaptive_session_preparation",
+      childId: scope === "private" ? "child-private" : "child-org",
+      ...(organizationId ? { organizationId } : {}),
+      input: { cycleId: "cycle-private", stepId: "step-1" },
+    });
+    expect(request.input.sessionDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(JSON.stringify(request)).not.toContain("שם מטופל חסוי");
   });
 
@@ -222,10 +228,13 @@ describe("adaptive session log workspace", () => {
     setup();
     fireEvent.click(screen.getByTestId("button-prepare-current-step"));
 
-    expect(mocks.prepareMutate).toHaveBeenCalledTimes(1);
-    expect(mocks.prepareMutate.mock.calls[0][0].data).toMatchObject({
-      stepId: "step-1",
-      forceRegenerate: true,
+    expect(mocks.startAIGenerationJob).toHaveBeenCalledTimes(1);
+    expect(mocks.startAIGenerationJob.mock.calls[0][0]).toMatchObject({
+      operation: "adaptive_session_preparation",
+      input: {
+        stepId: "step-1",
+        forceRegenerate: true,
+      },
     });
   });
 

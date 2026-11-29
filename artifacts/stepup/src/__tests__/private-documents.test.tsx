@@ -119,7 +119,11 @@ describe("private documents page", () => {
     expect(openLink.getAttribute("href")).toBe("/child/child-one?report=iep-report");
 
     fireEvent.click(screen.getAllByRole("button", { name: "הורדת Word" })[0]);
-    await waitFor(() => expect(mocks.openReportDocx).toHaveBeenCalledWith("iep-report"));
+    await waitFor(() => expect(mocks.openReportDocx).toHaveBeenCalledWith(
+      "iep-report",
+      "נועה לוי",
+      "תל\"א",
+    ));
   });
 
   it("loads another page when more documents are available", () => {

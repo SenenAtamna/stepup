@@ -48,7 +48,7 @@ type JobRoute = {
 function taskLabel(taskType: string) {
   return taskType === "annual_work_plan"
     ? "תוכנית העבודה השנתית"
-    : taskType === "adaptive_session_preparation"
+    : taskType === "adaptive_session_preparation" || taskType === "session_preparation"
       ? "הכנת המפגש"
       : taskType.includes("iep")
         ? "טיוטת התל״א"
@@ -59,10 +59,17 @@ function taskLabel(taskType: string) {
             : "סיכום הטיפול";
 }
 
-function notificationCopy(taskType: string, success: boolean) {
+export function notificationCopy(taskType: string, success: boolean) {
   const label = taskLabel(taskType);
+  const masculine =
+    taskType.includes("parent") ||
+    taskType.includes("summary") ||
+    taskType === "report";
   return success
-    ? { title: `${label} מוכנה`, message: `${label} מוכנה לצפייה.` }
+    ? {
+        title: `${label} ${masculine ? "מוכן" : "מוכנה"}`,
+        message: `${label} ${masculine ? "מוכן" : "מוכנה"} לצפייה.`,
+      }
     : { title: `לא ניתן להשלים ${label}`, message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק." };
 }
 
