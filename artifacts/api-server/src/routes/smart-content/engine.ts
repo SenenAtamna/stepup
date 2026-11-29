@@ -3613,12 +3613,15 @@ export async function callOpenAIWithRetry(
     temperature: number;
     maxTokens: number;
     responseFormat?: any;
+    reasoningEffort?: "low";
   },
   expectedType: string,
   redaction: RedactionContext = {},
   retry: {
     maxAttempts?: number;
     overallTimeoutMs?: number;
+    fallbackModel?: string;
+    logCallDiagnostics?: boolean;
     usageContext?: AIUsageContext;
     suppressClinicalContentLogs?: boolean;
     onAdaptiveValidationFailure?: (diagnostics: {
@@ -3658,42 +3661,84 @@ export async function callOpenAIWithRetry(
         await new Promise((r) => setTimeout(r, (attempt - 1) * 1000));
       }
 
-      console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${config.model} type=${expectedType}`);
-
-      // gpt-5 and newer: temperature is not configurable (always 1) and
-      // max_tokens is replaced by max_completion_tokens.
-      const isGpt5OrNewer = /^(gpt-5|o\d)/.test(config.model);
-      const response = await openai.chat.completions.create({
-        model: config.model,
-        messages: [
-          { role: 'system', content: safeSystemPrompt },
-          { role: 'user', content: safeUserPrompt },
-        ],
-        ...(isGpt5OrNewer
-          ? { max_completion_tokens: config.maxTokens }
-          : { temperature: config.temperature, max_tokens: config.maxTokens }),
-        response_format: config.responseFormat ?? { type: 'json_object' },
-      });
-
-      const content = response.choices?.[0]?.message?.content;
-      const usage = response.usage;
-      if (usage) {
-        void recordAIUsage({
-          therapistId: retry.usageContext?.therapistId,
-          childId: retry.usageContext?.childId,
-          jobId: retry.usageContext?.jobId,
-          taskType: retry.usageContext?.taskType || expectedType,
-          model: config.model,
-          attempt,
-          inputTokens: usage.prompt_tokens || 0,
-          outputTokens: usage.completion_tokens || 0,
-          totalTokens: usage.total_tokens || 0,
+      const requestWithModel = async (model: string, fallbackUsed: boolean) => {
+        console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${model} type=${expectedType}`);
+        const startedAt = Date.now();
+        const isGpt5OrNewer = /^(gpt-5|o\d)/.test(model);
+        const fallbackTokenLimit = Math.min(config.maxTokens, 16000);
+        const response = await openai.chat.completions.create({
+          model,
+          messages: [
+            { role: 'system', content: safeSystemPrompt },
+            { role: 'user', content: safeUserPrompt },
+          ],
+          ...(isGpt5OrNewer
+            ? {
+                max_completion_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
+                ...(config.reasoningEffort && /^gpt-5/.test(model)
+                  ? { reasoning_effort: config.reasoningEffort }
+                  : {}),
+              }
+            : {
+                temperature: config.temperature,
+                max_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
+              }),
+          response_format: config.responseFormat ?? { type: 'json_object' },
         });
-        console.log(`[generate-smart-content] Tokens used: prompt=${usage.prompt_tokens} completion=${usage.completion_tokens} total=${usage.total_tokens}`);
+
+        const usage = response.usage;
+        const finishReason = response.choices?.[0]?.finish_reason ?? "unknown";
+        if (usage) {
+          void recordAIUsage({
+            therapistId: retry.usageContext?.therapistId,
+            childId: retry.usageContext?.childId,
+            jobId: retry.usageContext?.jobId,
+            taskType: retry.usageContext?.taskType || expectedType,
+            model,
+            attempt,
+            inputTokens: usage.prompt_tokens || 0,
+            outputTokens: usage.completion_tokens || 0,
+            totalTokens: usage.total_tokens || 0,
+          });
+          console.log(`[generate-smart-content] Tokens used: prompt=${usage.prompt_tokens} completion=${usage.completion_tokens} total=${usage.total_tokens}`);
+        }
+        if (retry.logCallDiagnostics) {
+          console.info("[annual-work-plan-ai-call]", JSON.stringify({
+            stage: expectedType,
+            model,
+            finish_reason: finishReason,
+            fallback_used: fallbackUsed,
+            duration_ms: Math.max(0, Date.now() - startedAt),
+            prompt_tokens: usage?.prompt_tokens ?? null,
+            completion_tokens: usage?.completion_tokens ?? null,
+          }));
+        }
+        return {
+          content: response.choices?.[0]?.message?.content,
+          finishReason,
+        };
+      };
+
+      let completion = await requestWithModel(config.model, false);
+      const needsFallback = !completion.content || completion.finishReason === "length";
+      if (
+        needsFallback &&
+        retry.fallbackModel &&
+        retry.fallbackModel !== config.model
+      ) {
+        completion = await requestWithModel(retry.fallbackModel, true);
       }
+      const { content } = completion;
 
       if (!content) {
-        lastError = 'No content in response';
+        lastError = completion.finishReason === "length"
+          ? "AI response reached token limit (finish_reason=length)"
+          : 'No content in response';
+        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
+        continue;
+      }
+      if (completion.finishReason === "length") {
+        lastError = "AI response reached token limit (finish_reason=length)";
         console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
         continue;
       }

@@ -317,6 +317,9 @@ describe("annual work plan API", () => {
 
     const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];
     expect(coreConfig.maxTokens).toBe(28000);
+    expect(coreConfig.reasoningEffort).toBe("low");
+    expect(retry.fallbackModel).toBe("synthetic-test-model");
+    expect(retry.logCallDiagnostics).toBe(true);
     expect(`${systemPrompt}\n${userPrompt}`).not.toContain(fixtures.child.name);
     expect(userPrompt).toContain("תחילת שנה");
     expect(userPrompt).toContain("הילד/ה מתרגל מוטוריקה עדינה באמצעות גזירה");
@@ -329,6 +332,9 @@ describe("annual work plan API", () => {
     expect(coreConfig.model).toBe("gpt-5");
     expect(fixtures.prompts).toHaveLength(2);
     expect(fixtures.prompts[1][3]).toBe("annual_work_plan_activities");
+    expect(fixtures.prompts[1][2].maxTokens).toBeGreaterThanOrEqual(20000);
+    expect(fixtures.prompts[1][2].reasoningEffort).toBe("low");
+    expect(fixtures.prompts[1][5].fallbackModel).toBe("synthetic-test-model");
 
     const zip = await JSZip.loadAsync(Buffer.from(response.body.docxBase64, "base64"));
     const documentXml = await zip.file("word/document.xml")!.async("string");

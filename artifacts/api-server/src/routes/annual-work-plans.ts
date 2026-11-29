@@ -14,6 +14,7 @@ import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { VISUAL_WORKSHEET_CATALOG } from "../lib/visual-worksheets";
+import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import {
   ANNUAL_WORK_PLAN_PERIOD_LABELS,
   createAnnualSessionLayout,
@@ -1290,6 +1291,8 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         taskType: "annual_work_plan",
       },
       suppressClinicalContentLogs: true,
+      fallbackModel: getOpenAIQualityModel(),
+      logCallDiagnostics: true,
     };
     const coreConfig = {
       model: getAnnualWorkPlanModel(),
@@ -1297,6 +1300,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       // The expanded structured plan can exceed 14k completion tokens; the
       // provider otherwise returns an empty body at the exact configured cap.
       maxTokens: 28000,
+      reasoningEffort: "low" as const,
       responseFormat: buildAnnualWorkPlanCoreResponseFormat(approved.length),
     };
     const coreValidationInput = {
@@ -1355,9 +1359,16 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const activitiesConfig = {
       model: getAnnualWorkPlanModel(),
       temperature: 0.3,
-      maxTokens: Math.min(14000, parsed.data.estimatedSessions
-        ? 2000 + parsed.data.estimatedSessions * 220
-        : 7000),
+      maxTokens: Math.min(
+        28000,
+        Math.max(
+          20000,
+          parsed.data.estimatedSessions
+            ? 2000 + parsed.data.estimatedSessions * 220
+            : 28000,
+        ),
+      ),
+      reasoningEffort: "low" as const,
       responseFormat: buildAnnualWorkPlanActivitiesResponseFormat(
         approved.length,
         parsed.data.estimatedSessions,
