@@ -37,6 +37,8 @@ import {
 import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import {
   callOpenAIWithRetry,
+  getAdaptiveSessionPreparationValidationDiagnostics,
+  normalizeAdaptiveSessionPreparationResponse,
   validateAdaptiveSessionPreparationResponse,
 } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
@@ -975,8 +977,15 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     };
     failureStage = "ai_generation";
     failureTargetTable = "none";
-    const aiResult = await callOpenAIWithRetry(
-      "את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י JSON בלבד במבנה: {\"opening\":\"...\",\"core\":\"...\",\"closing\":\"...\",\"materials\":[\"...\"]}. opening כולל פתיחה וגיוס קצר; core כולל שלבים ממוספרים מעשיים; closing כולל סיכום והכללה; materials הוא מערך מחרוזות של ציוד נדרש, או מערך ריק אם אין צורך בציוד. התאם/י את הפעילות למקצוע, למטרה, לרמת הקושי ולהנחיות התמיכה שסופקו. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. רמת התמיכה עצמה נקבעת על ידי המערכת ואסור לשנותה.",
+    const rawAiResult = await callOpenAIWithRetry(
+      `את/ה מסייע/ת למטפלת להכין מפגש מקצועי. החזר/י אובייקט JSON בלבד ובדיוק במבנה הבא:
+{
+  "opening": "מחרוזת שטוחה עם פתיחה וגיוס קצר",
+  "core": "מחרוזת שטוחה עם שלבים מעשיים ממוספרים",
+  "closing": "מחרוזת שטוחה עם סיכום והכללה",
+  "materials": ["מחרוזת של ציוד נדרש"]
+}
+הערכים של opening, core ו-closing חייבים להיות מחרוזות רגילות, לא אובייקטים ולא מערכים. materials חייב להיות מערך של מחרוזות; אם אין צורך בציוד, יש להחזיר מערך ריק. אין לעטוף את המבנה במפתח נוסף. התאם/י את הפעילות למקצוע, למטרה, לרמת הקושי ולהנחיות התמיכה שסופקו. השתמש/י תחילה במטרה, בתחום, בהתאמות וברמת התמיכה מהתוכנית השנתית, ואז בתיעוד הצעד הקודם. אל תמציא/י אבחנה, שם או פרט אישי. רמת התמיכה עצמה נקבעת על ידי המערכת ואסור לשנותה.`,
       `הכן/י מערך ברור למפגש הנוכחי על בסיס הנתונים המקצועיים הבאים, ללא פרטי זיהוי:\n${JSON.stringify(promptData)}`,
       {
         model: getOpenAIFastModel(),
@@ -986,10 +995,26 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       },
       "adaptive_session_preparation",
       { patientName: childNameForRedaction, extraValues: knownIdentifiers },
-      { maxAttempts: 1, suppressClinicalContentLogs: true },
+      {
+        maxAttempts: 1,
+        suppressClinicalContentLogs: true,
+        onAdaptiveValidationFailure: (diagnostics) => {
+          req.log?.warn(
+            { code: "adaptive_preparation_validation_failed", ...diagnostics },
+            "Adaptive preparation response failed structural validation",
+          );
+        },
+      },
     );
+    const aiResult = normalizeAdaptiveSessionPreparationResponse(rawAiResult);
     if (!validateAdaptiveSessionPreparationResponse(aiResult)) {
-      req.log?.warn({ code: "adaptive_preparation_invalid_output" }, "Adaptive preparation output was rejected");
+      req.log?.warn(
+        {
+          code: "adaptive_preparation_invalid_output",
+          ...getAdaptiveSessionPreparationValidationDiagnostics(rawAiResult),
+        },
+        "Adaptive preparation output was rejected",
+      );
       res.status(503).json({ error: "לא התקבלה הכנה מלאה ותקינה. לא נשמר שינוי; אפשר לנסות שוב." });
       return;
     }
@@ -1009,7 +1034,13 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       sessionDate,
     };
     if (!preparationContent.opening || !preparationContent.core || !preparationContent.closing) {
-      req.log?.warn({ code: "adaptive_preparation_invalid_output" }, "Adaptive preparation output was rejected");
+      req.log?.warn(
+        {
+          code: "adaptive_preparation_invalid_output",
+          ...getAdaptiveSessionPreparationValidationDiagnostics(preparationContent),
+        },
+        "Adaptive preparation output was rejected",
+      );
       res.status(503).json({ error: "לא התקבלה הכנה מלאה ותקינה. לא נשמר שינוי; אפשר לנסות שוב." });
       return;
     }

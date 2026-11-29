@@ -366,7 +366,8 @@ describe("adaptive session step preparation route", () => {
       expect(mocks.preparationInserts).toHaveLength(0);
     }
     const prompt = mocks.aiPrompts.join("\n");
-    expect(prompt).toContain('"materials":["..."]');
+    expect(prompt).toContain('"opening": "מחרוזת שטוחה');
+    expect(prompt).toContain('"materials": ["מחרוזת של ציוד נדרש"]');
     expect(prompt).toContain("רמת התמיכה עצמה נקבעת על ידי המערכת");
     expect(prompt).toContain("דיוק בתנועה");
     expect(prompt).toContain("הדגמה קצרה");
@@ -384,14 +385,52 @@ describe("adaptive session step preparation route", () => {
     }
   });
 
+  it("normalizes wrapped adaptive AI content before saving the private preparation", async () => {
+    mocks.requestedScope = "private";
+    mocks.callOpenAIWithRetry.mockResolvedValueOnce({
+      session_preparation: {
+        opening: { title: "פתיחה", description: "בחירת פעילות" },
+        core: { steps: ["הדגמה", "תרגול מדורג"] },
+        closing: ["סיכום", "הכללה"],
+        materials: "כרטיסים, עפרונות\nדף",
+      },
+    });
+    const app = express();
+    app.use(express.json());
+    const logWarn = vi.fn();
+    app.use((req, _res, next) => { (req as any).log = { error: vi.fn(), warn: logWarn }; next(); });
+    app.use("/api", adaptiveSessionRouter);
+
+    const response = await request(app)
+      .post(`/api/adaptive-session-cycles/${cycleId}/prepare-next`)
+      .set("Authorization", "Bearer test")
+      .send({ stepId: currentStepId, sessionDate: "2026-11-28" });
+
+    expect(response.status).toBe(200);
+    expect(response.body.preparationContent).toMatchObject({
+      opening: "פתיחה\nבחירת פעילות",
+      core: "הדגמה\nתרגול מדורג",
+      closing: "סיכום\nהכללה",
+      materials: ["כרטיסים", "עפרונות", "דף"],
+    });
+    expect(response.text).not.toContain("[object Object]");
+    expect(mocks.preparationInserts[0].activities[0].steps).toEqual([
+      "פתיחה\nבחירת פעילות",
+      "הדגמה\nתרגול מדורג",
+      "סיכום\nהכללה",
+    ]);
+    expect(logWarn).not.toHaveBeenCalled();
+  });
+
   it("rejects malformed adaptive AI output without saving or logging its clinical text", async () => {
     mocks.requestedScope = "private";
     const rawClinicalText = `מידע קליני רגיש של ${patientName}`;
     mocks.callOpenAIWithRetry.mockResolvedValueOnce({
       opening: "פתיחה",
-      core: rawClinicalText,
+      core: "",
       closing: "סיכום",
-      materials: "לא מערך",
+      materials: "ציוד יחיד",
+      private_clinical_note: rawClinicalText,
     });
     const app = express();
     app.use(express.json());
@@ -413,7 +452,16 @@ describe("adaptive session step preparation route", () => {
     expect(mocks.preparationInserts).toHaveLength(0);
     expect(mocks.adaptiveStepUpdates).toHaveLength(0);
     expect(logWarn).toHaveBeenCalledWith(
-      { code: "adaptive_preparation_invalid_output" },
+      {
+        code: "adaptive_preparation_invalid_output",
+        failed_field_paths: ["core"],
+        received_top_level_key_types: {
+          opening: "string",
+          core: "string",
+          closing: "string",
+          materials: "string",
+        },
+      },
       "Adaptive preparation output was rejected",
     );
     expect(JSON.stringify(logWarn.mock.calls)).not.toContain(rawClinicalText);

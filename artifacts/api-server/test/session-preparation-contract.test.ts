@@ -5,10 +5,12 @@ import {
   buildUntrustedDocumentEvidenceContext,
   classifySessionPreparationContractFailure,
   finalizeSessionPreparationResult,
+  getAdaptiveSessionPreparationValidationDiagnostics,
   generateSessionPreparationWithQualityRetry,
   isClinicalAgeInRange,
   isUsableSessionPreparationResult,
   normalizeProfession,
+  normalizeAdaptiveSessionPreparationResponse,
   normalizeSessionPreparationResult,
   persistUsableSessionPreparation,
   salvageJsonResponse,
@@ -130,6 +132,62 @@ describe("session preparation contract", () => {
     expect(validateAdaptiveSessionPreparationResponse({ activities: [{ name: "פעילות" }] })).toBe(false);
     expect(validateSessionPreparationResponse({ activities: [{ name: "פעילות" }] })).toBe(true);
     expect(validateSessionPreparationResponse(adaptive)).toBe(false);
+  });
+
+  it("normalizes wrapped adaptive output, nested activity text, aliases, and materials strings", () => {
+    const normalized = normalizeAdaptiveSessionPreparationResponse({
+      preparation: {
+        opening_activity: { title: "פתיחה", description: "בחירה בין שתי אפשרויות" },
+        core_activity: { steps: ["הצגת הדגם", "תרגול הדרגתי"] },
+        closing_activity: ["סיכום קצר", "בחירת צעד להמשך"],
+        equipment: "כרטיסים, עפרונות\nדף",
+      },
+    });
+
+    expect(normalized).toEqual({
+      opening: "פתיחה\nבחירה בין שתי אפשרויות",
+      core: "הצגת הדגם\nתרגול הדרגתי",
+      closing: "סיכום קצר\nבחירת צעד להמשך",
+      materials: ["כרטיסים", "עפרונות", "דף"],
+    });
+    expect(JSON.stringify(normalized)).not.toContain("[object Object]");
+    expect(validateAdaptiveSessionPreparationResponse(normalized)).toBe(true);
+    expect(normalizeAdaptiveSessionPreparationResponse({
+      opening: "פתיחה",
+      core: "תרגול",
+      closing: "סיכום",
+      materials: null,
+    })?.materials).toEqual([]);
+  });
+
+  it("reports only allowlisted adaptive field paths and value types", () => {
+    const diagnostics = getAdaptiveSessionPreparationValidationDiagnostics({
+      opening: "פתיחה",
+      core: "",
+      closing: "סיכום",
+      materials: "ציוד",
+      private_clinical_note: "טקסט קליני שאסור לרשום",
+    });
+
+    expect(diagnostics).toEqual({
+      failed_field_paths: ["core"],
+      received_top_level_key_types: {
+        opening: "string",
+        core: "string",
+        closing: "string",
+        materials: "string",
+      },
+    });
+    expect(JSON.stringify(diagnostics)).not.toContain("טקסט קליני");
+    expect(validateSessionPreparationResponse({
+      activities: [{ name: "פעילות" }],
+    })).toBe(true);
+    expect(validateSessionPreparationResponse({
+      opening: "פתיחה",
+      core: "תרגול",
+      closing: "סיכום",
+      materials: [],
+    })).toBe(false);
   });
 
   it("retries with the quality model only when finalized output fails safety checks", async () => {

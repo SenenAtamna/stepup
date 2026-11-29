@@ -978,11 +978,193 @@ export function validateAdaptiveSessionPreparationResponse(value: unknown): bool
   return true;
 }
 
+const ADAPTIVE_PREPARATION_WRAPPERS = [
+  "session_preparation",
+  "preparation",
+  "plan",
+  "data",
+] as const;
+
+const ADAPTIVE_PREPARATION_ALIASES = {
+  opening: ["opening_activity", "openingActivity"],
+  core: ["core_activity", "coreActivity"],
+  closing: ["closing_activity", "closingActivity"],
+  materials: ["equipment", "required_materials", "requiredMaterials", "materials_needed"],
+} as const;
+
+const ADAPTIVE_PREPARATION_DIAGNOSTIC_KEYS = new Set<string>([
+  "opening",
+  "core",
+  "closing",
+  "materials",
+  ...ADAPTIVE_PREPARATION_WRAPPERS,
+  ...Object.values(ADAPTIVE_PREPARATION_ALIASES).flat(),
+]);
+
+function adaptivePreparationTextParts(value: unknown, depth = 0): string[] {
+  if (depth > 5) return [];
+  if (typeof value === "string") {
+    const text = value.trim();
+    return text ? [text.slice(0, 2000)] : [];
+  }
+  if (Array.isArray(value)) {
+    return value
+      .slice(0, 30)
+      .flatMap((item) => adaptivePreparationTextParts(item, depth + 1))
+      .slice(0, 30);
+  }
+  if (!isPlainObject(value)) return [];
+
+  const preferredKeys = [
+    "title",
+    "description",
+    "steps",
+    "instructions",
+    "activity",
+    "summary",
+    "content",
+    "text",
+    "details",
+    "items",
+  ];
+  const keys = [
+    ...preferredKeys.filter((key) => Object.prototype.hasOwnProperty.call(value, key)),
+    ...Object.keys(value).filter((key) => !preferredKeys.includes(key)),
+  ];
+  return keys
+    .slice(0, 30)
+    .flatMap((key) => adaptivePreparationTextParts(value[key], depth + 1))
+    .slice(0, 30);
+}
+
+function normalizeAdaptivePreparationText(value: unknown): string {
+  return adaptivePreparationTextParts(value).join("\n").trim().slice(0, 4000);
+}
+
+function unwrapAdaptivePreparation(value: unknown): Record<string, any> | null {
+  let current: unknown = value;
+  for (let depth = 0; depth < 4; depth += 1) {
+    if (!isPlainObject(current)) return null;
+    const hasPreparationField = [
+      "opening",
+      "core",
+      "closing",
+      "materials",
+      ...Object.values(ADAPTIVE_PREPARATION_ALIASES).flat(),
+    ].some((key) => Object.prototype.hasOwnProperty.call(current, key));
+    if (hasPreparationField) return current;
+
+    const wrapperKeys = ADAPTIVE_PREPARATION_WRAPPERS.filter((key) =>
+      Object.prototype.hasOwnProperty.call(current, key) && isPlainObject(current[key]),
+    );
+    if (wrapperKeys.length !== 1 || Object.keys(current).length !== 1) return current;
+    current = current[wrapperKeys[0]];
+  }
+  return isPlainObject(current) ? current : null;
+}
+
+function firstAdaptiveField(
+  source: Record<string, any>,
+  canonicalKey: keyof typeof ADAPTIVE_PREPARATION_ALIASES,
+): unknown {
+  const candidates = [canonicalKey, ...ADAPTIVE_PREPARATION_ALIASES[canonicalKey]];
+  for (const key of candidates) {
+    if (!Object.prototype.hasOwnProperty.call(source, key)) continue;
+    const value = source[key];
+    if (canonicalKey === "materials") {
+      if (value !== undefined && value !== null) return value;
+      continue;
+    }
+    if (normalizeAdaptivePreparationText(value)) return value;
+  }
+  return undefined;
+}
+
+function normalizeAdaptiveMaterials(value: unknown): string[] {
+  if (value === undefined || value === null) return [];
+  const items = typeof value === "string"
+    ? value.split(/[,\n\r;]+/)
+    : Array.isArray(value)
+      ? value
+      : [value];
+  return items
+    .slice(0, 20)
+    .map(normalizeAdaptivePreparationText)
+    .filter(Boolean)
+    .map((item) => item.slice(0, 300));
+}
+
+/**
+ * Converts common model variations into the narrow adaptive-preparation shape.
+ * This intentionally does not change the separate general session_preparation contract.
+ */
+export function normalizeAdaptiveSessionPreparationResponse(value: unknown): Record<string, unknown> | null {
+  const source = unwrapAdaptivePreparation(value);
+  if (!source) return null;
+  return {
+    opening: normalizeAdaptivePreparationText(firstAdaptiveField(source, "opening")),
+    core: normalizeAdaptivePreparationText(firstAdaptiveField(source, "core")),
+    closing: normalizeAdaptivePreparationText(firstAdaptiveField(source, "closing")),
+    materials: normalizeAdaptiveMaterials(firstAdaptiveField(source, "materials")),
+  };
+}
+
+export function getAdaptiveSessionPreparationValidationDiagnostics(value: unknown): {
+  failed_field_paths: string[];
+  received_top_level_key_types: Record<string, string>;
+} {
+  const receivedTopLevelKeyTypes: Record<string, string> = {};
+  if (isPlainObject(value)) {
+    for (const [key, fieldValue] of Object.entries(value)) {
+      if (!ADAPTIVE_PREPARATION_DIAGNOSTIC_KEYS.has(key)) continue;
+      receivedTopLevelKeyTypes[key] = fieldValue === null
+        ? "null"
+        : Array.isArray(fieldValue)
+          ? "array"
+          : typeof fieldValue;
+    }
+  } else {
+    receivedTopLevelKeyTypes.$ = value === null
+      ? "null"
+      : Array.isArray(value)
+        ? "array"
+        : typeof value;
+  }
+
+  const normalized = normalizeAdaptiveSessionPreparationResponse(value);
+  if (!normalized) {
+    return {
+      failed_field_paths: ["$"],
+      received_top_level_key_types: receivedTopLevelKeyTypes,
+    };
+  }
+
+  const failedFieldPaths = (["opening", "core", "closing"] as const)
+    .filter((key) => typeof normalized[key] !== "string" || !normalized[key].trim());
+  if (!Array.isArray(normalized.materials)
+    || !normalized.materials.every((item) => typeof item === "string")) {
+    failedFieldPaths.push("materials");
+  }
+  return {
+    failed_field_paths: failedFieldPaths,
+    received_top_level_key_types: receivedTopLevelKeyTypes,
+  };
+}
+
+function parseAdaptivePreparationForDiagnostics(text: string): unknown {
+  try {
+    const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+    return JSON.parse(cleaned);
+  } catch {
+    return undefined;
+  }
+}
+
 function validateJsonResponse(text: string, expectedType: string): any | null {
   try {
     // Strip markdown fences if model forgot to use json_object mode correctly
     const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-    const parsed = JSON.parse(cleaned);
+    let parsed = JSON.parse(cleaned);
     if (!parsed || typeof parsed !== 'object') return null;
 
     // Type-specific validation — lenient: at least one required key must exist
@@ -1042,6 +1224,7 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
       if (!validateSessionPreparationResponse(parsed)) return null;
     }
     if (expectedType === 'adaptive_session_preparation') {
+      parsed = normalizeAdaptiveSessionPreparationResponse(parsed);
       if (!validateAdaptiveSessionPreparationResponse(parsed)) return null;
     }
 
@@ -3409,6 +3592,10 @@ export async function callOpenAIWithRetry(
     overallTimeoutMs?: number;
     usageContext?: AIUsageContext;
     suppressClinicalContentLogs?: boolean;
+    onAdaptiveValidationFailure?: (diagnostics: {
+      failed_field_paths: string[];
+      received_top_level_key_types: Record<string, string>;
+    }) => void;
   } = {},
 ): Promise<any> {
   let lastError = '';
@@ -3495,6 +3682,17 @@ export async function callOpenAIWithRetry(
       if (salvaged) {
         console.warn(`[generate-smart-content] ⚠️ Strict JSON validation failed on attempt ${attempt}; salvaged usable content for type=${expectedType}`);
         return salvaged;
+      }
+
+      if (expectedType === "adaptive_session_preparation" && retry.onAdaptiveValidationFailure) {
+        const diagnostics = getAdaptiveSessionPreparationValidationDiagnostics(
+          parseAdaptivePreparationForDiagnostics(content),
+        );
+        try {
+          retry.onAdaptiveValidationFailure(diagnostics);
+        } catch {
+          // Diagnostic callbacks must never affect content generation or persistence.
+        }
       }
 
       lastError = `JSON validation failed for type=${expectedType}`;
