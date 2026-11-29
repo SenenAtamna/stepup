@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   downloadApiBlob: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
+  startAIGenerationJob: vi.fn(),
+  aiDrafts: [] as any[],
 }));
 
 vi.mock("@/lib/apiClient", () => ({
@@ -17,6 +19,9 @@ vi.mock("@/lib/apiClient", () => ({
 vi.mock("@/utils/toast", () => ({
   showError: mocks.showError,
   showSuccess: mocks.showSuccess,
+}));
+vi.mock("@/lib/smartContent", () => ({
+  startAIGenerationJob: mocks.startAIGenerationJob,
 }));
 
 import { OrganizationIepPanel } from "./OrganizationIepPanel";
@@ -71,7 +76,13 @@ beforeEach(() => {
   mocks.downloadApiBlob.mockReset();
   mocks.showError.mockReset();
   mocks.showSuccess.mockReset();
+  mocks.startAIGenerationJob.mockReset();
+  mocks.startAIGenerationJob.mockResolvedValue({ ok: true, jobId: "ai-job-1" });
+  mocks.aiDrafts = [];
   mocks.invokeApi.mockImplementation(async (route: string) => {
+    if (route.endsWith("/iep-ai-drafts")) {
+      return { data: { drafts: mocks.aiDrafts }, error: null };
+    }
     if (route.endsWith("/ieps/recommend-goals")) {
       return {
         data: {
@@ -95,7 +106,7 @@ beforeEach(() => {
 });
 
 describe("organization IEP AI draft editor", () => {
-  it("loads a draft into editable fields and only persists it after the user saves", async () => {
+  it("starts a detached job and keeps the saved result separate and inactive", async () => {
     const onSaved = vi.fn();
     render(
       <OrganizationIepPanel
@@ -117,53 +128,61 @@ describe("organization IEP AI draft editor", () => {
     expect(screen.getByText(/עיבוד חושי/)).toBeTruthy();
     fireEvent.click(screen.getByTestId("button-generate-organization-iep-ai"));
 
-    await waitFor(() => {
-      expect((screen.getByTestId("textarea-organization-iep-summary") as HTMLTextAreaElement).value)
-        .toBe("טיוטה לא שמורה");
-    }, { timeout: 4000 });
-    expect(screen.getByTestId("organization-iep-draft-sources")).toBeTruthy();
-    expect(screen.getByTestId("organization-iep-source-observations").textContent).toContain("נדרש תיווך במעבר");
-    expect(screen.getByTestId("organization-iep-source-sessions").textContent).toContain("תרגול מעבר");
-    expect(screen.getByTestId("organization-iep-source-notes").textContent).toContain("שיפור במעברים");
-    expect(screen.getByTestId("organization-iep-source-goals").textContent).toContain("יבקש עזרה במעבר");
-    expect(screen.getByTestId("organization-iep-source-profile").textContent).toContain("ריפוי בעיסוק");
-    expect(screen.getByTestId("organization-iep-source-prior-plan").textContent).toContain("2025–2026");
-    expect(mocks.invokeApi).toHaveBeenCalledTimes(3);
-    expect(mocks.invokeApi).toHaveBeenNthCalledWith(
-      1,
-      "school-clinic/children/organization-child-1/ieps/recommend-goals",
-      { profileId: profile.id },
-      { organizationId: "organization-1" },
-    );
-    expect(mocks.invokeApi).toHaveBeenNthCalledWith(
-      2,
-      "school-clinic/children/organization-child-1/ieps/draft",
-      {
+    await waitFor(() => expect(mocks.startAIGenerationJob).toHaveBeenCalledTimes(1));
+    expect(mocks.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "organization_iep_draft",
+      childId: "organization-child-1",
+      organizationId: "organization-1",
+      input: {
         profileId: profile.id,
         schoolYear: expect.any(String),
         period: "beginning",
         goalIds: [],
-        suggestedGoals: ["ישלים מעבר בין פעילויות בעזרת רמז חזותי"],
+        suggestedGoalIds: ["bank-1"],
       },
-      { organizationId: "organization-1" },
-    );
-    expect(mocks.invokeApi).toHaveBeenNthCalledWith(
-      3,
-      "school-clinic/iep-draft-jobs/draft-job-1",
-      {},
-      { method: "GET", organizationId: "organization-1" },
-    );
-    expect(onSaved).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByTestId("textarea-organization-iep-summary"), {
-      target: { value: "טיוטה לאחר עריכת המטפל/ת" },
     });
-    expect((screen.getByTestId("textarea-organization-iep-goal-description-0") as HTMLTextAreaElement).value)
-      .toBe(draft.goals[0].description);
-    expect((screen.getByTestId("input-organization-iep-goal-category-0") as HTMLInputElement).value)
-      .toBe("מוטוריקה עדינה");
+    expect(mocks.showSuccess).toHaveBeenCalledWith(
+      "הבקשה התקבלה. הטיוטה תישמר בנפרד ברקע, בלי לשנות את התוכנית הפעילה.",
+    );
+    expect((screen.getByTestId("textarea-organization-iep-summary") as HTMLTextAreaElement).value).toBe("");
     expect(onSaved).not.toHaveBeenCalled();
 
+    mocks.aiDrafts = [{
+      id: "stored-draft-1",
+      sourceProfileId: profile.id,
+      profession: profile.profession,
+      schoolYear: "2026–2027",
+      period: "beginning",
+      content: draft,
+      createdAt: "2026-09-20T10:00:00.000Z",
+      isActive: false,
+    }];
+    window.dispatchEvent(new CustomEvent("stepup:ai-job-completed"));
+    const savedDraft = await screen.findByTestId("organization-iep-ai-draft-stored-draft-1");
+    expect(savedDraft.textContent).toContain("טיוטה לא שמורה");
+    expect(screen.getByTestId("organization-iep-ai-drafts").textContent).toContain("לא פעילות");
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it("keeps legacy manual editing and saving separate from AI draft results", async () => {
+    const onSaved = vi.fn();
+    render(
+      <OrganizationIepPanel
+        childId="organization-child-1"
+        organizationId="organization-1"
+        ieps={[]}
+        goalOptions={[]}
+        currentUserId="therapist-1"
+        clinicalProfiles={[profile]}
+        canManage
+        onSaved={onSaved}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
+    fireEvent.change(screen.getByTestId("textarea-organization-iep-summary"), {
+      target: { value: "תוכנית שנערכה ידנית" },
+    });
+    expect(onSaved).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId("button-save-organization-iep"));
     await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
     expect(mocks.invokeApi).toHaveBeenLastCalledWith(
@@ -171,10 +190,9 @@ describe("organization IEP AI draft editor", () => {
       expect.objectContaining({
         schoolYear: expect.any(String),
         period: "beginning",
-        sourceProfileId: profile.id,
         content: expect.objectContaining({
-          summary: "טיוטה לאחר עריכת המטפל/ת",
-          goals: draft.goals,
+          summary: "תוכנית שנערכה ידנית",
+          goals: [],
         }),
       }),
       { organizationId: "organization-1" },

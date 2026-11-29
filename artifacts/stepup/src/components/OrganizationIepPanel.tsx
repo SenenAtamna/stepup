@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileText, History, Loader2, Pencil, Plus, Save, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,6 +17,7 @@ import type { EcoPlan, EcoWorkspace } from "@workspace/stepup-catalog/ecological
 import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questionnaires";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
+import { startAIGenerationJob } from "@/lib/smartContent";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -65,6 +66,16 @@ export type OrganizationIep = {
   createdAt: string;
   createdBy?: string;
   sourceProfile?: OrganizationIepSourceProfile | null;
+};
+type OrganizationIepAiDraft = {
+  id: string;
+  sourceProfileId: string | null;
+  profession: string;
+  schoolYear: string;
+  period: string;
+  content: OrganizationIepContent;
+  createdAt: string;
+  isActive: false;
 };
 
 const emptyGoal = (): OrganizationIepGoal => ({ description: "", category: "", indicators: "", strategies: "", timeline: "" });
@@ -195,6 +206,8 @@ export function OrganizationIepPanel({
   const [aiStage, setAiStage] = useState("");
   const [aiError, setAiError] = useState<string | null>(null);
   const [draftSources, setDraftSources] = useState<OrganizationIepSourceSummary | null>(null);
+  const [aiDrafts, setAiDrafts] = useState<OrganizationIepAiDraft[]>([]);
+  const [aiDraftLoadError, setAiDraftLoadError] = useState<string | null>(null);
   const [sharedPlanProposals, setSharedPlanProposals] = useState<SharedPlanGoalProposal[]>([]);
   const [loadingSharedPlanProposals, setLoadingSharedPlanProposals] = useState(false);
   const [sharedPlanProposalError, setSharedPlanProposalError] = useState<string | null>(null);
@@ -217,6 +230,29 @@ export function OrganizationIepPanel({
     () => completeProfiles.find((profile) => profile.id === selectedProfileId) ?? null,
     [completeProfiles, selectedProfileId],
   );
+  const loadAiDrafts = useCallback(async () => {
+    if (!organizationId) {
+      setAiDrafts([]);
+      return;
+    }
+    const result = await invokeApi(
+      `school-clinic/children/${childId}/iep-ai-drafts`,
+      {},
+      { method: "GET", organizationId },
+    );
+    if (result.error || result.data?.error) {
+      setAiDraftLoadError(result.data?.error || result.error?.message || "לא ניתן לטעון טיוטות שמורות");
+      return;
+    }
+    setAiDraftLoadError(null);
+    setAiDrafts(Array.isArray(result.data?.drafts) ? result.data.drafts : []);
+  }, [childId, organizationId]);
+
+  useEffect(() => { void loadAiDrafts(); }, [loadAiDrafts]);
+  useEffect(() => {
+    window.addEventListener("stepup:ai-job-completed", loadAiDrafts);
+    return () => window.removeEventListener("stepup:ai-job-completed", loadAiDrafts);
+  }, [loadAiDrafts]);
 
   useEffect(() => {
     organizationGoalEvidenceKey.current = `${childId}:${selectedClinicalProfile?.id || ""}`;
@@ -479,66 +515,32 @@ export function OrganizationIepPanel({
     setGeneratingAi(true);
     setAiError(null);
     setDraftSources(null);
-    setAiStage("אוסף מידע מהתיק הארגוני");
+    setAiStage("שולח את הבקשה לעבודה ברקע");
     try {
-      const started = await invokeApi(
-        `school-clinic/children/${childId}/ieps/draft`,
-        {
+      const suggestedGoalIds = goalSuggestions
+        .filter((goal) => selectedSuggestedGoals.includes(goal.description))
+        .map((goal) => goal.id);
+      const started = await startAIGenerationJob({
+        operation: "organization_iep_draft",
+        childId,
+        organizationId,
+        input: {
           profileId: selectedProfileId,
           schoolYear: schoolYear.trim(),
           period: periodValues[period as keyof typeof periodValues] || "beginning",
           goalIds: selectedGoalIds,
-          suggestedGoals: selectedSuggestedGoals,
+          suggestedGoalIds,
         },
-        { organizationId },
-      );
-      if (started.error || started.data?.error || !started.data?.jobId) {
-        setAiError(started.data?.error || started.error?.message || "לא ניתן להתחיל הכנת טיוטה כרגע");
-        setGeneratingAi(false);
-        setAiStage("");
+      });
+      if (!started.ok || !started.jobId) {
+        setAiError(started.error || "לא ניתן להתחיל הכנת טיוטה כרגע");
         return;
       }
-
-      const jobId = String(started.data.jobId);
-      const deadline = Date.now() + 180_000;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => window.setTimeout(resolve, 1500));
-        const polled = await invokeApi(`school-clinic/iep-draft-jobs/${jobId}`, {}, { method: "GET", organizationId });
-        if (polled.error || polled.data?.error) {
-          setAiError(polled.data?.error || polled.error?.message || "לא ניתן לבדוק את מצב הטיוטה");
-          setGeneratingAi(false);
-          setAiStage("");
-          return;
-        }
-        if (polled.data?.stage === "error") {
-          setAiError(polled.data.error || "הפקת הטיוטה נכשלה. אפשר לנסות שוב.");
-          setGeneratingAi(false);
-          setAiStage("");
-          return;
-        }
-        if (polled.data?.stage === "done" && polled.data?.draft) {
-          const draft = polled.data.draft as OrganizationIepContent & { sourceSummary?: OrganizationIepSourceSummary };
-          const { sourceSummary, ...draftContent } = draft;
-          setDraftSources(sourceSummary || null);
-          setPendingSourceProfileId(sourceSummary?.professionalProfile?.id || null);
-          setContent({
-            ...emptyContent(),
-            ...draftContent,
-            goals: Array.isArray(draftContent.goals) && draftContent.goals.length ? draftContent.goals : [emptyGoal()],
-          });
-          setGeneratingAi(false);
-          setAiStage("");
-          setAiOpen(false);
-          showSuccess("טיוטת התל״א נוספה לעורך. יש לעבור עליה ולשמור");
-          return;
-        }
-        setAiStage(polled.data?.stage === "ai" ? "מנסח טיוטה על סמך התיק הארגוני" : "אוסף מידע מהתיק הארגוני");
-      }
-      setAiError("הכנת הטיוטה נמשכת זמן רב מהצפוי. אפשר לבדוק שוב או להתחיל ניסיון חדש.");
-      setGeneratingAi(false);
-      setAiStage("");
+      setAiOpen(false);
+      showSuccess("הבקשה התקבלה. הטיוטה תישמר בנפרד ברקע, בלי לשנות את התוכנית הפעילה.");
     } catch {
-      setAiError("התרחשה תקלה בהכנת הטיוטה. הפרופיל והמטרות שנבחרו נשמרו; אפשר לנסות שוב.");
+      setAiError("התרחשה תקלה בשליחת הבקשה. אפשר לנסות שוב.");
+    } finally {
       setGeneratingAi(false);
       setAiStage("");
     }
@@ -594,6 +596,34 @@ export function OrganizationIepPanel({
             </div>
             <IepReadOnly content={active.content} />
           </div>
+        )}
+        {aiDraftLoadError && (
+          <p role="status" className="text-xs text-slate-500" data-testid="organization-iep-ai-draft-load-error">
+            טיוטות AI שמורות אינן זמינות כרגע. אפשר לנסות שוב לאחר רענון.
+          </p>
+        )}
+        {aiDrafts.length > 0 && (
+          <section className="space-y-3 border-t border-slate-100 pt-4" data-testid="organization-iep-ai-drafts">
+            <div>
+              <h3 className="font-semibold text-slate-800">טיוטות AI שמורות · לא פעילות</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-500">
+                הטיוטות נשמרות בנפרד ואינן משנות תוכנית פעילה.
+              </p>
+            </div>
+            {aiDrafts.map((draft) => (
+              <details key={draft.id} className="rounded-xl border border-violet-100 bg-violet-50/40 p-3" data-testid={`organization-iep-ai-draft-${draft.id}`}>
+                <summary className="cursor-pointer text-sm font-medium text-slate-800">
+                  {draft.schoolYear} · {periodLabels[draft.period] || draft.period} · {draft.profession}
+                  <span className="mr-2 text-xs font-normal text-slate-500">
+                    {draft.createdAt ? new Date(draft.createdAt).toLocaleDateString("he-IL") : ""}
+                  </span>
+                </summary>
+                <div className="mt-3 border-t border-violet-100 pt-3">
+                  <IepReadOnly content={draft.content} />
+                </div>
+              </details>
+            ))}
+          </section>
         )}
         {editing && (
           <div className="space-y-5" data-testid="organization-iep-editor">

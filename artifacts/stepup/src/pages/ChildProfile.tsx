@@ -398,30 +398,15 @@ const ChildProfile = () => {
     setCreatingKind(type);
     setActiveTab('iep_summaries');
     try {
-      const { error, alreadyDone } = await startOneClickReport({
+      const { error } = await startOneClickReport({
         type,
         childId: child.id,
         profession: therapist?.profession,
       });
       if (error) throw error;
-      if (alreadyDone) {
-        queryClient.invalidateQueries({ queryKey: ["reports", id] });
-        invalidateDeliveries();
-        showSuccess(type === 'parent_snapshot' ? 'העדכון להורים מוכן' : 'סיכום הטיפול מוכן');
-        return;
-      }
       showSuccess(type === 'parent_snapshot'
         ? BACKGROUND_GENERATION_MESSAGE
         : `${BACKGROUND_GENERATION_MESSAGE} קובץ Word יישמר גם באזור המסמכים.`);
-      resumePendingJob(child.id, type)
-        .then(() => {
-          queryClient.invalidateQueries({ queryKey: ["reports", id] });
-          invalidateDeliveries();
-        })
-        .catch(() => {
-          queryClient.invalidateQueries({ queryKey: ["reports", id] });
-          invalidateDeliveries();
-        });
     } catch (err: any) {
       showError(userFacingGenerationMessage(err?.message, 'שגיאה ביצירת המסמך'));
     } finally {

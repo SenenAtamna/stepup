@@ -42,6 +42,7 @@ import {
   collectKnownIdentifiers,
 } from "./redaction";
 import { checkSubscriptionAccess } from "../../lib/subscription";
+import { sendGenericAiJobCompletionEmail } from "../../lib/ai-job-email";
 import { normalizeAutismWording } from "../../lib/diagnosis";
 import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
@@ -92,6 +93,37 @@ import {
 } from "./durable-jobs";
 
 const router: IRouter = Router();
+const LEGACY_JOB_EMAIL_DELAY_MS = 20_000;
+const LEGACY_JOB_EMAIL_THRESHOLD_MS = 10_000;
+
+function scheduleLegacyJobCompletionEmail(input: {
+  jobId: string;
+  therapistId: string;
+  email?: string;
+  childId: string;
+  targetRoute: string;
+  elapsedMs: number;
+  supabaseClient: any;
+}) {
+  const send = () => sendGenericAiJobCompletionEmail({
+    jobId: input.jobId,
+    email: input.email,
+    targetRoute: input.targetRoute,
+  });
+  if (input.elapsedMs >= LEGACY_JOB_EMAIL_THRESHOLD_MS) {
+    void send();
+    return;
+  }
+  const timer = setTimeout(async () => {
+    const { data } = await input.supabaseClient.from("generation_notifications")
+      .select("is_read")
+      .eq("job_id", input.jobId)
+      .eq("therapist_id", input.therapistId)
+      .maybeSingle();
+    if (data && data.is_read !== true) await send();
+  }, LEGACY_JOB_EMAIL_DELAY_MS);
+  timer.unref?.();
+}
 
 // Normalize client type names to internal types. Shared by the generation
 // logic AND the async job dedupe keying so aliases (e.g. "summary" vs
@@ -2251,6 +2283,7 @@ async function runGenerationJob(
   body: any,
   opts: { resume?: boolean } = {},
 ) {
+  const runStartedAt = Date.now();
   const durable = await getDurableJob(jobId);
   if (durable) {
     const authorization = await checkDurableJobAuthorization(durable, body, user?.id);
@@ -2293,17 +2326,16 @@ async function runGenerationJob(
     finishJob(jobId, result);
     const ok = result.status < 400;
     const reportId = result.payload?.reportId ?? null;
+    const resultChildId = durable?.child_id ?? (body.childId ? String(body.childId) : null);
+    const targetRoute = resultHref(resultChildId, reportId);
     await updateDurableJob(jobId, {
       status: ok ? "done" : "error",
       stage: ok ? "done" : "error",
       result: {
         success: ok,
-        childId: durable?.child_id ?? (body.childId ? String(body.childId) : null),
+        childId: resultChildId,
         reportId,
-        targetRoute: resultHref(
-          durable?.child_id ?? (body.childId ? String(body.childId) : null),
-          reportId,
-        ),
+        targetRoute,
       },
       report_id: reportId,
       used_fallback: Boolean(result.payload?.usedFallback),
@@ -2324,6 +2356,17 @@ async function runGenerationJob(
       error: ok ? null : "generation_failed",
       reportId,
     });
+    if (ok && resultChildId) {
+      scheduleLegacyJobCompletionEmail({
+        jobId,
+        therapistId: user.id,
+        email: user.email,
+        childId: resultChildId,
+        targetRoute,
+        elapsedMs: Date.now() - runStartedAt,
+        supabaseClient,
+      });
+    }
   };
 
   try {

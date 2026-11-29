@@ -1,0 +1,160 @@
+import express from "express";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import request from "supertest";
+
+const mocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  checkSubscriptionAccess: vi.fn(),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
+vi.mock("../src/lib/subscription", () => ({
+  checkSubscriptionAccess: mocks.checkSubscriptionAccess,
+}));
+
+import aiJobsRouter, { buildCompletionEmail } from "../src/routes/ai-jobs";
+
+type Row = Record<string, any>;
+const tables: Record<string, Row[]> = {};
+const originalFetch = globalThis.fetch;
+let releaseRoute: (() => void) | null = null;
+
+function query(table: string) {
+  const filters: Array<[string, unknown]> = [];
+  const inFilters: Array<[string, unknown[]]> = [];
+  let mutation: "insert" | "update" | null = null;
+  let mutationValue: any;
+  const builder: any = {
+    select: () => builder,
+    eq: (key: string, value: unknown) => { filters.push([key, value]); return builder; },
+    in: (key: string, value: unknown[]) => { inFilters.push([key, value]); return builder; },
+    order: () => builder,
+    limit: () => builder,
+    insert: (value: Row) => { mutation = "insert"; mutationValue = value; return builder; },
+    update: (value: Row) => { mutation = "update"; mutationValue = value; return builder; },
+    maybeSingle: async () => {
+      const rows = resolve();
+      return { data: rows[0] ?? null, error: null };
+    },
+    single: async () => {
+      const rows = resolve();
+      return { data: rows[0] ?? null, error: null };
+    },
+    then: (resolvePromise: (result: { data: Row[]; error: null }) => unknown) =>
+      Promise.resolve({ data: resolve(), error: null }).then(resolvePromise),
+  };
+  function resolve(): Row[] {
+    const rows = tables[table] ?? (tables[table] = []);
+    if (mutation === "insert") {
+      rows.push({ ...mutationValue });
+      mutation = null;
+    } else if (mutation === "update") {
+      for (const row of rows) {
+        if (filters.every(([key, value]) => row[key] === value)
+          && inFilters.every(([key, values]) => values.includes(row[key]))) {
+          Object.assign(row, mutationValue);
+        }
+      }
+      mutation = null;
+    }
+    return rows.filter((row) =>
+      filters.every(([key, value]) => row[key] === value)
+      && inFilters.every(([key, values]) => values.includes(row[key])),
+    );
+  }
+  return builder;
+}
+
+function callerFor(token: string) {
+  const userId = token === "token-user-b"
+    ? "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    : "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  return {
+    auth: { getUser: async () => ({ data: { user: { id: userId, email: `${token}@example.test` } }, error: null }) },
+    from: (table: string) => query(table),
+  };
+}
+
+function resetTables() {
+  for (const key of Object.keys(tables)) delete tables[key];
+}
+
+beforeEach(() => {
+  resetTables();
+  releaseRoute = null;
+  vi.stubEnv("VITE_SUPABASE_URL", "https://supabase.invalid");
+  vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-test");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-test");
+  vi.stubEnv("EMAIL_DELIVERY_DISABLED", "1");
+  vi.stubEnv("PORT", "8080");
+  mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
+  mocks.createClient.mockImplementation((_url: string, key: string, options: any = {}) => {
+    if (key === "service-test") return { from: (table: string) => query(table) };
+    const authorization = options.global?.headers?.Authorization ?? "";
+    return callerFor(authorization.replace(/^Bearer\s+/i, ""));
+  });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  globalThis.fetch = originalFetch;
+});
+
+describe("shared background AI jobs", () => {
+  it("returns 202 and reuses a running job during concurrent starts", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn(() => new Promise<Response>((resolve) => {
+      releaseRoute = () => resolve({ ok: true, status: 200 } as Response);
+    })) as any;
+    const payload = {
+      operation: "smart_content",
+      childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      input: { type: "progress_check", instructions: "clinical text must not persist" },
+    };
+
+    const firstPromise = request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a").send(payload).then((response) => response);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const secondPromise = request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a").send(payload).then((response) => response);
+    const [first, second] = await Promise.all([firstPromise, secondPromise]);
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+    expect(second.body).toMatchObject({ jobId: first.body.jobId, reused: true });
+    expect(tables.ai_generation_jobs).toHaveLength(1);
+    expect(JSON.stringify(tables.ai_generation_jobs[0].request)).not.toContain("clinical text must not persist");
+    releaseRoute?.();
+  });
+
+  it("returns recent jobs only to the authenticated owner", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const userA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const userB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    tables.children = [{ id: childId }];
+    tables.ai_generation_jobs = [
+      { id: "job-a", therapist_id: userA, child_id: childId, type: "progress_check", status: "done",
+        request: { childId, scope: "private", targetRoute: `/child/${childId}` }, created_at: "2026-11-29T10:00:00Z" },
+      { id: "job-b", therapist_id: userB, child_id: childId, type: "summary", status: "queued",
+        request: { childId, scope: "private", targetRoute: `/child/${childId}` }, created_at: "2026-11-29T10:00:00Z" },
+    ];
+    tables.generation_notifications = [];
+    const app = express();
+    app.use(aiJobsRouter);
+
+    const response = await request(app).get("/ai-jobs/recent")
+      .set("Authorization", "Bearer token-user-a");
+    expect(response.status).toBe(200);
+    expect(response.body.jobs.map((job: any) => job.jobId)).toEqual(["job-a"]);
+  });
+
+  it("keeps completion email content generic and free of clinical details", () => {
+    const email = buildCompletionEmail("/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    const serialized = JSON.stringify(email);
+    expect(email.subject).toBe("התוכן שביקשת ב-StepUp מוכן לצפייה");
+    expect(serialized).toContain("/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc");
+    expect(serialized).not.toMatch(/שם הילד|גיל|אבחנ|מטרת טיפול|clinical text/i);
+  });
+});

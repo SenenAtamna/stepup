@@ -88,6 +88,9 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
       if (created && Date.now() - created > 3 * 60 * 1000) continue;
       seenToasts.current.add(note.id);
       persistSeenToastIds(seenToasts.current);
+      window.dispatchEvent(new CustomEvent("stepup:ai-job-completed", {
+        detail: { jobId: note.jobId, kind: note.kind },
+      }));
       const msg = note.message || "היצירה מוכנה לצפייה.";
       if (note.kind === "ready") {
         void queryClient.invalidateQueries();
@@ -260,7 +263,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                           פתיחה
                         </Button>
                       )}
-                      {isError && note.job_id && (
+                      {isError && note.jobId && (
                         <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => retry(note)}>
                           נסה שוב מאותו מידע
                         </Button>

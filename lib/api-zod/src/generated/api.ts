@@ -689,6 +689,8 @@ export const startOrganizationIepDraftBodySuggestedGoalsItemMax = 500;
 
 export const startOrganizationIepDraftBodySuggestedGoalsMax = 3;
 
+export const startOrganizationIepDraftBodySuggestedGoalIdsMax = 3;
+
 
 
 export const StartOrganizationIepDraftBody = zod.object({
@@ -696,7 +698,8 @@ export const StartOrganizationIepDraftBody = zod.object({
   "schoolYear": zod.string().min(1).max(startOrganizationIepDraftBodySchoolYearMax),
   "period": zod.enum(['beginning', 'mid', 'end']),
   "goalIds": zod.array(zod.string()).max(startOrganizationIepDraftBodyGoalIdsMax).optional(),
-  "suggestedGoals": zod.array(zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalsItemMax)).max(startOrganizationIepDraftBodySuggestedGoalsMax).optional()
+  "suggestedGoals": zod.array(zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalsItemMax)).max(startOrganizationIepDraftBodySuggestedGoalsMax).optional(),
+  "suggestedGoalIds": zod.array(zod.string().uuid()).max(startOrganizationIepDraftBodySuggestedGoalIdsMax).optional()
 })
 
 export const startOrganizationIepDraftResponseDraftGoalsMax = 6;

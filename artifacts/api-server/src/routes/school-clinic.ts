@@ -461,9 +461,14 @@ async function createOrganizationIepDraft(input: {
   period: string;
   goalIds: string[];
   suggestedGoals: string[];
+  suggestedGoalIds?: string[];
+  persistedAiJobId?: string;
   jobId: string;
 }) {
-  const { auth, childId, profileId, schoolYear, period, goalIds, suggestedGoals, jobId } = input;
+  const {
+    auth, childId, profileId, schoolYear, period, goalIds, suggestedGoals,
+    suggestedGoalIds = [], persistedAiJobId, jobId,
+  } = input;
   try {
     if (!await hasCurrentOrganizationChildAccess(auth, childId)) {
       updateOrganizationIepDraftJob(jobId, { stage: "error", error: "ההרשאה לתיק השתנתה. יש לרענן ולנסות שוב." });
@@ -535,7 +540,7 @@ async function createOrganizationIepDraft(input: {
     const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
     const { data: goalBankRows, error: goalBankError } = await auth.admin
       .from("goal_bank")
-      .select("profession, category, base_goal, age_min, age_max")
+      .select("id, profession, category, base_goal, age_min, age_max")
       .in("profession", goalBankProfessions);
     if (goalBankError) throw goalBankError;
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
@@ -545,9 +550,11 @@ async function createOrganizationIepDraft(input: {
       if (typeof goal.base_goal !== "string" || !goal.base_goal.trim()) return false;
       return isGoalBankEntryAgeEligible(goal, age);
     });
-    const selectedSuggestedGoals = suggestedGoals.map((description) =>
-      allowedGoalBank.find((goal: any) => goal.base_goal === description),
-    );
+    const selectedSuggestedGoals = suggestedGoalIds.length
+      ? suggestedGoalIds.map((id) => allowedGoalBank.find((goal: any) => goal.id === id))
+      : suggestedGoals.map((description) =>
+          allowedGoalBank.find((goal: any) => goal.base_goal === description),
+        );
     if (selectedSuggestedGoals.some((goal) => !goal)) {
       updateOrganizationIepDraftJob(jobId, {
         stage: "error",
@@ -678,6 +685,22 @@ async function createOrganizationIepDraft(input: {
     };
     if (!draft.summary && !draft.present_level && !draft.recommendations && !draft.parent_recommendations) {
       throw new Error("empty_organization_iep_draft");
+    }
+    if (persistedAiJobId) {
+      const { sourceSummary: _sourceSummary, ...draftContent } = draft;
+      const { error: persistError } = await auth.admin.from("school_clinic_iep_ai_drafts").insert({
+        ai_job_id: persistedAiJobId,
+        organization_id: auth.organizationId,
+        child_id: childId,
+        created_by: auth.user.id,
+        source_profile_id: selectedProfile.id,
+        source_profession: profession,
+        school_year: schoolYear.trim(),
+        period,
+        content: draftContent,
+        is_active: false,
+      });
+      if (persistError) throw persistError;
     }
     updateOrganizationIepDraftJob(jobId, { stage: "done", draft });
   } catch {
@@ -3395,6 +3418,45 @@ router.get("/school-clinic/children/:childId/plan-documents/:documentId/docx", a
   }
 });
 
+router.get("/school-clinic/children/:childId/iep-ai-drafts", async (req, res) => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const childId = req.params.childId;
+    if (!await ensureChild(auth, childId)) {
+      return res.status(404).json({ error: "הרשומה לא נמצאה" });
+    }
+    if (!await hasCurrentOrganizationChildAccess(auth, childId)) {
+      return res.status(403).json({ error: "אין לך הרשאה לצפות בטיוטות של התיק" });
+    }
+    const { data, error } = await auth.admin.from("school_clinic_iep_ai_drafts")
+      .select("id, source_profile_id, source_profession, school_year, period, content, is_active, created_at")
+      .eq("organization_id", auth.organizationId)
+      .eq("child_id", childId)
+      .eq("created_by", auth.user.id)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw error;
+    return res.json({
+      drafts: asArray(data).map((draft: any) => ({
+        id: draft.id,
+        sourceProfileId: draft.source_profile_id,
+        profession: draft.source_profession,
+        schoolYear: draft.school_year,
+        period: draft.period,
+        content: draft.content,
+        createdAt: draft.created_at,
+        isActive: draft.is_active === true,
+      })),
+    });
+  } catch (error: any) {
+    if (isDbConnectionError(error)) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(503).json({ error: "לא ניתן לטעון כרגע טיוטות תל״א שמורות", code: "iep_drafts_unavailable" });
+  }
+});
+
 router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
   try {
     const auth = await authenticate(req, res);
@@ -3412,17 +3474,77 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
     const { profileId, schoolYear, period } = parsedBody.data;
     const rawGoalIds = parsedBody.data.goalIds ?? [];
     const rawSuggestedGoals = parsedBody.data.suggestedGoals ?? [];
+    const rawSuggestedGoalIds = Array.isArray(req.body?.suggestedGoalIds)
+      ? req.body.suggestedGoalIds
+      : [];
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(profileId)
       || !iepPeriods.has(period)
       || rawGoalIds.length > 15
+      || rawSuggestedGoalIds.length > 3
       || rawGoalIds.some((goalId: unknown) =>
+        typeof goalId !== "string"
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goalId))
+      || rawSuggestedGoalIds.some((goalId: unknown) =>
         typeof goalId !== "string"
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goalId))
     ) {
       return res.status(400).json({ error: "פרטי הכנת טיוטת התל״א אינם תקינים" });
     }
     const goalIds = [...new Set(rawGoalIds as string[])];
+    const suggestedGoalIds = [...new Set(rawSuggestedGoalIds as string[])];
+    const backgroundJobId = req.header("x-stepup-background-job-id");
+    if (backgroundJobId) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backgroundJobId)) {
+        return res.status(403).json({ error: "לא ניתן לאמת את משימת הרקע", code: "invalid_background_job" });
+      }
+      const { data: backgroundJob, error: backgroundJobError } = await auth.admin
+        .from("ai_generation_jobs")
+        .select("id, request, status")
+        .eq("id", backgroundJobId)
+        .eq("therapist_id", auth.user.id)
+        .eq("status", "running")
+        .maybeSingle();
+      const metadata = asPlainRecord(backgroundJob?.request);
+      if (backgroundJobError) throw backgroundJobError;
+      if (
+        !backgroundJob
+        || metadata.scope !== "organization"
+        || metadata.operation !== "organization_iep_draft"
+        || metadata.organizationId !== auth.organizationId
+        || metadata.childId !== req.params.childId
+      ) {
+        return res.status(403).json({ error: "לא ניתן לאמת את משימת הרקע", code: "background_job_not_owned" });
+      }
+      const { job, reused } = createOrganizationIepDraftJob({
+        userId: auth.user.id,
+        organizationId: auth.organizationId,
+        childId: req.params.childId,
+      });
+      if (reused) {
+        return res.status(409).json({ error: "כבר מתבצעת הכנת טיוטה לתיק זה", code: "draft_already_running" });
+      }
+      await createOrganizationIepDraft({
+        auth,
+        childId: req.params.childId,
+        profileId,
+        schoolYear,
+        period,
+        goalIds,
+        suggestedGoals: [...new Set(rawSuggestedGoals as string[])],
+        suggestedGoalIds,
+        persistedAiJobId: backgroundJobId,
+        jobId: job.id,
+      });
+      const finished = getOrganizationIepDraftJob(job.id);
+      if (!finished || finished.stage !== "done") {
+        return res.status(503).json({
+          error: finished?.error || "לא ניתן לשמור כרגע את טיוטת התל״א",
+          code: "organization_iep_draft_failed",
+        });
+      }
+      return res.status(201).json({ saved: true, isActive: false });
+    }
     const { job, reused } = createOrganizationIepDraftJob({
       userId: auth.user.id,
       organizationId: auth.organizationId,
@@ -3437,6 +3559,7 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
         period,
         goalIds,
         suggestedGoals: [...new Set(rawSuggestedGoals as string[])],
+        suggestedGoalIds,
         jobId: job.id,
       });
     }

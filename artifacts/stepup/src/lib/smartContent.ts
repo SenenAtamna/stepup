@@ -460,14 +460,20 @@ export async function startOneClickReport(input: {
   type: "summary" | "parent_snapshot";
   childId: string;
   profession?: string;
-}): Promise<{ error: Error | null; alreadyDone?: boolean }> {
-  const started = await startBackgroundGeneration({
-    type: input.type,
+}): Promise<{ error: Error | null; jobId?: string; alreadyDone?: boolean }> {
+  const started = await startAIGenerationJob({
+    operation: "smart_content",
     childId: input.childId,
-    profession: input.profession,
-    force: true,
+    input: {
+      type: input.type,
+      profession: input.profession,
+      force: true,
+    },
   });
-  return { error: started.error || null, alreadyDone: started.alreadyDone };
+  return {
+    error: started.ok ? null : new Error(started.error || "לא ניתן להתחיל יצירת דוח ברקע"),
+    jobId: started.jobId,
+  };
 }
 
 export async function fetchMyGenerationJobs(): Promise<any[]> {

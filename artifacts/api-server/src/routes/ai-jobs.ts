@@ -2,9 +2,10 @@ import { createClient } from "@supabase/supabase-js";
 import { randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { checkSubscriptionAccess } from "../lib/subscription";
-import { buildEmailBrandHeader } from "../lib/email-brand";
-import { documentDeliveryAppOrigin } from "../lib/public-app-url";
-import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
+import {
+  buildGenericAiJobCompletionEmail,
+  sendGenericAiJobCompletionEmail,
+} from "../lib/ai-job-email";
 
 const router = Router();
 const LONG_SMART_CONTENT_TYPES = new Set([
@@ -21,6 +22,7 @@ const EMAIL_DELAY_MS = 20_000;
 const LONG_JOB_EMAIL_THRESHOLD_MS = 10_000;
 const emailTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const emailSentInProcess = new Set<string>();
+const dedupeLocks = new Map<string, Promise<void>>();
 
 type Operation =
   | "annual_work_plan"
@@ -64,6 +66,13 @@ function notificationCopy(taskType: string, success: boolean) {
     : { title: `לא ניתן להשלים ${label}`, message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק." };
 }
 
+function safeTargetRoute(value: unknown): string | null {
+  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null;
+  return /^\/(?:child|organization)\/[a-z0-9-]+(?:\/child\/[a-z0-9-]+)?$/i.test(value)
+    ? value
+    : null;
+}
+
 function callerClient(authHeader: string) {
   return createClient(
     process.env.VITE_SUPABASE_URL ?? "",
@@ -88,6 +97,20 @@ function cleanId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   return /^[0-9a-f-]{16,64}$/i.test(trimmed) ? trimmed : null;
+}
+
+async function withDedupeLock<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const previous = dedupeLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>((resolve) => { release = resolve; });
+  dedupeLocks.set(key, current);
+  await previous;
+  try {
+    return await work();
+  } finally {
+    release();
+    if (dedupeLocks.get(key) === current) dedupeLocks.delete(key);
+  }
 }
 
 function safeMetadata(input: StartInput, organizationId: string | null) {
@@ -128,6 +151,15 @@ function safeMetadata(input: StartInput, organizationId: string | null) {
       common[key] = value;
     }
   }
+  for (const key of ["goalIds", "suggestedGoalIds"]) {
+    const value = input.input[key];
+    if (Array.isArray(value)) {
+      common[key] = value
+        .map(cleanId)
+        .filter((id): id is string => Boolean(id))
+        .slice(0, 15);
+    }
+  }
   if (organizationId) common.organizationId = organizationId;
   return common;
 }
@@ -160,7 +192,7 @@ function resolveOperation(
       targetRoute: (id) => organizationId
         ? `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`
         : `/child/${encodeURIComponent(id)}`,
-      input: { stepId, sessionDate: input.sessionDate, forceRegenerate: input.forceRegenerate === true },
+      input: { cycleId, stepId, sessionDate: input.sessionDate, forceRegenerate: input.forceRegenerate === true },
     };
   }
   if (operation === "smart_content" && !organizationId) {
@@ -182,7 +214,15 @@ function resolveOperation(
       scope: "organization",
       route: `/school-clinic/children/${encodeURIComponent(childId)}/iep-draft`,
       targetRoute: (id) => `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`,
-      input: { profileId, schoolYear: input.schoolYear, period: input.period },
+      input: {
+        profileId,
+        schoolYear: input.schoolYear,
+        period: input.period,
+        goalIds: Array.isArray(input.goalIds) ? input.goalIds.map(cleanId).filter(Boolean).slice(0, 15) : [],
+        suggestedGoalIds: Array.isArray(input.suggestedGoalIds)
+          ? input.suggestedGoalIds.map(cleanId).filter(Boolean).slice(0, 3)
+          : [],
+      },
     };
   }
   if (operation === "organization_report" && organizationId) {
@@ -208,6 +248,7 @@ async function makeNotification(input: {
   therapistId: string;
   jobId: string;
   childId: string;
+  organizationScoped: boolean;
   taskType: string;
   targetRoute: string;
   success: boolean;
@@ -217,7 +258,7 @@ async function makeNotification(input: {
   const { error } = await adminClient().from("generation_notifications").insert({
     therapist_id: input.therapistId,
     job_id: input.jobId,
-    child_id: input.childId,
+    child_id: input.organizationScoped ? null : input.childId,
     kind: input.success ? "ready" : "error",
     title,
     message,
@@ -227,21 +268,8 @@ async function makeNotification(input: {
   if (error) throw error;
 }
 
-function buildCompletionEmail(targetRoute: string) {
-  const origin = documentDeliveryAppOrigin();
-  const url = new URL(targetRoute, `${origin}/`).toString();
-  const subject = "התוכן שביקשת ב-StepUp מוכן לצפייה";
-  const text = `שלום,\n\nהתוכן שביקשת מוכן כעת ב-StepUp.\nלצפייה ישירה היכנס/י למערכת: ${url}\n\nצוות StepUp`;
-  const html = [
-    '<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">',
-    buildEmailBrandHeader(),
-    "<p>שלום,</p>",
-    "<p>התוכן שביקשת מוכן כעת ב-StepUp.</p>",
-    `<p><a href="${url}">לצפייה ישירה במערכת</a></p>`,
-    "<p>צוות StepUp</p>",
-    "</div>",
-  ].join("");
-  return { subject, text, html };
+export function buildCompletionEmail(targetRoute: string) {
+  return buildGenericAiJobCompletionEmail(targetRoute);
 }
 
 async function sendCompletionEmail(input: {
@@ -250,24 +278,11 @@ async function sendCompletionEmail(input: {
   email: string | undefined;
   targetRoute: string;
 }) {
-  if (!input.email || !process.env.MAIL_FROM || isEmailDeliveryDisabled()) return;
+  if (!input.email || !process.env.MAIL_FROM || process.env.NODE_ENV === "test") return;
   if (emailSentInProcess.has(input.jobId)) return;
   emailSentInProcess.add(input.jobId);
-  try {
-    await sendEmailViaProvider({
-      method: "POST",
-      headers: { "Idempotency-Key": `ai-job-ready/${input.jobId}` },
-      body: {
-        from: process.env.MAIL_FROM,
-        to: [input.email],
-        ...buildCompletionEmail(input.targetRoute),
-      },
-    });
-  } catch {
-    // Never log recipient addresses, clinical input, provider payloads, or errors.
-    console.warn("[ai-jobs] completion email failed", { jobId: input.jobId, code: "email_delivery_failed" });
-    emailSentInProcess.delete(input.jobId);
-  }
+  const sent = await sendGenericAiJobCompletionEmail(input);
+  if (!sent) emailSentInProcess.delete(input.jobId);
 }
 
 async function scheduleCompletionEmail(input: {
@@ -284,7 +299,7 @@ async function scheduleCompletionEmail(input: {
   }
   const timer = setTimeout(async () => {
     emailTimers.delete(input.jobId);
-    if (!input.email || isEmailDeliveryDisabled()) return;
+    if (!input.email || process.env.NODE_ENV === "test") return;
     const { data } = await adminClient()
       .from("generation_notifications")
       .select("is_read")
@@ -324,6 +339,7 @@ async function runDetached(input: {
       headers: {
         Authorization: input.authHeader,
         "Content-Type": "application/json",
+        "x-stepup-background-job-id": input.jobId,
         ...(input.organizationId ? { "x-organization-id": input.organizationId } : {}),
       },
       body: JSON.stringify(input.route.input),
@@ -359,6 +375,7 @@ async function runDetached(input: {
     therapistId: input.userId,
     jobId: input.jobId,
     childId: input.childId,
+    organizationScoped: Boolean(input.organizationId),
     taskType: input.route.taskType,
     targetRoute,
     success: status === "completed",
@@ -424,7 +441,7 @@ function publicJob(job: any, notification?: any) {
   return {
     jobId: job.id,
     therapistId: job.therapist_id,
-    childId: job.child_id,
+    childId: job.child_id || cleanId(metadata.childId),
     taskType: job.type,
     status,
     targetRoute: metadata.targetRoute || null,
@@ -449,80 +466,85 @@ router.post("/ai-jobs/start", async (req, res) => {
     return;
   }
 
-  const admin = adminClient();
   const scopeKey = organizationId ? `organization:${organizationId}` : "private";
   const dedupeKey = `${auth.user.id}:${scopeKey}:${childId}:${route.taskType}`;
-  const { data: activeJobs, error: activeError } = await admin.from("ai_generation_jobs")
-    .select("id, status, stage, created_at")
-    .eq("dedupe_key", dedupeKey)
-    .in("status", ["queued", "running"])
-    .order("created_at", { ascending: false })
-    .limit(1);
-  if (activeError) {
-    res.status(503).json({ error: "לא ניתן לבדוק כרגע משימות פעילות.", code: "job_lookup_failed" });
-    return;
-  }
-  if (activeJobs?.[0]) {
-    res.status(202).json({ jobId: activeJobs[0].id, status: activeJobs[0].status, reused: true });
-    return;
-  }
-
-  const jobId = randomUUID();
-  const metadata = safeMetadata({
-    operation: req.body.operation,
-    childId,
-    input: route.input,
-  }, organizationId);
-  const { error: insertError } = await admin.from("ai_generation_jobs").insert({
-    id: jobId,
-    therapist_id: auth.user.id,
-    child_id: childId,
-    type: route.taskType,
-    dedupe_key: dedupeKey,
-    request: metadata,
-    status: "queued",
-    stage: "queued",
-    attempt_count: 0,
-    max_attempts: 1,
-  });
-  if (insertError) {
-    res.status(503).json({ error: "לא ניתן לשמור כרגע את המשימה.", code: "job_persist_failed" });
-    return;
-  }
-
-  void runDetached({
-    jobId,
-    userId: auth.user.id,
-    email: auth.user.email,
-    childId,
-    route,
-    authHeader: auth.authHeader,
-    organizationId,
-  }).catch(async () => {
-    try {
-      await adminClient().from("ai_generation_jobs").update({
-        status: "error",
-        stage: "error",
-        error_code: "background_worker_failed",
-        error_message: null,
-        result: { status: "failed", targetRoute: metadata.targetRoute, errorCode: "background_worker_failed" },
-        finished_at: new Date().toISOString(),
-      }).eq("id", jobId);
-      await makeNotification({
-        therapistId: auth.user.id,
-        jobId,
-        childId,
-        taskType: route.taskType,
-        targetRoute: String(metadata.targetRoute),
-        success: false,
-        errorCode: "background_worker_failed",
-      });
-    } catch {
-      // No request or generation content is logged or persisted here.
+  const accepted = await withDedupeLock(dedupeKey, async () => {
+    const admin = adminClient();
+    const { data: activeJobs, error: activeError } = await admin.from("ai_generation_jobs")
+      .select("id, status, stage, created_at")
+      .eq("dedupe_key", dedupeKey)
+      .in("status", ["queued", "running"])
+      .order("created_at", { ascending: false })
+      .limit(1);
+    if (activeError) {
+      return { status: 503, body: { error: "לא ניתן לבדוק כרגע משימות פעילות.", code: "job_lookup_failed" } };
     }
-  });
+    if (activeJobs?.[0]) {
+      return {
+        status: 202,
+        body: { jobId: activeJobs[0].id, status: activeJobs[0].status, reused: true },
+      };
+    }
 
-  res.status(202).json({ jobId, status: "queued", reused: false });
+    const jobId = randomUUID();
+    const metadata = safeMetadata({
+      operation: req.body.operation,
+      childId,
+      input: route.input,
+    }, organizationId);
+    const { error: insertError } = await admin.from("ai_generation_jobs").insert({
+      id: jobId,
+      therapist_id: auth.user.id,
+      // Organization child IDs belong to school_clinic_children, not children.
+      // The scoped ID remains in sanitized request metadata instead.
+      child_id: organizationId ? null : childId,
+      type: route.taskType,
+      dedupe_key: dedupeKey,
+      request: metadata,
+      status: "queued",
+      stage: "queued",
+      attempt_count: 0,
+      max_attempts: 1,
+    });
+    if (insertError) {
+      return { status: 503, body: { error: "לא ניתן לשמור כרגע את המשימה.", code: "job_persist_failed" } };
+    }
+
+    void runDetached({
+      jobId,
+      userId: auth.user.id,
+      email: auth.user.email,
+      childId,
+      route,
+      authHeader: auth.authHeader,
+      organizationId,
+    }).catch(async () => {
+      try {
+        await adminClient().from("ai_generation_jobs").update({
+          status: "error",
+          stage: "error",
+          error_code: "background_worker_failed",
+          error_message: null,
+          result: { status: "failed", targetRoute: metadata.targetRoute, errorCode: "background_worker_failed" },
+          finished_at: new Date().toISOString(),
+        }).eq("id", jobId);
+        await makeNotification({
+          therapistId: auth.user.id,
+          jobId,
+          childId,
+          organizationScoped: Boolean(organizationId),
+          taskType: route.taskType,
+          targetRoute: String(metadata.targetRoute),
+          success: false,
+          errorCode: "background_worker_failed",
+        });
+      } catch {
+        // No request or generation content is logged or persisted here.
+      }
+    });
+    return { status: 202, body: { jobId, status: "queued", reused: false } };
+  });
+  res.status(accepted.status).json(accepted.body);
 });
 
 router.post("/ai-jobs/:jobId/retry", async (req, res) => {
@@ -550,7 +572,7 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
     },
     body: JSON.stringify({
       operation: metadata.operation,
-      childId: job.child_id,
+      childId: job.child_id || cleanId(metadata.childId),
       input: metadata,
     }),
     signal: AbortSignal.timeout(15_000),
@@ -599,7 +621,7 @@ router.get("/ai-jobs/recent", async (req, res) => {
         kind: item.kind,
         title: copy.title,
         message: copy.message,
-        targetRoute: job?.request?.targetRoute || item.href,
+        targetRoute: safeTargetRoute(job?.request?.targetRoute),
         isRead: item.is_read === true,
         createdAt: item.created_at,
       };
