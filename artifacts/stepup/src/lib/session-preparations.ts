@@ -1,5 +1,5 @@
 import { supabase } from "@/lib/supabase";
-import { invokeSmartContentAsync } from "@/lib/smartContent";
+import { startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
 import type {
   SessionPreparationTemplateFallbackInput,
@@ -216,16 +216,22 @@ export async function generateSessionPreparation(input: {
   automatic?: boolean;
   force?: boolean;
 }): Promise<{ data: any; error: any }> {
-  return invokeSmartContentAsync({
-    type: "session_preparation",
+  const result = await startAIGenerationJob({
+    operation: "smart_content",
     childId: input.childId,
-    profession: input.profession,
-    sessionDate: input.sessionDate,
-    therapistInstruction: input.therapistInstruction || "",
-    targetGoalId: input.targetGoalId,
-    quickThemeInterest: input.quickThemeInterest,
-    difficultyScaffoldingLevel: input.difficultyScaffoldingLevel,
-    automatic: input.automatic === true,
-    force: input.force === true,
+    input: {
+      type: "session_preparation",
+      profession: input.profession,
+      sessionDate: input.sessionDate,
+      ...(input.therapistInstruction ? { therapistInstruction: input.therapistInstruction } : {}),
+      ...(input.targetGoalId ? { targetGoalId: input.targetGoalId } : {}),
+      ...(input.quickThemeInterest ? { quickThemeInterest: input.quickThemeInterest } : {}),
+      ...(input.difficultyScaffoldingLevel ? { difficultyScaffoldingLevel: input.difficultyScaffoldingLevel } : {}),
+      automatic: input.automatic === true,
+      force: input.force === true,
+    },
   });
+  return result.ok
+    ? { data: { jobId: result.jobId, accepted: true, reused: result.reused }, error: null }
+    : { data: null, error: new Error(result.error || "לא ניתן להתחיל את ההכנה ברקע.") };
 }

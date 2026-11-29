@@ -27,6 +27,16 @@ export interface GenerationRequestSnapshot {
   therapistInstruction?: string;
   automatic?: boolean;
   force?: boolean;
+  operation?: string;
+  targetRoute?: string;
+  scope?: "private" | "organization";
+  organizationId?: string;
+  cycleId?: string;
+  stepId?: string;
+  profileId?: string;
+  schoolYear?: string;
+  estimatedSessions?: number;
+  targetGoalId?: string;
 }
 
 export interface DurableJobRecord {
@@ -215,9 +225,7 @@ export function notificationCopy(input: {
   }
   return {
     title: `שגיאה ביצירת ${label}`,
-    message: userFacingGenerationError(
-      input.error || `יצירת ${label} נכשלה. אפשר להמשיך מאותו מידע.`,
-    ),
+    message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק.",
   };
 }
 
@@ -256,4 +264,44 @@ export function snapshotFromBody(body: Record<string, unknown>): GenerationReque
     automatic: body.automatic === true,
     force: body.force === true,
   };
+}
+
+/**
+ * Persist only routing and selection metadata. Clinical text remains in the
+ * in-process request closure that performs the generation, never in the job
+ * table or notification payload.
+ */
+export function safeJobRequestFromBody(
+  body: Record<string, unknown>,
+): GenerationRequestSnapshot {
+  const raw = snapshotFromBody(body);
+  const safe: GenerationRequestSnapshot = {
+    type: raw.type,
+    childId: raw.childId,
+    ...(raw.childId ? { targetRoute: `/child/${encodeURIComponent(raw.childId)}` } : {}),
+  };
+  for (const key of [
+    "profession",
+    "period",
+    "sessionDate",
+    "operation",
+    "targetRoute",
+    "scope",
+    "organizationId",
+    "cycleId",
+    "stepId",
+    "profileId",
+    "schoolYear",
+    "targetGoalId",
+  ] as const) {
+    const value = body[key];
+    if (typeof value === "string" && value.length <= 160) {
+      (safe as any)[key] = value;
+    }
+  }
+  if (typeof body.estimatedSessions === "number" && Number.isFinite(body.estimatedSessions)) {
+    safe.estimatedSessions = body.estimatedSessions;
+  }
+  if (typeof body.force === "boolean") safe.force = body.force;
+  return safe;
 }

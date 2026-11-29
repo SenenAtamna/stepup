@@ -34,6 +34,7 @@ import visualWorksheetDocxRouter from "./visual-worksheet-docx";
 import sessionPreparationDocxRouter from "./session-preparation-docx";
 import annualWorkPlansRouter from "./annual-work-plans";
 import adaptiveSessionCyclesRouter from "./adaptive-session-cycles";
+import aiJobsRouter from "./ai-jobs";
 
 const router: IRouter = Router();
 
@@ -70,6 +71,7 @@ router.use(visualWorksheetDocxRouter);
 router.use(sessionPreparationDocxRouter);
 router.use(annualWorkPlansRouter);
 router.use(adaptiveSessionCyclesRouter);
+router.use(aiJobsRouter);
 router.use(dailyBriefingRouter);
 router.use(privateSharedPlansRouter);
 export default router;

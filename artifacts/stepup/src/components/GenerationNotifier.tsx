@@ -1,19 +1,19 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Check, CheckCheck, Loader2, Sparkles, X } from "lucide-react";
+import { Bell, Check, CheckCheck, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/AuthProvider";
 import {
-  fetchGenerationNotifications,
-  fetchMyGenerationJobs,
-  markGenerationNotificationRead,
-  retryGenerationJob,
+  fetchAIGenerationOverview,
+  markAIGenerationJobRead,
+  markAllAIGenerationJobsRead,
+  retryAIGenerationJob,
 } from "@/lib/smartContent";
-import { generationToastMessage } from "@/lib/generation-alerts";
 import { formatAppDate } from "@/lib/utils";
 import { showError, showSuccess } from "@/utils/toast";
+import { toast } from "sonner";
 
 interface GenerationNotifierProps {
   compact?: boolean;
@@ -57,17 +57,19 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<any[]>([]);
   const [activeCount, setActiveCount] = useState(0);
+  const [unreadCount, setUnreadCount] = useState(0);
   const primed = useRef(false);
   const seenToasts = useRef<Set<string>>(loadSeenToastIds());
 
   const refresh = async () => {
     if (!user) return;
-    const [notes, jobs] = await Promise.all([
-      fetchGenerationNotifications(false),
-      fetchMyGenerationJobs(),
-    ]);
+    const overview = await fetchAIGenerationOverview();
+    const notes = overview.notifications;
     setItems(notes);
-    setActiveCount(jobs.filter((j) => j.stage !== "done" && j.stage !== "error").length);
+    setUnreadCount(overview.unreadCount);
+    setActiveCount(overview.jobs.filter((j) =>
+      j.status === "queued" || j.status === "running",
+    ).length);
 
     // First poll only fills the bell. Historical unread errors must not dump
     // a stack of toasts every time the therapist opens the app.
@@ -81,55 +83,97 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
     }
 
     for (const note of notes) {
-      if (!note?.id || note.is_read || seenToasts.current.has(note.id)) continue;
-      const created = note.created_at ? new Date(note.created_at).getTime() : 0;
+      if (!note?.id || note.isRead || seenToasts.current.has(note.id)) continue;
+      const created = note.createdAt ? new Date(note.createdAt).getTime() : 0;
       if (created && Date.now() - created > 3 * 60 * 1000) continue;
       seenToasts.current.add(note.id);
       persistSeenToastIds(seenToasts.current);
-      const msg = generationToastMessage(note);
+      const msg = note.message || "היצירה מוכנה לצפייה.";
       if (note.kind === "ready") {
-        queryClient.invalidateQueries({ queryKey: ["reports"] });
-        showSuccess(msg, { id: note.id });
+        void queryClient.invalidateQueries();
+        toast.success(msg, {
+          id: note.id,
+          action: note.targetRoute
+            ? { label: "לצפייה", onClick: () => void openResult(note) }
+            : undefined,
+        });
       } else if (note.kind === "error") {
-        showError(msg, { id: note.id });
+        toast.error(msg, {
+          id: note.id,
+          action: note.jobId
+            ? { label: "נסה שוב", onClick: () => void retry(note) }
+            : undefined,
+        });
+      }
+      if (
+        document.visibilityState === "hidden"
+        && "Notification" in window
+        && Notification.permission === "granted"
+      ) {
+        new Notification(note.kind === "ready" ? "תוכן מוכן ב-StepUp" : "עדכון מ-StepUp", {
+          body: msg,
+        });
       }
     }
   };
 
   useEffect(() => {
     if (!user) return;
-    refresh();
-    const iv = window.setInterval(refresh, 8000);
-    return () => window.clearInterval(iv);
+    void refresh();
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    const onJobStarted = () => void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("stepup:ai-job-started", onJobStarted);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("stepup:ai-job-started", onJobStarted);
+    };
   }, [user]);
+
+  useEffect(() => {
+    if (!user || activeCount === 0) return;
+    const interval = window.setInterval(() => void refresh(), 4000);
+    return () => window.clearInterval(interval);
+  }, [user, activeCount]);
 
   if (!user) return null;
 
-  const unread = items.filter((n) => !n.is_read);
-
   const openResult = async (note: any) => {
-    if (note.id) await markGenerationNotificationRead(note.id);
-    setItems((prev) => prev.map((n) => (n.id === note.id ? { ...n, is_read: true } : n)));
+    if (note.jobId) await markAIGenerationJobRead(note.jobId);
+    setItems((prev) => prev.map((n) => (n.id === note.id ? { ...n, isRead: true } : n)));
+    setUnreadCount((count) => Math.max(0, count - 1));
     setOpen(false);
-    if (note.href) navigate(note.href);
+    if (note.targetRoute) {
+      for (const queryKey of [
+        ["reports"],
+        ["annual-work-plans"],
+        ["adaptive-session-cycles"],
+        ["session-preparations"],
+      ]) {
+        void queryClient.invalidateQueries({ queryKey });
+      }
+      navigate(note.targetRoute);
+    }
   };
 
   const retry = async (note: any) => {
-    if (!note.job_id) return;
-    const res = await retryGenerationJob(note.job_id);
+    if (!note.jobId) return;
+    const res = await retryAIGenerationJob(note.jobId);
     if (!res.ok) {
       showError(res.error || "שגיאה בניסיון חוזר", { id: `retry-${note.id}` });
       return;
     }
-    showSuccess("היצירה רצה שוב ברקע מאותו מידע", { id: `retry-ok-${note.id}` });
-    if (note.id) await markGenerationNotificationRead(note.id);
-    refresh();
+    showSuccess("היצירה התחילה שוב ברקע.", { id: `retry-ok-${note.id}` });
+    await markAIGenerationJobRead(note.jobId);
+    void refresh();
   };
 
   const markAllRead = async () => {
-    const unreadNotes = items.filter((n) => n.id && !n.is_read);
-    await Promise.all(unreadNotes.map((n) => markGenerationNotificationRead(n.id)));
-    setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
+    await markAllAIGenerationJobsRead();
+    setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadCount(0);
   };
 
   return (
@@ -142,15 +186,12 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
           aria-label="יצירות AI"
           title="יצירות AI"
         >
-          {activeCount > 0 ? (
-            <Loader2 className="w-4 h-4 animate-spin text-primary" />
-          ) : (
-            <Sparkles className="w-4 h-4 text-primary" />
-          )}
+          <Bell className="w-4 h-4 text-primary" />
+          {activeCount > 0 && <Loader2 className="absolute top-1 right-1 h-3 w-3 animate-spin text-primary" />}
           {!compact && <span>יצירות AI</span>}
-          {unread.length > 0 && (
+          {unreadCount > 0 && (
             <span className="absolute top-1 left-1 min-w-4 h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] leading-4 text-center">
-              {unread.length > 9 ? "9+" : unread.length}
+              {unreadCount > 9 ? "9+" : unreadCount}
             </span>
           )}
         </Button>
@@ -166,7 +207,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
           <div className="flex items-center justify-between gap-2">
             <p className="text-sm font-bold">יצירות AI</p>
             <div className="flex items-center gap-1">
-              {unread.length > 0 && (
+              {unreadCount > 0 && (
                 <button
                   type="button"
                   className="text-[11px] text-slate-500 hover:text-primary flex items-center gap-1 px-1"
@@ -198,7 +239,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                   <div
                     key={note.id}
                     className={`rounded-xl border p-2.5 space-y-2 ${
-                      note.is_read
+                      note.isRead
                         ? "border-slate-100"
                         : isError
                           ? "border-rose-200 bg-rose-50"
@@ -208,14 +249,12 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                     <div className="flex items-start justify-between gap-2">
                       <p className="text-sm font-bold leading-snug">{note.title}</p>
                       <span className="text-[10px] text-slate-400 shrink-0">
-                        {formatRelativeHe(note.created_at)}
+                        {formatRelativeHe(note.createdAt)}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 leading-relaxed">
-                      {generationToastMessage(note)}
-                    </p>
+                    <p className="text-xs text-slate-500 leading-relaxed">{note.message}</p>
                     <div className="flex gap-2">
-                      {note.href && (
+                      {note.targetRoute && (
                         <Button size="sm" className="h-8 text-xs gap-1" onClick={() => openResult(note)}>
                           <Check className="w-3 h-3" />
                           פתיחה

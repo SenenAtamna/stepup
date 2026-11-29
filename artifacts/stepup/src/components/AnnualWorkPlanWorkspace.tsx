@@ -9,7 +9,8 @@ import {
   useSaveStoredAnnualWorkPlan,
 } from "@workspace/api-client-react";
 import { useAuth } from "@/components/AuthProvider";
-import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
+import { downloadApiBlob } from "@/lib/apiClient";
+import { startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
 
 type AnnualPlanPeriod = {
@@ -279,6 +280,7 @@ export function AnnualWorkPlanWorkspace({
   const [error, setError] = useState("");
   const [generatedPlan, setGeneratedPlan] = useState<AnnualWorkPlanResult | null>(null);
   const [docxBase64, setDocxBase64] = useState("");
+  const [backgroundJobId, setBackgroundJobId] = useState<string | null>(null);
   const storedPlan = planQuery.data?.plan ?? null;
   const hasExistingPlan = Boolean(storedPlan || generatedPlan);
   const plan = useMemo(
@@ -325,17 +327,18 @@ export function AnnualWorkPlanWorkspace({
         });
         return;
       }
-      const { data, error: requestError } = await invokeApi("annual-work-plans/generate", {
+      const started = await startAIGenerationJob({
+        operation: "annual_work_plan",
         childId,
-        ...(count ? { estimatedSessions: count } : {}),
+        input: {
+          ...(count ? { estimatedSessions: count } : {}),
+        },
       });
-      if (requestError) throw requestError;
-      const generated = normalizeSavedPlan(data.annualPlan, profession || "");
-      if (!generated) throw new Error("לא התקבלה תוכנית שנתית תקינה.");
-      setGeneratedPlan(generated);
-      setDocxBase64(data.docxBase64);
+      if (!started.ok || !started.jobId) {
+        throw new Error(started.error || "לא ניתן להתחיל יצירה ברקע.");
+      }
+      setBackgroundJobId(started.jobId);
       setError("");
-      void planQuery.refetch();
     } catch (requestError: any) {
       setError(requestError?.message || "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב.");
     } finally {
@@ -395,6 +398,11 @@ export function AnnualWorkPlanWorkspace({
       </CardHeader>
 
       <CardContent className="space-y-4">
+        {backgroundJobId && !plan && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-900" role="status" data-testid="annual-plan-background-status">
+            התוכנית נוצרת ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהיא תהיה מוכנה.
+          </div>
+        )}
         {!hasExistingPlan && (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="space-y-1.5">

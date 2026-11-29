@@ -479,6 +479,112 @@ export async function fetchMyGenerationJobs(): Promise<any[]> {
   return res.ok ? res.json?.jobs || [] : [];
 }
 
+export interface AIGenerationJobOverview {
+  jobs: Array<{
+    jobId: string;
+    taskType: string;
+    status: "queued" | "running" | "completed" | "failed";
+    targetRoute: string | null;
+    createdAt: string;
+    completedAt: string | null;
+    isRead: boolean;
+  }>;
+  notifications: Array<{
+    id: string;
+    jobId: string | null;
+    kind: "ready" | "error";
+    title: string;
+    message: string;
+    targetRoute: string | null;
+    isRead: boolean;
+    createdAt: string;
+  }>;
+  unreadCount: number;
+}
+
+export async function startAIGenerationJob(input: {
+  operation: string;
+  childId: string;
+  input: Record<string, unknown>;
+  organizationId?: string | null;
+}): Promise<{ ok: boolean; jobId?: string; reused?: boolean; error?: string }> {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: "חיבור פג תוקף, אנא התחברו מחדש." };
+  const response = await fetchJson(`${import.meta.env.BASE_URL}api/ai-jobs/start`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      ...(input.organizationId ? { "x-organization-id": input.organizationId } : {}),
+    },
+    body: JSON.stringify({
+      operation: input.operation,
+      childId: input.childId,
+      input: input.input,
+    }),
+  });
+  if (!response.ok || typeof response.json?.jobId !== "string") {
+    return {
+      ok: false,
+      error: response.json?.error || "לא ניתן להתחיל את היצירה ברקע כרגע.",
+    };
+  }
+  window.dispatchEvent(new CustomEvent("stepup:ai-job-started"));
+  return {
+    ok: true,
+    jobId: response.json.jobId,
+    reused: Boolean(response.json.reused),
+  };
+}
+
+export async function fetchAIGenerationOverview(): Promise<AIGenerationJobOverview> {
+  const token = await getAccessToken();
+  if (!token) return { jobs: [], notifications: [], unreadCount: 0 };
+  const response = await fetchJson(`${import.meta.env.BASE_URL}api/ai-jobs/recent`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return response.ok
+    ? {
+        jobs: Array.isArray(response.json?.jobs) ? response.json.jobs : [],
+        notifications: Array.isArray(response.json?.notifications) ? response.json.notifications : [],
+        unreadCount: Number(response.json?.unreadCount) || 0,
+      }
+    : { jobs: [], notifications: [], unreadCount: 0 };
+}
+
+export async function markAIGenerationJobRead(jobId: string): Promise<void> {
+  const token = await getAccessToken();
+  if (!token) return;
+  await fetchJson(`${import.meta.env.BASE_URL}api/ai-jobs/${encodeURIComponent(jobId)}/mark-read`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function markAllAIGenerationJobsRead(): Promise<void> {
+  const token = await getAccessToken();
+  if (!token) return;
+  await fetchJson(`${import.meta.env.BASE_URL}api/ai-jobs/mark-all-read`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
+export async function retryAIGenerationJob(jobId: string): Promise<{ ok: boolean; error?: string }> {
+  const token = await getAccessToken();
+  if (!token) return { ok: false, error: "חיבור פג תוקף, אנא התחברו מחדש." };
+  const response = await fetchJson(`${import.meta.env.BASE_URL}api/ai-jobs/${encodeURIComponent(jobId)}/retry`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (response.ok) window.dispatchEvent(new CustomEvent("stepup:ai-job-started"));
+  if (response.ok) return { ok: true };
+  const legacy = await retryGenerationJob(jobId);
+  return legacy.ok
+    ? legacy
+    : { ok: false, error: response.json?.error || legacy.error || "לא ניתן להתחיל ניסיון נוסף כרגע." };
+}
+
 export async function fetchGenerationNotifications(unreadOnly = false): Promise<any[]> {
   const token = await getAccessToken();
   if (!token) return [];

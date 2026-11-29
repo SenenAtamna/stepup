@@ -2255,14 +2255,13 @@ async function runGenerationJob(
   if (durable) {
     const authorization = await checkDurableJobAuthorization(durable, body, user?.id);
     if (!authorization.allowed) {
-      const errorMessage =
-        authorization.payload.message || authorization.payload.error || "Child not found";
-      failJob(jobId, errorMessage);
+      const errorCode = "authorization_failed";
+      failJob(jobId, errorCode);
       await updateDurableJob(jobId, {
         status: "error",
         stage: "error",
-        error_code: authorization.payload.code || authorization.payload.error,
-        error_message: errorMessage,
+        error_code: errorCode,
+        error_message: null,
         finished_at: new Date().toISOString(),
       });
       await insertGenerationNotification({
@@ -2271,7 +2270,7 @@ async function runGenerationJob(
         childId: durable.child_id,
         type: durable.type,
         success: false,
-        error: errorMessage,
+        error: errorCode,
       });
       return;
     }
@@ -2297,15 +2296,23 @@ async function runGenerationJob(
     await updateDurableJob(jobId, {
       status: ok ? "done" : "error",
       stage: ok ? "done" : "error",
-      result: result.payload,
+      result: {
+        success: ok,
+        childId: durable?.child_id ?? (body.childId ? String(body.childId) : null),
+        reportId,
+        targetRoute: resultHref(
+          durable?.child_id ?? (body.childId ? String(body.childId) : null),
+          reportId,
+        ),
+      },
       report_id: reportId,
       used_fallback: Boolean(result.payload?.usedFallback),
-      error_code: ok ? null : result.payload?.code || "generation_failed",
-      error_message: ok
+      error_code: ok
         ? null
-        : userFacingGenerationError(
-            result.payload?.error || result.payload?.message || result.payload?.code,
-          ),
+        : typeof result.payload?.code === "string" && /^[a-z0-9_-]{1,80}$/i.test(result.payload.code)
+          ? result.payload.code
+          : "generation_failed",
+      error_message: null,
       finished_at: new Date().toISOString(),
     });
     await insertGenerationNotification({
@@ -2314,12 +2321,7 @@ async function runGenerationJob(
       childId: body.childId ? String(body.childId) : null,
       type: String(body.type || ""),
       success: ok,
-      childName: result.payload?.childName,
-      error: ok
-        ? null
-        : userFacingGenerationError(
-            result.payload?.error || result.payload?.message || result.payload?.code,
-          ),
+      error: ok ? null : "generation_failed",
       reportId,
     });
   };
@@ -2342,12 +2344,12 @@ async function runGenerationJob(
       },
     );
     const retrySignal =
-      result.payload?.code || result.payload?.error || result.payload?.message;
+      result.payload?.code || (result.status >= 500 ? "generation_failed" : null);
     if (result.status >= 500 && durable && shouldRetryJob({ ...durable, attempt_count: attempt }, retrySignal)) {
       await updateDurableJob(jobId, {
         status: "queued",
         stage: "queued",
-        error_message: result.payload?.error || result.payload?.message,
+        error_message: null,
       });
       setTimeout(() => {
         runGenerationJob(jobId, supabaseClient, user, body, { resume: true });
@@ -2356,20 +2358,20 @@ async function runGenerationJob(
     }
     await finishDurable(result);
   } catch (err: any) {
-    const message = err?.message || "generation_failed";
-    if (durable && shouldRetryJob({ ...durable, attempt_count: attempt }, message)) {
+    const retrySignal = err?.message || "generation_failed";
+    if (durable && shouldRetryJob({ ...durable, attempt_count: attempt }, retrySignal)) {
       await updateDurableJob(jobId, {
         status: "queued",
         stage: "queued",
-        error_message: message,
+        error_message: null,
       });
       setTimeout(() => {
         runGenerationJob(jobId, supabaseClient, user, body, { resume: true });
       }, attempt * 2000);
       return;
     }
-    failJob(jobId, message);
-    await finishDurable({ status: 500, payload: { error: message } });
+    failJob(jobId, "generation_failed");
+    await finishDurable({ status: 500, payload: { code: "generation_failed" } });
   }
 }
 

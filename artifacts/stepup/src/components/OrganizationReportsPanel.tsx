@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { invokeApi } from "@/lib/apiClient";
 import { buildExportFilename } from "@/lib/export-filename";
 import { showError, showSuccess } from "@/utils/toast";
+import { startAIGenerationJob } from "@/lib/smartContent";
 
 type ReportType = "summary" | "progress";
 type DeliveryStatus = "pending" | "processing" | "sent" | "failed" | "expired" | "revoked" | "redeemed";
@@ -116,6 +117,7 @@ export function OrganizationReportsPanel({
   const [downloading, setDownloading] = useState<string | null>(null);
   const [retrying, setRetrying] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [backgroundJobId, setBackgroundJobId] = useState("");
 
   const loadReports = useCallback(async () => {
     setLoading(true);
@@ -134,28 +136,29 @@ export function OrganizationReportsPanel({
   }, [childId, organizationId]);
 
   useEffect(() => { void loadReports(); }, [loadReports]);
+  useEffect(() => {
+    const refreshOnJobCompletion = () => void loadReports();
+    window.addEventListener("stepup:ai-job-completed", refreshOnJobCompletion);
+    return () => window.removeEventListener("stepup:ai-job-completed", refreshOnJobCompletion);
+  }, [loadReports]);
 
   const generate = async (type: ReportType) => {
     if (!canGenerate || generating) return;
     setGenerating(type);
     setError(null);
-    const result = await invokeApi(
-      `school-clinic/children/${childId}/reports`,
-      { type: type === "progress" ? "parent_snapshot" : "summary" },
-      { organizationId },
-    );
-    if (result.error || result.data?.error) {
-      const message = result.data?.error || result.error?.message || "לא ניתן ליצור את הדוח";
+    const result = await startAIGenerationJob({
+      operation: "organization_report",
+      childId,
+      organizationId,
+      input: { type: type === "progress" ? "parent_snapshot" : "summary" },
+    });
+    if (!result.ok || !result.jobId) {
+      const message = result.error || "לא ניתן להתחיל את יצירת הדוח ברקע.";
       setError(message);
       showError(message);
     } else {
-      await loadReports();
-      if (result.data?.deliveryWarning) {
-        setError(result.data.deliveryWarning);
-        showError(result.data.deliveryWarning);
-      } else {
-        showSuccess(type === "progress" ? "העדכון להורים נשמר ונשלח קישור מאובטח לדוא״ל המטפל/ת" : "סיכום הטיפול נשמר ונשלח קישור מאובטח לדוא״ל המטפל/ת");
-      }
+      setBackgroundJobId(result.jobId);
+      showSuccess("יצירת הדוח התחילה ברקע. נעדכן כשהוא יהיה מוכן.");
     }
     setGenerating(null);
   };
@@ -247,6 +250,11 @@ export function OrganizationReportsPanel({
           </Button>
         </div>
         {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="organization-reports-error">{error}</div>}
+        {backgroundJobId && (
+          <div role="status" className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm leading-6 text-sky-900" data-testid="organization-report-background-status">
+            הדוח נוצר ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהוא יהיה מוכן.
+          </div>
+        )}
         {loading ? (
           <div className="flex items-center justify-center gap-2 py-6 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" />טוען דוחות...</div>
         ) : reports.length === 0 ? (

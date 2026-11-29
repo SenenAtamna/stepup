@@ -11,6 +11,7 @@ import {
   type DurableJobRecord,
   type GenerationRequestSnapshot,
   type JobStatus,
+  safeJobRequestFromBody,
 } from "../../lib/generation-jobs";
 
 function adminClient(): SupabaseClient {
@@ -52,6 +53,7 @@ export async function persistNewJob(input: {
   body: Record<string, unknown>;
 }): Promise<DurableJobRecord> {
   const snapshot = snapshotFromBody(input.body);
+  const persistedRequest = safeJobRequestFromBody(input.body);
   const dedupe_key = buildDedupeKey(input.therapistId, snapshot);
   const now = new Date().toISOString();
   const row = {
@@ -60,7 +62,7 @@ export async function persistNewJob(input: {
     child_id: snapshot.childId,
     type: snapshot.type,
     dedupe_key,
-    request: snapshot,
+    request: persistedRequest,
     status: "queued" as JobStatus,
     stage: "queued",
     attempt_count: 0,
@@ -91,10 +93,14 @@ export async function findReusableJob(
   const snapshot = snapshotFromBody(body);
   const key = buildDedupeKey(therapistId, snapshot);
   const admin = adminClient();
-  const { data: rows } = await admin
+  const query = admin
     .from("ai_generation_jobs")
     .select("*")
-    .eq("dedupe_key", key)
+    .eq("therapist_id", therapistId)
+    .eq("type", snapshot.type);
+  const { data: rows } = await (snapshot.childId
+    ? query.eq("child_id", snapshot.childId)
+    : query.is("child_id", null))
     .order("created_at", { ascending: false })
     .limit(8);
 
@@ -108,7 +114,7 @@ export async function findReusableJob(
     return { decision: "start_new", job: null };
   }
   const completed =
-    jobs.find((j) => j.status === "done" && j.result) || null;
+    jobs.find((j) => j.status === "done" && j.dedupe_key === key && (j.result as any)?.payload) || null;
   const decision = decideDuplicate({
     active,
     completed: completed
@@ -225,14 +231,24 @@ export function requestToBody(request: GenerationRequestSnapshot): Record<string
     type: request.type,
     childId: request.childId,
     profession: request.profession,
-    therapistNotes: request.therapistNotes,
-    approvedGoals: request.approvedGoals,
-    customTemplateContent: request.customTemplateContent,
-    initialObservation: request.initialObservation,
+    ...(request.therapistNotes ? { therapistNotes: request.therapistNotes } : {}),
+    ...(request.approvedGoals ? { approvedGoals: request.approvedGoals } : {}),
+    ...(request.customTemplateContent ? { customTemplateContent: request.customTemplateContent } : {}),
+    ...(request.initialObservation !== undefined ? { initialObservation: request.initialObservation } : {}),
     period: request.period,
     sessionDate: request.sessionDate,
     therapistInstruction: request.therapistInstruction,
     automatic: request.automatic,
     force: request.force,
+    operation: request.operation,
+    targetRoute: request.targetRoute,
+    scope: request.scope,
+    organizationId: request.organizationId,
+    cycleId: request.cycleId,
+    stepId: request.stepId,
+    profileId: request.profileId,
+    schoolYear: request.schoolYear,
+    estimatedSessions: request.estimatedSessions,
+    targetGoalId: request.targetGoalId,
   };
 }

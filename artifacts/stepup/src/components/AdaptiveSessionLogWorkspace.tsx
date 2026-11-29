@@ -15,7 +15,6 @@ import {
   getGetAdaptiveSessionCycleQueryKey,
   useCreateAdaptiveSessionCycle,
   useGetAdaptiveSessionCycle,
-  usePrepareNextAdaptiveSessionStep,
   useResolveAdaptiveSessionStepAdaptation,
   useRecordAdaptiveSessionStep,
   useUpdateAdaptiveSessionPreparation,
@@ -37,6 +36,7 @@ import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
 import { buildExportFilename } from "@/lib/export-filename";
 import { downloadAdaptiveSessionBundle } from "@/lib/session-preparations";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
+import { startAIGenerationJob } from "@/lib/smartContent";
 
 type Goal = { id: string; description: string; category?: string };
 type Props = {
@@ -140,7 +140,6 @@ export default function AdaptiveSessionLogWorkspace({
     request,
   });
   const createCycle = useCreateAdaptiveSessionCycle({ request });
-  const prepareStep = usePrepareNextAdaptiveSessionStep({ request });
   const recordStep = useRecordAdaptiveSessionStep({ request });
   const updatePreparation = useUpdateAdaptiveSessionPreparation({ request });
 
@@ -154,6 +153,8 @@ export default function AdaptiveSessionLogWorkspace({
   const [recordError, setRecordError] = useState("");
   const [createError, setCreateError] = useState("");
   const [prepareError, setPrepareError] = useState("");
+  const [isBackgroundPreparing, setIsBackgroundPreparing] = useState(false);
+  const [backgroundJobId, setBackgroundJobId] = useState("");
   const [bundleDownloading, setBundleDownloading] = useState(false);
   const [preparation, setPreparation] = useState<{ stepId: string; content: Record<string, unknown> } | null>(null);
   const [preparationDraft, setPreparationDraft] = useState<AdaptiveSessionPreparationEditInput | null>(null);
@@ -222,27 +223,30 @@ export default function AdaptiveSessionLogWorkspace({
     );
   };
 
-  const prepareCurrentStep = useCallback((forceRegenerate = false) => {
+  const prepareCurrentStep = useCallback(async (forceRegenerate = false) => {
     if (!cycle || !currentStep || !sessionDate) return;
     setPrepareError("");
-    prepareStep.mutate(
-      {
+    if (preparationExists && !forceRegenerate) return;
+    setIsBackgroundPreparing(true);
+    const started = await startAIGenerationJob({
+      operation: "adaptive_session_preparation",
+      childId,
+      organizationId: scope === "organization" ? organizationId : undefined,
+      input: {
         cycleId: cycle.id,
-        data: {
-          stepId: currentStep.id,
-          sessionDate,
-          ...(forceRegenerate ? { forceRegenerate: true } : {}),
-        },
+        stepId: currentStep.id,
+        sessionDate,
+        ...(forceRegenerate ? { forceRegenerate: true } : {}),
       },
-      {
-        onSuccess: (result) => {
-          setPreparation({ stepId: result.step.id, content: asRecord(result.preparationContent) });
-          refreshCycle();
-        },
-        onError: (error) => setPrepareError(errorMessage(error)),
-      },
-    );
-  }, [cycle?.id, currentStep?.id, sessionDate, prepareStep.mutate, refreshCycle]);
+    });
+    setIsBackgroundPreparing(false);
+    if (!started.ok || !started.jobId) {
+      setPrepareError(started.error || "לא ניתן להתחיל את ההכנה ברקע.");
+      return;
+    }
+    setBackgroundJobId(started.jobId);
+    setPrepareError("");
+  }, [cycle?.id, currentStep?.id, sessionDate, preparationExists, childId, scope, organizationId]);
 
   useEffect(() => {
     if (
@@ -252,7 +256,7 @@ export default function AdaptiveSessionLogWorkspace({
       !sessionDate ||
       hasCompletePreparationContent(currentStep.preparationContent) ||
       preparation?.stepId === currentStep.id ||
-      prepareStep.isPending
+      isBackgroundPreparing
     ) return;
     const requestKey = `${cycle.id}:${currentStep.id}:${sessionDate}`;
     if (autoPrepareAttempt.current === requestKey) return;
@@ -265,7 +269,7 @@ export default function AdaptiveSessionLogWorkspace({
     currentStep?.preparationContent,
     preparation?.stepId,
     sessionDate,
-    prepareStep.isPending,
+    isBackgroundPreparing,
     prepareCurrentStep,
   ]);
 
@@ -616,15 +620,20 @@ export default function AdaptiveSessionLogWorkspace({
                       <button
                         type="button"
                         onClick={() => prepareCurrentStep(true)}
-                        disabled={prepareStep.isPending || !sessionDate || currentStep.status === "completed"}
+                        disabled={isBackgroundPreparing || !sessionDate || currentStep.status === "completed"}
                         className="min-h-11 rounded-lg border border-[#b9d0ca] bg-white px-3 text-sm font-semibold text-[#35675f] transition hover:bg-[#eef6f3] disabled:opacity-50"
                         data-testid="button-prepare-current-step"
                       >
-                        {prepareStep.isPending ? "מרעננים..." : "רענון הכנה"}
+                        {isBackgroundPreparing ? "מתחילים..." : "רענון הכנה"}
                       </button>
                     </div>
                   </div>
                 {prepareError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert" data-testid="error-prepare-adaptive-step">{prepareError}</p>}
+                {backgroundJobId && !preparationExists && (
+                  <p className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-900" role="status" data-testid="adaptive-preparation-background-status">
+                    ההכנה נוצרת ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהיא תהיה מוכנה.
+                  </p>
+                )}
 
                 {preparationExists ? (
                   <section className="space-y-3" aria-label="תוכנית הכנה למפגש" data-testid="adaptive-preparation-content">
@@ -719,7 +728,7 @@ export default function AdaptiveSessionLogWorkspace({
                   </section>
                 ) : (
                   <div className="rounded-xl border border-dashed border-[#d4e0dc] bg-white px-4 py-5 text-center" role="status" data-testid="adaptive-preparation-loading">
-                    {prepareStep.isPending ? (
+                    {isBackgroundPreparing ? (
                       <p className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700"><RefreshCw className="h-4 w-4 animate-spin" /> מכינים אוטומטית את הצעד הנוכחי...</p>
                     ) : (
                       <p className="text-sm font-semibold text-slate-700">ההכנה עדיין לא זמינה. אפשר להשתמש ב״רענון הכנה״.</p>

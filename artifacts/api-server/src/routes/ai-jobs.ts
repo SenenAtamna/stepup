@@ -1,0 +1,670 @@
+import { createClient } from "@supabase/supabase-js";
+import { randomUUID } from "node:crypto";
+import { Router, type Request, type Response } from "express";
+import { checkSubscriptionAccess } from "../lib/subscription";
+import { buildEmailBrandHeader } from "../lib/email-brand";
+import { documentDeliveryAppOrigin } from "../lib/public-app-url";
+import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
+
+const router = Router();
+const LONG_SMART_CONTENT_TYPES = new Set([
+  "initial_iep",
+  "iep",
+  "progress_check",
+  "summary",
+  "report",
+  "parent_snapshot",
+  "session_preparation",
+  "intervention_alert",
+]);
+const EMAIL_DELAY_MS = 20_000;
+const LONG_JOB_EMAIL_THRESHOLD_MS = 10_000;
+const emailTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const emailSentInProcess = new Set<string>();
+
+type Operation =
+  | "annual_work_plan"
+  | "adaptive_session_preparation"
+  | "smart_content"
+  | "organization_iep_draft"
+  | "organization_report";
+
+type StartInput = {
+  operation: Operation;
+  childId: string;
+  input: Record<string, unknown>;
+};
+
+type JobRoute = {
+  taskType: string;
+  scope: "private" | "organization";
+  route: string;
+  targetRoute: (childId: string) => string;
+  input: Record<string, unknown>;
+};
+
+function taskLabel(taskType: string) {
+  return taskType === "annual_work_plan"
+    ? "תוכנית העבודה השנתית"
+    : taskType === "adaptive_session_preparation"
+      ? "הכנת המפגש"
+      : taskType.includes("iep")
+        ? "טיוטת התל״א"
+        : taskType.includes("parent")
+          ? "עדכון ההורים"
+          : taskType === "ai_generation"
+            ? "יצירת ה-AI"
+            : "סיכום הטיפול";
+}
+
+function notificationCopy(taskType: string, success: boolean) {
+  const label = taskLabel(taskType);
+  return success
+    ? { title: `${label} מוכנה`, message: `${label} מוכנה לצפייה.` }
+    : { title: `לא ניתן להשלים ${label}`, message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק." };
+}
+
+function callerClient(authHeader: string) {
+  return createClient(
+    process.env.VITE_SUPABASE_URL ?? "",
+    process.env.VITE_SUPABASE_ANON_KEY ?? "",
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false },
+    },
+  );
+}
+
+function adminClient() {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  if (!url || !key) throw new Error("service_unavailable");
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+function cleanId(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return /^[0-9a-f-]{16,64}$/i.test(trimmed) ? trimmed : null;
+}
+
+function safeMetadata(input: StartInput, organizationId: string | null) {
+  const common: Record<string, unknown> = {
+    type: input.operation,
+    operation: input.operation,
+    childId: input.childId,
+    scope: organizationId ? "organization" : "private",
+    targetRoute: organizationId
+      ? `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(input.childId)}`
+      : `/child/${encodeURIComponent(input.childId)}`,
+  };
+  const copyKeys = [
+    "cycleId",
+    "stepId",
+    "sessionDate",
+    "estimatedSessions",
+    "profileId",
+    "schoolYear",
+    "period",
+    "forceRegenerate",
+    "type",
+    "profession",
+    "targetGoalId",
+    "sessionId",
+  ];
+  for (const key of copyKeys) {
+    const value = input.input[key];
+    if (
+      (key.endsWith("Id") || key === "type" || key === "profession" || key === "period" || key === "schoolYear" || key === "sessionDate")
+      && typeof value === "string"
+      && value.length <= 120
+    ) {
+      common[key] = value;
+    } else if (key === "estimatedSessions" && typeof value === "number" && Number.isFinite(value)) {
+      common[key] = value;
+    } else if (key === "forceRegenerate" && typeof value === "boolean") {
+      common[key] = value;
+    }
+  }
+  if (organizationId) common.organizationId = organizationId;
+  return common;
+}
+
+function resolveOperation(
+  operation: unknown,
+  childId: string,
+  rawInput: unknown,
+  organizationId: string | null,
+): JobRoute | null {
+  if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) return null;
+  const input = rawInput as Record<string, unknown>;
+  if (operation === "annual_work_plan" && !organizationId) {
+    return {
+      taskType: "annual_work_plan",
+      scope: "private",
+      route: "/annual-work-plans/generate",
+      targetRoute: (id) => `/child/${encodeURIComponent(id)}`,
+      input: { ...input, childId },
+    };
+  }
+  if (operation === "adaptive_session_preparation") {
+    const cycleId = cleanId(input.cycleId);
+    const stepId = cleanId(input.stepId);
+    if (!cycleId || !stepId || typeof input.sessionDate !== "string") return null;
+    return {
+      taskType: "adaptive_session_preparation",
+      scope: organizationId ? "organization" : "private",
+      route: `/adaptive-session-cycles/${encodeURIComponent(cycleId)}/prepare-next`,
+      targetRoute: (id) => organizationId
+        ? `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`
+        : `/child/${encodeURIComponent(id)}`,
+      input: { stepId, sessionDate: input.sessionDate, forceRegenerate: input.forceRegenerate === true },
+    };
+  }
+  if (operation === "smart_content" && !organizationId) {
+    const type = typeof input.type === "string" ? input.type : "";
+    if (!LONG_SMART_CONTENT_TYPES.has(type) || type === "session_note_improvement") return null;
+    return {
+      taskType: type,
+      scope: "private",
+      route: "/generate-smart-content",
+      targetRoute: (id) => `/child/${encodeURIComponent(id)}`,
+      input: { ...input, childId, async: false },
+    };
+  }
+  if (operation === "organization_iep_draft" && organizationId) {
+    const profileId = cleanId(input.profileId);
+    if (!profileId || typeof input.schoolYear !== "string" || typeof input.period !== "string") return null;
+    return {
+      taskType: "organization_iep_draft",
+      scope: "organization",
+      route: `/school-clinic/children/${encodeURIComponent(childId)}/iep-draft`,
+      targetRoute: (id) => `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`,
+      input: { profileId, schoolYear: input.schoolYear, period: input.period },
+    };
+  }
+  if (operation === "organization_report" && organizationId) {
+    const type = input.type;
+    if (type !== "summary" && type !== "parent_snapshot") return null;
+    return {
+      taskType: type === "parent_snapshot" ? "organization_parent_update" : "organization_treatment_summary",
+      scope: "organization",
+      route: `/school-clinic/children/${encodeURIComponent(childId)}/reports`,
+      targetRoute: (id) => `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`,
+      input: { type },
+    };
+  }
+  return null;
+}
+
+function apiOrigin() {
+  const port = Number(process.env.PORT || 8080);
+  return `http://127.0.0.1:${port}/api`;
+}
+
+async function makeNotification(input: {
+  therapistId: string;
+  jobId: string;
+  childId: string;
+  taskType: string;
+  targetRoute: string;
+  success: boolean;
+  errorCode?: string;
+}) {
+  const { title, message } = notificationCopy(input.taskType, input.success);
+  const { error } = await adminClient().from("generation_notifications").insert({
+    therapist_id: input.therapistId,
+    job_id: input.jobId,
+    child_id: input.childId,
+    kind: input.success ? "ready" : "error",
+    title,
+    message,
+    href: input.targetRoute,
+    is_read: false,
+  });
+  if (error) throw error;
+}
+
+function buildCompletionEmail(targetRoute: string) {
+  const origin = documentDeliveryAppOrigin();
+  const url = new URL(targetRoute, `${origin}/`).toString();
+  const subject = "התוכן שביקשת ב-StepUp מוכן לצפייה";
+  const text = `שלום,\n\nהתוכן שביקשת מוכן כעת ב-StepUp.\nלצפייה ישירה היכנס/י למערכת: ${url}\n\nצוות StepUp`;
+  const html = [
+    '<div dir="rtl" lang="he" style="max-width:560px;margin:0 auto;padding:32px;background:#ffffff;font-family:Arial,sans-serif;line-height:1.7;color:#172033">',
+    buildEmailBrandHeader(),
+    "<p>שלום,</p>",
+    "<p>התוכן שביקשת מוכן כעת ב-StepUp.</p>",
+    `<p><a href="${url}">לצפייה ישירה במערכת</a></p>`,
+    "<p>צוות StepUp</p>",
+    "</div>",
+  ].join("");
+  return { subject, text, html };
+}
+
+async function sendCompletionEmail(input: {
+  jobId: string;
+  therapistId: string;
+  email: string | undefined;
+  targetRoute: string;
+}) {
+  if (!input.email || !process.env.MAIL_FROM || isEmailDeliveryDisabled()) return;
+  if (emailSentInProcess.has(input.jobId)) return;
+  emailSentInProcess.add(input.jobId);
+  try {
+    await sendEmailViaProvider({
+      method: "POST",
+      headers: { "Idempotency-Key": `ai-job-ready/${input.jobId}` },
+      body: {
+        from: process.env.MAIL_FROM,
+        to: [input.email],
+        ...buildCompletionEmail(input.targetRoute),
+      },
+    });
+  } catch {
+    // Never log recipient addresses, clinical input, provider payloads, or errors.
+    console.warn("[ai-jobs] completion email failed", { jobId: input.jobId, code: "email_delivery_failed" });
+    emailSentInProcess.delete(input.jobId);
+  }
+}
+
+async function scheduleCompletionEmail(input: {
+  jobId: string;
+  therapistId: string;
+  email: string | undefined;
+  childId: string;
+  targetRoute: string;
+  elapsedMs: number;
+}) {
+  if (input.elapsedMs >= LONG_JOB_EMAIL_THRESHOLD_MS) {
+    await sendCompletionEmail(input);
+    return;
+  }
+  const timer = setTimeout(async () => {
+    emailTimers.delete(input.jobId);
+    if (!input.email || isEmailDeliveryDisabled()) return;
+    const { data } = await adminClient()
+      .from("generation_notifications")
+      .select("is_read")
+      .eq("job_id", input.jobId)
+      .eq("therapist_id", input.therapistId)
+      .maybeSingle();
+    if (data && data.is_read !== true) {
+      await sendCompletionEmail(input);
+    }
+  }, EMAIL_DELAY_MS);
+  timer.unref?.();
+  emailTimers.set(input.jobId, timer);
+}
+
+async function runDetached(input: {
+  jobId: string;
+  userId: string;
+  email?: string;
+  childId: string;
+  route: JobRoute;
+  authHeader: string;
+  organizationId: string | null;
+}) {
+  const startedAt = Date.now();
+  const targetRoute = input.route.targetRoute(input.childId);
+  await adminClient().from("ai_generation_jobs").update({
+    status: "running",
+    stage: "running",
+    started_at: new Date().toISOString(),
+  }).eq("id", input.jobId);
+
+  let status = "completed";
+  let errorCode: string | undefined;
+  try {
+    const response = await fetch(`${apiOrigin()}${input.route.route}`, {
+      method: "POST",
+      headers: {
+        Authorization: input.authHeader,
+        "Content-Type": "application/json",
+        ...(input.organizationId ? { "x-organization-id": input.organizationId } : {}),
+      },
+      body: JSON.stringify(input.route.input),
+      signal: AbortSignal.timeout(12 * 60_000),
+    });
+    if (!response.ok) {
+      status = "failed";
+      try {
+        const payload = await response.json() as { code?: unknown };
+        if (typeof payload?.code === "string" && /^[a-z0-9_-]{1,80}$/i.test(payload.code)) {
+          errorCode = payload.code;
+        }
+      } catch {
+        // Avoid reading or logging provider / clinical response content.
+      }
+      errorCode ||= `http_${response.status}`;
+    }
+  } catch {
+    status = "failed";
+    errorCode = "background_route_failed";
+  }
+
+  const finishedAt = new Date().toISOString();
+  await adminClient().from("ai_generation_jobs").update({
+    status: status === "completed" ? "done" : "error",
+    stage: status === "completed" ? "done" : "error",
+    error_code: status === "failed" ? errorCode : null,
+    error_message: null,
+    result: { status, targetRoute, errorCode: errorCode ?? null },
+    finished_at: finishedAt,
+  }).eq("id", input.jobId);
+  await makeNotification({
+    therapistId: input.userId,
+    jobId: input.jobId,
+    childId: input.childId,
+    taskType: input.route.taskType,
+    targetRoute,
+    success: status === "completed",
+    errorCode,
+  });
+  if (status === "completed") {
+    await scheduleCompletionEmail({
+      jobId: input.jobId,
+      therapistId: input.userId,
+      email: input.email,
+      childId: input.childId,
+      targetRoute,
+      elapsedMs: Date.now() - startedAt,
+    });
+  }
+}
+
+async function authenticate(req: Request, res: Response) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) {
+    res.status(401).json({ error: "Unauthorized" });
+    return null;
+  }
+  const caller = callerClient(authHeader);
+  const { data: { user }, error } = await caller.auth.getUser();
+  if (error || !user) {
+    res.status(401).json({ error: "Invalid session" });
+    return null;
+  }
+  const entitlement = await checkSubscriptionAccess(caller, user.id);
+  if (!entitlement.allowed) {
+    res.status(entitlement.status).json(entitlement.payload);
+    return null;
+  }
+  return { authHeader, caller, user };
+}
+
+async function canReadJob(caller: any, userId: string, job: any): Promise<boolean> {
+  if (!job || job.therapist_id !== userId) return false;
+  const metadata = job.request || {};
+  const childId = cleanId(job.child_id || metadata.childId);
+  if (!childId) return false;
+  if (metadata.scope === "organization" && cleanId(metadata.organizationId)) {
+    const organizationId = metadata.organizationId;
+    const [membership, assignment] = await Promise.all([
+      caller.from("organization_memberships").select("organization_id")
+        .eq("user_id", userId).eq("organization_id", organizationId).eq("status", "approved").maybeSingle(),
+      caller.from("school_clinic_child_assignments").select("therapist_id")
+        .eq("organization_id", organizationId).eq("child_id", childId)
+        .eq("therapist_id", userId).eq("status", "פעילה").maybeSingle(),
+    ]);
+    return Boolean(membership.data || assignment.data);
+  }
+  const { data } = await caller.from("children").select("id").eq("id", childId).maybeSingle();
+  return Boolean(data);
+}
+
+function publicJob(job: any, notification?: any) {
+  const metadata = job.request || {};
+  const status =
+    job.status === "done" ? "completed" :
+    job.status === "error" ? "failed" : job.status;
+  return {
+    jobId: job.id,
+    therapistId: job.therapist_id,
+    childId: job.child_id,
+    taskType: job.type,
+    status,
+    targetRoute: metadata.targetRoute || null,
+    errorCode: job.error_code || null,
+    createdAt: job.created_at,
+    completedAt: job.finished_at,
+    isRead: notification?.is_read === true,
+    readAt: null,
+  };
+}
+
+router.post("/ai-jobs/start", async (req, res) => {
+  const auth = await authenticate(req, res);
+  if (!auth) return;
+  const childId = cleanId(req.body?.childId);
+  const organizationId = cleanId(req.header("x-organization-id"));
+  const route = childId
+    ? resolveOperation(req.body?.operation, childId, req.body?.input, organizationId)
+    : null;
+  if (!childId || !route) {
+    res.status(400).json({ error: "פרטי משימת ה-AI אינם תקינים", code: "invalid_ai_job" });
+    return;
+  }
+
+  const admin = adminClient();
+  const scopeKey = organizationId ? `organization:${organizationId}` : "private";
+  const dedupeKey = `${auth.user.id}:${scopeKey}:${childId}:${route.taskType}`;
+  const { data: activeJobs, error: activeError } = await admin.from("ai_generation_jobs")
+    .select("id, status, stage, created_at")
+    .eq("dedupe_key", dedupeKey)
+    .in("status", ["queued", "running"])
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (activeError) {
+    res.status(503).json({ error: "לא ניתן לבדוק כרגע משימות פעילות.", code: "job_lookup_failed" });
+    return;
+  }
+  if (activeJobs?.[0]) {
+    res.status(202).json({ jobId: activeJobs[0].id, status: activeJobs[0].status, reused: true });
+    return;
+  }
+
+  const jobId = randomUUID();
+  const metadata = safeMetadata({
+    operation: req.body.operation,
+    childId,
+    input: route.input,
+  }, organizationId);
+  const { error: insertError } = await admin.from("ai_generation_jobs").insert({
+    id: jobId,
+    therapist_id: auth.user.id,
+    child_id: childId,
+    type: route.taskType,
+    dedupe_key: dedupeKey,
+    request: metadata,
+    status: "queued",
+    stage: "queued",
+    attempt_count: 0,
+    max_attempts: 1,
+  });
+  if (insertError) {
+    res.status(503).json({ error: "לא ניתן לשמור כרגע את המשימה.", code: "job_persist_failed" });
+    return;
+  }
+
+  void runDetached({
+    jobId,
+    userId: auth.user.id,
+    email: auth.user.email,
+    childId,
+    route,
+    authHeader: auth.authHeader,
+    organizationId,
+  }).catch(async () => {
+    try {
+      await adminClient().from("ai_generation_jobs").update({
+        status: "error",
+        stage: "error",
+        error_code: "background_worker_failed",
+        error_message: null,
+        result: { status: "failed", targetRoute: metadata.targetRoute, errorCode: "background_worker_failed" },
+        finished_at: new Date().toISOString(),
+      }).eq("id", jobId);
+      await makeNotification({
+        therapistId: auth.user.id,
+        jobId,
+        childId,
+        taskType: route.taskType,
+        targetRoute: String(metadata.targetRoute),
+        success: false,
+        errorCode: "background_worker_failed",
+      });
+    } catch {
+      // No request or generation content is logged or persisted here.
+    }
+  });
+
+  res.status(202).json({ jobId, status: "queued", reused: false });
+});
+
+router.post("/ai-jobs/:jobId/retry", async (req, res) => {
+  const auth = await authenticate(req, res);
+  if (!auth) return;
+  const { data: job } = await adminClient().from("ai_generation_jobs").select("*")
+    .eq("id", req.params.jobId).eq("therapist_id", auth.user.id).maybeSingle();
+  if (!job || !await canReadJob(auth.caller, auth.user.id, job)) {
+    res.status(404).json({ error: "job_not_found" });
+    return;
+  }
+  if (job.status !== "error") {
+    res.status(202).json({ jobId: job.id, status: job.status, reused: true });
+    return;
+  }
+  const metadata = job.request || {};
+  const response = await fetch(`${apiOrigin()}/ai-jobs/start`, {
+    method: "POST",
+    headers: {
+      Authorization: auth.authHeader,
+      "Content-Type": "application/json",
+      ...(cleanId(metadata.organizationId)
+        ? { "x-organization-id": String(metadata.organizationId) }
+        : {}),
+    },
+    body: JSON.stringify({
+      operation: metadata.operation,
+      childId: job.child_id,
+      input: metadata,
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) {
+    res.status(503).json({ error: "לא ניתן להתחיל ניסיון נוסף כרגע.", code: "retry_start_failed" });
+    return;
+  }
+  const payload = await response.json();
+  res.status(202).json(payload);
+});
+
+router.get("/ai-jobs/recent", async (req, res) => {
+  const auth = await authenticate(req, res);
+  if (!auth) return;
+  try {
+    const admin = adminClient();
+    const [{ data: jobs, error: jobsError }, { data: notifications, error: notificationError }] =
+      await Promise.all([
+        admin.from("ai_generation_jobs").select("*").eq("therapist_id", auth.user.id)
+          .order("created_at", { ascending: false }).limit(30),
+        admin.from("generation_notifications").select("*").eq("therapist_id", auth.user.id)
+          .order("created_at", { ascending: false }).limit(30),
+      ]);
+    if (jobsError || notificationError) {
+      res.status(503).json({ error: "לא ניתן לטעון כרגע את ההתראות.", code: "notifications_unavailable" });
+      return;
+    }
+    const notificationByJob = new Map((notifications || []).map((item: any) => [item.job_id, item]));
+    const jobById = new Map((jobs || []).map((job: any) => [job.id, job]));
+    const accessible = [];
+    for (const job of jobs || []) {
+      if (await canReadJob(auth.caller, auth.user.id, job)) {
+        accessible.push(publicJob(job, notificationByJob.get(job.id)));
+      }
+    }
+    const accessibleJobs = new Set(accessible.map((job) => job.jobId));
+    const safeNotifications = (notifications || []).filter((item: any) =>
+      !item.job_id || accessibleJobs.has(item.job_id),
+    ).map((item: any) => {
+      const job = jobById.get(item.job_id);
+      const copy = notificationCopy(String(job?.type || "ai_generation"), item.kind === "ready");
+      return {
+        id: item.id,
+        jobId: item.job_id,
+        kind: item.kind,
+        title: copy.title,
+        message: copy.message,
+        targetRoute: job?.request?.targetRoute || item.href,
+        isRead: item.is_read === true,
+        createdAt: item.created_at,
+      };
+    });
+    res.json({
+      jobs: accessible,
+      notifications: safeNotifications,
+      unreadCount: safeNotifications.filter((item: any) => !item.isRead).length,
+    });
+  } catch {
+    res.status(503).json({ error: "לא ניתן לאמת כרגע את הרשאות המשימות.", code: "job_authorization_unavailable" });
+  }
+});
+
+router.get("/ai-jobs/:jobId", async (req, res) => {
+  const auth = await authenticate(req, res);
+  if (!auth) return;
+  const { data: job, error } = await adminClient().from("ai_generation_jobs")
+    .select("*").eq("id", req.params.jobId).maybeSingle();
+  if (error || !job || !await canReadJob(auth.caller, auth.user.id, job)) {
+    res.status(404).json({ error: "job_not_found" });
+    return;
+  }
+  const { data: notification } = await adminClient().from("generation_notifications")
+    .select("is_read, created_at").eq("job_id", job.id).eq("therapist_id", auth.user.id).maybeSingle();
+  res.json(publicJob(job, notification));
+});
+
+router.post("/ai-jobs/:jobId/mark-read", async (req, res) => {
+  const auth = await authenticate(req, res);
+  if (!auth) return;
+  const admin = adminClient();
+  const { data: job } = await admin.from("ai_generation_jobs").select("*")
+    .eq("id", req.params.jobId).eq("therapist_id", auth.user.id).maybeSingle();
+  if (!job || !await canReadJob(auth.caller, auth.user.id, job)) {
+    res.status(404).json({ error: "job_not_found" });
+    return;
+  }
+  await admin.from("generation_notifications").update({ is_read: true })
+    .eq("job_id", job.id).eq("therapist_id", auth.user.id);
+  const timer = emailTimers.get(job.id);
+  if (timer) clearTimeout(timer);
+  emailTimers.delete(job.id);
+  res.json({ success: true });
+});
+
+router.post("/ai-jobs/mark-all-read", async (req, res) => {
+  const auth = await authenticate(req, res);
+  if (!auth) return;
+  const admin = adminClient();
+  const { data: unread } = await admin.from("generation_notifications")
+    .select("job_id").eq("therapist_id", auth.user.id).eq("is_read", false);
+  const { error } = await admin.from("generation_notifications")
+    .update({ is_read: true }).eq("therapist_id", auth.user.id).eq("is_read", false);
+  if (error) {
+    res.status(503).json({ error: "לא ניתן לעדכן כרגע את ההתראות.", code: "mark_read_failed" });
+    return;
+  }
+  for (const row of unread || []) {
+    if (!row.job_id) continue;
+    const timer = emailTimers.get(row.job_id);
+    if (timer) clearTimeout(timer);
+    emailTimers.delete(row.job_id);
+  }
+  res.json({ success: true });
+});
+
+export default router;

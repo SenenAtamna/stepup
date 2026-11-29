@@ -216,6 +216,7 @@ export default function PreparationWorkspace({
   const [fallbackSaving, setFallbackSaving] = useState(false);
   const [recoveryError, setRecoveryError] = useState("");
   const [recoveryErrorCode, setRecoveryErrorCode] = useState("");
+  const [backgroundJobId, setBackgroundJobId] = useState("");
   const [saving, setSaving] = useState(false);
   const [docxDownloading, setDocxDownloading] = useState(false);
   const [docxEmailSending, setDocxEmailSending] = useState(false);
@@ -395,9 +396,10 @@ export default function PreparationWorkspace({
           setRecoveryErrorCode(generationError?.code || "");
         } else {
           if (typeof data?.preparationId === "string") setSelectedId(data.preparationId);
+          if (typeof data?.jobId === "string") setBackgroundJobId(data.jobId);
           setRecoveryError("");
           setRecoveryErrorCode("");
-          refetch();
+          void refetch();
         }
       })
       .finally(() => setAutoGenerating(false));
@@ -439,9 +441,14 @@ export default function PreparationWorkspace({
       });
       if (generationError) throw generationError;
       if (typeof data?.preparationId === "string") setSelectedId(data.preparationId);
+      if (typeof data?.jobId === "string") setBackgroundJobId(data.jobId);
       setInstruction("");
-      await refetch();
-      showSuccess("הצעת ההכנה נוצרה ונשמרה בהיסטוריה");
+      void refetch();
+      showSuccess(
+        typeof data?.jobId === "string"
+          ? "ההכנה התחילה ברקע. אפשר להמשיך לעבוד ונעדכן כשהיא תהיה מוכנה."
+          : "הצעת ההכנה נוצרה ונשמרה בהיסטוריה",
+      );
     } catch (generationError: any) {
       setRecoveryError(
         generationError?.message || "לא ניתן ליצור כרגע הכנה שעומדת בבדיקות הבטיחות.",
@@ -627,6 +634,11 @@ export default function PreparationWorkspace({
         </p>
       </CardHeader>
       <CardContent className="space-y-5">
+        {backgroundJobId && (
+          <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-900" role="status" data-testid="session-preparation-background-status">
+            ההכנה נוצרת ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהיא תהיה מוכנה.
+          </div>
+        )}
         <div className="rounded-2xl border border-primary/15 bg-primary/5 p-4 space-y-3">
           <div className="min-w-0 flex items-start gap-2 break-words text-sm font-bold text-primary">
             <Wand2 className="w-4 h-4" />
