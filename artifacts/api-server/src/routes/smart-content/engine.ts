@@ -1045,20 +1045,21 @@ function unwrapAdaptivePreparation(value: unknown): Record<string, any> | null {
   let current: unknown = value;
   for (let depth = 0; depth < 4; depth += 1) {
     if (!isPlainObject(current)) return null;
+    const record = current;
     const hasPreparationField = [
       "opening",
       "core",
       "closing",
       "materials",
       ...Object.values(ADAPTIVE_PREPARATION_ALIASES).flat(),
-    ].some((key) => Object.prototype.hasOwnProperty.call(current, key));
-    if (hasPreparationField) return current;
+    ].some((key) => Object.prototype.hasOwnProperty.call(record, key));
+    if (hasPreparationField) return record;
 
     const wrapperKeys = ADAPTIVE_PREPARATION_WRAPPERS.filter((key) =>
-      Object.prototype.hasOwnProperty.call(current, key) && isPlainObject(current[key]),
+      Object.prototype.hasOwnProperty.call(record, key) && isPlainObject(record[key]),
     );
-    if (wrapperKeys.length !== 1 || Object.keys(current).length !== 1) return current;
-    current = current[wrapperKeys[0]];
+    if (wrapperKeys.length !== 1 || Object.keys(record).length !== 1) return record;
+    current = record[wrapperKeys[0]];
   }
   return isPlainObject(current) ? current : null;
 }
@@ -1139,7 +1140,7 @@ export function getAdaptiveSessionPreparationValidationDiagnostics(value: unknow
     };
   }
 
-  const failedFieldPaths = (["opening", "core", "closing"] as const)
+  const failedFieldPaths: string[] = (["opening", "core", "closing"] as const)
     .filter((key) => typeof normalized[key] !== "string" || !normalized[key].trim());
   if (!Array.isArray(normalized.materials)
     || !normalized.materials.every((item) => typeof item === "string")) {
