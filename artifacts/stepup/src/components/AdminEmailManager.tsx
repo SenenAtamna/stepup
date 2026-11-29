@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   Archive,
@@ -26,6 +26,8 @@ type CampaignDraft = {
   status: "draft" | "sent";
   created_via: "admin_ui" | "cli";
   campaign_id: string | null;
+  campaign_status?: string | null;
+  scheduled_at?: string | null;
   selected_recipient_count?: number | null;
   created_at: string;
   updated_at: string;
@@ -60,6 +62,7 @@ type CampaignHistoryItem = {
   skipped_count: number;
   failed_count: number;
   failure_codes: Record<string, number>;
+  scheduled_at: string | null;
   created_at: string;
 };
 
@@ -91,6 +94,7 @@ const EMPTY_SUMMARY: MarketingSummary = {
   },
 };
 const MAX_RECIPIENTS = 100;
+const ISRAEL_TIME_ZONE = "Asia/Jerusalem";
 
 const failureLabels: Record<string, string> = {
   provider_unavailable: "שירות הדיוור לא זמין",
@@ -156,6 +160,68 @@ function recipientSelectionStorageKey(draftId: string, campaignId: string): stri
   return `stepup-admin-email-selection:${draftId}:${campaignId}`;
 }
 
+function scheduleAttemptStorageKey(draftId: string): string {
+  return `stepup-admin-email-schedule-attempt:${draftId}`;
+}
+
+function getIsraelDateParts(date: Date): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: ISRAEL_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return {
+    year: Number(values.year),
+    month: Number(values.month),
+    day: Number(values.day),
+  };
+}
+
+function tomorrowAtNineIsraelLocalValue(now = new Date()): string {
+  const today = getIsraelDateParts(now);
+  const tomorrow = new Date(Date.UTC(today.year, today.month - 1, today.day + 1));
+  return `${tomorrow.getUTCFullYear()}-${String(tomorrow.getUTCMonth() + 1).padStart(2, "0")}-${String(tomorrow.getUTCDate()).padStart(2, "0")}T09:00`;
+}
+
+function israelLocalDateTimeToUtc(value: string): string | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return null;
+  const [, year, month, day, hour, minute] = match;
+  const targetAsUtc = Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+  );
+  let guess = targetAsUtc;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: ISRAEL_TIME_ZONE,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(new Date(guess));
+    const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    const representedAsUtc = Date.UTC(
+      Number(values.year),
+      Number(values.month) - 1,
+      Number(values.day),
+      Number(values.hour),
+      Number(values.minute),
+      Number(values.second),
+    );
+    guess += targetAsUtc - representedAsUtc;
+  }
+  return new Date(guess).toISOString();
+}
+
 function readRecipientSelection(draftId: string, campaignId: string): string[] | null {
   try {
     const saved = sessionStorage.getItem(recipientSelectionStorageKey(draftId, campaignId));
@@ -169,6 +235,31 @@ function readRecipientSelection(draftId: string, campaignId: string): string[] |
       : null;
   } catch {
     return null;
+  }
+}
+
+function readScheduleAttempt(draftId: string): string | null {
+  try {
+    const value = sessionStorage.getItem(scheduleAttemptStorageKey(draftId));
+    return value && /^[0-9a-f-]{36}$/i.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveScheduleAttempt(draftId: string, campaignId: string): void {
+  try {
+    sessionStorage.setItem(scheduleAttemptStorageKey(draftId), campaignId);
+  } catch {
+    // Scheduling remains protected by the server-side campaign idempotency key.
+  }
+}
+
+function clearScheduleAttempt(draftId: string): void {
+  try {
+    sessionStorage.removeItem(scheduleAttemptStorageKey(draftId));
+  } catch {
+    // Best-effort cleanup only.
   }
 }
 
@@ -215,11 +306,16 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [sending, setSending] = useState(false);
+  const [scheduling, setScheduling] = useState(false);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [scheduleConfirmationOpen, setScheduleConfirmationOpen] = useState(false);
+  const [scheduleConfirmed, setScheduleConfirmed] = useState(false);
+  const [scheduleAt, setScheduleAt] = useState(() => tomorrowAtNineIsraelLocalValue());
   const [error, setError] = useState<string | null>(null);
   const [lastSend, setLastSend] = useState<SendSummary | null>(null);
+  const scheduleCampaignIdRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -286,7 +382,29 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
       body.trim() &&
       selectedRecipientsAreCurrent &&
       !selectionRecoveryMissing &&
+      selectedDraft?.campaign_status !== "scheduled" &&
+      selectedDraft?.campaign_status !== "cancelled" &&
       !sending &&
+      !scheduling &&
+      !saving,
+  );
+  const selectedDraftHasEdits = Boolean(
+    selectedDraft &&
+      (subject !== selectedDraft.subject || body !== selectedDraft.body),
+  );
+  const scheduledAtUtc = israelLocalDateTimeToUtc(scheduleAt);
+  const canSchedule = Boolean(
+    selectedDraftId &&
+      selectedDraft &&
+      !selectedDraft.campaign_id &&
+      subject.trim() &&
+      body.trim() &&
+      !selectedDraftHasEdits &&
+      selectedRecipientsAreCurrent &&
+      !selectionRecoveryMissing &&
+      scheduledAtUtc &&
+      !sending &&
+      !scheduling &&
       !saving,
   );
 
@@ -295,6 +413,8 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setPreviewHtml("");
     setConfirmationOpen(false);
     setConfirmed(false);
+    setScheduleConfirmationOpen(false);
+    setScheduleConfirmed(false);
     if (!checked) {
       setSelectedDraftId(null);
       setSelectedRecipientIds([]);
@@ -313,6 +433,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setRecipientSearch("");
     setSubject(draft.subject);
     setBody(draft.body);
+    scheduleCampaignIdRef.current = readScheduleAttempt(draft.id);
   };
 
   const startNewDraft = () => {
@@ -326,6 +447,26 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     setLastSend(null);
     setConfirmationOpen(false);
     setConfirmed(false);
+    setScheduleConfirmationOpen(false);
+    setScheduleConfirmed(false);
+    scheduleCampaignIdRef.current = null;
+  };
+
+  const createAnnouncementDraft = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const data = await requestAdminEmail({ action: "feature_announcement_draft" });
+      const draft = data?.draft as CampaignDraft | undefined;
+      if (!draft?.id) throw new Error("לא ניתן היה להכין טיוטת עדכון.");
+      await refresh();
+      selectDraft(draft, true);
+      showSuccess("טיוטת העדכון נפתחה לבדיקה ולעריכה.");
+    } catch (draftError) {
+      setError(friendlyError(draftError, "הכנת טיוטת העדכון נכשלה."));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const saveDraft = async () => {
@@ -531,6 +672,77 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     }
   };
 
+  const scheduleSelectedDraft = async () => {
+    if (!selectedDraftId || !canSchedule || !scheduleConfirmed || !scheduledAtUtc) {
+      return;
+    }
+    setScheduling(true);
+    setError(null);
+    try {
+      const campaignId =
+        scheduleCampaignIdRef.current ??
+        readScheduleAttempt(selectedDraftId) ??
+        createCampaignId();
+      scheduleCampaignIdRef.current = campaignId;
+      saveScheduleAttempt(selectedDraftId, campaignId);
+      if (!saveRecipientSelection(selectedDraftId, campaignId, selectedRecipientIds)) {
+        throw new Error("לא ניתן לשמור את בחירת הנמענים בדפדפן. לא תוזמן שליחה.");
+      }
+      const result = await requestAdminEmail({
+        action: "schedule_draft",
+        draft_id: selectedDraftId,
+        campaign_id: campaignId,
+        scheduled_at: scheduledAtUtc,
+        marketing_confirmed: true,
+        recipient_ids: selectedRecipientIds,
+      });
+      setScheduleConfirmationOpen(false);
+      setScheduleConfirmed(false);
+      setSelectedRecipientIds([]);
+      setSelectionRecoveryMissing(false);
+      scheduleCampaignIdRef.current = null;
+      clearScheduleAttempt(selectedDraftId);
+      await refresh();
+      await refreshHistory();
+      showSuccess(
+        `העדכון תוזמן ל-${new Intl.DateTimeFormat("he-IL", {
+          timeZone: ISRAEL_TIME_ZONE,
+          dateStyle: "short",
+          timeStyle: "short",
+        }).format(new Date(result?.scheduled_at ?? scheduledAtUtc))} לפי שעון ישראל.`,
+      );
+    } catch (scheduleError) {
+      setError(friendlyError(scheduleError, "תזמון העדכון נכשל; לא נשלח מייל."));
+    } finally {
+      setScheduling(false);
+    }
+  };
+
+  const cancelScheduledDraft = async () => {
+    const campaignId = selectedDraft?.campaign_id;
+    if (!campaignId || selectedDraft?.campaign_status !== "scheduled") return;
+    setScheduling(true);
+    setError(null);
+    try {
+      await requestAdminEmail({
+        action: "cancel_scheduled_campaign",
+        campaign_id: campaignId,
+      });
+      clearRecipientSelection(selectedDraftId ?? "", campaignId);
+      if (selectedDraftId) clearScheduleAttempt(selectedDraftId);
+      scheduleCampaignIdRef.current = null;
+      setSelectedRecipientIds([]);
+      setSelectionRecoveryMissing(false);
+      await refresh();
+      await refreshHistory();
+      showSuccess("התזמון בוטל. הטיוטה זמינה שוב לעריכה.");
+    } catch (cancelError) {
+      setError(friendlyError(cancelError, "ביטול התזמון נכשל."));
+    } finally {
+      setScheduling(false);
+    }
+  };
+
   const toggleHistory = async () => {
     const next = !showHistory;
     setShowHistory(next);
@@ -668,10 +880,23 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                 <h2 id="draft-list-heading" className="font-semibold text-slate-900">
                   טיוטות ממתינות
                 </h2>
-                <Button type="button" size="sm" variant="outline" onClick={startNewDraft} className="gap-1">
-                  <Plus className="h-4 w-4" />
-                  טיוטה חדשה
-                </Button>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void createAnnouncementDraft()}
+                    disabled={saving || loading}
+                    className="gap-1"
+                  >
+                    <Send className="h-4 w-4" />
+                    טיוטת עדכון STEPUP
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={startNewDraft} className="gap-1">
+                    <Plus className="h-4 w-4" />
+                    טיוטה חדשה
+                  </Button>
+                </div>
               </div>
               <Card>
                 <CardContent className="space-y-2 p-3">
@@ -707,7 +932,13 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                           </span>
                           <span className="mt-1 block text-xs text-slate-500">
                             {draft.created_via === "cli" ? "נוצרה מחוץ לאפליקציה" : "נוצרה בממשק"} ·{" "}
-                            עודכנה {new Date(draft.updated_at).toLocaleString("he-IL")}
+                            {draft.campaign_status === "scheduled" && draft.scheduled_at
+                              ? `מתוזמנת ל-${new Intl.DateTimeFormat("he-IL", {
+                                  timeZone: ISRAEL_TIME_ZONE,
+                                  dateStyle: "short",
+                                  timeStyle: "short",
+                                }).format(new Date(draft.scheduled_at))}`
+                              : `עודכנה ${new Date(draft.updated_at).toLocaleString("he-IL")}`}
                           </span>
                         </span>
                       </label>
@@ -955,7 +1186,138 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
 
                   {selectedDraftId && (
                     <div className="border-t border-slate-200 pt-4">
-                      {!confirmationOpen ? (
+                      {selectedDraft?.campaign_status === "scheduled" ? (
+                        <div className="space-y-3 rounded-lg border border-indigo-200 bg-indigo-50 p-4">
+                          <p className="text-sm leading-6 text-indigo-950">
+                            העדכון מתוזמן ל-
+                            {selectedDraft.scheduled_at
+                              ? new Intl.DateTimeFormat("he-IL", {
+                                  timeZone: ISRAEL_TIME_ZONE,
+                                  dateStyle: "medium",
+                                  timeStyle: "short",
+                                }).format(new Date(selectedDraft.scheduled_at))
+                              : "מועד שנשמר במערכת"}{" "}
+                            לפי שעון ישראל. לפני השליחה תיבדק שוב ההסכמה של כל נמען.
+                          </p>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => void cancelScheduledDraft()}
+                            disabled={scheduling}
+                            className="min-h-11 gap-2"
+                          >
+                            {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Archive className="h-4 w-4" />}
+                            ביטול התזמון
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          <div className="space-y-2 rounded-lg border border-blue-100 bg-blue-50 p-3">
+                            <label className="block space-y-1.5 text-sm font-medium text-blue-950">
+                              מועד שליחה לפי שעון ישראל
+                              <Input
+                                type="datetime-local"
+                                value={scheduleAt}
+                                onChange={(event) => {
+                                  setScheduleAt(event.target.value);
+                                  setScheduleConfirmationOpen(false);
+                                  setScheduleConfirmed(false);
+                                }}
+                                disabled={Boolean(selectedDraft?.campaign_id) || scheduling}
+                                className="min-h-11 bg-white text-base"
+                                aria-label="מועד שליחת העדכון לפי שעון ישראל"
+                              />
+                            </label>
+                            <p className="text-xs leading-5 text-blue-900">
+                              ברירת המחדל היא מחר ב־09:00. אפשר לבחור עד 100 נמענים פעילים ומאומתים
+                              שאישרו קבלת עדכונים. מי שיסיר הסכמה לפני השליחה ידולג.
+                            </p>
+                            {selectedDraftHasEdits && (
+                              <p role="alert" className="text-sm text-amber-900">
+                                שמרו את שינויי הטיוטה לפני תזמון.
+                              </p>
+                            )}
+                          </div>
+                          {!scheduleConfirmationOpen ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => {
+                                setError(null);
+                                setScheduleConfirmationOpen(true);
+                                setScheduleConfirmed(false);
+                                setConfirmationOpen(false);
+                                setConfirmed(false);
+                              }}
+                              disabled={!canSchedule}
+                              className="min-h-12 w-full gap-2"
+                              data-testid="prepare-schedule"
+                            >
+                              <Clock3 className="h-4 w-4" />
+                              תזמון שליחה ל־{selectedRecipientLabel}
+                            </Button>
+                          ) : (
+                            <div className="space-y-3 rounded-lg border border-indigo-300 bg-indigo-50 p-3">
+                              <p className="text-sm leading-6 text-indigo-950">
+                                העדכון יישלח פעם אחת ב-
+                                {scheduledAtUtc
+                                  ? new Intl.DateTimeFormat("he-IL", {
+                                      timeZone: ISRAEL_TIME_ZONE,
+                                      dateStyle: "medium",
+                                      timeStyle: "short",
+                                    }).format(new Date(scheduledAtUtc))
+                                  : "מועד לא תקין"}{" "}
+                                רק לנמענים שנבחרו כאן ושעדיין יהיו בעלי הסכמה פעילה בזמן השליחה:
+                              </p>
+                              <ul className="max-h-40 space-y-1 overflow-y-auto rounded-md border border-indigo-200 bg-white p-2 text-sm">
+                                {selectedRecipients.map((recipient) => (
+                                  <li key={recipient.id} className="break-words">
+                                    <span className="font-medium">{recipient.full_name || "ללא שם"}</span>
+                                    <span className="mx-1 text-slate-500">·</span>
+                                    <span dir="ltr">{recipient.email}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                              <p className="text-xs leading-5 text-indigo-900">
+                                לכל הודעה יצורף קישור אישי להסרה מהרשימה וגם תמיכה בהסרה דרך ספק הדואר.
+                              </p>
+                              <label className="flex cursor-pointer items-start gap-3 text-sm leading-6 text-slate-800">
+                                <input
+                                  type="checkbox"
+                                  checked={scheduleConfirmed}
+                                  onChange={(event) => setScheduleConfirmed(event.target.checked)}
+                                  className="mt-1 h-5 w-5 shrink-0 accent-indigo-700"
+                                />
+                                <span>בדקתי את התוכן ואת רשימת הנמענים, ואני מאשר/ת לתזמן את השליחה.</span>
+                              </label>
+                              <div className="flex flex-col gap-2 sm:flex-row">
+                                <Button
+                                  type="button"
+                                  onClick={() => void scheduleSelectedDraft()}
+                                  disabled={!scheduleConfirmed || !canSchedule}
+                                  className="min-h-12 flex-1 gap-2"
+                                  data-testid="confirm-schedule"
+                                >
+                                  {scheduling ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clock3 className="h-4 w-4" />}
+                                  {scheduling ? "מתזמן..." : "אישור תזמון"}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setScheduleConfirmationOpen(false);
+                                    setScheduleConfirmed(false);
+                                  }}
+                                  disabled={scheduling}
+                                >
+                                  חזרה לעריכה
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      {selectedDraft?.campaign_status !== "scheduled" && (!confirmationOpen ? (
                         <Button
                           type="button"
                           onClick={() => {
@@ -1017,7 +1379,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                             </Button>
                           </div>
                         </div>
-                      )}
+                      ))}
                     </div>
                   )}
                 </CardContent>
@@ -1049,15 +1411,23 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                           {campaign.subject || "עדכון ללא נושא"}
                         </h2>
                         <p className="mt-1 text-xs text-slate-500">
-                          {new Date(campaign.created_at).toLocaleString("he-IL")}
+                          {campaign.scheduled_at
+                            ? `מועד תזמון: ${new Intl.DateTimeFormat("he-IL", {
+                                timeZone: ISRAEL_TIME_ZONE,
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                              }).format(new Date(campaign.scheduled_at))}`
+                            : new Date(campaign.created_at).toLocaleString("he-IL")}
                         </p>
                       </div>
                       <span className="w-fit rounded-full bg-slate-100 px-3 py-1 text-xs">
                         {{
+                          scheduled: "מתוזמן",
                           processing: "בתהליך",
                           partial: "הושלם חלקית",
                           completed: "הושלם",
                           failed: "נכשל",
+                          cancelled: "בוטל",
                         }[campaign.status] ?? "לא ידוע"}
                       </span>
                     </div>

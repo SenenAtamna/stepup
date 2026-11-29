@@ -658,6 +658,21 @@ function isMissingEmailDraftSchema(error: unknown): boolean {
   );
 }
 
+function isMissingScheduledCampaignSchema(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown };
+  return (
+    candidate.code === "PGRST202" ||
+    candidate.code === "PGRST204" ||
+    candidate.code === "42703" ||
+    candidate.code === "42883" ||
+    (typeof candidate.message === "string" &&
+      /scheduled_at|claim_due_admin_email_campaign|schedule_admin_email_campaign|cancel_admin_email_campaign_schedule/i.test(
+        candidate.message,
+      ))
+  );
+}
+
 function wait(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
 }
@@ -1146,7 +1161,6 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       }
       res.status(200).set("Cache-Control", "no-store").json({
         campaigns: campaigns.map((campaign) => ({
-          campaign_id: campaign.campaign_id,
           subject: redactEmailAddresses(campaign.subject) || "עדכון ללא נושא",
           status: campaign.status,
           recipient_count: campaign.recipient_count,
@@ -1154,11 +1168,63 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           skipped_count: campaign.skipped_count,
           failed_count: campaign.failed_count,
           failure_codes: failuresByCampaign.get(campaign.campaign_id) ?? {},
-          scheduled_at: campaign.scheduled_at,
+          scheduled_at: campaign.scheduled_at ?? null,
           created_at: campaign.created_at,
           updated_at: campaign.updated_at,
         })),
       });
+      return;
+    }
+
+    if (action === "cancel_scheduled_campaign") {
+      if (process.env.NODE_ENV !== "production") {
+        res.status(503).json({
+          error: "ביטול תזמון זמין רק בגרסה הפעילה.",
+          code: "scheduled_campaign_production_only",
+        });
+        return;
+      }
+      const campaignId = parseCampaignId(req.body?.campaign_id);
+      if (!campaignId) {
+        res.status(400).json({ error: "מזהה הקמפיין אינו תקין" });
+        return;
+      }
+      const { data: cancelled, error: cancelError } = await admin.rpc(
+        "cancel_admin_email_campaign_schedule",
+        {
+          p_campaign_id: campaignId,
+          p_admin_id: gate.userId,
+        },
+      );
+      if (cancelError) throw cancelError;
+      if (cancelled !== true) {
+        res.status(409).json({
+          error: "לא ניתן לבטל את התזמון: השליחה כבר התחילה או שהקמפיין אינו מתוזמן",
+          code: "scheduled_campaign_not_cancellable",
+        });
+        return;
+      }
+      const { error: draftError } = await admin
+        .from("admin_email_campaign_drafts")
+        .update({ campaign_id: null, updated_at: new Date().toISOString() })
+        .eq("admin_id", gate.userId)
+        .eq("campaign_id", campaignId)
+        .eq("status", "draft");
+      if (draftError) throw draftError;
+      const { error: auditError } = await admin.from("audit_log").insert({
+        admin_id: gate.userId,
+        action: "cancel_scheduled_email",
+        target_type: "admin_email_campaign",
+        target_id: null,
+        details: { campaign_id: campaignId },
+      });
+      if (auditError) {
+        req.log.warn(
+          { errorCode: auditError.code ?? "audit_error" },
+          "[admin-email] schedule cancellation audit failed",
+        );
+      }
+      res.status(200).json({ success: true, campaign_id: campaignId });
       return;
     }
 
@@ -1171,6 +1237,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         .eq("status", "draft")
         .eq("subject", announcement.subject)
         .eq("body", announcement.body)
+        .is("campaign_id", null)
         .maybeSingle();
       if (existingDraftError) throw existingDraftError;
       if (existingDraft) {
@@ -1714,6 +1781,206 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (action === "schedule_draft") {
+      if (process.env.NODE_ENV !== "production") {
+        res.status(503).json({
+          error: "תזמון אוטומטי זמין רק בגרסה הפעילה, כדי למנוע שליחה מתוך Preview או סביבת בדיקה.",
+          code: "scheduled_campaign_production_only",
+        });
+        return;
+      }
+      if (isEmailDeliveryDisabled() || !process.env.MAIL_FROM) {
+        res.status(503).json({
+          error: "שירות הדיוור אינו זמין כרגע; הקמפיין לא תוזמן.",
+          code: "email_delivery_unavailable",
+        });
+        return;
+      }
+
+      const draftId = parseEmailDraftId(req.body?.draft_id);
+      const campaignId =
+        parseCampaignId(req.body?.campaign_id) ?? randomUUID();
+      const recipientIds = parseRecipientIds(req.body?.recipient_ids);
+      const scheduledAt = parseScheduledAt(req.body?.scheduled_at);
+      if (!draftId || !recipientIds || !scheduledAt) {
+        res.status(400).json({
+          error: "יש לבחור טיוטה, נמענים ותאריך ושעה תקינים לתזמון.",
+          code: "scheduled_campaign_input_invalid",
+        });
+        return;
+      }
+      if (req.body?.marketing_confirmed !== true) {
+        res.status(400).json({
+          error: "יש לאשר במפורש את תזמון העדכון.",
+          code: "marketing_confirmation_required",
+        });
+        return;
+      }
+
+      const { data: draft, error: draftError } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("id, subject, body, status, campaign_id")
+        .eq("id", draftId)
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .maybeSingle();
+      if (draftError) throw draftError;
+      if (!draft) {
+        res.status(404).json({ error: "הטיוטה אינה זמינה לתזמון" });
+        return;
+      }
+      if (draft.campaign_id && draft.campaign_id !== campaignId) {
+        const { data: linkedCampaign, error: linkedCampaignError } = await admin
+          .from("admin_email_campaigns")
+          .select("status, scheduled_at, recipient_count")
+          .eq("campaign_id", draft.campaign_id)
+          .eq("admin_id", gate.userId)
+          .maybeSingle();
+        if (linkedCampaignError) throw linkedCampaignError;
+        if (linkedCampaign?.status === "scheduled") {
+          res.status(409).json({
+            error: "הטיוטה כבר משויכת לעדכון מתוזמן. אפשר לבטל אותו לפני תזמון נוסף.",
+            code: "draft_already_scheduled",
+            scheduled_at: linkedCampaign.scheduled_at,
+            recipient_count: linkedCampaign.recipient_count,
+          });
+          return;
+        }
+        res.status(409).json({
+          error: "הטיוטה כבר משויכת לניסיון שליחה קודם.",
+          code: "draft_already_claimed",
+        });
+        return;
+      }
+
+      const subject = parseBoundedDraftText(draft.subject, MAX_SUBJECT_LENGTH);
+      const content = parseBoundedDraftText(draft.body, MAX_CONTENT_LENGTH);
+      if (!isValidCampaignDraft(subject, content)) {
+        res.status(400).json({
+          error: "הטיוטה אינה עומדת בכללי עדכון בעברית וללא HTML.",
+          code: "invalid_campaign_draft",
+        });
+        return;
+      }
+
+      const recipients = await loadEligibleMarketingRecipientsByIds(
+        admin,
+        recipientIds,
+      );
+      if (recipients.length !== recipientIds.length) {
+        res.status(409).json({
+          error: "חלק מהנמענים כבר אינם זכאים. רעננו את הרשימה ובחרו מחדש.",
+          code: "eligible_recipient_selection_changed",
+        });
+        return;
+      }
+
+      const recipientKeys = recipientIds
+        .map((id) => createHash("sha256").update(id).digest("hex"))
+        .sort();
+      const payloadHash = createHash("sha256")
+        .update(
+          JSON.stringify({
+            campaign_type: "marketing",
+            subject,
+            content,
+            recipient_keys: recipientKeys,
+            scheduled_at: scheduledAt,
+          }),
+        )
+        .digest("hex");
+      const { data: scheduleOutcome, error: scheduleError } = await admin.rpc(
+        "schedule_admin_email_campaign",
+        {
+          p_campaign_id: campaignId,
+          p_admin_id: gate.userId,
+          p_payload_hash: payloadHash,
+          p_recipient_count: recipientIds.length,
+          p_subject: subject,
+          p_content: content,
+          p_scheduled_at: scheduledAt,
+          p_recipient_keys: recipientKeys,
+        },
+      );
+      if (scheduleError) {
+        req.log.warn(
+          { errorCode: scheduleError.code ?? "schedule_failed" },
+          "[admin-email] campaign scheduling failed",
+        );
+        res.status(503).json({
+          error: "לא ניתן לתזמן כרגע את העדכון. לא נשלח אימייל.",
+          code: "campaign_schedule_unavailable",
+        });
+        return;
+      }
+      if (scheduleOutcome === "rate_limited") {
+        res.status(429).json({
+          error: "תוזמן או נשלח עדכון לאחרונה. אפשר לנסות שוב בעוד דקה.",
+          code: "campaign_rate_limited",
+        });
+        return;
+      }
+      if (scheduleOutcome !== "scheduled") {
+        res.status(409).json({
+          error: "לא ניתן לשמור את התזמון או שהמזהה כבר שויך לתוכן אחר.",
+          code: "campaign_schedule_conflict",
+        });
+        return;
+      }
+
+      if (!draft.campaign_id) {
+        const { data: linkedDraft, error: linkError } = await admin
+          .from("admin_email_campaign_drafts")
+          .update({
+            campaign_id: campaignId,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", draftId)
+          .eq("admin_id", gate.userId)
+          .eq("status", "draft")
+          .is("campaign_id", null)
+          .select("id")
+          .maybeSingle();
+        if (linkError) throw linkError;
+        if (!linkedDraft) {
+          await admin.rpc("cancel_admin_email_campaign_schedule", {
+            p_campaign_id: campaignId,
+            p_admin_id: gate.userId,
+          });
+          res.status(409).json({
+            error: "הטיוטה השתנתה ולכן התזמון בוטל. רעננו את המסך ונסו שוב.",
+            code: "draft_changed_during_schedule",
+          });
+          return;
+        }
+      }
+
+      const { error: auditError } = await admin.from("audit_log").insert({
+        admin_id: gate.userId,
+        action: "schedule_email",
+        target_type: "admin_email_campaign",
+        target_id: null,
+        details: {
+          campaign_id: campaignId,
+          recipient_count: recipients.length,
+          scheduled_at: scheduledAt,
+        },
+      });
+      if (auditError) {
+        req.log.warn(
+          { errorCode: auditError.code ?? "audit_error" },
+          "[admin-email] schedule audit failed",
+        );
+      }
+      res.status(200).json({
+        success: true,
+        campaign_id: campaignId,
+        scheduled_at: scheduledAt,
+        recipient_count: recipients.length,
+      });
+      return;
+    }
+
     const sendingDraft = action === "send_draft";
     if (action !== "send" && !sendingDraft) {
       res.status(400).json({ error: "פעולה לא מוכרת" });
@@ -1755,6 +2022,32 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         return;
       }
       selectedDraft = data;
+      const linkedCampaignId = parseCampaignId(data.campaign_id);
+      if (linkedCampaignId) {
+        const { data: linkedCampaign, error: linkedCampaignError } = await admin
+          .from("admin_email_campaigns")
+          .select("status")
+          .eq("campaign_id", linkedCampaignId)
+          .eq("admin_id", gate.userId)
+          .maybeSingle();
+        if (linkedCampaignError) throw linkedCampaignError;
+        if (
+          linkedCampaign?.status === "scheduled" ||
+          linkedCampaign?.status === "cancelled"
+        ) {
+          res.status(409).json({
+            error:
+              linkedCampaign.status === "scheduled"
+                ? "הטיוטה משויכת לתזמון פעיל. בטלו את התזמון לפני שליחה מיידית."
+                : "תזמון זה בוטל. שמרו את הטיוטה מחדש או צרו עותק לפני שליחה.",
+            code:
+              linkedCampaign.status === "scheduled"
+                ? "draft_already_scheduled"
+                : "scheduled_campaign_cancelled",
+          });
+          return;
+        }
+      }
     }
 
     const rawCampaignType = sendingDraft ? "marketing" : req.body?.campaign_type;
@@ -2390,6 +2683,13 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(503).json({
         error: "ניהול הטיוטות עדיין אינו זמין: מיגרציית הטיוטות טרם הוחלה בסביבה זו.",
         code: "email_draft_schema_unavailable",
+      });
+      return;
+    }
+    if (isMissingScheduledCampaignSchema(err)) {
+      res.status(503).json({
+        error: "תזמון עדכוני המייל עדיין אינו פעיל. יש להחיל את עדכון הסכימה ולפרסם את הגרסה החדשה.",
+        code: "email_schedule_schema_unavailable",
       });
       return;
     }

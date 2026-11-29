@@ -332,6 +332,41 @@ function fakeSupabase() {
       },
     },
     async rpc(name: string, args: Record<string, any>) {
+      if (name === "schedule_admin_email_campaign") {
+        campaignStates.set(args.p_campaign_id, {
+          adminId: args.p_admin_id,
+          payloadHash: args.p_payload_hash,
+          recipientCount: args.p_recipient_count,
+          status: "scheduled",
+          createdAt: Date.now(),
+        });
+        campaignHistoryRows.push({
+          campaign_id: args.p_campaign_id,
+          admin_id: args.p_admin_id,
+          subject: args.p_subject,
+          status: "scheduled",
+          recipient_count: args.p_recipient_count,
+          sent_count: 0,
+          skipped_count: 0,
+          failed_count: 0,
+          scheduled_at: args.p_scheduled_at,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        });
+        return { data: "scheduled", error: null };
+      }
+      if (name === "cancel_admin_email_campaign_schedule") {
+        const campaign = campaignStates.get(args.p_campaign_id);
+        if (!campaign || campaign.adminId !== args.p_admin_id || campaign.status !== "scheduled") {
+          return { data: false, error: null };
+        }
+        campaign.status = "cancelled";
+        const history = campaignHistoryRows.find(
+          (row) => row.campaign_id === args.p_campaign_id,
+        );
+        if (history) history.status = "cancelled";
+        return { data: true, error: null };
+      }
       if (name === "get_admin_email_campaign_failure_counts") {
         const campaignIds = args.p_campaign_ids as string[];
         mocks.campaignFailureAggregationCalls.push(campaignIds);
@@ -578,6 +613,10 @@ function fakeSupabase() {
             filters.push([column, value]);
             return chain;
           },
+          is: (column: string, value: unknown) => {
+            filters.push([column, value]);
+            return chain;
+          },
           in: (column: string, values: unknown[]) => {
             filters.push([column, values]);
             return chain;
@@ -725,6 +764,10 @@ function fakeSupabase() {
             return chain;
           },
           eq: (column: string, value: unknown) => {
+            filters.push([column, value]);
+            return chain;
+          },
+          is: (column: string, value: unknown) => {
             filters.push([column, value]);
             return chain;
           },
@@ -962,6 +1005,7 @@ describe("POST /admin/email-messages", () => {
         skipped_count: 1,
         failed_count: 2,
         failure_codes: { provider_unavailable: 1, rate_limited: 1 },
+        scheduled_at: null,
         created_at: "2026-11-20T10:00:00.000Z",
         updated_at: "2026-11-20T10:02:00.000Z",
       },
@@ -1035,6 +1079,121 @@ describe("POST /admin/email-messages", () => {
     expect(listed.drafts[0].id).toBe(created.draft.id);
     expect(JSON.stringify(listed)).not.toContain("@clinic.org");
     expect(JSON.stringify(listed)).not.toContain(PROFILE_IDS.therapistA);
+  });
+
+  it("prepares one editable launch announcement draft without sending", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ action: "feature_announcement_draft" }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(201);
+    expect(json.draft.subject).toContain("STEPUP");
+    expect(json.draft.body).toContain("תוכנית עבודה שנתית מותאמת אישית");
+    expect(json.draft.body).toContain("STEPUP");
+    expect(json.draft.body).not.toContain("<html");
+    expect(emailDraftRows).toHaveLength(1);
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
+  it("refuses to schedule a campaign from Preview or a test environment", async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "development";
+    const route = await startRoute();
+    server = route.server;
+
+    try {
+      const response = await fetch(route.url, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer admin-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ action: "schedule_draft" }),
+      });
+      const json = await response.json();
+
+      expect(response.status).toBe(503);
+      expect(json.code).toBe("scheduled_campaign_production_only");
+      expect(mocks.providerRequests).toHaveLength(0);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
+  });
+
+  it("queues a confirmed scheduled campaign and permits cancellation before sending", async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    const route = await startRoute();
+    server = route.server;
+
+    try {
+      const headers = {
+        Authorization: "Bearer admin-token",
+        "Content-Type": "application/json",
+      };
+      const draftResponse = await fetch(route.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "create_draft",
+          subject: "עדכון STEPUP",
+          body: "שלום רב,\n\nעדכון חדש בעברית במערכת STEPUP.",
+        }),
+      });
+      const createdDraft = await draftResponse.json();
+      expect(draftResponse.status).toBe(201);
+      const campaignId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+      const scheduledAt = new Date(Date.now() + 20 * 60_000).toISOString();
+      const scheduleResponse = await fetch(route.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "schedule_draft",
+          draft_id: createdDraft.draft.id,
+          campaign_id: campaignId,
+          scheduled_at: scheduledAt,
+          marketing_confirmed: true,
+          recipient_ids: [PROFILE_IDS.therapistA],
+        }),
+      });
+      const scheduled = await scheduleResponse.json();
+      expect(scheduleResponse.status).toBe(200);
+      expect(scheduled).toMatchObject({
+        success: true,
+        campaign_id: campaignId,
+        recipient_count: 1,
+      });
+      expect(emailDraftRows[0].campaign_id).toBe(campaignId);
+      expect(mocks.providerRequests).toHaveLength(0);
+      expect(mocks.unsubscribeTokenRows).toHaveLength(0);
+
+      const cancelResponse = await fetch(route.url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          action: "cancel_scheduled_campaign",
+          campaign_id: campaignId,
+        }),
+      });
+      expect(cancelResponse.status).toBe(200);
+      expect(await cancelResponse.json()).toMatchObject({ success: true });
+      expect(campaignStates.get(campaignId)?.status).toBe("cancelled");
+      expect(emailDraftRows[0].campaign_id).toBeNull();
+      expect(mocks.providerRequests).toHaveLength(0);
+    } finally {
+      if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = originalNodeEnv;
+    }
   });
 
   it("lists only the admin's sent drafts and copies a selected message into a new draft", async () => {

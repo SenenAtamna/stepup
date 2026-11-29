@@ -679,4 +679,92 @@ describeIf("admin email management end-to-end", () => {
     expect(providerMock.attempts).toHaveLength(3);
     expect(providerMock.accepted).toHaveLength(2);
   });
+
+  it("stores scheduled audiences as recipient hashes and allows cancellation before delivery", async () => {
+    const scheduledCampaignId = randomUUID();
+    campaignIdsToCleanup.push(scheduledCampaignId);
+    const recipientKey = createHash("sha256")
+      .update(`${RUN_TAG}-scheduled-recipient`)
+      .digest("hex");
+    const subject = `עדכון מתוזמן STEPUP ${RUN_TAG}`;
+    const content = "עדכון בדיקה מתוזמן בעברית.";
+    const scheduledAt = new Date(Date.now() + 20 * 60_000).toISOString();
+    const payloadHash = createHash("sha256")
+      .update(JSON.stringify({ subject, content, recipientKey, scheduledAt }))
+      .digest("hex");
+
+    const scheduleResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/rpc/schedule_admin_email_campaign`,
+      {
+        method: "POST",
+        headers: serviceHeaders,
+        body: JSON.stringify({
+          p_campaign_id: scheduledCampaignId,
+          p_admin_id: therapist!.id,
+          p_payload_hash: payloadHash,
+          p_recipient_count: 1,
+          p_subject: subject,
+          p_content: content,
+          p_scheduled_at: scheduledAt,
+          p_recipient_keys: [recipientKey],
+        }),
+      },
+    );
+    expect(scheduleResponse.ok).toBe(true);
+    expect(await scheduleResponse.json()).toBe("scheduled");
+
+    const campaignResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaigns?campaign_id=eq.${scheduledCampaignId}&select=status,scheduled_at,recipient_count,content`,
+      { headers: serviceHeaders },
+    );
+    expect(campaignResponse.ok).toBe(true);
+    const scheduledRows = (await campaignResponse.json()) as Array<{
+      status: string;
+      scheduled_at: string;
+      recipient_count: number;
+      content: string;
+    }>;
+    expect(scheduledRows).toHaveLength(1);
+    expect(scheduledRows[0]).toMatchObject({
+      status: "scheduled",
+      recipient_count: 1,
+      content,
+    });
+    expect(new Date(scheduledRows[0].scheduled_at).toISOString()).toBe(scheduledAt);
+
+    const recipientResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaign_recipients?campaign_id=eq.${scheduledCampaignId}&select=recipient_key,status,attempt_count`,
+      { headers: serviceHeaders },
+    );
+    expect(recipientResponse.ok).toBe(true);
+    expect(await recipientResponse.json()).toEqual([
+      { recipient_key: recipientKey, status: "scheduled", attempt_count: 0 },
+    ]);
+
+    const cancelResponse = await fetch(
+      `${SUPABASE_URL}/rest/v1/rpc/cancel_admin_email_campaign_schedule`,
+      {
+        method: "POST",
+        headers: serviceHeaders,
+        body: JSON.stringify({
+          p_campaign_id: scheduledCampaignId,
+          p_admin_id: therapist!.id,
+        }),
+      },
+    );
+    expect(cancelResponse.ok).toBe(true);
+    expect(await cancelResponse.json()).toBe(true);
+    const cancelledCampaign = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaigns?campaign_id=eq.${scheduledCampaignId}&select=status`,
+      { headers: serviceHeaders },
+    );
+    expect(await cancelledCampaign.json()).toEqual([{ status: "cancelled" }]);
+    const cancelledRecipient = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaign_recipients?campaign_id=eq.${scheduledCampaignId}&select=status,failure_code`,
+      { headers: serviceHeaders },
+    );
+    expect(await cancelledRecipient.json()).toEqual([
+      { status: "skipped", failure_code: "cancelled_by_admin" },
+    ]);
+  });
 });

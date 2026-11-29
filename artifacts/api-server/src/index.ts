@@ -18,6 +18,7 @@ import { resumeOrganizationDocumentDeliveries } from "./lib/organization-documen
 import { resumeOrganizationEcologicalDeliveries } from "./lib/organization-ecological-deliveries";
 import { enforcePermanentFreePolicy, runStartupLegacyTrialMigration } from "./lib/invite-user";
 import { runDailyTherapistBriefings } from "./lib/daily-briefing";
+import { runDueAdminEmailCampaigns } from "./routes/admin-email-messages";
 
 const rawPort = process.env["PORT"];
 
@@ -74,6 +75,31 @@ app.listen(port, (err) => {
       };
       runDailyBriefingTick();
       setInterval(runDailyBriefingTick, 60_000).unref();
+
+      const runAdminEmailCampaignTick = () => {
+        runDueAdminEmailCampaigns(admin)
+          .then((processed) => {
+            if (processed > 0) {
+              logger.info(
+                { processed },
+                "[admin-email-scheduler] scheduled campaigns processed",
+              );
+            }
+          })
+          .catch((err) => {
+            logger.warn(
+              {
+                errorCode:
+                  err && typeof err === "object" && "code" in err
+                    ? String((err as { code?: unknown }).code ?? "scheduler_failed")
+                    : "scheduler_failed",
+              },
+              "[admin-email-scheduler] tick failed",
+            );
+          });
+      };
+      runAdminEmailCampaignTick();
+      setInterval(runAdminEmailCampaignTick, 60_000).unref();
     }
   } else if (skipDevelopmentStartupSideEffects) {
     logger.info("Skipping development startup Supabase maintenance");
