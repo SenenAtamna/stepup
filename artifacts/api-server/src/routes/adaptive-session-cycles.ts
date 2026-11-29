@@ -983,6 +983,14 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       description: goalText,
       category: step.goal_area,
     });
+    const plannedActivityText = safeText(step.planned_activity, 500).toLocaleLowerCase("he");
+    const activitySpecificTemplateIds = /מעקב|עקיבה|עוקב|קו/.test(plannedActivityText)
+      ? goalTemplateIds.filter((templateId) => templateId === "tracing-curves" || templateId === "tracing-paths")
+      : /גזיר|מיון|צור/.test(plannedActivityText)
+        ? goalTemplateIds.filter((templateId) => templateId === "cut-paste-shapes")
+        : /צביע|צבע/.test(plannedActivityText)
+          ? goalTemplateIds.filter((templateId) => templateId === "coloring-garden")
+          : [];
     const ageMatchedTemplateIds = Number.isFinite(age) && age > 0
       ? (worksheetProfessionModule?.templateIds || []).filter((templateId) => {
           const template = VISUAL_WORKSHEET_CATALOG[
@@ -992,10 +1000,12 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
           return Boolean(range && age >= Number(range[1]) && age <= Number(range[2]));
         })
       : [];
-    const selectedWorksheetTemplateId = selectFirstPreferredWorksheetTemplate(
-      goalTemplateIds,
+    const selectedWorksheetTemplateId = step.worksheet_recommended
+      ? selectFirstPreferredWorksheetTemplate(
+      activitySpecificTemplateIds.length > 0 ? activitySpecificTemplateIds : goalTemplateIds,
       ageMatchedTemplateIds,
-    );
+      )
+      : undefined;
     const selectedWorksheet = selectedWorksheetTemplateId
       ? VISUAL_WORKSHEET_CATALOG[
           selectedWorksheetTemplateId as keyof typeof VISUAL_WORKSHEET_CATALOG

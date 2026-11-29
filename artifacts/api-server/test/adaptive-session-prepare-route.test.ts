@@ -366,11 +366,11 @@ describe("adaptive session step preparation route", () => {
       expect(mocks.preparationInserts).toHaveLength(0);
     }
     const prompt = mocks.aiPrompts.join("\n");
-    expect(prompt).toContain('"opening": "מחרוזת שטוחה');
-    expect(prompt).toContain('"materials": ["מחרוזת של ציוד נדרש"]');
+    expect(prompt).toContain('"opening": "מחרוזת פתיחה וחימום"');
+    expect(prompt).toContain('"materials": ["שם של פריט ציוד"]');
     expect(prompt).toContain("רמת התמיכה עצמה נקבעת על ידי המערכת");
     expect(prompt).toContain("דף עבודה חזותי");
-    expect(prompt).toContain("גוזרים וממיינים צורות");
+    expect(prompt).toContain("עוקבים אחרי הגלים");
     expect(prompt).toContain("הדגמה");
     expect(prompt).toContain("להקלה");
     expect(prompt).toContain("1:1");

@@ -151,12 +151,16 @@ describe("session preparation contract", () => {
     expect(prompts.systemPrompt).toContain('"closing": "מחרוזת סיום והכללה"');
     expect(prompts.systemPrompt).toContain('"materials": ["שם של פריט ציוד"]');
     expect(prompts.systemPrompt).toContain("מפגש 1:1");
+    expect(prompts.systemPrompt).toContain("שלום לכולם!");
+    expect(prompts.systemPrompt).toContain("היום נלמד יחד כקבוצה");
     expect(prompts.systemPrompt).toContain("3–5 דקות");
     expect(prompts.systemPrompt).toContain("3–4 שלבים ממוספרים");
+    expect(prompts.systemPrompt).toContain("הכוונה פיזית עדינה רק אם היא מתאימה מקצועית ובהסכמה");
+    expect(prompts.systemPrompt).toContain("משימת משחק או סיפור קצר");
     expect(prompts.systemPrompt).toContain("להקלה");
     expect(prompts.systemPrompt).toContain("לאתגר");
     expect(prompts.systemPrompt).toContain("עד 2 דקות להכללה בבית או בגן");
-    expect(prompts.systemPrompt).toContain("אין לפנות לקבוצה");
+    expect(prompts.systemPrompt).toContain("אסור להשתמש בפניות קבוצתיות");
     expect(prompts.userPrompt).toContain('"title":"עוקבים אחרי הגלים"');
     expect(prompts.systemPrompt).not.toContain('"activities"');
   });

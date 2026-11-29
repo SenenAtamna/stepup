@@ -84,7 +84,9 @@ describe("original visual worksheet templates", () => {
       expect(svg.querySelectorAll("path")).toHaveLength(3);
       expect(svg.querySelectorAll("circle[cx='75']")).toHaveLength(3);
       expect(svg.querySelectorAll("polygon")).toHaveLength(3);
-      expect(svg.innerHTML).toContain(buildTracingWorksheetArtwork(templateId, "easy"));
+      const expectedArtwork = buildTracingWorksheetArtwork(templateId, template.difficulty)
+        .replace(/<(path|circle|polygon)([^>]*)\/>/g, "<$1$2></$1>");
+      expect(svg.innerHTML).toBe(expectedArtwork);
       expect(container.textContent).toContain(template.instructions);
     },
   );
