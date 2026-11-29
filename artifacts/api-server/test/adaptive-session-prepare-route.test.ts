@@ -577,6 +577,7 @@ describe("adaptive session step preparation route", () => {
     const archive = await JSZip.loadAsync(response.body);
     const documentXml = await archive.file("word/document.xml")?.async("string");
     expect(documentXml).toBeTruthy();
+    expect(documentXml).toContain("גוזרים וממיינים צורות");
     expect(documentXml).not.toContain(patientName);
   });
 });

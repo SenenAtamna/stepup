@@ -85,6 +85,9 @@ describe("session preparation combined DOCX", () => {
     expect(xml).toContain("חומרים");
     expect(xml).toContain("גוזרים וממיינים צורות");
     expect(xml).toContain('<w:br w:type="page"/>');
+    expect(xml).toContain("שם:");
+    expect(xml).toContain("תאריך:");
+    expect([...xml.matchAll(/<w:br w:type="page"\/>/g)]).toHaveLength(1);
     expect(xml).not.toContain("שם בדיקה");
     expectFullTextRtl(xml);
     expect(xml).toContain('w:w="11905"');

@@ -33,6 +33,7 @@ import {
   getWorksheetGoalTemplateIds,
   getWorksheetProfessionModule,
   resolveWorksheetProfession,
+  selectFirstPreferredWorksheetTemplate,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import {
@@ -1582,18 +1583,20 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
       description: safeText(step.goal_title, 500),
       category: safeText(step.goal_area, 120),
     });
-    const templateId = Number.isFinite(age) && worksheetProfileComplete && professionKey
-      ? goalTemplateIds.find((candidate) => {
+    const ageEligibleTemplateIds = Number.isFinite(age) && worksheetProfileComplete && professionKey
+      ? professionTemplates.filter((candidate) => {
           const template = VISUAL_WORKSHEET_CATALOG[candidate as keyof typeof VISUAL_WORKSHEET_CATALOG];
           const range = template?.ageRange.match(/^(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)$/);
           return Boolean(
             template
-            && professionTemplates.includes(candidate)
             && range
             && age >= Number(range[1])
             && age <= Number(range[2]),
           );
         })
+      : undefined;
+    const templateId = ageEligibleTemplateIds
+      ? selectFirstPreferredWorksheetTemplate(goalTemplateIds, ageEligibleTemplateIds)
       : undefined;
     if (templateId && professionModule && professionKey) {
       const template = VISUAL_WORKSHEET_CATALOG[templateId as keyof typeof VISUAL_WORKSHEET_CATALOG];

@@ -29,9 +29,11 @@ import {
   getWorksheetDifficultyForAge,
   getWorksheetGoalTemplateIds,
   getWorksheetProfessionModule,
+  selectFirstPreferredWorksheetTemplate,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { useAuth } from "@/components/AuthProvider";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
+import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
 import { buildExportFilename } from "@/lib/export-filename";
 import { downloadAdaptiveSessionBundle } from "@/lib/session-preparations";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
@@ -158,6 +160,8 @@ export default function AdaptiveSessionLogWorkspace({
   const [preparationEditError, setPreparationEditError] = useState("");
   const resolveAdaptation = useResolveAdaptiveSessionStepAdaptation({ request });
   const autoPrepareAttempt = useRef("");
+  const printSessionPageRef = useRef<HTMLElement>(null);
+  const printWorksheetPageRef = useRef<HTMLDivElement>(null);
 
   const activeGoal = useMemo(
     () => approvedGoals.find((goal) => goal.id === currentStep?.goalId),
@@ -187,17 +191,17 @@ export default function AdaptiveSessionLogWorkspace({
   const worksheetTemplates = professionModule?.implementation === "implemented"
     ? VISUAL_WORKSHEET_TEMPLATES.filter((template) => professionModule.templateIds.includes(template.templateId))
     : [];
-  const ageMatchedTemplates = typeof worksheetAge === "number"
+  const ageMatchedTemplateIds = typeof worksheetAge === "number"
     ? worksheetTemplates.filter((template) => {
         const range = template.ageRange.match(/^(\d+(?:\.\d+)?)[–-](\d+(?:\.\d+)?)$/);
         return Boolean(range && worksheetAge >= Number(range[1]) && worksheetAge <= Number(range[2]));
-      })
+      }).map((template) => template.templateId)
     : [];
   const goalTemplateIds = currentStep
     ? getWorksheetGoalTemplateIds(profession, { description: currentStep.goalTitle, category: currentStep.goalArea })
     : [];
-  const worksheetTemplate = ageMatchedTemplates.find((template) => goalTemplateIds.includes(template.templateId))
-    || undefined;
+  const worksheetTemplateId = selectFirstPreferredWorksheetTemplate(goalTemplateIds, ageMatchedTemplateIds);
+  const worksheetTemplate = worksheetTemplates.find((template) => template.templateId === worksheetTemplateId);
   const printVisual = worksheetTemplate && typeof worksheetAge === "number"
     ? {
         templateId: worksheetTemplate.templateId,
@@ -340,7 +344,42 @@ export default function AdaptiveSessionLogWorkspace({
 
   const printSessionBundle = () => {
     if (preparationDraft || !preparationExists) return;
-    window.print();
+    const sessionHtml = printSessionPageRef.current?.innerHTML;
+    const worksheetHtml = printWorksheetPageRef.current?.innerHTML;
+    if (!sessionHtml) return;
+    const iframe = document.createElement("iframe");
+    iframe.title = "מסמך מפגש להדפסה";
+    iframe.setAttribute("aria-hidden", "true");
+    iframe.tabIndex = -1;
+    iframe.style.cssText = "position:fixed;width:0;height:0;border:0;right:0;bottom:0;";
+    document.body.appendChild(iframe);
+    const frameDocument = iframe.contentDocument;
+    const frameWindow = iframe.contentWindow;
+    if (!frameDocument || !frameWindow) {
+      iframe.remove();
+      setPrepareError("לא ניתן לפתוח את מסמך ההדפסה. אפשר לנסות שוב.");
+      return;
+    }
+    const stylesheets = [...document.head.querySelectorAll('link[rel="stylesheet"]')]
+      .map((link) => {
+        const clone = link.cloneNode(false) as HTMLLinkElement;
+        clone.href = (link as HTMLLinkElement).href;
+        return clone.outerHTML;
+      });
+    const inlineStyles = [...document.head.querySelectorAll("style")]
+      .map((style) => style.outerHTML);
+    frameDocument.open();
+    frameDocument.write(buildAdaptiveSessionPrintHtml({
+      sessionHtml,
+      worksheetHtml: printVisual && worksheetProfileComplete ? worksheetHtml || "" : "",
+      stylesheets: [...stylesheets, ...inlineStyles],
+    }));
+    frameDocument.close();
+    const cleanup = () => window.setTimeout(() => iframe.remove(), 1_000);
+    frameWindow.addEventListener("afterprint", cleanup, { once: true });
+    void frameDocument.fonts?.ready.then(() => {
+      frameWindow.requestAnimationFrame(() => frameWindow.print());
+    }).catch(() => frameWindow.requestAnimationFrame(() => frameWindow.print()));
   };
 
   if (authLoading || cycleQuery.isLoading) return <SkeletonWorkspace />;
@@ -717,22 +756,37 @@ export default function AdaptiveSessionLogWorkspace({
       </p>
     </section>
     {cycle && currentStep && preparationExists && (
-      <div className="adaptive-print-layout hidden print:block" dir="rtl" data-testid="adaptive-print-layout">
-        <article className="min-h-[250mm] text-right" style={{ pageBreakAfter: printVisual && worksheetProfileComplete ? "always" : "auto" }}>
+      <div
+        className="adaptive-print-layout"
+        dir="rtl"
+        aria-hidden="true"
+        data-testid="adaptive-print-layout"
+        style={{ position: "fixed", left: "-10000px", top: 0, width: "190mm", pointerEvents: "none" }}
+      >
+        <article ref={printSessionPageRef} className="adaptive-print-page text-right" data-testid="adaptive-print-session-page">
           <header className="mb-6 border-b-2 border-slate-400 pb-4">
-            <p className="text-sm font-bold text-slate-600">{profession} · מפגש {currentStep.stepNumber} מתוך 4</p>
-            <h1 className="mt-2 text-2xl font-black text-slate-900">מה עושים במפגש</h1>
-            <h2 className="mt-2 text-lg font-bold text-slate-800">{sanitizePrintText(currentStep.goalTitle, childName)}</h2>
+            <p className="text-sm font-bold text-slate-600">
+              {sanitizePrintText(professionModule?.label || profession, childName)} · גיל {typeof worksheetAge === "number" ? worksheetAge : "לא צוין"} · מפגש {currentStep.stepNumber} מתוך 4
+            </p>
+            <h1 className="mt-2 text-2xl font-black text-slate-900">הכנה ממוקדת למפגש הבא</h1>
+            <h2 className="mt-2 text-lg font-bold text-slate-800">מיקוד אחד</h2>
+            <p className="mt-1 text-sm text-slate-700">{sanitizePrintText(currentStep.goalTitle, childName)}</p>
+            <p className="mt-1 text-xs text-slate-600">המיקוד מבוסס על מטרה מאושרת אחת מהתיק.</p>
           </header>
           <section className="space-y-5">
             <div>
-              <h3 className="mb-2 text-base font-bold text-slate-900">1. פתיחה וגיוס</h3>
+              <h3 className="mb-2 text-base font-bold text-slate-900">פעילות מוצעת</h3>
+              <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800">
+                {sanitizePrintText(currentStep.plannedActivity || currentStep.goalTitle, childName)}
+              </p>
+            </div>
+            <div>
+              <h3 className="mb-2 text-base font-bold text-slate-900">צעדים ותיווך · 1. פתיחה וגיוס</h3>
               <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800">{sanitizePrintText(text(content.opening), childName)}</p>
             </div>
             <div>
-              <h3 className="mb-2 text-base font-bold text-slate-900">2. פעילות ליבה וציוד</h3>
+              <h3 className="mb-2 text-base font-bold text-slate-900">2. פעילות ליבה</h3>
               <p className="whitespace-pre-wrap text-sm leading-7 text-slate-800">{sanitizePrintText(text(content.core), childName)}</p>
-              {list(content.materials).length > 0 && <p className="mt-2 text-sm leading-6"><strong>ציוד וחומרים: </strong>{sanitizePrintText(list(content.materials).join(" · "), childName)}</p>}
             </div>
             <div>
               <h3 className="mb-2 text-base font-bold text-slate-900">3. סגירה והכללה</h3>
@@ -742,15 +796,26 @@ export default function AdaptiveSessionLogWorkspace({
               <h3 className="text-sm font-bold text-slate-900">רמת תיווך</h3>
               <p className="mt-1 whitespace-pre-wrap text-sm leading-6 text-slate-800">{sanitizePrintText(text(content.supportDescription) || supportLabels[currentStep.targetSupportLevel], childName)}</p>
             </div>
+            {list(content.materials).length > 0 && (
+              <div>
+                <h3 className="mb-1 text-sm font-bold text-slate-900">חומרים</h3>
+                <p className="text-sm leading-6 text-slate-800">{sanitizePrintText(list(content.materials).join(" · "), childName)}</p>
+              </div>
+            )}
           </section>
         </article>
         {printVisual && worksheetProfileComplete && worksheetTemplate && (
-          <div className="min-h-[250mm] pt-2">
+          <div ref={printWorksheetPageRef} className="adaptive-print-worksheet-page pt-2" data-testid="adaptive-print-worksheet-page">
             <VisualWorksheetCanvas
               visual={printVisual}
               title={professionModule?.templateTitles?.[worksheetTemplate.templateId] || worksheetTemplate.title}
               instructions={professionModule?.templateInstructions?.[worksheetTemplate.templateId] || worksheetTemplate.instructions}
+              professionKey={professionModule?.key}
             />
+            <div className="mt-5 flex justify-between gap-8 text-sm text-slate-900" dir="rtl">
+              <span>שם: ____________________</span>
+              <span>תאריך: ____________________</span>
+            </div>
           </div>
         )}
       </div>

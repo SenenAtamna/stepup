@@ -622,7 +622,7 @@ export function VisualWorksheetCanvas({
   if (!template || template.activityType !== visual.activityType) return null;
   const resolvedProfessionKey = professionKey || template.professionKey;
   return (
-    <section className="visual-worksheet border-2 border-slate-300 bg-white p-4 sm:p-6 [print-color-adjust:exact] print:border-0 print:p-0" dir="rtl" data-testid="visual-worksheet">
+    <section className="visual-worksheet border-2 border-slate-300 bg-white p-4 sm:p-6 [print-color-adjust:exact] print:border-0 print:p-0" dir="rtl" data-testid="visual-worksheet" data-template-id={visual.templateId}>
       <div className="mb-5 flex flex-wrap items-end justify-between gap-2 border-b-2 border-slate-300 pb-3">
         <div>
           <p className="text-xs font-bold text-slate-500">{ACTIVITY_TYPE_LABELS[visual.activityType]} · {visual.skill}</p>

@@ -97,6 +97,14 @@ export function getWorksheetGoalTemplateIds(
   return [...new Set(matchingMappings.flatMap((mapping) => mapping.templateIds))];
 }
 
+export function selectFirstPreferredWorksheetTemplate(
+  preferredTemplateIds: readonly string[],
+  availableTemplateIds: readonly string[],
+): string | undefined {
+  const available = new Set(availableTemplateIds);
+  return preferredTemplateIds.find((templateId) => available.has(templateId));
+}
+
 export function isWorksheetTemplateCompatibleForProfession(
   profession: unknown,
   templateId: string,

@@ -224,6 +224,10 @@ describe("adaptive session log workspace", () => {
     expect(screen.getByTestId("adaptive-documentation-heading").textContent).toContain("תיעוד לאחר המפגש");
     expect(screen.getByTestId("button-print-adaptive-session")).not.toBeNull();
     expect(screen.getByTestId("adaptive-print-layout").textContent).not.toContain("שם מטופל חסוי");
+    expect(screen.getByTestId("visual-worksheet").getAttribute("data-template-id")).toBe("cut-paste-shapes");
+    expect(screen.getByTestId("visual-worksheet").getAttribute("dir")).toBe("rtl");
+    expect(screen.getByTestId("adaptive-print-worksheet-page").textContent).toContain("שם:");
+    expect(screen.getByTestId("adaptive-print-worksheet-page").textContent).toContain("תאריך:");
   });
 
   it("downloads the combined session and matching worksheet with a local child-name filename", async () => {
