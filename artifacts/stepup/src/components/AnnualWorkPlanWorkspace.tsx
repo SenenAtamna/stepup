@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { Download, FileText, Loader2, Sparkles } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, Download, FileText, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -251,6 +251,40 @@ function formatGoalAllocation(allocation: AnnualPlanSessionGoalAllocation): stri
     : `${allocation.description}: ${formatHebrewSessionCount(allocation.sessionCount)}`;
 }
 
+function AnnualPlanDisclosure({
+  sectionId,
+  title,
+  open,
+  onToggle,
+  children,
+  testId,
+}: {
+  sectionId: string;
+  title: React.ReactNode;
+  open: boolean;
+  onToggle: (open: boolean) => void;
+  children: React.ReactNode;
+  testId: string;
+}) {
+  return (
+    <details
+      open={open}
+      onToggle={(event) => {
+        if (event.currentTarget === event.target) onToggle(event.currentTarget.open);
+      }}
+      className="rounded-xl border border-slate-200 bg-white"
+      data-annual-plan-section={sectionId}
+      data-testid={testId}
+    >
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-3 py-3 font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
+        <span>{title}</span>
+        <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+      </summary>
+      <div className="space-y-3 border-t border-slate-100 p-3">{children}</div>
+    </details>
+  );
+}
+
 export function AnnualWorkPlanWorkspace({
   childId,
   childName,
@@ -281,6 +315,10 @@ export function AnnualWorkPlanWorkspace({
   const [generatedPlan, setGeneratedPlan] = useState<AnnualWorkPlanResult | null>(null);
   const [docxBase64, setDocxBase64] = useState("");
   const [backgroundJobId, setBackgroundJobId] = useState<string | null>(null);
+  const [openSections, setOpenSections] = useState<string[]>([]);
+  const planContentRef = useRef<HTMLDivElement>(null);
+  const prePrintOpenState = useRef<Map<HTMLDetailsElement, boolean>>(new Map());
+  const isPreparingPrint = useRef(false);
   const storedPlan = planQuery.data?.plan ?? null;
   const hasExistingPlan = Boolean(storedPlan || generatedPlan);
   const plan = useMemo(
@@ -289,6 +327,61 @@ export function AnnualWorkPlanWorkspace({
   );
   const updatedAt = storedPlan?.updatedAt || (generatedPlan ? new Date().toISOString() : "");
   const planIsBasicDraft = scope === "organization" && Boolean(plan) && !plan?.sessionBreakdown.length;
+  const sectionIds = plan
+    ? [
+        "overview",
+        "principles",
+        "session-breakdown",
+        "activities",
+        ...plan.goals.map((goal) => `goal:${goal.id}`),
+        "classroom",
+        "parents",
+      ]
+    : [];
+  const allSectionsOpen = sectionIds.length > 0 && sectionIds.every((sectionId) => openSections.includes(sectionId));
+
+  useEffect(() => {
+    setOpenSections([]);
+  }, [plan]);
+
+  useEffect(() => {
+    const prepareAllContentForPrint = () => {
+      const details = [...(planContentRef.current?.querySelectorAll("details") ?? [])];
+      prePrintOpenState.current = new Map(details.map((element) => [element, element.open]));
+      isPreparingPrint.current = true;
+      details.forEach((element) => {
+        element.open = true;
+      });
+    };
+    const restoreScreenDisclosureState = () => {
+      prePrintOpenState.current.forEach((wasOpen, element) => {
+        element.open = wasOpen;
+      });
+      prePrintOpenState.current.clear();
+      isPreparingPrint.current = false;
+    };
+    window.addEventListener("beforeprint", prepareAllContentForPrint);
+    window.addEventListener("afterprint", restoreScreenDisclosureState);
+    return () => {
+      window.removeEventListener("beforeprint", prepareAllContentForPrint);
+      window.removeEventListener("afterprint", restoreScreenDisclosureState);
+    };
+  }, []);
+
+  const setSectionOpen = (sectionId: string, open: boolean) => {
+    if (isPreparingPrint.current) return;
+    setOpenSections((current) => open
+      ? current.includes(sectionId) ? current : [...current, sectionId]
+      : current.filter((item) => item !== sectionId));
+  };
+
+  const toggleAllSections = () => {
+    const shouldOpen = !allSectionsOpen;
+    setOpenSections(shouldOpen ? sectionIds : []);
+    planContentRef.current?.querySelectorAll("details[data-annual-plan-subsection]").forEach((element) => {
+      (element as HTMLDetailsElement).open = shouldOpen;
+    });
+  };
 
   const persistPlan = (planJson: AnnualWorkPlanResult, onSuccess: () => void) => {
     savePlan.mutate(
@@ -482,7 +575,7 @@ export function AnnualWorkPlanWorkspace({
         )}
 
         {plan && (
-          <div className="space-y-4 border-t border-blue-100 pt-4" data-testid="annual-plan-result" aria-live="polite">
+          <div ref={planContentRef} className="space-y-4 border-t border-blue-100 pt-4" data-testid="annual-plan-result" aria-live="polite">
             <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-semibold text-slate-900">התוכנית השנתית מוכנה לעיון ולהורדה</p>
@@ -503,20 +596,48 @@ export function AnnualWorkPlanWorkspace({
               </Button>
             </div>
 
-            <section className="space-y-2">
-              <h3 className="font-semibold text-slate-900">תמצית התוכנית</h3>
-              <p className="rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">{plan.overview}</p>
-            </section>
+            <div className="flex justify-start">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-9 px-3 text-xs"
+                onClick={toggleAllSections}
+                data-testid="button-toggle-annual-plan-sections"
+                aria-expanded={allSectionsOpen}
+              >
+                {allSectionsOpen ? "סגור הכל" : "פתח הכל"}
+              </Button>
+            </div>
 
-            <section className="space-y-2">
-              <h3 className="font-semibold text-slate-900">עקרונות התוכנית</h3>
-              <ul className="list-inside list-disc space-y-1 rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">
+            <AnnualPlanDisclosure
+              sectionId="overview"
+              title="תמצית התוכנית"
+              open={openSections.includes("overview")}
+              onToggle={(open) => setSectionOpen("overview", open)}
+              testId="annual-plan-overview-section"
+            >
+              <p className="rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">{plan.overview}</p>
+            </AnnualPlanDisclosure>
+
+            <AnnualPlanDisclosure
+              sectionId="principles"
+              title="עקרונות התוכנית"
+              open={openSections.includes("principles")}
+              onToggle={(open) => setSectionOpen("principles", open)}
+              testId="annual-plan-principles-section"
+            >
+              <ul className="list-inside list-disc space-y-1 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
                 {plan.principles.map((principle) => <li key={principle}>{principle}</li>)}
               </ul>
-            </section>
+            </AnnualPlanDisclosure>
 
-            <section className="space-y-3" data-testid="annual-plan-session-breakdown">
-              <h3 className="font-semibold text-slate-900">חלוקת מפגשים ובלוקים</h3>
+            <AnnualPlanDisclosure
+              sectionId="session-breakdown"
+              title="חלוקת מפגשים ובלוקים"
+              open={openSections.includes("session-breakdown")}
+              onToggle={(open) => setSectionOpen("session-breakdown", open)}
+              testId="annual-plan-session-breakdown"
+            >
               <p className="text-xs leading-5 text-slate-500">
                 {plan.estimatedSessions
                   ? `חלוקה רציפה של ${formatHebrewSessionCount(plan.estimatedSessions)}, עם איזון בין המטרות.`
@@ -559,11 +680,17 @@ export function AnnualWorkPlanWorkspace({
                   </div>
                 </article>
               ))}
-            </section>
+            </AnnualPlanDisclosure>
 
             {plan.sessionActivities?.length ? (
-              <section className="space-y-2" data-testid="annual-plan-session-activities">
-                <h3 className="font-semibold text-slate-900">פעילות מומלצת לכל מפגש</h3>
+              <AnnualPlanDisclosure
+                sectionId="activities"
+                title="פעילות מומלצת לכל מפגש"
+                open={openSections.includes("activities")}
+                onToggle={(open) => setSectionOpen("activities", open)}
+                testId="annual-plan-activities-section"
+              >
+                <section className="space-y-2" data-testid="annual-plan-session-activities">
                 <p className="text-xs leading-5 text-slate-500">
                   הפעילויות מחולקות לפי התקופה והמטרה, עם שינוי בערוץ הפעילות לאורך הרצף.
                 </p>
@@ -571,7 +698,7 @@ export function AnnualWorkPlanWorkspace({
                   const activities = plan.sessionActivities?.filter((item) => item.periodLabel === period.label) ?? [];
                   if (!activities.length) return null;
                   return (
-                    <details key={period.label} className="rounded-xl border border-slate-200 bg-white p-3">
+                    <details key={period.label} data-annual-plan-subsection className="rounded-xl border border-slate-200 bg-white p-3">
                       <summary className="cursor-pointer font-medium text-slate-800">
                         {period.label} · {activities.length} מפגשים
                       </summary>
@@ -589,36 +716,52 @@ export function AnnualWorkPlanWorkspace({
                     </details>
                   );
                 })}
-              </section>
+                </section>
+              </AnnualPlanDisclosure>
             ) : (
-              <section className="space-y-2" data-testid="annual-plan-staged-activity-bank">
-                <h3 className="font-semibold text-slate-900">בנק פעילויות מגוון לפי שלבי השנה</h3>
+              <AnnualPlanDisclosure
+                sectionId="activities"
+                title="בנק פעילויות מגוון לפי שלבי השנה"
+                open={openSections.includes("activities")}
+                onToggle={(open) => setSectionOpen("activities", open)}
+                testId="annual-plan-activities-section"
+              >
+                <section className="space-y-2" data-testid="annual-plan-staged-activity-bank">
                 <p className="text-xs leading-5 text-slate-500">לא הוזן מספר מפגשים, לכן הרעיונות מוצגים לפי שלב ולא כמפגשים ממוספרים.</p>
                 {plan.sessionBreakdown.map((period, periodIndex) => (
-                  <article key={period.label} className="space-y-2 rounded-xl border border-slate-200 bg-white p-3">
-                    <h4 className="font-semibold text-slate-800">{period.label}</h4>
-                    {plan.goals.map((goal) => {
-                      const ideas = goal.periods[periodIndex]?.sessionActivityBank ?? [];
-                      return (
-                        <div key={goal.id}>
-                          <p className="text-sm font-medium text-slate-700">{goal.description}</p>
-                          <ul className="mt-1 space-y-1 text-sm leading-5 text-slate-600">
-                            {ideas.map((idea) => <li key={`${idea.channel}-${idea.activity}`}><span className="font-medium">{idea.channel}:</span> {idea.activity}</li>)}
-                          </ul>
-                        </div>
-                      );
-                    })}
-                  </article>
+                  <details key={period.label} data-annual-plan-subsection className="rounded-xl border border-slate-200 bg-white p-3">
+                    <summary className="cursor-pointer font-semibold text-slate-800">{period.label}</summary>
+                    <div className="mt-2 space-y-2">
+                      {plan.goals.map((goal) => {
+                        const ideas = goal.periods[periodIndex]?.sessionActivityBank ?? [];
+                        return (
+                          <div key={goal.id}>
+                            <p className="text-sm font-medium text-slate-700">{goal.description}</p>
+                            <ul className="mt-1 space-y-1 text-sm leading-5 text-slate-600">
+                              {ideas.map((idea) => <li key={`${idea.channel}-${idea.activity}`}><span className="font-medium">{idea.channel}:</span> {idea.activity}</li>)}
+                            </ul>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </details>
                 ))}
-              </section>
+                </section>
+              </AnnualPlanDisclosure>
             )}
 
-            <section className="space-y-3">
+            <section className="space-y-3" aria-label="עבודה מדורגת לפי מטרות">
               <h3 className="font-semibold text-slate-900">עבודה מדורגת לפי מטרות</h3>
               {plan.goals.map((goal, goalIndex) => (
-                <article key={goal.id} className="space-y-3 rounded-xl border border-slate-200 bg-white p-3">
+                <AnnualPlanDisclosure
+                  key={goal.id}
+                  sectionId={`goal:${goal.id}`}
+                  title={<>{goalIndex + 1}. {goal.description}</>}
+                  open={openSections.includes(`goal:${goal.id}`)}
+                  onToggle={(open) => setSectionOpen(`goal:${goal.id}`, open)}
+                  testId={`annual-plan-goal-${goalIndex + 1}`}
+                >
                   <div>
-                    <h4 className="font-semibold text-slate-900">{goalIndex + 1}. {goal.description}</h4>
                     {goal.category && <p className="mt-1 text-xs text-slate-500">{goal.category}</p>}
                     {goal.matchingTemplateTitle && (
                       <p className="mt-1 text-xs text-blue-800">תבנית תואמת מהמאגר: {goal.matchingTemplateTitle}</p>
@@ -636,7 +779,7 @@ export function AnnualWorkPlanWorkspace({
                       </div>
                     ))}
                   </div>
-                  <details className="rounded-lg border border-blue-100 bg-blue-50/50 p-3">
+                  <details data-annual-plan-subsection className="rounded-lg border border-blue-100 bg-blue-50/50 p-3">
                     <summary className="cursor-pointer text-sm font-semibold text-blue-950">הנחיות יישומיות למטרה</summary>
                     <div className="mt-3 grid gap-3 text-sm leading-5 text-slate-700 md:grid-cols-2">
                       <div>
@@ -653,25 +796,37 @@ export function AnnualWorkPlanWorkspace({
                       <p><strong>ציוד וחומרים:</strong> {goal.practicalGuidance.recommendedMaterials.join(" · ")}</p>
                     </div>
                   </details>
-                </article>
+                </AnnualPlanDisclosure>
               ))}
             </section>
 
-            <section className="space-y-2" data-testid="annual-plan-classroom-activities">
-              <h3 className="font-semibold text-slate-900">פעילויות והתאמות ליישום בכיתה / בגן</h3>
-              <ul className="list-inside list-disc space-y-1 rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">
-                {plan.classroomActivities.map((activity) => <li key={activity}>{activity}</li>)}
-              </ul>
-            </section>
+            <AnnualPlanDisclosure
+              sectionId="classroom"
+              title="פעילויות והתאמות ליישום בכיתה / בגן"
+              open={openSections.includes("classroom")}
+              onToggle={(open) => setSectionOpen("classroom", open)}
+              testId="annual-plan-classroom-section"
+            >
+              <section className="space-y-2" data-testid="annual-plan-classroom-activities">
+                <ul className="list-inside list-disc space-y-1 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
+                  {plan.classroomActivities.map((activity) => <li key={activity}>{activity}</li>)}
+                </ul>
+              </section>
+            </AnnualPlanDisclosure>
 
-            <section className="space-y-2">
-              <h3 className="font-semibold text-slate-900">רעיונות פשוטים לבית</h3>
-              <ul className="list-inside list-disc space-y-1 rounded-xl bg-white p-3 text-sm leading-6 text-slate-700">
+            <AnnualPlanDisclosure
+              sectionId="parents"
+              title="רעיונות פשוטים לבית"
+              open={openSections.includes("parents")}
+              onToggle={(open) => setSectionOpen("parents", open)}
+              testId="annual-plan-parents-section"
+            >
+              <ul className="list-inside list-disc space-y-1 rounded-xl bg-slate-50 p-3 text-sm leading-6 text-slate-700">
                 {plan.parentRecommendations.map((recommendation, index) => (
                   <li key={`${index}-${recommendation.slice(0, 24)}`}>{recommendation}</li>
                 ))}
               </ul>
-            </section>
+            </AnnualPlanDisclosure>
             <p className="text-xs leading-5 text-slate-500">
               התוכנית נשמרת בתיק המתאים ואינה מחליפה שיקול דעת מקצועי. שם המטופל/ת משמש רק להרכבת שם הקובץ בצד המכשיר.
             </p>

@@ -1,9 +1,20 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
 import {
   buildAdaptiveSessionPrintHtml,
   buildStandalonePrintHtml,
+  createPrintablePdfFile,
   isIosPwaStandalone,
+  shareOrDownloadPrintablePdf,
 } from "@/lib/adaptive-session-print";
+
+vi.mock("html2pdf.js", () => ({
+  default: () => ({
+    set: vi.fn().mockReturnThis(),
+    from: vi.fn().mockReturnThis(),
+    outputPdf: vi.fn().mockResolvedValue(new Blob(["%PDF-test"], { type: "application/pdf" })),
+  }),
+}));
 
 describe("adaptive session isolated print document", () => {
   it("creates an RTL A4 document with exactly the session and matching worksheet pages", () => {
@@ -73,5 +84,54 @@ describe("adaptive session isolated print document", () => {
 
     expect(isIosPwaStandalone(standaloneNavigator)).toBe(true);
     expect(isIosPwaStandalone(regularNavigator)).toBe(false);
+  });
+
+  it("renders a real A4 PDF file from the RTL worksheet HTML", async () => {
+    const file = await createPrintablePdfFile({
+      filename: "stepup-worksheet-print.pdf",
+      html: buildStandalonePrintHtml({
+        title: "דף עבודה",
+        contentHtml: '<section class="visual-worksheet" dir="rtl"><h1>פעילות בעברית</h1><svg><circle cx="5" cy="5" r="4" /></svg></section>',
+      }),
+    });
+
+    expect(file.name).toBe("stepup-worksheet-print.pdf");
+    expect(file.type).toBe("application/pdf");
+    expect(file.size).toBeGreaterThan(0);
+    expect(document.querySelector("[style*='left:-10000px']")).toBeNull();
+  });
+
+  it("shares an application/pdf file when supported and otherwise downloads that PDF", async () => {
+    const descriptors = ["canShare", "share"].map((key) => [key, Object.getOwnPropertyDescriptor(navigator, key)] as const);
+    const urlDescriptors = ["createObjectURL", "revokeObjectURL"]
+      .map((key) => [key, Object.getOwnPropertyDescriptor(URL, key)] as const);
+    const share = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperties(navigator, {
+      canShare: { configurable: true, value: vi.fn(() => true) },
+      share: { configurable: true, value: share },
+    });
+    const file = new File(["%PDF-test"], "stepup-session-print.pdf", { type: "application/pdf" });
+    try {
+      expect(await shareOrDownloadPrintablePdf({ file, title: "הדפסה" })).toBe("shared");
+      expect(share).toHaveBeenCalledWith({ files: [file], title: "הדפסה" });
+
+      Object.defineProperty(navigator, "canShare", { configurable: true, value: vi.fn(() => false) });
+      Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:pdf-download") });
+      Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+      const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+      expect(await shareOrDownloadPrintablePdf({ file, title: "הדפסה" })).toBe("downloaded");
+      expect(click).toHaveBeenCalledOnce();
+      expect(click.mock.instances[0]?.getAttribute("download")).toBe("stepup-session-print.pdf");
+      click.mockRestore();
+    } finally {
+      for (const [key, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(navigator, key, descriptor);
+        else delete (navigator as unknown as Record<string, unknown>)[key];
+      }
+      for (const [key, descriptor] of urlDescriptors) {
+        if (descriptor) Object.defineProperty(URL, key, descriptor);
+        else delete (URL as unknown as Record<string, unknown>)[key];
+      }
+    }
   });
 });

@@ -137,14 +137,93 @@ export function isIosPwaStandalone(navigatorLike: PrintNavigator = navigator as 
   return isIos && standalone;
 }
 
-export async function shareOrDownloadPrintableHtml(input: {
+export async function createPrintablePdfFile(input: {
   html: string;
   filename: string;
+}): Promise<File> {
+  const parsed = new DOMParser().parseFromString(input.html, "text/html");
+  const renderRoot = document.createElement("div");
+  renderRoot.lang = parsed.documentElement.lang || "he";
+  renderRoot.dir = parsed.documentElement.dir || "rtl";
+  renderRoot.style.cssText = [
+    "position:fixed",
+    "left:-10000px",
+    "top:0",
+    "width:794px",
+    "max-width:none",
+    "background:#fff",
+    "color:#0f172a",
+    "z-index:-1",
+    "overflow:visible",
+  ].join(";");
+  renderRoot.innerHTML = parsed.body.innerHTML;
+  renderRoot.querySelectorAll(".adaptive-print-controls, script").forEach((element) => element.remove());
+  renderRoot.querySelectorAll("*").forEach((element) => {
+    [...element.attributes].forEach((attribute) => {
+      if (/^on/i.test(attribute.name)) element.removeAttribute(attribute.name);
+    });
+  });
+
+  const temporaryStyles = [...parsed.head.querySelectorAll("style, link[rel='stylesheet']")]
+    .map((source) => {
+      const node = source.cloneNode(true) as HTMLElement;
+      if (node instanceof HTMLLinkElement) {
+        const href = node.getAttribute("href");
+        if (href) node.href = new URL(href, document.baseURI).href;
+      }
+      document.head.appendChild(node);
+      return node;
+    });
+  document.body.appendChild(renderRoot);
+
+  try {
+    await document.fonts?.ready;
+    await Promise.all([...renderRoot.querySelectorAll("img")].map((image) => {
+      if (image.complete) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        image.addEventListener("load", () => resolve(), { once: true });
+        image.addEventListener("error", () => resolve(), { once: true });
+      });
+    }));
+    const { default: html2pdf } = await import("html2pdf.js");
+    const blob = await html2pdf()
+      .set({
+        margin: 0,
+        image: { type: "jpeg", quality: 0.98 },
+        enableLinks: true,
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          allowTaint: false,
+          backgroundColor: "#ffffff",
+          width: 794,
+          windowWidth: 794,
+        },
+        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      })
+      .from(renderRoot)
+      .outputPdf("blob") as Blob;
+    return new File([blob], input.filename, { type: "application/pdf" });
+  } finally {
+    renderRoot.remove();
+    temporaryStyles.forEach((style) => style.remove());
+  }
+}
+
+export async function shareOrDownloadPrintablePdf(input: {
+  file: File;
   title: string;
 }): Promise<"shared" | "downloaded" | "cancelled"> {
-  const file = new File([input.html], input.filename, { type: "text/html" });
+  const file = input.file;
   const shareNavigator = navigator as PrintNavigator;
-  if (typeof shareNavigator.share === "function" && shareNavigator.canShare?.({ files: [file] })) {
+  let canShareFile = false;
+  try {
+    canShareFile = typeof shareNavigator.share === "function"
+      && Boolean(shareNavigator.canShare?.({ files: [file] }));
+  } catch {
+    canShareFile = false;
+  }
+  if (canShareFile && typeof shareNavigator.share === "function") {
     try {
       await shareNavigator.share({ files: [file], title: input.title });
       return "shared";
@@ -153,10 +232,10 @@ export async function shareOrDownloadPrintableHtml(input: {
     }
   }
 
-  const url = URL.createObjectURL(new Blob([input.html], { type: "text/html;charset=utf-8" }));
+  const url = URL.createObjectURL(file);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = input.filename;
+  anchor.download = file.name;
   anchor.rel = "noopener";
   document.body.appendChild(anchor);
   anchor.click();

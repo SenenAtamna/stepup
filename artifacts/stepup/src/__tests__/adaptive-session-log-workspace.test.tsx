@@ -5,6 +5,18 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import AdaptiveSessionLogWorkspace from "@/components/AdaptiveSessionLogWorkspace";
 import { isIosPwaStandalone } from "@/lib/adaptive-session-print";
 
+const pdfMocks = vi.hoisted(() => ({ source: null as HTMLElement | null }));
+vi.mock("html2pdf.js", () => ({
+  default: () => ({
+    set: vi.fn().mockReturnThis(),
+    from: vi.fn(function (this: any, source: HTMLElement) {
+      pdfMocks.source = source;
+      return this;
+    }),
+    outputPdf: vi.fn().mockResolvedValue(new Blob(["%PDF-test"], { type: "application/pdf" })),
+  }),
+}));
+
 const mocks = vi.hoisted(() => ({
   auth: { session: { access_token: "test-session-token" } as any, loading: false },
   cycleQuery: { data: null as any, isLoading: false, isError: false, isSuccess: true, refetch: vi.fn() },
@@ -298,12 +310,12 @@ describe("adaptive session log workspace", () => {
       expect(isIosPwaStandalone()).toBe(true);
       fireEvent.click(screen.getByTestId("button-print-adaptive-session"));
       fireEvent.click(screen.getByTestId("button-print-adaptive-print-view"));
-      expect(share).toHaveBeenCalledOnce();
       await screen.findByText("נפתח תפריט השיתוף. בחרו ״הדפסה״.");
       expect(share).toHaveBeenCalledOnce();
       const sharedFile = share.mock.calls[0][0].files[0] as File;
-      expect(sharedFile.name).toBe("stepup-session-print.html");
-      expect(await sharedFile.text()).toContain("הכנה ממוקדת למפגש הבא");
+      expect(sharedFile.name).toBe("stepup-session-print.pdf");
+      expect(sharedFile.type).toBe("application/pdf");
+      expect(pdfMocks.source?.textContent).toContain("הכנה ממוקדת למפגש הבא");
       expect(pagePrint).not.toHaveBeenCalled();
     } finally {
       for (const [key, descriptor] of descriptors) {

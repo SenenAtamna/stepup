@@ -1,7 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { isIosPwaStandalone, shareOrDownloadPrintableHtml } from "@/lib/adaptive-session-print";
+import {
+  createPrintablePdfFile,
+  isIosPwaStandalone,
+  shareOrDownloadPrintablePdf,
+} from "@/lib/adaptive-session-print";
 
 export function AdaptiveSessionPrintView({
   documentHtml,
@@ -40,18 +44,25 @@ export function AdaptiveSessionPrintView({
       return;
     }
 
-    const result = await shareOrDownloadPrintableHtml({
-      html: documentHtml,
-      filename: "stepup-session-print.html",
-      title: "הכנה למפגש להדפסה",
-    });
-    setPrintStatus(
-      result === "shared"
-        ? "נפתח תפריט השיתוף. בחרו ״הדפסה״."
-        : result === "downloaded"
-          ? "הקובץ נפתח — בחרו שתף > הדפסה."
-          : "השיתוף בוטל. אפשר ללחוץ שוב כדי לפתוח את הקובץ.",
-    );
+    try {
+      const file = await createPrintablePdfFile({
+        html: documentHtml,
+        filename: "stepup-session-print.pdf",
+      });
+      const result = await shareOrDownloadPrintablePdf({
+        file,
+        title: "הכנה למפגש להדפסה",
+      });
+      setPrintStatus(
+        result === "shared"
+          ? "נפתח תפריט השיתוף. בחרו ״הדפסה״."
+          : result === "downloaded"
+            ? "קובץ PDF נשמר במכשיר. פתחו אותו ובחרו שתף > הדפסה."
+            : "השיתוף בוטל. אפשר ללחוץ שוב כדי ליצור ולשתף את הקובץ.",
+      );
+    } catch {
+      setPrintStatus("לא ניתן ליצור את קובץ ה־PDF כרגע. אפשר לנסות שוב.");
+    }
   };
 
   return (

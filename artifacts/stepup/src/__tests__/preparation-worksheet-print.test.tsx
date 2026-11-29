@@ -7,6 +7,14 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import PreparationWorksheet from "@/pages/PreparationWorksheet";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
 
+vi.mock("html2pdf.js", () => ({
+  default: () => ({
+    set: vi.fn().mockReturnThis(),
+    from: vi.fn().mockReturnThis(),
+    outputPdf: vi.fn().mockResolvedValue(new Blob(["%PDF-test"], { type: "application/pdf" })),
+  }),
+}));
+
 const pageMocks = vi.hoisted(() => ({
   preparation: null as any,
   generatePDF: vi.fn(),
@@ -100,11 +108,9 @@ describe("child-facing worksheet print and export", () => {
     Object.defineProperties(navigator, {
       userAgent: { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" },
       standalone: { configurable: true, value: true },
-      canShare: { configurable: true, value: vi.fn(() => false) },
+      canShare: { configurable: true, value: vi.fn(() => true) },
       share: { configurable: true, value: share },
     });
-    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:worksheet-print") });
-    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
     const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const printSpy = vi.spyOn(window, "print").mockImplementation(() => undefined);
 
@@ -112,10 +118,57 @@ describe("child-facing worksheet print and export", () => {
       render(<PreparationWorksheet />);
       fireEvent.click(screen.getByTestId("button-print-worksheet"));
 
-      expect(await screen.findByText("הקובץ נפתח — בחרו שתף > הדפסה.")).toBeTruthy();
-      expect(share).not.toHaveBeenCalled();
-      expect(downloadClick).toHaveBeenCalledOnce();
+      expect(await screen.findByText("נפתח תפריט השיתוף. בחרו ״הדפסה״.")).toBeTruthy();
+      expect(share).toHaveBeenCalledOnce();
+      const sharedFile = share.mock.calls[0][0].files[0] as File;
+      expect(sharedFile.name).toBe("stepup-worksheet-print.pdf");
+      expect(sharedFile.type).toBe("application/pdf");
+      expect(downloadClick).not.toHaveBeenCalled();
       expect(printSpy).not.toHaveBeenCalled();
+    } finally {
+      for (const [key, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(navigator, key, descriptor);
+        else delete (navigator as unknown as Record<string, unknown>)[key];
+      }
+      for (const [key, descriptor] of urlDescriptors) {
+        if (descriptor) Object.defineProperty(URL, key, descriptor);
+        else delete (URL as unknown as Record<string, unknown>)[key];
+      }
+    }
+  });
+
+  it("downloads an application/pdf file when the iOS share sheet cannot accept files", async () => {
+    pageMocks.preparation = {
+      id: "preparation-1",
+      child_id: "child-1",
+      session_date: "2026-11-20",
+      status: "ready",
+      worksheet: { title: "תרגול חזותי", visual: VISUAL_WORKSHEET_TEMPLATES[0] },
+    };
+    const descriptors = ["userAgent", "standalone", "canShare", "share"]
+      .map((key) => [key, Object.getOwnPropertyDescriptor(navigator, key)] as const);
+    const urlDescriptors = ["createObjectURL", "revokeObjectURL"]
+      .map((key) => [key, Object.getOwnPropertyDescriptor(URL, key)] as const);
+    const share = vi.fn();
+    Object.defineProperties(navigator, {
+      userAgent: { configurable: true, value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)" },
+      standalone: { configurable: true, value: true },
+      canShare: { configurable: true, value: vi.fn(() => false) },
+      share: { configurable: true, value: share },
+    });
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:worksheet-pdf") });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    const clicked: HTMLAnchorElement[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this); });
+    try {
+      render(<PreparationWorksheet />);
+      fireEvent.click(screen.getByTestId("button-print-worksheet"));
+
+      expect(await screen.findByText("קובץ PDF נשמר במכשיר. פתחו אותו ובחרו שתף > הדפסה.")).toBeTruthy();
+      expect(share).not.toHaveBeenCalled();
+      expect(clicked).toHaveLength(1);
+      expect(clicked[0].download).toBe("stepup-worksheet-print.pdf");
+      expect(clicked[0].href).toContain("blob:worksheet-pdf");
     } finally {
       for (const [key, descriptor] of descriptors) {
         if (descriptor) Object.defineProperty(navigator, key, descriptor);

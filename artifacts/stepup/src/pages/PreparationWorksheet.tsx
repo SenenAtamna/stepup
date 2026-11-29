@@ -13,8 +13,9 @@ import { isVisualWorksheetData } from "@/lib/visual-worksheets";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 import {
   buildStandalonePrintHtml,
+  createPrintablePdfFile,
   isIosPwaStandalone,
-  shareOrDownloadPrintableHtml,
+  shareOrDownloadPrintablePdf,
 } from "@/lib/adaptive-session-print";
 
 export default function PreparationWorksheet() {
@@ -53,18 +54,25 @@ export default function PreparationWorksheet() {
         contentHtml: cardHtml,
         stylesheets,
       });
-      const result = await shareOrDownloadPrintableHtml({
-        html,
-        filename: "stepup-worksheet-print.html",
-        title: "דף עבודה להדפסה",
-      });
-      setPrintStatus(
-        result === "shared"
-          ? "נפתח תפריט השיתוף. בחרו ״הדפסה״."
-          : result === "downloaded"
-            ? "הקובץ נפתח — בחרו שתף > הדפסה."
-            : "השיתוף בוטל. אפשר ללחוץ שוב כדי לפתוח את הקובץ.",
-      );
+      try {
+        const file = await createPrintablePdfFile({
+          html,
+          filename: "stepup-worksheet-print.pdf",
+        });
+        const result = await shareOrDownloadPrintablePdf({
+          file,
+          title: "דף עבודה להדפסה",
+        });
+        setPrintStatus(
+          result === "shared"
+            ? "נפתח תפריט השיתוף. בחרו ״הדפסה״."
+            : result === "downloaded"
+              ? "קובץ PDF נשמר במכשיר. פתחו אותו ובחרו שתף > הדפסה."
+              : "השיתוף בוטל. אפשר ללחוץ שוב כדי ליצור ולשתף את הקובץ.",
+        );
+      } catch {
+        setPrintStatus("לא ניתן ליצור את קובץ ה־PDF כרגע. אפשר לנסות שוב.");
+      }
       return;
     }
 

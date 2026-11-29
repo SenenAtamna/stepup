@@ -320,6 +320,79 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
   });
 
+  it("keeps annual-plan sections collapsed by default and supports individual and bulk toggling", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-plan",
+        scope: "private",
+        childId: "synthetic-child-id",
+        planJson: generatedPlan,
+        updatedAt: "2026-11-27T10:00:00.000Z",
+      },
+    };
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    await screen.findByTestId("annual-plan-result");
+    const sections = [...document.querySelectorAll<HTMLDetailsElement>("[data-annual-plan-section]")];
+    expect(sections.length).toBeGreaterThan(5);
+    expect(sections.every((section) => !section.open)).toBe(true);
+
+    const overview = screen.getByTestId("annual-plan-overview-section") as HTMLDetailsElement;
+    fireEvent.click(overview.querySelector("summary")!);
+    await waitFor(() => expect(overview.open).toBe(true));
+    expect(screen.getByText("התקדמות הדרגתית בשלוש תקופות שנתיות.")).toBeTruthy();
+
+    const firstGoal = screen.getByTestId("annual-plan-goal-1") as HTMLDetailsElement;
+    fireEvent.click(firstGoal.querySelector("summary")!);
+    await waitFor(() => expect(firstGoal.open).toBe(true));
+    fireEvent.click(firstGoal.querySelector("summary")!);
+    await waitFor(() => expect(firstGoal.open).toBe(false));
+
+    fireEvent.click(screen.getByTestId("button-toggle-annual-plan-sections"));
+    await waitFor(() => {
+      expect([...document.querySelectorAll<HTMLDetailsElement>("[data-annual-plan-section]")].every((section) => section.open)).toBe(true);
+    });
+    expect([...document.querySelectorAll<HTMLDetailsElement>("[data-annual-plan-subsection]")].every((section) => section.open)).toBe(true);
+    expect(screen.getByTestId("button-toggle-annual-plan-sections").textContent).toContain("סגור הכל");
+
+    fireEvent.click(screen.getByTestId("button-toggle-annual-plan-sections"));
+    await waitFor(() => {
+      expect([...document.querySelectorAll<HTMLDetailsElement>("[data-annual-plan-section]")].every((section) => !section.open)).toBe(true);
+    });
+    expect([...document.querySelectorAll<HTMLDetailsElement>("[data-annual-plan-subsection]")].every((section) => !section.open)).toBe(true);
+  });
+
+  it("temporarily reveals every annual-plan section for printing and restores the collapsed screen state", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-plan",
+        childId: "synthetic-child-id",
+        planJson: generatedPlan,
+        updatedAt: "2026-11-27T10:00:00.000Z",
+      },
+    };
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    await screen.findByTestId("annual-plan-result");
+    const allDetails = () => [...screen.getByTestId("annual-plan-result").querySelectorAll<HTMLDetailsElement>("details")];
+    expect(allDetails().every((detail) => !detail.open)).toBe(true);
+
+    fireEvent(window, new Event("beforeprint"));
+    expect(allDetails().every((detail) => detail.open)).toBe(true);
+    fireEvent(window, new Event("afterprint"));
+    expect(allDetails().every((detail) => !detail.open)).toBe(true);
+  });
+
   it("loads and saves organizational plans with the organization scope", async () => {
     api.query.data = { plan: null };
     render(
