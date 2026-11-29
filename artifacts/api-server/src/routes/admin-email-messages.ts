@@ -13,6 +13,8 @@ import {
   sendEmailViaProvider,
 } from "../lib/email-delivery";
 import { buildAdminEmailHtml } from "../lib/admin-email-template";
+import { buildFeatureAnnouncementDraft } from "../lib/feature-announcement-email";
+import { logger } from "../lib/logger";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { callOpenAIWithRetry } from "./smart-content/engine";
 
@@ -152,6 +154,15 @@ function parseEmailDraftId(value: unknown): string | null {
   return typeof value === "string" && UUID_PATTERN.test(value.trim())
     ? value.trim().toLowerCase()
     : null;
+}
+
+function parseScheduledAt(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp)) return null;
+  const delay = timestamp - Date.now();
+  if (delay < 5 * 60_000 || delay > 30 * 24 * 60 * 60_000) return null;
+  return new Date(timestamp).toISOString();
 }
 
 function parseDraft(value: unknown): { subject: string; body: string } | null {
@@ -701,6 +712,285 @@ async function releaseUnsentEmailDraft(
   return Boolean(data?.id);
 }
 
+function scheduledCampaignFailureCode(error: unknown): string {
+  if (!error || typeof error !== "object") return "request_failed";
+  const candidate = error as { code?: unknown; status?: unknown };
+  if (typeof candidate.code === "string") return candidate.code.slice(0, 80);
+  if (typeof candidate.status === "number") return `http_${candidate.status}`;
+  return "request_failed";
+}
+
+async function processScheduledMarketingCampaign(
+  admin: SupabaseClient,
+  campaign: {
+    campaign_id: string;
+    admin_id: string;
+    recipient_count: number;
+    subject: string;
+    content: string;
+  },
+): Promise<void> {
+  const { data: scheduledRecipients, error: recipientListError } = await admin
+    .from("admin_email_campaign_recipients")
+    .select("recipient_key")
+    .eq("campaign_id", campaign.campaign_id)
+    .eq("status", "scheduled");
+  if (recipientListError) throw recipientListError;
+
+  const eligibleRecipients = await loadMarketingRecipients(admin);
+  const recipientsByKey = new Map(
+    eligibleRecipients.map((recipient) => [
+      createHash("sha256").update(recipient.id).digest("hex"),
+      recipient,
+    ]),
+  );
+  const recipientKeys = (scheduledRecipients ?? [])
+    .map((row) => row.recipient_key)
+    .filter((key): key is string => typeof key === "string");
+  const appOrigin = publicAppOrigin().replace(/\/$/, "");
+  const supportWhatsAppUrl =
+    "https://wa.me/972549397798?text=" +
+    encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
+  let processed = 0;
+
+  for (let offset = 0; offset < recipientKeys.length; offset += EMAIL_SEND_BATCH_SIZE) {
+    const batch = recipientKeys.slice(offset, offset + EMAIL_SEND_BATCH_SIZE);
+    await Promise.all(
+      batch.map(async (recipientKey) => {
+        const { data: claim, error: claimError } = await admin.rpc(
+          "claim_admin_email_campaign_recipient",
+          {
+            p_campaign_id: campaign.campaign_id,
+            p_recipient_key: recipientKey,
+          },
+        );
+        if (claimError) throw claimError;
+        if (claim === "sent" || claim === "skipped" || claim === "in_progress") return;
+        if (claim !== "claimed") {
+          throw new Error("scheduled_campaign_recipient_claim_failed");
+        }
+
+        const recipient = recipientsByKey.get(recipientKey);
+        let claimIsOpen = true;
+        try {
+          if (!recipient || !(await isMarketingRecipientStillEligible(admin, recipient))) {
+            const { error } = await admin.rpc(
+              "finish_admin_email_campaign_recipient",
+              {
+                p_campaign_id: campaign.campaign_id,
+                p_recipient_key: recipientKey,
+                p_status: "skipped",
+                p_failure_code: "not_eligible",
+              },
+            );
+            if (error) throw error;
+            claimIsOpen = false;
+            return;
+          }
+
+          const token = randomBytes(32).toString("base64url");
+          const tokenHash = createHash("sha256").update(token).digest("hex");
+          const { error: tokenError } = await admin
+            .from("email_marketing_unsubscribe_tokens")
+            .insert({ token_hash: tokenHash, user_id: recipient.id });
+          if (tokenError) throw tokenError;
+
+          const unsubscribeUrl = `${appOrigin}/email-unsubscribe#token=${token}`;
+          const oneClickUnsubscribeUrl =
+            `${appOrigin}/api/email-marketing-unsubscribe?token=${encodeURIComponent(token)}`;
+          const text = [
+            campaign.content,
+            "",
+            "קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.",
+            `להסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}`,
+            `מפעיל השירות: STEPUP — ${appOrigin}`,
+            `לשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`,
+          ].join("\n");
+          const response = await sendEmailViaProvider({
+            method: "POST",
+            headers: {
+              "Idempotency-Key": `admin-email/${campaign.campaign_id}/${recipientKey}`,
+            },
+            body: {
+              from: process.env.MAIL_FROM,
+              to: [recipient.email],
+              subject: campaign.subject,
+              text,
+              headers: buildOneClickUnsubscribeHeaders(oneClickUnsubscribeUrl),
+              html: buildAdminEmailHtml(campaign.subject, campaign.content, {
+                unsubscribeUrl,
+                supportWhatsAppUrl,
+              }),
+            },
+          });
+          if (!response.ok) {
+            let providerError: unknown;
+            try {
+              providerError = await response.json();
+            } catch {
+              providerError = null;
+            }
+            const failureCode = classifyProviderFailure(
+              response.status,
+              providerError,
+            );
+            const { error } = await admin.rpc(
+              "finish_admin_email_campaign_recipient",
+              {
+                p_campaign_id: campaign.campaign_id,
+                p_recipient_key: recipientKey,
+                p_status: "failed",
+                p_failure_code: failureCode,
+              },
+            );
+            if (error) throw error;
+            claimIsOpen = false;
+            logger.warn(
+              { campaignId: campaign.campaign_id, failureCode },
+              "[admin-email-scheduler] recipient delivery failed",
+            );
+            return;
+          }
+
+          const { error: finishError } = await admin.rpc(
+            "finish_admin_email_campaign_recipient",
+            {
+              p_campaign_id: campaign.campaign_id,
+              p_recipient_key: recipientKey,
+              p_status: "sent",
+            },
+          );
+          if (finishError) throw finishError;
+          claimIsOpen = false;
+        } catch (error) {
+          const failureCode = scheduledCampaignFailureCode(error);
+          if (claimIsOpen) {
+            const { error: finishError } = await admin.rpc(
+              "finish_admin_email_campaign_recipient",
+              {
+                p_campaign_id: campaign.campaign_id,
+                p_recipient_key: recipientKey,
+                p_status: "failed",
+                p_failure_code: failureCode,
+              },
+            );
+            if (finishError) {
+              logger.warn(
+                {
+                  campaignId: campaign.campaign_id,
+                  errorCode: scheduledCampaignFailureCode(finishError),
+                },
+                "[admin-email-scheduler] recipient result could not be saved",
+              );
+            }
+          }
+          logger.warn(
+            { campaignId: campaign.campaign_id, failureCode },
+            "[admin-email-scheduler] recipient delivery failed",
+          );
+        } finally {
+          processed += 1;
+        }
+      }),
+    );
+    if (offset + EMAIL_SEND_BATCH_SIZE < recipientKeys.length) {
+      await wait(EMAIL_SEND_BATCH_DELAY_MS);
+    }
+  }
+
+  const { data: summary, error: summaryError } = await admin.rpc(
+    "finish_admin_email_campaign",
+    { p_campaign_id: campaign.campaign_id },
+  );
+  if (summaryError) throw summaryError;
+
+  const counts =
+    summary && typeof summary === "object"
+      ? (summary as Record<string, unknown>)
+      : {};
+  const status = String(counts.status ?? "");
+  const sent = Number(counts.sent ?? 0);
+  const failed = Number(counts.failed ?? 0);
+  if (status === "completed") {
+    const { data: draft, error: draftError } = await admin
+      .from("admin_email_campaign_drafts")
+      .select("id")
+      .eq("admin_id", campaign.admin_id)
+      .eq("campaign_id", campaign.campaign_id)
+      .eq("status", "draft")
+      .maybeSingle();
+    if (draftError) throw draftError;
+    if (draft?.id) {
+      if (sent > 0 && failed === 0) {
+        await markEmailDraftSent(
+          admin,
+          campaign.admin_id,
+          draft.id,
+          campaign.campaign_id,
+          campaign.subject,
+          campaign.content,
+        );
+      } else if (sent === 0 && failed === 0) {
+        await releaseUnsentEmailDraft(
+          admin,
+          campaign.admin_id,
+          draft.id,
+          campaign.campaign_id,
+        );
+      }
+    }
+  }
+
+  await admin.from("audit_log").insert({
+    admin_id: campaign.admin_id,
+    action: "send_scheduled_email",
+    target_type: "admin_email_campaign",
+    target_id: null,
+    details: {
+      campaign_id: campaign.campaign_id,
+      recipient_count: campaign.recipient_count,
+      sent_count: sent,
+      failed_count: failed,
+      campaign_status: status,
+    },
+  });
+  logger.info(
+    {
+      campaignId: campaign.campaign_id,
+      scheduledRecipientCount: campaign.recipient_count,
+      processedRecipientCount: processed,
+      sentCount: sent,
+      skippedCount: Number(counts.skipped ?? 0),
+      failedCount: failed,
+      campaignStatus: status,
+    },
+    "[admin-email-scheduler] campaign run completed",
+  );
+}
+
+export async function runDueAdminEmailCampaigns(
+  admin: SupabaseClient,
+): Promise<number> {
+  if (
+    process.env.NODE_ENV !== "production" ||
+    isEmailDeliveryDisabled() ||
+    !process.env.MAIL_FROM
+  ) {
+    return 0;
+  }
+
+  const { data, error } = await admin.rpc(
+    "claim_due_admin_email_campaign",
+    { p_lease_seconds: 300 },
+  );
+  if (error) throw error;
+  const campaigns = Array.isArray(data) ? data : data ? [data] : [];
+  for (const campaign of campaigns) {
+    await processScheduledMarketingCampaign(admin, campaign);
+  }
+  return campaigns.length;
+}
+
 router.post("/admin/email-messages", async (req, res): Promise<void> => {
   try {
     const { admin, caller } = authClients(req.headers.authorization);
@@ -835,7 +1125,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const { data, error } = await admin
         .from("admin_email_campaigns")
         .select(
-          "campaign_id, subject, status, recipient_count, sent_count, skipped_count, failed_count, created_at, updated_at",
+          "campaign_id, subject, status, recipient_count, sent_count, skipped_count, failed_count, scheduled_at, created_at, updated_at",
         )
         .eq("admin_id", gate.userId)
         .order("created_at", { ascending: false })
@@ -856,6 +1146,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       }
       res.status(200).set("Cache-Control", "no-store").json({
         campaigns: campaigns.map((campaign) => ({
+          campaign_id: campaign.campaign_id,
           subject: redactEmailAddresses(campaign.subject) || "עדכון ללא נושא",
           status: campaign.status,
           recipient_count: campaign.recipient_count,
@@ -863,10 +1154,42 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           skipped_count: campaign.skipped_count,
           failed_count: campaign.failed_count,
           failure_codes: failuresByCampaign.get(campaign.campaign_id) ?? {},
+          scheduled_at: campaign.scheduled_at,
           created_at: campaign.created_at,
           updated_at: campaign.updated_at,
         })),
       });
+      return;
+    }
+
+    if (action === "feature_announcement_draft") {
+      const announcement = buildFeatureAnnouncementDraft();
+      const { data: existingDraft, error: existingDraftError } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .eq("subject", announcement.subject)
+        .eq("body", announcement.body)
+        .maybeSingle();
+      if (existingDraftError) throw existingDraftError;
+      if (existingDraft) {
+        res.status(200).json({ draft: existingDraft });
+        return;
+      }
+      const { data: draft, error: createError } = await admin
+        .from("admin_email_campaign_drafts")
+        .insert({
+          admin_id: gate.userId,
+          subject: announcement.subject,
+          body: announcement.body,
+          status: "draft",
+          created_via: "admin_ui",
+        })
+        .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+        .single();
+      if (createError) throw createError;
+      res.status(201).json({ draft });
       return;
     }
 
@@ -888,10 +1211,14 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         ),
       ];
       const recipientCountsByCampaign = new Map<string, number>();
+      const campaignsById = new Map<
+        string,
+        { status: string; scheduled_at: string | null }
+      >();
       if (campaignIds.length > 0) {
         const { data: campaigns, error: campaignsError } = await admin
           .from("admin_email_campaigns")
-          .select("campaign_id, recipient_count")
+          .select("campaign_id, recipient_count, status, scheduled_at")
           .eq("admin_id", gate.userId)
           .in("campaign_id", campaignIds);
         if (campaignsError) throw campaignsError;
@@ -900,6 +1227,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             campaign.campaign_id,
             Number(campaign.recipient_count),
           );
+          campaignsById.set(campaign.campaign_id, {
+            status: campaign.status,
+            scheduled_at: campaign.scheduled_at,
+          });
         }
       }
       res.status(200).set("Cache-Control", "no-store").json({
@@ -907,6 +1238,12 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           ...draft,
           selected_recipient_count: draft.campaign_id
             ? recipientCountsByCampaign.get(draft.campaign_id) ?? null
+            : null,
+          campaign_status: draft.campaign_id
+            ? campaignsById.get(draft.campaign_id)?.status ?? null
+            : null,
+          scheduled_at: draft.campaign_id
+            ? campaignsById.get(draft.campaign_id)?.scheduled_at ?? null
             : null,
         })),
       });

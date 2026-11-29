@@ -1,9 +1,9 @@
 const APP_URL = "https://stepupapp.co";
 
 const announcement = {
-  subject: "חדש ב-StepUp: תוכנית עבודה שנתית + הכנה מוכנה לכל מפגש ✨",
+  subject: "חדש ב-STEPUP: תוכנית עבודה שנתית והכנה מוכנה לכל מפגש",
   preheader: "תוכנית שנתית שלמה, מערכי מפגש ודפי עבודה להדפסה — מופקים ברקע בפחות מדקה.",
-  headline: "מהיום ב-StepUp: לא רק מטרות — אלא תוכנית שנתית שלמה והכנה מוכנה לכל מפגש",
+  headline: "מהיום ב-STEPUP: לא רק מטרות — אלא תוכנית שנתית שלמה והכנה מוכנה לכל מפגש",
   intro: "שמחים לעדכן שעלה לאוויר השדרוג הגדול ביותר שלנו עד היום — שנועד לחסוך לכם שעות של הכנה בכל שבוע ולאפשר לכם להתמקד בטיפול עצמו.",
   highlights: [
     {
@@ -20,8 +20,8 @@ const announcement = {
     },
   ],
   clinicalNote: "כמו תמיד, כל תוכן שמופק הוא בסיס מקצועי להתאמה ולשיקול הדעת הקליני שלכם.",
-  ctaText: "לכניסה ל-StepUp ולנסות עכשיו",
-  footer: "עבודה נעימה ויעילה, צוות StepUp",
+  ctaText: "לכניסה ל-STEPUP ולנסות עכשיו",
+  footer: "עבודה נעימה ויעילה, צוות STEPUP",
 } as const;
 
 function escapeHtml(value: string): string {
@@ -118,4 +118,9 @@ export function buildFeatureAnnouncementEmail() {
 </html>`;
 
   return { subject: announcement.subject, preheader: announcement.preheader, text, html };
+}
+
+export function buildFeatureAnnouncementDraft() {
+  const email = buildFeatureAnnouncementEmail();
+  return { subject: email.subject, body: email.text };
 }
