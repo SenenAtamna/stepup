@@ -9,12 +9,20 @@ describe("feature announcement email", () => {
   it("provides a Hebrew RTL HTML version and matching plain text", () => {
     const email = buildFeatureAnnouncementEmail();
 
-    expect(email.subject).toContain("מהוספת ילד ומילוי פרופיל ועד תל״א ותוכנית שנתית — כ-5 דקות");
+    expect(email.subject).toBe("⏱️ תוך כ-10 דקות: מפרופיל ילד לתל״א ותוכנית שנתית");
     expect(email.html).toContain('<html lang="he" dir="rtl">');
     expect(email.html).toContain("width:100%;max-width:560px");
     expect(email.html).toContain("<!--[if mso]>");
-    expect(email.html).toContain("מהוספת ילד ומילוי פרופיל");
-    expect(email.html).toContain("<strong style=\"color:#0f766e;font-weight:700;white-space:nowrap;\">כ-5 דקות בזמן אמת</strong>");
+    expect(email.html).toContain(
+      "display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;",
+    );
+    const preheaderIndex = email.html.indexOf(email.preheader);
+    const logoIndex = email.html.indexOf('alt="לוגו STEPUP"');
+    expect(preheaderIndex).toBeGreaterThan(-1);
+    expect(preheaderIndex).toBeLessThan(logoIndex);
+    expect(email.html).toContain("מהוספת הילד ומילוי הפרופיל ועד תוכנית עבודה שנתית והכנה למפגש — בלי שעות של כתיבה.");
+    expect(email.html).toContain("מרגע הוספת הילד ומילוי הפרופיל ב-STEPUP");
+    expect(email.html).toContain("<strong style=\"color:#0f766e;font-weight:700;white-space:nowrap;\">כ-10 דקות בזמן אמת</strong>");
     expect(email.html).toContain("מהפרופיל ועד תל״א, תוכנית שנתית והכנה למפגש");
     expect(email.html).toContain("הכול מסודר במקום אחד");
     expect(email.html).toContain("מכל מקום ובכל זמן");
@@ -24,7 +32,10 @@ describe("feature announcement email", () => {
 
     expect(email.text).toContain("עובדים מסודר. חוסכים זמן. מכל מקום.");
     expect(email.text).toContain("מרגע הוספת הילד ומילוי הפרופיל ב-STEPUP");
-    expect(email.text).toContain("כ-5 דקות בזמן אמת");
+    expect(email.text).toContain("כ-10 דקות בזמן אמת");
+    expect(email.preheader).toBe(
+      "מהוספת הילד ומילוי הפרופיל ועד תוכנית עבודה שנתית והכנה למפגש — בלי שעות של כתיבה.",
+    );
     expect(email.text).toContain("https://stepupapp.co");
     expect(email.text).toContain("מהפרופיל ועד תל״א, תוכנית שנתית והכנה למפגש");
     expect(email.text).toContain("הכול מסודר במקום אחד");
@@ -36,7 +47,7 @@ describe("feature announcement email", () => {
     const email = buildFeatureAnnouncementEmail();
     const draft = buildFeatureAnnouncementDraft();
     const draftBody = draft.body.replace(/https:\/\/stepupapp\.co/gi, "");
-    expect(draft.subject).toContain("STEPUP: מהוספת ילד");
+    expect(draft.subject).toBe("⏱️ תוך כ-10 דקות: מפרופיל ילד לתל״א ותוכנית שנתית");
     expect(draftBody).toContain("STEPUP");
     expect(draftBody).not.toContain("StepUp");
     const html = buildAdminEmailHtml(email.subject, email.text, {

@@ -1,9 +1,9 @@
 const APP_URL = "https://stepupapp.co";
-const REALTIME_DURATION = "כ-5 דקות בזמן אמת";
+const REALTIME_DURATION = "כ-10 דקות בזמן אמת";
 
 const announcement = {
-  subject: "STEPUP: מהוספת ילד ומילוי פרופיל ועד תל״א ותוכנית שנתית — כ-5 דקות ⏱️",
-  preheader: "מרגע הוספת הילד ומילוי הפרופיל ועד לתל״א ותוכנית עבודה שנתית מלאה — כ-5 דקות בזמן אמת.",
+  subject: "⏱️ תוך כ-10 דקות: מפרופיל ילד לתל״א ותוכנית שנתית",
+  preheader: "מהוספת הילד ומילוי הפרופיל ועד תוכנית עבודה שנתית והכנה למפגש — בלי שעות של כתיבה.",
   headline: "עובדים מסודר. חוסכים זמן. מכל מקום.",
   intro: `מרגע הוספת הילד ומילוי הפרופיל ב-STEPUP ועד לתל״א ותוכנית עבודה שנתית מלאה — ${REALTIME_DURATION}, במקום שעות של כתיבה ותכנון.`,
   highlights: [
@@ -77,7 +77,7 @@ export function buildFeatureAnnouncementEmail() {
     <title>${escapeHtml(announcement.subject)}</title>
   </head>
   <body dir="rtl" style="margin:0;background:#eef4f7;font-family:Arial,'Noto Sans Hebrew',sans-serif;color:#172033;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">${escapeHtml(announcement.preheader)}&#847;&nbsp;&#847;&nbsp;&#847;</div>
+    <div aria-hidden="true" style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">${escapeHtml(announcement.preheader)}&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;&#847;&nbsp;</div>
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background:#eef4f7;">
       <tr>
         <td align="center" style="padding:24px 12px;">
