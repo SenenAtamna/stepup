@@ -890,7 +890,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     className="gap-1"
                   >
                     <Send className="h-4 w-4" />
-                    טיוטת עדכון STEPUP
+                    טיוטה: חיסכון בזמן וסדר
                   </Button>
                   <Button type="button" size="sm" variant="outline" onClick={startNewDraft} className="gap-1">
                     <Plus className="h-4 w-4" />

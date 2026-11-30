@@ -1,27 +1,26 @@
 const APP_URL = "https://stepupapp.co";
 
 const announcement = {
-  subject: "חדש ב-STEPUP: תוכנית עבודה שנתית והכנה מוכנה לכל מפגש",
-  preheader: "תוכנית שנתית שלמה, מערכי מפגש ודפי עבודה להדפסה — מופקים ברקע בפחות מדקה.",
-  headline: "מהיום ב-STEPUP: לא רק מטרות — אלא תוכנית שנתית שלמה והכנה מוכנה לכל מפגש",
-  intro: "שמחים לעדכן שעלה לאוויר השדרוג הגדול ביותר שלנו עד היום — שנועד לחסוך לכם שעות של הכנה בכל שבוע ולאפשר לכם להתמקד בטיפול עצמו.",
+  subject: "STEPUP: פחות זמן על הכנות. יותר זמן לטיפול.",
+  preheader: "כל מה שצריך ליום העבודה — מסודר וזמין בכל זמן.",
+  headline: "עובדים מסודר. חוסכים זמן. מכל מקום.",
+  intro: "STEPUP מרכזת במקום אחד את התיקים, המטרות וההכנות למפגשים — כדי שתוכלו להתמקד בטיפול.",
   highlights: [
     {
-      title: "📅 תוכנית עבודה שנתית מותאמת אישית",
-      description: "נבנית אוטומטית מהמטרות המאושרות בתיק, מחולקת לתחילת, אמצע וסוף שנה, וכוללת דרכי תיווך ברגע האמת, התאמות למסגרת, בנק פעילויות מגוון, המלצות להורים וייצוא מסודר ל-Word.",
+      title: "⏱️ תוכנית שנתית והכנה למפגש",
+      description: "בנו תוכנית שנתית והכנה ממוקדת, כולל דף עבודה, בלי להתחיל מאפס.",
     },
     {
-      title: "🎯 הכנה ממוקדת לכל מפגש + דף עבודה להדפסה",
-      description: "מערך עבודה ברור (פתיחה, פעילות ליבה, סגירה וחומרים) יחד עם דף עבודה תואם — מוכן להורדה ולהדפסה מיידית ב-PDF מהמחשב או מהנייד.",
+      title: "📁 הכול מסודר במקום אחד",
+      description: "תיקים, מטרות ותיעוד נגישים ומאורגנים.",
     },
     {
-      title: "⚡ עובד ברקע בשבילכם",
-      description: "אין צורך לחכות על המסך. לוחצים 'הפקה', ממשיכים לעבוד כרגיל, ומקבלים התראה באפליקציה ובמייל ברגע שהמסמך מוכן (בפחות מדקה).",
+      title: "📱 מכל מקום ובכל זמן",
+      description: "המשיכו מהמחשב או מהנייד, כשנוח לכם.",
     },
   ],
-  clinicalNote: "כמו תמיד, כל תוכן שמופק הוא בסיס מקצועי להתאמה ולשיקול הדעת הקליני שלכם.",
-  ctaText: "לכניסה ל-STEPUP ולנסות עכשיו",
-  footer: "עבודה נעימה ויעילה, צוות STEPUP",
+  ctaText: "כניסה ל-STEPUP",
+  footer: "עבודה נעימה ומסודרת, צוות STEPUP",
 } as const;
 
 function escapeHtml(value: string): string {
@@ -44,8 +43,6 @@ export function buildFeatureAnnouncementEmail() {
       highlight.description,
       "",
     ]),
-    announcement.clinicalNote,
-    "",
     `${announcement.ctaText}: ${APP_URL}`,
     "",
     announcement.footer,
@@ -92,11 +89,10 @@ export function buildFeatureAnnouncementEmail() {
                   </td></tr>
                 </table>
                 <h1 style="margin:0 0 14px;color:#0f172a;font-size:25px;line-height:1.45;text-align:right;">${escapeHtml(announcement.headline)}</h1>
-                <p style="margin:0 0 20px;color:#475569;font-size:15px;line-height:1.9;">${escapeHtml(announcement.intro)}</p>
+                <p style="margin:0 0 20px;color:#475569;font-size:15px;line-height:1.8;">${escapeHtml(announcement.intro)}</p>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin:0 0 12px;">
                   ${cards}
                 </table>
-                <p style="margin:8px 0 20px;padding:12px 14px;border-radius:10px;background:#f0fdfa;color:#115e59;font-size:14px;line-height:1.8;">${escapeHtml(announcement.clinicalNote)}</p>
                 <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto 22px;">
                   <tr>
                     <td align="center" bgcolor="#0f172a" style="border-radius:10px;background:#0f172a;">

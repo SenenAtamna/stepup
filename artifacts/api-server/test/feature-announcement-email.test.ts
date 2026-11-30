@@ -9,24 +9,23 @@ describe("feature announcement email", () => {
   it("provides a Hebrew RTL HTML version and matching plain text", () => {
     const email = buildFeatureAnnouncementEmail();
 
-    expect(email.subject).toContain("חדש ב-STEPUP");
+    expect(email.subject).toContain("פחות זמן על הכנות");
     expect(email.html).toContain('<html lang="he" dir="rtl">');
     expect(email.html).toContain("width:100%;max-width:560px");
     expect(email.html).toContain("<!--[if mso]>");
-    expect(email.html).toContain("תוכנית עבודה שנתית מותאמת אישית");
-    expect(email.html).toContain("הכנה ממוקדת לכל מפגש + דף עבודה להדפסה");
-    expect(email.html).toContain("עובד ברקע בשבילכם");
-    expect(email.html).toContain("להדפסה מיידית ב-PDF");
+    expect(email.html).toContain("תוכנית שנתית והכנה למפגש");
+    expect(email.html).toContain("הכול מסודר במקום אחד");
+    expect(email.html).toContain("מכל מקום ובכל זמן");
     expect(email.html).toContain("https://stepupapp.co");
-    expect(email.html).toContain("שיקול הדעת הקליני");
+    expect(email.html).not.toContain("בפחות מדקה");
     expect(email.html.match(/<a href=/g)).toHaveLength(1);
 
-    expect(email.text).toContain("מהיום ב-STEPUP");
+    expect(email.text).toContain("עובדים מסודר. חוסכים זמן. מכל מקום.");
     expect(email.text).toContain("https://stepupapp.co");
-    expect(email.text).toContain("תוכנית עבודה שנתית מותאמת אישית");
-    expect(email.text).toContain("הכנה ממוקדת לכל מפגש");
-    expect(email.text).toContain("עובד ברקע בשבילכם");
-    expect(email.text).toContain("שיקול הדעת הקליני");
+    expect(email.text).toContain("תוכנית שנתית והכנה למפגש");
+    expect(email.text).toContain("הכול מסודר במקום אחד");
+    expect(email.text).toContain("מכל מקום ובכל זמן");
+    expect(email.text).not.toContain("בפחות מדקה");
   });
 
   it("provides an editable Hebrew campaign draft with the canonical brand spelling", () => {
