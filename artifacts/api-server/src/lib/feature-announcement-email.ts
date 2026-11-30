@@ -1,25 +1,26 @@
 const APP_URL = "https://stepupapp.co";
+const REALTIME_DURATION = "כ-5 דקות בזמן אמת";
 
 const announcement = {
-  subject: "STEPUP: פחות זמן על הכנות. יותר זמן לטיפול.",
-  preheader: "כל מה שצריך ליום העבודה — מסודר וזמין בכל זמן.",
+  subject: "STEPUP: מהוספת ילד ומילוי פרופיל ועד תל״א ותוכנית שנתית — כ-5 דקות ⏱️",
+  preheader: "מרגע הוספת הילד ומילוי הפרופיל ועד לתל״א ותוכנית עבודה שנתית מלאה — כ-5 דקות בזמן אמת.",
   headline: "עובדים מסודר. חוסכים זמן. מכל מקום.",
-  intro: "STEPUP מרכזת במקום אחד את התיקים, המטרות וההכנות למפגשים — כדי שתוכלו להתמקד בטיפול.",
+  intro: `מרגע הוספת הילד ומילוי הפרופיל ב-STEPUP ועד לתל״א ותוכנית עבודה שנתית מלאה — ${REALTIME_DURATION}, במקום שעות של כתיבה ותכנון.`,
   highlights: [
     {
-      title: "⏱️ תוכנית שנתית והכנה למפגש",
-      description: "בנו תוכנית שנתית והכנה ממוקדת, כולל דף עבודה, בלי להתחיל מאפס.",
+      title: "⏱️ מהפרופיל ועד תל״א, תוכנית שנתית והכנה למפגש",
+      description: "מופק ברקע בפחות מדקה, כולל דף עבודה מוכן, בלי להתחיל מאפס.",
     },
     {
       title: "📁 הכול מסודר במקום אחד",
-      description: "תיקים, מטרות ותיעוד נגישים ומאורגנים.",
+      description: "תיקים, פרופילים, מטרות ותיעוד נגישים ומאורגנים.",
     },
     {
       title: "📱 מכל מקום ובכל זמן",
-      description: "המשיכו מהמחשב או מהנייד, כשנוח לכם.",
+      description: "ממשיכים מהמחשב או מהנייד, כשנוח לכם.",
     },
   ],
-  ctaText: "כניסה ל-STEPUP",
+  ctaText: "לכניסה ל-STEPUP",
   footer: "עבודה נעימה ומסודרת, צוות STEPUP",
 } as const;
 
@@ -33,6 +34,10 @@ function escapeHtml(value: string): string {
 }
 
 export function buildFeatureAnnouncementEmail() {
+  const highlightedIntro = escapeHtml(announcement.intro).replace(
+    REALTIME_DURATION,
+    `<strong style="color:#0f766e;font-weight:700;white-space:nowrap;">${REALTIME_DURATION}</strong>`,
+  );
   const text = [
     announcement.headline,
     "",
@@ -89,7 +94,7 @@ export function buildFeatureAnnouncementEmail() {
                   </td></tr>
                 </table>
                 <h1 style="margin:0 0 14px;color:#0f172a;font-size:25px;line-height:1.45;text-align:right;">${escapeHtml(announcement.headline)}</h1>
-                <p style="margin:0 0 20px;color:#475569;font-size:15px;line-height:1.8;">${escapeHtml(announcement.intro)}</p>
+                <p style="margin:0 0 20px;color:#475569;font-size:15px;line-height:1.8;">${highlightedIntro}</p>
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin:0 0 12px;">
                   ${cards}
                 </table>
