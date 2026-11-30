@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   buildAdaptiveSessionPrintHtml,
   buildStandalonePrintHtml,
+  collectStandalonePrintStylesheets,
   createPrintablePdfFile,
   isIosPwaStandalone,
   shareOrDownloadPrintablePdf,
@@ -71,6 +72,52 @@ describe("adaptive session isolated print document", () => {
     expect(html).toContain('<section class="worksheet-print-card"><h1>פעילות</h1></section>');
     expect(html).toContain("https://stepup.example/app.css");
     expect(html).toContain("<title>דף עבודה</title>");
+  });
+
+  it("embeds same-origin styles and preserves linked cross-origin styles", () => {
+    const head = document.createElement("head");
+    const localStyles = document.createElement("style");
+    localStyles.textContent = ".worksheet-print-card { direction: rtl; }";
+    head.append(localStyles);
+
+    const localLink = document.createElement("link");
+    localLink.rel = "stylesheet";
+    const appOrigin = new URL(document.baseURI).origin;
+    localLink.href = `${appOrigin}/assets/app.css`;
+    Object.defineProperty(localLink, "sheet", {
+      configurable: true,
+      value: {
+        cssRules: [
+          { cssText: ".worksheet-print-card{direction:rtl}" },
+          { cssText: ".visual-worksheet{background-image:url(../images/grid.svg)}" },
+        ],
+      },
+    });
+    head.append(localLink);
+
+    const remoteLink = document.createElement("link");
+    remoteLink.rel = "stylesheet";
+    remoteLink.href = "https://fonts.example/cairo.css";
+    head.append(remoteLink);
+
+    const stylesheets = collectStandalonePrintStylesheets(head);
+    const html = buildStandalonePrintHtml({
+      title: "דף עבודה",
+      contentHtml: '<section class="worksheet-print-card" dir="rtl"><h1>פעילות בעברית</h1><svg aria-label="איור"></svg></section>',
+      stylesheets,
+    });
+
+    expect(stylesheets[0]).toContain(".worksheet-print-card { direction: rtl; }");
+    expect(stylesheets[1]).toContain("<style>");
+    expect(stylesheets[1]).toContain(".worksheet-print-card{direction:rtl}");
+    expect(stylesheets[1]).toContain(`${appOrigin}/images/grid.svg`);
+    expect(stylesheets[1]).not.toContain(`href="${appOrigin}/assets/app.css"`);
+    expect(stylesheets[2]).toContain('href="https://fonts.example/cairo.css"');
+    expect(html).toContain('<html lang="he" dir="rtl">');
+    expect(html).toContain("@page { size: A4 portrait; margin: 12mm; }");
+    expect(html).toContain(".worksheet-print-card{direction:rtl}");
+    expect(html).toContain('<svg aria-label="איור"></svg>');
+    expect(html).not.toContain(`href="${appOrigin}/assets/app.css"`);
   });
 
   it("detects iOS standalone mode but not regular browser mode", () => {

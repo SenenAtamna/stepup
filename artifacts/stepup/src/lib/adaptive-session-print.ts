@@ -123,6 +123,41 @@ export function buildStandalonePrintHtml(input: {
 </html>`;
 }
 
+export function collectStandalonePrintStylesheets(head: HTMLHeadElement = document.head): string[] {
+  const pageUrl = new URL(document.baseURI);
+
+  return Array.from(head.querySelectorAll('link[rel="stylesheet"], style')).map((element) => {
+    if (element instanceof HTMLStyleElement) return element.outerHTML;
+
+    const stylesheetLink = element as HTMLLinkElement;
+    const stylesheetUrl = new URL(stylesheetLink.href, pageUrl);
+    if (stylesheetUrl.origin !== pageUrl.origin || !stylesheetLink.sheet) {
+      return stylesheetLink.outerHTML;
+    }
+
+    try {
+      const cssText = Array.from(stylesheetLink.sheet.cssRules)
+        .map((rule) => rule.cssText)
+        .join("\n");
+      if (!cssText.trim()) return stylesheetLink.outerHTML;
+
+      const embeddedCss = cssText.replace(
+        /url\(\s*(?:(["'])(.*?)\1|([^)]*?))\s*\)/gi,
+        (_match, quote: string | undefined, quotedUrl: string | undefined, unquotedUrl: string | undefined) => {
+          const assetUrl = (quotedUrl ?? unquotedUrl ?? "").trim();
+          if (!assetUrl || /^(?:data:|blob:|#)/i.test(assetUrl)) return `url("${assetUrl}")`;
+          return `url("${new URL(assetUrl, stylesheetUrl).href}")`;
+        },
+      );
+      const media = stylesheetLink.media ? ` media="${stylesheetLink.media}"` : "";
+      return `<style${media}>${embeddedCss}</style>`;
+    } catch {
+      // Cross-origin or otherwise unreadable stylesheets remain linked rather than being dropped.
+      return stylesheetLink.outerHTML;
+    }
+  });
+}
+
 type PrintNavigator = Navigator & {
   standalone?: boolean;
   canShare?: (data?: ShareData) => boolean;

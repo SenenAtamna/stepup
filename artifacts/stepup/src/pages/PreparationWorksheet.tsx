@@ -16,6 +16,7 @@ import {
   createPrintablePdfFile,
   isIosPwaStandalone,
   shareOrDownloadPrintablePdf,
+  collectStandalonePrintStylesheets,
 } from "@/lib/adaptive-session-print";
 
 export default function PreparationWorksheet() {
@@ -45,10 +46,7 @@ export default function PreparationWorksheet() {
         setPrintStatus("לא ניתן להכין את הקובץ להדפסה. אפשר לנסות שוב.");
         return;
       }
-      const stylesheets = [...document.head.querySelectorAll('link[rel="stylesheet"], style')]
-        .map((style) => style instanceof HTMLLinkElement
-          ? `<link rel="stylesheet" href="${style.href}">`
-          : style.outerHTML);
+      const stylesheets = collectStandalonePrintStylesheets();
       const html = buildStandalonePrintHtml({
         title: "דף עבודה למפגש",
         contentHtml: cardHtml,
