@@ -978,3 +978,17 @@ mtime_ms = 1795843193851
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/237b07ef-9d94-4f62-96bb-4dc60473f134/5b15fc7d-683a-4def-8224-1cad8f7cb86f"
 storage_version_token = "1795843545066830"
 content_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+[[outputs]]
+id = "Rrcu3Ldxo3RAQzI1ahl6f"
+uri = "file://.local/outputs/stepup-traffic-after-email.chart.html"
+type = "text"
+title = "Traffic is slightly higher, but the email impact isn't clear"
+description = "Daily StepUp website visitors over the latest available seven-day analytics window. The chart does not attribute visits to the email."
+logical_id = "898c3277-6a08-4907-baee-e2328fce7a55"
+content_hash = "sha256:c6ec2c768b4cc8945ab5422aa4a43f23dd91a4b55f291c9a255897b8c72d2560"
+size = 3533
+mtime_ms = 1796035483830
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/898c3277-6a08-4907-baee-e2328fce7a55/4994372d-7e85-43b2-aeb4-261faa8aa85e"
+storage_version_token = "1796035485924018"
+content_type = "text/html;profile=replit-chart"
