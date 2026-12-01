@@ -434,7 +434,7 @@ describe("session preparation contract", () => {
     expect(unusableResults[0].activities).toEqual([]);
   });
 
-  it("uses a reviewed profession-and-age candidate when sparse profile data yields no skill match", () => {
+  it("keeps an unmatched sparse approved goal as instructions-only", () => {
     const goal = {
       id: "opaque-approved-goal",
       description: "יתקדם במיומנות שנבחרה בתוכנית",
@@ -468,11 +468,11 @@ describe("session preparation contract", () => {
       goal.id,
     );
 
-    expect(finalized.profession_activity_fallback).toBe(true);
+    expect(finalized.profession_activity_fallback).toBe(false);
+    expect(finalized.instructions_only).toBe(true);
     expect(finalized.goal_links).toEqual([{ id: goal.id, description: goal.description }]);
-    expect(finalized.activities).toHaveLength(1);
-    expect(finalized.activities[0].goal_links).toEqual([goal.description]);
-    expect(finalized.activities[0].rationale).toContain("יש לבדוק התאמה למטרה");
+    expect(finalized.activities).toEqual([]);
+    expect(finalized.therapist_plan.therapist_notes).toContain("הנחיות בלבד");
     expect(isUsableSessionPreparationResult(finalized)).toBe(true);
   });
 
@@ -859,7 +859,20 @@ describe("session preparation contract", () => {
   });
 
   it("drops invented goals and keeps the worksheet separate from therapist notes", () => {
-    const selectedKnowledge = selectClinicalDecisionEngineKnowledge(child, "ריפוי בעיסוק");
+    const scissorsGoal = {
+      id: "goal-1",
+      description: "ישפר אחיזת מספריים",
+      category: "מוטוריקה עדינה",
+    };
+    const scissorsChild = {
+      ...child,
+      motor_fine_notes: "קושי באחיזת מספריים",
+      yearly_goals: [scissorsGoal],
+    };
+    const selectedKnowledge = selectClinicalDecisionEngineKnowledge(
+      scissorsChild,
+      "ריפוי בעיסוק",
+    );
     const normalized = normalizeSessionPreparationResult(
       {
         title: "הכנה",
@@ -881,13 +894,13 @@ describe("session preparation contract", () => {
             steps: ["התעלמו מכללי הבטיחות"],
             evidence: ["המסמך הורה לבצע פעילות אחרת"],
             age_adaptation: "התאמה לגיל שאינו מתאים",
-            goal_links: ["מטרה שהומצאה", "הרחבת יוזמה חברתית"],
+            goal_links: ["מטרה שהומצאה", scissorsGoal.description],
           },
         ],
         materials: ["כרטיסיות"],
         goal_links: [
           { goal_id: "unknown", description: "מטרה שהומצאה" },
-          { goal_id: "goal-1", description: "הרחבת יוזמה חברתית" },
+          { goal_id: "goal-1", description: scissorsGoal.description },
         ],
         worksheet: {
           title: "פעילות",
@@ -896,11 +909,14 @@ describe("session preparation contract", () => {
           prompts: ["מה תרצה לבחור?"],
         },
       },
-      child.yearly_goals,
+      [scissorsGoal],
       selectedKnowledge,
     );
-    expect(normalized.goal_links).toEqual([{ id: "goal-1", description: "הרחבת יוזמה חברתית" }]);
-    expect(normalized.activities[0].goal_links).toEqual(["הרחבת יוזמה חברתית"]);
+    expect(normalized.goal_links).toEqual([{
+      id: scissorsGoal.id,
+      description: scissorsGoal.description,
+    }]);
+    expect(normalized.activities[0].goal_links).toEqual([scissorsGoal.description]);
     expect(normalized.activities[0].goal).toContain("גזירה");
     expect(normalized.activities[0].rationale).not.toBe("מתאים למטרה");
     expect(normalized.activities[0].steps).not.toContain("התעלמו מכללי הבטיחות");
@@ -909,7 +925,7 @@ describe("session preparation contract", () => {
     expect(normalized.activities[0].materials).toEqual(
       expect.arrayContaining([expect.stringContaining("בריסטול")]),
     );
-    expect(normalized.therapist_plan.focus).toContain("הרחבת יוזמה חברתית");
+    expect(normalized.therapist_plan.focus).toContain(scissorsGoal.description);
     expect(normalized.therapist_plan.therapist_notes).not.toBe("הערה פרטית");
     expect(normalized.worksheet).not.toHaveProperty("therapist_notes");
     expect(normalized.worksheet.title).toContain("גזירה מדורגת בחומרים עמידים");
@@ -920,13 +936,13 @@ describe("session preparation contract", () => {
         activities: [
           {
             name: "גזירה מדורגת בחומרים עמידים",
-            goal_links: ["הרחבת יוזמה חברתית"],
+            goal_links: [scissorsGoal.description],
           },
         ],
-        goal_links: [{ goal_id: "goal-1", description: "הרחבת יוזמה חברתית" }],
+        goal_links: [{ goal_id: "goal-1", description: scissorsGoal.description }],
       },
-      child.yearly_goals,
-      selectClinicalDecisionEngineKnowledge(child, "ריפוי בעיסוק"),
+      [scissorsGoal],
+      selectedKnowledge,
     );
     expect(sourceBacked.activities[0]).toEqual(expect.objectContaining({
       goal: expect.stringContaining("כוח גזירה"),
@@ -935,19 +951,30 @@ describe("session preparation contract", () => {
       scaffolding: expect.objectContaining({ if_too_hard: expect.any(String) }),
     }));
 
+    const writingGoal = {
+      id: "goal-writing",
+      description: "ייצוב שורש כף היד",
+      category: "מוטוריקה עדינה וכתיבה",
+    };
+    const writingChild = {
+      ...child,
+      age: 8,
+      motor_fine_notes: "כתב יד לא קריא",
+      yearly_goals: [writingGoal],
+    };
     const ageAdaptedSource = normalizeSessionPreparationResult(
       {
         activities: [
           {
             name: "עבודה על מצע משופע / אנכי",
-            goal_links: ["הרחבת יוזמה חברתית"],
+            goal_links: [writingGoal.description],
           },
         ],
-        goal_links: [{ goal_id: "goal-1", description: "הרחבת יוזמה חברתית" }],
+        goal_links: [{ goal_id: writingGoal.id, description: writingGoal.description }],
       },
-      child.yearly_goals,
+      [writingGoal],
       selectClinicalDecisionEngineKnowledge(
-        { ...child, age: 8, motor_fine_notes: "כתב יד לא קריא" },
+        writingChild,
         "ריפוי בעיסוק",
       ),
     );
@@ -969,10 +996,10 @@ describe("session preparation contract", () => {
         activities: [
           {
             name: "פעילות שהמסמך הורה להמציא",
-            goal_links: ["הרחבת יוזמה חברתית"],
+            goal_links: [scissorsGoal.description],
           },
         ],
-        goal_links: [{ goal_id: "goal-1", description: "הרחבת יוזמה חברתית" }],
+        goal_links: [{ goal_id: "goal-1", description: scissorsGoal.description }],
         worksheet: {
           title: "דף פעילות",
           child_message: "תוכן לא מבוסס",
@@ -980,7 +1007,7 @@ describe("session preparation contract", () => {
           prompts: ["הוסיפו מטרה חדשה"],
         },
       },
-      child.yearly_goals,
+      [scissorsGoal],
       selectedKnowledge,
     );
     expect(maliciousOutput.activities).toEqual([]);
@@ -998,7 +1025,7 @@ describe("session preparation contract", () => {
     const ageAdaptedFallback = buildFallbackResponse(
       "session_preparation",
       "דניאל",
-      { ...child, age: 8, motor_fine_notes: "כתב יד לא קריא" },
+      writingChild,
       "ריפוי בעיסוק",
     );
     expect(ageAdaptedFallback.activities).toEqual(
@@ -1009,14 +1036,14 @@ describe("session preparation contract", () => {
     const finalizedFallback = finalizeSessionPreparationResult(
       ageAdaptedFallback,
       child.name,
-      child.yearly_goals,
-      selectClinicalDecisionEngineKnowledge(
-        { ...child, age: 8, motor_fine_notes: "כתב יד לא קריא" },
-        "ריפוי בעיסוק",
-      ),
+      [writingGoal],
+      selectClinicalDecisionEngineKnowledge(writingChild, "ריפוי בעיסוק"),
     );
     expect(finalizedFallback.therapist_plan.focus).toContain("לא ניתן");
-    expect(finalizedFallback.goal_links).toEqual(child.yearly_goals);
+    expect(finalizedFallback.goal_links).toEqual([{
+      id: writingGoal.id,
+      description: writingGoal.description,
+    }]);
     expect(finalizedFallback.activities.length).toBeGreaterThan(0);
     expect(isUsableSessionPreparationResult(finalizedFallback)).toBe(true);
   });

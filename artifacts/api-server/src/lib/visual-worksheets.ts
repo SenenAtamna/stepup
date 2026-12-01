@@ -112,6 +112,17 @@ export function buildTemplatePreparationFallback(input: {
   themeInterest?: string;
   scaffoldingLevel: string;
 }) {
+  if (
+    input.approvedGoal !== undefined &&
+    (
+      typeof input.approvedGoal?.id !== "string" ||
+      !input.approvedGoal.id.trim() ||
+      typeof input.approvedGoal.description !== "string" ||
+      !input.approvedGoal.description.trim()
+    )
+  ) {
+    return null;
+  }
   const professionModule = getWorksheetProfessionModule(input.profession);
   const template = VISUAL_WORKSHEET_CATALOG[
     input.templateId as keyof typeof VISUAL_WORKSHEET_CATALOG
@@ -129,9 +140,9 @@ export function buildTemplatePreparationFallback(input: {
           input.themeInterest as keyof typeof FALLBACK_THEME_INTERESTS
         ]
       : undefined;
-  const approvedGoal = input.approvedGoal?.id && input.approvedGoal.description.trim()
+  const approvedGoal = input.approvedGoal
     ? {
-        id: input.approvedGoal.id,
+        id: input.approvedGoal.id.trim(),
         description: input.approvedGoal.description.trim(),
         category: input.approvedGoal.category,
       }

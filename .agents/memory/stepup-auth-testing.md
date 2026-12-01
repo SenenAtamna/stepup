@@ -79,3 +79,13 @@ column (NOT `obs`) and has NO `therapist_id` column (only `child_id`, `date`, `o
 A committed live integration test for the AI endpoint lives at
 `artifacts/api-server/test/smart-content.integration.test.ts` (boots the Express app in-process on
 an ephemeral port, env-gated `describe.skip` when secrets absent) — reuse its seed/cleanup helpers.
+
+Parallel integration suites must not generate one-time magic links for the same synthetic admin.
+Use a unique confirmed admin account per suite in the isolated test project, sign in with its
+password, and remove the account during cleanup.
+
+**Why:** generating a new magic link invalidates a prior one, so parallel suites can intermittently
+fail authentication before reaching the behavior they are testing.
+
+**How to apply:** create the disposable admin with the test service-role setup, replace only its
+trigger-created profile as permitted by the isolated test schema, and clean up the user afterward.

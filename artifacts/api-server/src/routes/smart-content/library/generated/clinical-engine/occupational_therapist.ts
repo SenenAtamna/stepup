@@ -87,7 +87,7 @@ export const clinicalKnowledge = {
     },
     {
       "domain_id": "ot_fine_motor_scissors",
-      "domain_name": "מוטוריקה עדינה, מניפולציה וגזירה",
+      "domain_name": "מוטוריקה עדינה, מניפולציה וגזירה במספריים",
       "triggers": [
         "קושי באחיזת מספריים / שימוש בשתי ידיים לאותה פעולה",
         "קריעת דפים במקום גזירה",

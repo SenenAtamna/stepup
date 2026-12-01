@@ -9,7 +9,7 @@ describe("feature announcement email", () => {
   it("provides a Hebrew RTL HTML version and matching plain text", () => {
     const email = buildFeatureAnnouncementEmail();
 
-    expect(email.subject).toBe("⏱️ תוך כ-10 דקות: מפרופיל ילד לתל״א ותוכנית שנתית");
+    expect(email.subject).toBe("⏱️ תוך כ-10 דקות ב-STEPUP: מפרופיל ילד לתל״א ותוכנית שנתית");
     expect(email.html).toContain('<html lang="he" dir="rtl">');
     expect(email.html).toContain("width:100%;max-width:560px");
     expect(email.html).toContain("<!--[if mso]>");
@@ -47,7 +47,7 @@ describe("feature announcement email", () => {
     const email = buildFeatureAnnouncementEmail();
     const draft = buildFeatureAnnouncementDraft();
     const draftBody = draft.body.replace(/https:\/\/stepupapp\.co/gi, "");
-    expect(draft.subject).toBe("⏱️ תוך כ-10 דקות: מפרופיל ילד לתל״א ותוכנית שנתית");
+    expect(draft.subject).toBe("⏱️ תוך כ-10 דקות ב-STEPUP: מפרופיל ילד לתל״א ותוכנית שנתית");
     expect(draftBody).toContain("STEPUP");
     expect(draftBody).not.toContain("StepUp");
     const html = buildAdminEmailHtml(email.subject, email.text, {

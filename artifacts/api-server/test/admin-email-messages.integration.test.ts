@@ -681,6 +681,9 @@ describeIf("admin email management end-to-end", () => {
   });
 
   it("stores scheduled audiences as recipient hashes and allows cancellation before delivery", async () => {
+    providerMock.responses.length = 0;
+    providerMock.attempts.length = 0;
+    providerMock.accepted.length = 0;
     const scheduledCampaignId = randomUUID();
     campaignIdsToCleanup.push(scheduledCampaignId);
     const recipientKey = createHash("sha256")
@@ -712,6 +715,8 @@ describeIf("admin email management end-to-end", () => {
     );
     expect(scheduleResponse.ok).toBe(true);
     expect(await scheduleResponse.json()).toBe("scheduled");
+    expect(providerMock.attempts).toHaveLength(0);
+    expect(providerMock.accepted).toHaveLength(0);
 
     const campaignResponse = await fetch(
       `${SUPABASE_URL}/rest/v1/admin_email_campaigns?campaign_id=eq.${scheduledCampaignId}&select=status,scheduled_at,recipient_count,content`,

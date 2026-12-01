@@ -104,3 +104,9 @@ When one authenticated browser saves a therapist profile, another already-open b
 **Why:** The manager's mounted workspace state stayed unchanged after a separate therapist session saved a new profile, so the selector was absent or stale despite the profile being persisted.
 
 **How to apply:** Reload the manager's child workspace, wait for the new document and stable default tab, then open the IEP chooser before asserting that the saved profile is available.
+
+Organization IEP generation is asynchronous: browser smoke must stub job start, status, retry, and saved inactive-draft responses; verify the notification retry keeps the selected profile and approved goal IDs; and must not expect an inline editor/save path or fall through to the real AI worker.
+
+**Why:** The product moved to background jobs and separate non-active drafts; the legacy direct-endpoint stub missed the new path, leaving the smoke waiting and risking a real provider call.
+
+**How to apply:** Intercept the AI-job lifecycle deterministically, verify retry produces only the originally approved goals in the separate draft after reload, and keep authorization-negative checks outside the mock.

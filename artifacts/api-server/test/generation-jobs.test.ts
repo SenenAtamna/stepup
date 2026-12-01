@@ -101,6 +101,14 @@ describe("generation job helpers", () => {
     expect(preparationError.title).toBe("שגיאה ביצירת הכנה למפגש");
     expect(preparationError.message).toContain("לא נמצאה פעילות מאושרת");
     expect(JSON.stringify(preparationError)).not.toContain("שם ילד לדוגמה");
+    const sensitivePreparationError = notificationCopy({
+      type: "session_preparation",
+      success: false,
+      error: "לא נמצאה פעילות מאושרת בטווח הגיל. דניאל והערות טיפול פרטיות.",
+    });
+    expect(sensitivePreparationError.message).toBe(
+      "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק.",
+    );
     expect(notificationCopy({ type: "progress_check", success: false }).title).toBe(
       "שגיאה ביצירת סיכום טיפול",
     );

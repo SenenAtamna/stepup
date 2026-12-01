@@ -1584,9 +1584,14 @@ export async function executeSmartContent(
         reportTitle = "סיכום יומי";
         usedFallback = true;
       } else if (normalizedType === "session_preparation") {
-        // Never turn a provider/contract failure into a ready AI preparation.
-        // The later safety gate returns a recovery message without persistence.
+        // Discard every model-provided field after a generation failure. The
+        // final safety gate may then build only a goal-aligned library activity
+        // or instructions-only content for a contract failure; provider errors
+        // remain non-persistable.
         result = { activities: [], goal_links: [] };
+        if (sessionPreparationFailureCode?.startsWith("session_preparation_contract_")) {
+          usedFallback = true;
+        }
       } else {
         result = buildFallbackResponse(
           normalizedType,
@@ -1629,7 +1634,8 @@ export async function executeSmartContent(
           selectedPreparationGoal ? [selectedPreparationGoal] : [],
         selectedKnowledge,
         selectedPreparationGoal?.id,
-        !sessionPreparationFailureCode,
+        !sessionPreparationFailureCode ||
+          sessionPreparationFailureCode.startsWith("session_preparation_contract_"),
         sessionPreparationUsedProfessionFallback,
       );
         if (sessionPreparationWorkFocus?.description) {

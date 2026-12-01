@@ -2160,8 +2160,12 @@ export function normalizeSessionPreparationResult(
     });
   const hasBoundedContent =
     activities.length > 0 && (!selectedGoalId || goalLinks.length > 0);
+  // An empty model selection may safely become instructions-only when no
+  // aligned source activity exists. A rejected non-empty selection must stay
+  // unusable so the quality-model retry runs instead of masking it.
   const instructionsOnly =
     allowProfessionActivityFallback &&
+    rawActivities.length === 0 &&
     activities.length === 0 &&
     goalLinks.length === 1 &&
     Boolean(goalLinks[0]?.description);

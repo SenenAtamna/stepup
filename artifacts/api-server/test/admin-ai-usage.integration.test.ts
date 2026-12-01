@@ -110,56 +110,69 @@ async function createConfirmedTherapist(): Promise<TestUser> {
 }
 
 async function createAdminSession(): Promise<TestUser> {
-  const profileResponse = await fetch(
-    `${SUPABASE_URL}/rest/v1/profiles?is_admin=eq.true&select=id,email&limit=1`,
-    { headers: serviceHeaders },
-  );
-  if (!profileResponse.ok) {
-    throw new Error(`Failed to find an admin profile: ${profileResponse.status}`);
-  }
-  const profiles = await profileResponse.json();
-  const admin = Array.isArray(profiles) ? profiles[0] : null;
-  if (!admin?.id || !admin.email) {
-    throw new Error("No admin profile is available for AI usage verification");
-  }
-
-  const linkResponse = await fetch(
-    `${SUPABASE_URL}/auth/v1/admin/generate_link`,
-    {
-      method: "POST",
-      headers: serviceHeaders,
-      body: JSON.stringify({ type: "magiclink", email: admin.email }),
-    },
-  );
-  if (!linkResponse.ok) {
-    throw new Error(`Failed to create admin sign-in link: ${linkResponse.status}`);
-  }
-  const link = await linkResponse.json();
-  if (
-    typeof link?.hashed_token !== "string" ||
-    typeof link?.verification_type !== "string"
-  ) {
-    throw new Error("Admin sign-in link did not include verification data");
-  }
-
-  const verifyResponse = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+  const email = `${RUN_TAG}_admin@stepupapp.co`;
+  const password = `Pw_${RUN_TAG}_Admin!`;
+  const createResponse = await fetch(`${SUPABASE_URL}/auth/v1/admin/users`, {
     method: "POST",
-    headers: anonHeaders,
+    headers: serviceHeaders,
     body: JSON.stringify({
-      token_hash: link.hashed_token,
-      type: link.verification_type,
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: `AI usage admin ${RUN_TAG}` },
     }),
   });
-  if (!verifyResponse.ok) {
-    throw new Error(`Admin sign-in verification failed: ${verifyResponse.status}`);
+  if (!createResponse.ok) {
+    throw new Error(`Failed to create disposable admin: ${createResponse.status}`);
   }
-  const verified = await verifyResponse.json();
-  const token = verified?.access_token;
-  if (!token) {
-    throw new Error("Admin sign-in verification did not include an access token");
-  }
+  const created = (await createResponse.json()) as { id?: string };
+  if (!created.id) throw new Error("Disposable admin was created without an id");
 
-  return { id: admin.id, email: admin.email, token };
+  try {
+    const removeTriggeredProfile = await fetch(
+      `${SUPABASE_URL}/rest/v1/profiles?id=eq.${created.id}`,
+      { method: "DELETE", headers: serviceHeaders },
+    );
+    if (!removeTriggeredProfile.ok) {
+      throw new Error(`Failed to prepare disposable admin profile: ${removeTriggeredProfile.status}`);
+    }
+
+    const insertAdminProfile = await fetch(`${SUPABASE_URL}/rest/v1/profiles`, {
+      method: "POST",
+      headers: serviceHeaders,
+      body: JSON.stringify({
+        id: created.id,
+        email,
+        full_name: `AI usage admin ${RUN_TAG}`,
+        is_admin: true,
+        payment_exempt: true,
+        subscription_status: "active",
+      }),
+    });
+    if (!insertAdminProfile.ok) {
+      throw new Error(`Failed to create disposable admin profile: ${insertAdminProfile.status}`);
+    }
+
+    const tokenResponse = await fetch(
+      `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+      {
+        method: "POST",
+        headers: anonHeaders,
+        body: JSON.stringify({ email, password }),
+      },
+    );
+    if (!tokenResponse.ok) {
+      throw new Error(`Failed to sign in disposable admin: ${tokenResponse.status}`);
+    }
+    const tokenJson = (await tokenResponse.json()) as { access_token?: string };
+    if (!tokenJson.access_token) {
+      throw new Error("Disposable admin sign-in did not return an access token");
+    }
+    return { id: created.id, email, token: tokenJson.access_token };
+  } catch (error) {
+    await deleteUser(created.id);
+    throw error;
+  }
 }
 
 async function insertJson(
@@ -241,6 +254,7 @@ describeIf("admin AI usage dashboard end-to-end", () => {
       await deleteRows("ai_generation_jobs", `id=in.(${jobIds.join(",")})`);
     }
     if (therapist) await deleteUser(therapist.id);
+    if (admin) await deleteUser(admin.id);
     if (server) {
       await new Promise<void>((resolve) => server?.close(() => resolve()));
     }

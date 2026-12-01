@@ -86,7 +86,7 @@ export const PHYSICAL_THERAPY_WORKSHEETS: WorksheetProfessionModule = {
   ],
   imageDirections: {
     "tracing-curves":
-      "Create exactly three broad horizontal wave paths in separate non-overlapping lanes, each starting at a clear circle and ending at a clear star; use generous spacing and no crossing paths.",
+      "Create exactly three broad horizontal wave paths in separate non-overlapping lanes, each starting at a clear circle and ending at a clear star; use generous spacing and no crossing paths, and cross a subtle vertical center guide through each lane.",
     "maze-garden":
       "Create a simple wide-path visual maze with one clear route and friendly decorative landmarks; depict no stairs, unstable surfaces, or physical movement.",
     "tracing-paths":

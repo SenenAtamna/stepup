@@ -223,9 +223,14 @@ export function notificationCopy(input: {
       message: `${label} מוכן לצפייה.`,
     };
   }
+  const message =
+    kind === "session_preparation" &&
+    input.error?.trim() === "לא נמצאה פעילות מאושרת בטווח הגיל."
+      ? "לא נמצאה פעילות מאושרת המתאימה לטווח הגיל. בדקו את הגיל והמטרה ונסו שוב."
+      : "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק.";
   return {
     title: `שגיאה ביצירת ${label}`,
-    message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק.",
+    message,
   };
 }
 
