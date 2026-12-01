@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
 import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
-import { ArrowRight, CalendarDays, Check, ChevronDown, Eye, Loader2, MessageSquareText, Plus, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronDown, ClipboardList, Eye, FileDown, Loader2, MessageSquareText, Plus, Sparkles, Target, Users } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import {
@@ -39,6 +39,8 @@ import { GoalSessionProgress } from "@/components/GoalSessionProgress";
 import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from "@/lib/session-loop";
 import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
 import AdaptiveSessionLogWorkspace from "@/components/AdaptiveSessionLogWorkspace";
+import { ChildSmartAreaTab } from "@/components/ChildSmartAreaTab";
+import { ChildProfileTabSwitcher } from "@/components/child-profile/ChildProfileTabSwitcher";
 
 type Assignment = {
   id: string;
@@ -679,22 +681,21 @@ function OrganizationChildRecord() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="w-full min-w-0 space-y-6" data-testid="organization-child-record-tabs">
-        <TabsList className={`grid h-auto w-full grid-cols-1 gap-2 rounded-none bg-transparent p-0 ${canRecordSession ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
-          <TabsTrigger value="sessions" aria-label="מפגשים ותיעוד" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
-            <span className="block">מפגשים ותיעוד</span><span className="mt-1 block text-[11px] font-normal text-slate-500">מפגשים, תרגול והתקדמות</span>
-          </TabsTrigger>
-          <TabsTrigger value="iep" aria-label="תל״א ומסמכים" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
-            <span className="block">תל״א ומסמכים</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תוכניות וסיכומים</span>
-          </TabsTrigger>
-          {canRecordSession && (
-            <TabsTrigger value="annual_plan" aria-label="תוכנית שנתית" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm" data-testid="organization-tab-annual-plan">
-              <span className="block">תוכנית שנתית</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תוכנית שמורה והפקה</span>
-            </TabsTrigger>
-          )}
-          <TabsTrigger value="more" aria-label="מידע נוסף" className="min-h-16 w-full rounded-xl border border-slate-200 bg-white p-3 text-right text-xs font-bold data-[state=active]:border-primary data-[state=active]:bg-primary/5 data-[state=active]:shadow-sm md:text-sm">
-            <span className="block">מידע נוסף</span><span className="mt-1 block text-[11px] font-normal text-slate-500">תצפיות, פרופיל וצוות</span>
-          </TabsTrigger>
-        </TabsList>
+        <ChildProfileTabSwitcher
+          ariaLabel="בחירת תוכן בתיק"
+          testId="organization-child-section-picker"
+          activeTab={activeTab}
+          onSelect={setActiveTab}
+          items={[
+            { id: "sessions", label: "מפגשים ותיעוד", icon: <ClipboardList className="h-4 w-4" />, testId: "organization-tab-sessions" },
+            { id: "iep", label: "תל״א ומסמכים", icon: <Target className="h-4 w-4" />, testId: "organization-tab-iep" },
+            ...(canRecordSession
+              ? [{ id: "annual_plan", label: "תוכנית שנתית", icon: <FileDown className="h-4 w-4" />, testId: "organization-tab-annual-plan" }]
+              : []),
+            { id: "smart_area", label: "אזור חכם", icon: <Sparkles className="h-4 w-4" />, badge: "בקרוב", testId: "organization-tab-smart-area" },
+            { id: "more", label: "מידע נוסף", icon: <Users className="h-4 w-4" />, testId: "organization-tab-more" },
+          ]}
+        />
 
         <TabsContent value="sessions" hidden={activeTab !== "sessions"} className="space-y-8 outline-none" forceMount data-testid="organization-sessions-tab">
           <div className="grid gap-6">
@@ -803,6 +804,10 @@ function OrganizationChildRecord() {
             />
           </TabsContent>
         )}
+
+        <TabsContent value="smart_area" hidden={activeTab !== "smart_area"} className="outline-none" forceMount>
+          <ChildSmartAreaTab childId={id!} />
+        </TabsContent>
 
         <TabsContent value="more" hidden={activeTab !== "more"} className="space-y-4 outline-none" forceMount>
           <p className="text-sm text-slate-600">פרטים וכלים נוספים לתיק הארגוני.</p>

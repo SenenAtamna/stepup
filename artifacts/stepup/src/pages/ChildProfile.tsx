@@ -89,6 +89,8 @@ import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
 import { ChildSmartAreaTab } from "@/components/ChildSmartAreaTab";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ChildProfileTabSwitcher } from "@/components/child-profile/ChildProfileTabSwitcher";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -510,12 +512,6 @@ const ChildProfile = () => {
     setActiveTab("sessions");
     setQuickSessionOpen(true);
   };
-  const toggleChildSection = (
-    section: "sessions" | "iep_summaries" | "annual_plan" | "smart_area",
-  ) => {
-    setActiveTab(section);
-  };
-  
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
   const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
 
@@ -680,85 +676,29 @@ const ChildProfile = () => {
           </div>
         </details>
 
-        <div className="w-full min-w-0 space-y-4" dir="rtl">
-          <div>
-            <div className="w-full min-w-0 rounded-xl" data-testid="child-section-picker-container">
-              <div
-                role="group"
-                aria-label="בחירת תוכן בתיק"
-                className="grid w-full min-w-0 auto-rows-fr grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 md:grid-cols-4"
-                data-testid="child-section-picker"
-              >
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "sessions"}
-                  aria-expanded={activeTab === "sessions"}
-                  onClick={() => toggleChildSection("sessions")}
-                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
-                    activeTab === "sessions" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                  }`}
-                  data-testid="child-section-sessions"
-                >
-                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold leading-tight">
-                    <ClipboardList className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="min-w-0 break-words">מפגשים ותיעוד</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "iep_summaries"}
-                  aria-expanded={activeTab === "iep_summaries"}
-                  onClick={() => toggleChildSection("iep_summaries")}
-                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
-                    activeTab === "iep_summaries" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                  }`}
-                  data-testid="child-section-reports"
-                >
-                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold leading-tight">
-                    <Target className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="min-w-0 break-words">תל״א ומסמכים</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "annual_plan"}
-                  aria-expanded={activeTab === "annual_plan"}
-                  onClick={() => toggleChildSection("annual_plan")}
-                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
-                    activeTab === "annual_plan" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                  }`}
-                  data-testid="child-section-annual-plan"
-                >
-                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold leading-tight">
-                    <FileDown className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    <span className="min-w-0 break-words">תוכנית שנתית</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={activeTab === "smart_area"}
-                  aria-expanded={activeTab === "smart_area"}
-                  onClick={() => toggleChildSection("smart_area")}
-                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
-                    activeTab === "smart_area" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                  }`}
-                  data-testid="child-section-smart-area"
-                >
-                  <span className="flex min-w-0 items-center justify-between gap-1.5 text-sm font-bold leading-tight">
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                      <span className="min-w-0 break-words">אזור חכם</span>
-                    </span>
-                    <span className="shrink-0 whitespace-nowrap rounded-full border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[9px] font-semibold text-teal-800 md:px-2 md:text-[10px]">
-                      בקרוב
-                    </span>
-                  </span>
-                </button>
-              </div>
-            </div>
+        <Tabs
+          value={activeTab}
+          onValueChange={setActiveTab}
+          dir="rtl"
+          className="w-full min-w-0 space-y-4"
+          data-testid="private-child-record-tabs"
+        >
+          <div className="w-full min-w-0 rounded-xl" data-testid="child-section-picker-container">
+            <ChildProfileTabSwitcher
+              ariaLabel="בחירת תוכן בתיק"
+              testId="child-section-picker"
+              activeTab={activeTab}
+              onSelect={setActiveTab}
+              items={[
+                { id: "sessions", label: "מפגשים ותיעוד", icon: <ClipboardList className="h-4 w-4" />, testId: "child-section-sessions" },
+                { id: "iep_summaries", label: "תל״א ומסמכים", icon: <Target className="h-4 w-4" />, testId: "child-section-reports" },
+                { id: "annual_plan", label: "תוכנית שנתית", icon: <FileDown className="h-4 w-4" />, testId: "child-section-annual-plan" },
+                { id: "smart_area", label: "אזור חכם", icon: <Sparkles className="h-4 w-4" />, badge: "בקרוב", testId: "child-section-smart-area" },
+              ]}
+            />
           </div>
 
-          {activeTab === "sessions" && (
+          <TabsContent value="sessions" className="mt-0 outline-none">
           <div className="flex flex-col gap-8 outline-none" data-testid="private-sessions-tab">
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
@@ -934,9 +874,9 @@ const ChildProfile = () => {
             )}
 
           </div>
-          )}
+          </TabsContent>
 
-          {activeTab === "annual_plan" && (
+          <TabsContent value="annual_plan" className="mt-0 outline-none">
             <div className="space-y-4 outline-none" data-testid="private-annual-plan-tab">
               {child.therapistId === user?.id ? (
                 <>
@@ -973,9 +913,9 @@ const ChildProfile = () => {
                 </p>
               )}
             </div>
-          )}
+          </TabsContent>
 
-          {activeTab === "iep_summaries" && (
+          <TabsContent value="iep_summaries" className="mt-0 outline-none">
           <div className="space-y-6 outline-none">
             <PrivateSharedPlansPanel
               childId={child.id}
@@ -1136,9 +1076,11 @@ const ChildProfile = () => {
               />
             </section>
           </div>
-          )}
-          {activeTab === "smart_area" && <ChildSmartAreaTab childId={child.id} />}
-        </div>
+          </TabsContent>
+          <TabsContent value="smart_area" className="mt-0 outline-none">
+            <ChildSmartAreaTab childId={child.id} />
+          </TabsContent>
+        </Tabs>
 
 
 

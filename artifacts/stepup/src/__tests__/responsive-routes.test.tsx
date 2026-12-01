@@ -1151,12 +1151,12 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(privateBackButton.compareDocumentPosition(privateIdentityBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(privateIdentityBar.compareDocumentPosition(quickActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
-      expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByTestId("child-section-sessions").getAttribute("aria-selected")).toBe("true");
       const sectionPickerContainer = screen.getByTestId("child-section-picker-container");
       expect(sectionPickerContainer.className).not.toMatch(/overflow-x-(auto|scroll)/);
       const sectionPicker = screen.getByTestId("child-section-picker");
       expect(sectionPicker.className).toMatch(/grid-cols-2/);
-      expect(sectionPicker.className).toMatch(/md:grid-cols-4/);
+      expect(sectionPicker.className).toContain("md:grid-cols-[repeat(var(--tab-count),minmax(0,1fr))]");
       expect(sectionPicker.className).not.toMatch(/overflow-x-(auto|scroll)/);
       const sectionTabIds = [
         "child-section-sessions",
@@ -1164,7 +1164,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
         "child-section-annual-plan",
         "child-section-smart-area",
       ];
-      expect(within(sectionPicker).getAllByRole("button")).toHaveLength(4);
+      expect(within(sectionPicker).getAllByRole("tab")).toHaveLength(4);
       for (const tabId of sectionTabIds) {
         const tab = within(sectionPicker).getByTestId(tabId);
         expect((tab as HTMLButtonElement).disabled).toBe(false);
@@ -1198,7 +1198,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       fireEvent.click(screen.getByTestId("child-section-annual-plan"));
       await screen.findByTestId("annual-work-plan-workspace");
        expect(within(screen.getByTestId("private-annual-plan-tab")).getByTestId("adaptive-session-log-workspace-private")).toBeTruthy();
-      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-selected")).toBe("true");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expect(screen.queryByRole("heading", { name: "תיעוד מפגשים" })).toBeNull();
       expectNoDocumentOverflow(width);
@@ -1206,17 +1206,17 @@ describe("authenticated therapist routes at responsive viewports", () => {
       fireEvent.click(screen.getByTestId("child-section-annual-plan"));
       expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
-      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-selected")).toBe("true");
       expectNoDocumentOverflow(width);
 
       fireEvent.click(screen.getByTestId("child-section-reports"));
-      expect(screen.getByTestId("child-section-reports").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByTestId("child-section-reports").getAttribute("aria-selected")).toBe("true");
       expect(screen.getByRole("heading", { name: 'תל"א' })).toBeTruthy();
       expectNoDocumentOverflow(width);
 
       fireEvent.click(screen.getByTestId("child-section-annual-plan"));
       fireEvent.click(screen.getByTestId("child-section-smart-area"));
-      expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-selected")).toBe("true");
       const smartArea = await screen.findByTestId("child-smart-area-tab");
       expect(within(smartArea).getByRole("heading", { name: "אזור חכם — מותאם אישית לכל ילד" })).toBeTruthy();
       expect(within(smartArea).getByText("בקרוב ב-STEPUP")).toBeTruthy();
@@ -1235,7 +1235,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     );
 
     expect(await screen.findByTestId("child-smart-area-tab")).toBeTruthy();
-    expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-selected")).toBe("true");
   });
 
   it("keeps the trend panel hidden until a child has at least two saved sessions", async () => {
@@ -1257,12 +1257,12 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
   it("keeps annual work plans in their own tab and leaves profile editing in the header", async () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
-    expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("child-section-sessions").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("button-export-child-dossier")).toBeTruthy();
     fireEvent.click(screen.getByTestId("child-section-annual-plan"));
     await screen.findByTestId("annual-work-plan-workspace");
     expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
-    expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("עריכת פרטי מטופל")).toBeTruthy();
   });
 

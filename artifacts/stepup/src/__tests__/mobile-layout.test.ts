@@ -5,6 +5,22 @@ import { describe, expect, it } from "vitest";
 const source = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
 
 describe("session and child-profile mobile layout contracts", () => {
+  it("shares a presentation-only child-profile tab switcher across both profile routes", () => {
+    const privateProfile = source("../pages/ChildProfile.tsx");
+    const organizationProfile = source("../pages/OrganizationChildProfile.tsx");
+    const switcher = source("../components/child-profile/ChildProfileTabSwitcher.tsx");
+
+    expect(privateProfile).toContain("ChildProfileTabSwitcher");
+    expect(organizationProfile).toContain("ChildProfileTabSwitcher");
+    expect(switcher).toContain("grid-cols-2");
+    expect(switcher).toContain("md:grid-cols-[repeat(var(--tab-count),minmax(0,1fr))]");
+    expect(switcher).toContain("col-span-2 md:col-span-1");
+    expect(switcher).toContain("min-h-11");
+    expect(switcher).not.toMatch(/\b(?:invokeApi|supabase|useQuery)\b/);
+    expect(organizationProfile).toContain("canRecordSession");
+    expect(organizationProfile).toContain('id: "smart_area"');
+  });
+
   it("reserves the mobile sticky action bar and safe area on both child profiles", () => {
     expect(source("../pages/ChildProfile.tsx"))
       .toContain("pb-[calc(7rem+env(safe-area-inset-bottom))]");

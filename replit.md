@@ -36,6 +36,7 @@ _Describe the high-level user-facing capabilities of this app once they exist._
 
 - Treat requirements and guidance the user sends for this project as lasting rules, not one-off requests. Update the relevant source files and all dependent application, generation, export, and test code.
 - Keep all user-facing StepUp wording in Hebrew; do not use English terms in the interface.
+- Build child-profile UI as presentational components under `artifacts/stepup/src/components/child-profile/` and use them in both private and organization profiles. Keep data hooks, loading, and organization RBAC separate in their page containers and server routes.
 
 ## Gotchas
 
