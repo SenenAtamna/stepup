@@ -457,6 +457,7 @@ import { showError } from "@/utils/toast";
 
 const VIEWPORTS = [
   { name: "small phone", width: 360 },
+  { name: "375px phone", width: 375 },
   { name: "common phone", width: 390 },
   { name: "large phone", width: 430 },
   { name: "tablet", width: 768 },
@@ -1151,6 +1152,32 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(privateIdentityBar.compareDocumentPosition(quickActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
       expect(screen.getByTestId("child-section-sessions").getAttribute("aria-pressed")).toBe("true");
+      const sectionPickerContainer = screen.getByTestId("child-section-picker-container");
+      expect(sectionPickerContainer.className).not.toMatch(/overflow-x-(auto|scroll)/);
+      const sectionPicker = screen.getByTestId("child-section-picker");
+      expect(sectionPicker.className).toMatch(/grid-cols-2/);
+      expect(sectionPicker.className).toMatch(/md:grid-cols-4/);
+      expect(sectionPicker.className).not.toMatch(/overflow-x-(auto|scroll)/);
+      const sectionTabIds = [
+        "child-section-sessions",
+        "child-section-reports",
+        "child-section-annual-plan",
+        "child-section-smart-area",
+      ];
+      expect(within(sectionPicker).getAllByRole("button")).toHaveLength(4);
+      for (const tabId of sectionTabIds) {
+        const tab = within(sectionPicker).getByTestId(tabId);
+        expect((tab as HTMLButtonElement).disabled).toBe(false);
+        expect(tab.getAttribute("hidden")).toBeNull();
+        expect(tab.getAttribute("aria-hidden")).not.toBe("true");
+        expect(tab.className).toContain("min-h-11");
+        expect(tab.className).toContain("w-full");
+      }
+      expect(within(sectionPicker).getByTestId("child-section-sessions").textContent).toContain("מפגשים ותיעוד");
+      expect(within(sectionPicker).getByTestId("child-section-reports").textContent).toContain("תל״א ומסמכים");
+      expect(within(sectionPicker).getByTestId("child-section-annual-plan").textContent).toContain("תוכנית שנתית");
+      expect(within(sectionPicker).getByTestId("child-section-smart-area").textContent).toContain("אזור חכם");
+      expect(within(sectionPicker).getByTestId("child-section-smart-area").textContent).toContain("בקרוב");
        expect(within(screen.getByTestId("private-sessions-tab")).queryByTestId("adaptive-session-log-workspace-private")).toBeNull();
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "תיעוד מפגשים" })).toBeTruthy();
@@ -1182,7 +1209,12 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
       expectNoDocumentOverflow(width);
 
-      expect(screen.getByTestId("child-section-picker-scroll").className).toContain("overflow-x-auto");
+      fireEvent.click(screen.getByTestId("child-section-reports"));
+      expect(screen.getByTestId("child-section-reports").getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("heading", { name: 'תל"א' })).toBeTruthy();
+      expectNoDocumentOverflow(width);
+
+      fireEvent.click(screen.getByTestId("child-section-annual-plan"));
       fireEvent.click(screen.getByTestId("child-section-smart-area"));
       expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-pressed")).toBe("true");
       const smartArea = await screen.findByTestId("child-smart-area-tab");

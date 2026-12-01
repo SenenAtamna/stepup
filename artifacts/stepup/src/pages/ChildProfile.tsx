@@ -682,78 +682,78 @@ const ChildProfile = () => {
 
         <div className="w-full min-w-0 space-y-4" dir="rtl">
           <div>
-            <div className="w-full overflow-x-auto rounded-xl" data-testid="child-section-picker-scroll">
+            <div className="w-full min-w-0 rounded-xl" data-testid="child-section-picker-container">
               <div
                 role="group"
                 aria-label="בחירת תוכן בתיק"
-                className="flex w-max min-w-full gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 sm:grid sm:w-full sm:grid-cols-4"
+                className="grid w-full min-w-0 auto-rows-fr grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 md:grid-cols-4"
                 data-testid="child-section-picker"
               >
-              <button
-                type="button"
-                aria-pressed={activeTab === "sessions"}
-                aria-expanded={activeTab === "sessions"}
-                onClick={() => toggleChildSection("sessions")}
-                className={`min-h-11 w-40 shrink-0 rounded-lg px-3 py-2 text-right text-sm font-semibold transition-colors sm:w-full ${
-                  activeTab === "sessions" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                }`}
-                data-testid="child-section-sessions"
-              >
-                <span className="flex items-center gap-2 text-sm font-bold">
-                  <ClipboardList className="h-4 w-4 text-primary" />
-                  מפגשים ותיעוד
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeTab === "iep_summaries"}
-                aria-expanded={activeTab === "iep_summaries"}
-                onClick={() => toggleChildSection("iep_summaries")}
-                className={`min-h-11 w-40 shrink-0 rounded-lg px-3 py-2 text-right text-sm font-semibold transition-colors sm:w-full ${
-                  activeTab === "iep_summaries" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                }`}
-                data-testid="child-section-reports"
-              >
-                <span className="flex items-center gap-2 text-sm font-bold">
-                  <Target className="h-4 w-4 text-primary" />
-                  תל״א ומסמכים
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeTab === "annual_plan"}
-                aria-expanded={activeTab === "annual_plan"}
-                onClick={() => toggleChildSection("annual_plan")}
-                className={`min-h-11 w-40 shrink-0 rounded-lg px-3 py-2 text-right text-sm font-semibold transition-colors sm:w-full ${
-                  activeTab === "annual_plan" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                }`}
-                data-testid="child-section-annual-plan"
-              >
-                <span className="flex items-center gap-2 text-sm font-bold">
-                  <FileDown className="h-4 w-4 text-primary" />
-                  תוכנית שנתית
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={activeTab === "smart_area"}
-                aria-expanded={activeTab === "smart_area"}
-                onClick={() => toggleChildSection("smart_area")}
-                className={`min-h-11 w-40 shrink-0 rounded-lg px-3 py-2 text-right text-sm font-semibold transition-colors sm:w-full ${
-                  activeTab === "smart_area" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
-                }`}
-                data-testid="child-section-smart-area"
-              >
-                <span className="flex items-center justify-between gap-2 text-sm font-bold">
-                  <span className="flex items-center gap-2">
-                    <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-                    אזור חכם
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "sessions"}
+                  aria-expanded={activeTab === "sessions"}
+                  onClick={() => toggleChildSection("sessions")}
+                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
+                    activeTab === "sessions" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
+                  }`}
+                  data-testid="child-section-sessions"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold leading-tight">
+                    <ClipboardList className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 break-words">מפגשים ותיעוד</span>
                   </span>
-                  <span className="shrink-0 rounded-full border border-teal-200 bg-teal-50 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
-                    בקרוב
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "iep_summaries"}
+                  aria-expanded={activeTab === "iep_summaries"}
+                  onClick={() => toggleChildSection("iep_summaries")}
+                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
+                    activeTab === "iep_summaries" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
+                  }`}
+                  data-testid="child-section-reports"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold leading-tight">
+                    <Target className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 break-words">תל״א ומסמכים</span>
                   </span>
-                </span>
-              </button>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "annual_plan"}
+                  aria-expanded={activeTab === "annual_plan"}
+                  onClick={() => toggleChildSection("annual_plan")}
+                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
+                    activeTab === "annual_plan" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
+                  }`}
+                  data-testid="child-section-annual-plan"
+                >
+                  <span className="flex min-w-0 items-center gap-2 text-sm font-bold leading-tight">
+                    <FileDown className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                    <span className="min-w-0 break-words">תוכנית שנתית</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={activeTab === "smart_area"}
+                  aria-expanded={activeTab === "smart_area"}
+                  onClick={() => toggleChildSection("smart_area")}
+                  className={`flex min-h-11 w-full min-w-0 items-center rounded-lg px-2 py-2 text-right text-sm font-semibold transition-colors md:px-3 ${
+                    activeTab === "smart_area" ? "bg-white text-primary shadow-sm" : "text-slate-600 hover:bg-white/70"
+                  }`}
+                  data-testid="child-section-smart-area"
+                >
+                  <span className="flex min-w-0 items-center justify-between gap-1.5 text-sm font-bold leading-tight">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <Sparkles className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="min-w-0 break-words">אזור חכם</span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap rounded-full border border-teal-200 bg-teal-50 px-1.5 py-0.5 text-[9px] font-semibold text-teal-800 md:px-2 md:text-[10px]">
+                      בקרוב
+                    </span>
+                  </span>
+                </button>
               </div>
             </div>
           </div>
