@@ -7,6 +7,13 @@ import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
 import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
 import { metricsMiddleware } from "./lib/metrics";
 import { sanitizeRequestUrl } from "./lib/request-log-sanitization";
+import {
+  emitSafeRequestEvent,
+  markSafeRequestStarted,
+  safeHttpLogRecord,
+  safeErrorCodeFrom,
+} from "./lib/safe-structured-logging";
+import { randomUUID } from "node:crypto";
 
 const app: Express = express();
 
@@ -18,17 +25,23 @@ app.use(sentryTracingHandler());
 
 // Prometheus metrics middleware
 app.use(metricsMiddleware());
+app.use((req, _res, next) => {
+  markSafeRequestStarted(req);
+  next();
+});
 
 app.use(
   pinoHttp({
     logger,
+    genReqId: () => randomUUID(),
+    quietReqLogger: true,
+    quietResLogger: true,
     serializers: {
       req(req) {
         return {
-          id: req.id,
+          requestId: req.id,
           method: req.method,
-          // Record route shape but never a child, cycle, session, or document UUID.
-          url: sanitizeRequestUrl(req.url),
+          route: sanitizeRequestUrl(req.route?.path?.toString()),
         };
       },
       res(res) {
@@ -37,6 +50,22 @@ app.use(
         };
       },
     },
+    customAttributeKeys: {
+      responseTime: "durationMs",
+    },
+    customSuccessObject(req, res, value) {
+      return safeHttpLogRecord(req as Request, res as Response, "http.request_completed", value.durationMs);
+    },
+    customErrorObject(req, res, _error, value) {
+      return safeHttpLogRecord(req as Request, res as Response, "http.request_error", value.durationMs);
+    },
+    customSuccessMessage: () => "HTTP request completed",
+    customErrorMessage: () => "HTTP request failed",
+    customLogLevel: (_req, res, error) => error || res.statusCode >= 500
+      ? "error"
+      : res.statusCode >= 400
+        ? "warn"
+        : "info",
   }),
 );
 app.use(cors());
@@ -62,15 +91,24 @@ app.use(sentryErrorHandler());
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const req = _req;
   if (isDbConnectionError(err)) {
-    logger.warn({ err }, "[app] DB connection error — returning 503");
+    emitSafeRequestEvent(req, "http.request_error", {
+      stage: "http_response",
+      statusCode: 503,
+      errorCode: "db_connection_error",
+    });
     return res.status(503).json({
       error: DB_UNAVAILABLE_HEBREW,
       code: "db_unavailable",
     });
   }
 
-  logger.error({ err }, "[app] Unhandled error");
+  emitSafeRequestEvent(req, "http.request_error", {
+    stage: "http_response",
+    statusCode: 500,
+    errorCode: safeErrorCodeFrom(err, "http_5xx"),
+  });
   const message =
     err instanceof Error ? err.message : "שגיאה פנימית בשרת";
   return res.status(500).json({ error: message });

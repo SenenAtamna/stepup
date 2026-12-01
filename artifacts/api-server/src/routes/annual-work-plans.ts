@@ -31,6 +31,11 @@ import {
 } from "../lib/annual-work-plan-docx";
 import { callOpenAIWithRetry, normalizeProfession } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
+import {
+  emitSafeRequestEvent,
+  safeErrorCodeFrom,
+  type SafeTelemetryStage,
+} from "../lib/safe-structured-logging";
 
 const router: IRouter = Router();
 const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-5";
@@ -1153,6 +1158,22 @@ function collectSessionActivityFailures(
 }
 
 router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
+  let stage: SafeTelemetryStage = "request_validation";
+  emitSafeRequestEvent(req, "annual_plan.generate_started", { stage: "request_received" });
+  res.once("finish", () => {
+    const statusCode = res.statusCode;
+    emitSafeRequestEvent(
+      req,
+      statusCode >= 400 ? "annual_plan.generate_failed" : "annual_plan.generate_succeeded",
+      {
+        stage: statusCode >= 400 ? stage : "completed",
+        statusCode,
+        ...(statusCode >= 400
+          ? { errorCode: statusCode >= 500 ? "http_5xx" : "http_4xx" }
+          : {}),
+      },
+    );
+  });
   const parsed = GenerateAnnualWorkPlanBody.strict().safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "פרטי הבקשה אינם תקינים" });
@@ -1167,6 +1188,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
   let outputValidationFailure: string | undefined;
   const childId = parsed.data.childId;
   try {
+    stage = "authentication";
     const supabase = callerClient(authHeader);
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
@@ -1179,6 +1201,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
 
+    stage = "child_profile";
     const { data: child, error: childError } = await supabase
       .from("children")
       .select("id, therapist_id, name, age, gender, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes, strengths, adaptations, yearly_goals")
@@ -1204,6 +1227,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
 
+    stage = "profession";
     const { data: therapist, error: therapistError } = await supabase
       .from("profiles")
       .select("profession")
@@ -1216,6 +1240,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
 
+    stage = "active_plan_lookup";
     const { data: activePlan, error: activePlanError } = await supabase
       .from("annual_work_plans")
       .select("id")
@@ -1237,6 +1262,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
 
+    stage = "approved_goals";
     const approvedGoals = await loadSessionPreparationGoals(
       supabase,
       childId,
@@ -1311,6 +1337,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       requireActivityBanks: false,
       ...(parsed.data.estimatedSessions ? { estimatedSessions: parsed.data.estimatedSessions } : {}),
     };
+    stage = "ai_core";
     let rawCorePlan = await callOpenAIWithRetry(
       prompts.system,
       prompts.user,
@@ -1381,6 +1408,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       ...(sessionAssignmentOutline ? { sessionAssignmentOutline } : {}),
       ...(parsed.data.estimatedSessions ? { estimatedSessions: parsed.data.estimatedSessions } : {}),
     };
+    stage = "ai_activities";
     let rawActivities = await callOpenAIWithRetry(
       activityPrompts.system,
       activityPrompts.user,
@@ -1438,10 +1466,12 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         outputValidationFailure = reason;
       },
     };
+    stage = "normalization";
     const annualPlan = normalizeGeneratedPlan(rawPlan, normalizationInput);
     if (!annualPlan) throw new Error("annual_work_plan_output_invalid");
 
     let storedPlanId: string | null = null;
+    stage = "persistence";
     try {
       const planRow = {
         scope: "private",
@@ -1456,14 +1486,28 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       const savedPlan = await supabase.from("annual_work_plans").insert(planRow).select("id").single();
       if (savedPlan.error) throw savedPlan.error;
       storedPlanId = savedPlan.data?.id ?? null;
+      emitSafeRequestEvent(req, "annual_plan.save_succeeded", {
+        stage: "persistence",
+        statusCode: 200,
+      });
     } catch (storageError: any) {
       const code = String(storageError?.code || "").toUpperCase();
       if (code === "23505") {
+        emitSafeRequestEvent(req, "annual_plan.save_failed", {
+          stage: "persistence",
+          statusCode: 409,
+          errorCode: "23505",
+        });
         res.status(409).json({
           error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
         });
         return;
       }
+      emitSafeRequestEvent(req, "annual_plan.save_failed", {
+        stage: "persistence",
+        statusCode: 503,
+        errorCode: safeErrorCodeFrom(storageError, "annual_work_plan_persistence_failed"),
+      });
       req.log?.warn(
         {
           code: ["42P01", "42703", "PGRST204", "PGRST205"].includes(code)
@@ -1474,7 +1518,9 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       );
     }
 
+    stage = "document_export";
     const docx = await createAnnualWorkPlanDocx(annualPlan);
+    stage = "response_validation";
     const responseBody = GenerateAnnualWorkPlanResponse.safeParse({
       annualPlan,
       docxBase64: docx.toString("base64"),
@@ -1488,9 +1534,9 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
   } catch (error: any) {
     req.log?.error(
       {
-        code: "annual_work_plan_generation_failed",
-        errorName: error?.name || "Error",
-        ...(outputValidationFailure ? { outputValidationFailure } : {}),
+        code: outputValidationFailure
+          ? "annual_plan_validation_failed"
+          : safeErrorCodeFrom(error, "annual_work_plan_generation_failed"),
       },
       "Annual work plan generation failed",
     );
