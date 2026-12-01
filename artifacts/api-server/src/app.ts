@@ -6,10 +6,10 @@ import { logger } from "./lib/logger";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
 import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
 import { metricsMiddleware } from "./lib/metrics";
-import { sanitizeRequestUrl } from "./lib/request-log-sanitization";
 import {
   emitSafeRequestEvent,
   markSafeRequestStarted,
+  normalizedRouteFor,
   safeHttpLogRecord,
   safeErrorCodeFrom,
 } from "./lib/safe-structured-logging";
@@ -41,7 +41,7 @@ app.use(
         return {
           requestId: req.id,
           method: req.method,
-          route: sanitizeRequestUrl(req.route?.path?.toString()),
+          route: normalizedRouteFor(req as Request),
         };
       },
       res(res) {
@@ -51,6 +51,7 @@ app.use(
       },
     },
     customAttributeKeys: {
+      reqId: "requestId",
       responseTime: "durationMs",
     },
     customSuccessObject(req, res, value) {
@@ -90,10 +91,9 @@ app.use(sentryErrorHandler());
  * banner instead of a blank screen.
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-  const req = _req;
+app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
   if (isDbConnectionError(err)) {
-    emitSafeRequestEvent(req, "http.request_error", {
+    emitSafeRequestEvent(req, "http.db_unavailable", {
       stage: "http_response",
       statusCode: 503,
       errorCode: "db_connection_error",
@@ -104,7 +104,7 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     });
   }
 
-  emitSafeRequestEvent(req, "http.request_error", {
+  emitSafeRequestEvent(req, "http.unhandled_error", {
     stage: "http_response",
     statusCode: 500,
     errorCode: safeErrorCodeFrom(err, "http_5xx"),

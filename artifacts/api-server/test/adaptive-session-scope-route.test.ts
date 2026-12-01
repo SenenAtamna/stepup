@@ -123,7 +123,14 @@ describe("adaptive session API scope separation", () => {
   it("loads a private annual plan only from the private child scope", async () => {
     const app = express();
     const logError = vi.fn();
-    app.use((req, _res, next) => { (req as any).log = { error: logError }; next(); });
+    const routeEvents: Array<Record<string, unknown>> = [];
+    app.use((req, _res, next) => {
+      (req as any).log = {
+        error: logError,
+        info: (fields: Record<string, unknown>) => routeEvents.push(fields),
+      };
+      next();
+    });
     app.use("/api", adaptiveSessionRouter);
     const response = await request(app)
       .get("/api/annual-work-plans/private/11111111-1111-4111-8111-111111111111")
@@ -131,6 +138,15 @@ describe("adaptive session API scope separation", () => {
 
     expect(response.status, JSON.stringify({ body: response.body, logs: logError.mock.calls })).toBe(200);
     expect(response.body.plan.scope).toBe("private");
+    expect(routeEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        event: "annual_plan.opened",
+        route: "/api/annual-work-plans/:scope/:childId",
+        stage: "load",
+        statusCode: 200,
+      }),
+    ]));
+    expect(JSON.stringify(routeEvents)).not.toContain("11111111-1111-4111-8111-111111111111");
     expect(mocks.privateFilters).toContainEqual(expect.objectContaining({
       table: "annual_work_plans",
       scope: "private",
@@ -221,6 +237,11 @@ describe("adaptive session API scope separation", () => {
     mocks[existsKey] = false;
     const app = express();
     app.use(express.json());
+    const routeEvents: Array<Record<string, unknown>> = [];
+    app.use((req, _res, next) => {
+      (req as any).log = { info: (fields: Record<string, unknown>) => routeEvents.push(fields) };
+      next();
+    });
     app.use("/api", adaptiveSessionRouter);
     let call = request(app)
       .put(`/api/annual-work-plans/${scope}/11111111-1111-4111-8111-111111111111`)
@@ -230,6 +251,13 @@ describe("adaptive session API scope separation", () => {
     const response = await call.send({ planJson });
 
     expect(response.status).toBe(200);
+    expect(routeEvents).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        event: "annual_plan.save_succeeded",
+        stage: "persistence",
+        statusCode: 200,
+      }),
+    ]));
     expect(writes).toHaveLength(1);
     expect(writes[0].value).toMatchObject({
       scope,

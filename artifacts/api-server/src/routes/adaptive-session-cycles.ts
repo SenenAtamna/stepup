@@ -62,6 +62,7 @@ import {
   worksheetQuota,
   type WorksheetQuotaReservation,
 } from "../lib/worksheet-usage-quota";
+import { emitSafeRequestEvent, safeErrorCodeFrom } from "../lib/safe-structured-logging";
 
 const router: IRouter = Router();
 
@@ -588,6 +589,10 @@ router.get("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
     const response = GetStoredAnnualWorkPlanResponse.parse({ plan: mapPlan(plan) });
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.json(response);
+    emitSafeRequestEvent(req, "annual_plan.opened", {
+      stage: "load",
+      statusCode: 200,
+    });
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
       failSchema(req, res, error, "load_annual_work_plan", "annual_work_plans");
@@ -659,18 +664,36 @@ router.put("/annual-work-plans/:scope/:childId", async (req, res): Promise<void>
     const response = SaveStoredAnnualWorkPlanResponse.parse({ plan: mapPlan(saved) });
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.json(response);
+    emitSafeRequestEvent(req, "annual_plan.save_succeeded", {
+      stage: "persistence",
+      statusCode: 200,
+    });
   } catch (error: any) {
     if (isNewSchemaUnavailable(error)) {
+      emitSafeRequestEvent(req, "annual_plan.save_failed", {
+        stage: "persistence",
+        statusCode: 503,
+        errorCode: "annual_work_plan_schema_unavailable",
+      });
       failSchema(req, res, error, "save_annual_work_plan", "annual_work_plans");
       return;
     }
     if (errorCode(error) === "23505") {
+      emitSafeRequestEvent(req, "annual_plan.save_failed", {
+        stage: "persistence",
+        statusCode: 409,
+        errorCode: "23505",
+      });
       res.status(409).json({
         error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
       });
       return;
     }
-    req.log?.error({ code: "adaptive_annual_plan_save_failed" }, "Stored annual plan could not be saved");
+    emitSafeRequestEvent(req, "annual_plan.save_failed", {
+      stage: "persistence",
+      statusCode: 503,
+      errorCode: safeErrorCodeFrom(error, "adaptive_annual_plan_save_failed"),
+    });
     res.status(503).json({ error: "לא ניתן לשמור כרגע את התוכנית השנתית." });
   }
 });

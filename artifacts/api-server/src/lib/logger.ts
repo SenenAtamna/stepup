@@ -19,6 +19,7 @@ export const logger = pino({
   ],
   serializers: {
     err: safeErrorSerializer,
+    error: safeErrorSerializer,
   },
   ...(isProduction
     ? {}

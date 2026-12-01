@@ -1159,6 +1159,7 @@ function collectSessionActivityFailures(
 
 router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
   let stage: SafeTelemetryStage = "request_validation";
+  let failureErrorCode: string | undefined;
   emitSafeRequestEvent(req, "annual_plan.generate_started", { stage: "request_received" });
   res.once("finish", () => {
     const statusCode = res.statusCode;
@@ -1169,7 +1170,9 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         stage: statusCode >= 400 ? stage : "completed",
         statusCode,
         ...(statusCode >= 400
-          ? { errorCode: statusCode >= 500 ? "http_5xx" : "http_4xx" }
+          ? {
+              errorCode: failureErrorCode ?? (statusCode >= 500 ? "http_5xx" : "http_4xx"),
+            }
           : {}),
       },
     );
@@ -1179,6 +1182,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     res.status(400).json({ error: "פרטי הבקשה אינם תקינים" });
     return;
   }
+  stage = "authentication";
   const authHeader = req.headers.authorization;
   if (!authHeader) {
     res.status(401).json({ error: "יש להתחבר כדי ליצור תוכנית עבודה" });
@@ -1188,13 +1192,13 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
   let outputValidationFailure: string | undefined;
   const childId = parsed.data.childId;
   try {
-    stage = "authentication";
     const supabase = callerClient(authHeader);
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) {
       res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
       return;
     }
+    stage = "subscription_access";
     const subscription = await checkSubscriptionAccess(supabase, user.id);
     if (!subscription.allowed) {
       res.status(subscription.status).json(subscription.payload);
@@ -1531,15 +1535,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     }
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.status(200).json(responseBody.data);
-  } catch (error: any) {
-    req.log?.error(
-      {
-        code: outputValidationFailure
-          ? "annual_plan_validation_failed"
-          : safeErrorCodeFrom(error, "annual_work_plan_generation_failed"),
-      },
-      "Annual work plan generation failed",
-    );
+  } catch (error: unknown) {
+    failureErrorCode = outputValidationFailure
+      ? "annual_plan_validation_failed"
+      : safeErrorCodeFrom(error, "annual_work_plan_generation_failed");
     res.status(503).json({ error: "לא ניתן ליצור כעת את תוכנית העבודה. אפשר לנסות שוב." });
   }
 });

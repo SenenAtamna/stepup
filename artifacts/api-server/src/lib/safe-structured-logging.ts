@@ -4,6 +4,8 @@ import type { Request, Response } from "express";
 export type SafeTelemetryEvent =
   | "http.request_completed"
   | "http.request_error"
+  | "http.unhandled_error"
+  | "http.db_unavailable"
   | "annual_plan.opened"
   | "annual_plan.generate_started"
   | "annual_plan.generate_succeeded"
@@ -104,9 +106,7 @@ export function normalizedRouteFor(req: Request): string {
     ? routePath
     : undefined;
   if (!localPath) return "/api/:unmatched";
-  const staticPrefix = req.baseUrl === "/api" || req.baseUrl.startsWith("/api/")
-    ? "/api"
-    : "/api";
+  const staticPrefix = "/api";
   return `${staticPrefix}${localPath
     .split("/")
     .map((segment) => segment.startsWith(":")

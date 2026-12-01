@@ -274,7 +274,14 @@ describe("annual work plan API", () => {
     const app = express();
     app.use(express.json());
     const routeErrors = vi.fn();
-    app.use((req, _res, next) => { (req as any).log = { error: routeErrors }; next(); });
+    const routeEvents: Array<Record<string, unknown>> = [];
+    app.use((req, _res, next) => {
+      (req as any).log = {
+        error: routeErrors,
+        info: (fields: Record<string, unknown>) => routeEvents.push(fields),
+      };
+      next();
+    });
     app.use("/api", annualWorkPlansRouter);
     const response = await request(app)
       .post("/api/annual-work-plans/generate")
@@ -282,6 +289,15 @@ describe("annual work plan API", () => {
       .send({ childId: fixtures.child.id });
 
     expect(response.status, JSON.stringify(routeErrors.mock.calls)).toBe(200);
+    expect(routeEvents.map((event) => event.event)).toEqual(expect.arrayContaining([
+      "annual_plan.generate_started",
+      "annual_plan.save_succeeded",
+      "annual_plan.generate_succeeded",
+    ]));
+    const serializedEvents = JSON.stringify(routeEvents);
+    expect(serializedEvents).not.toContain(fixtures.child.name);
+    expect(serializedEvents).not.toContain(fixtures.child.id);
+    expect(serializedEvents).not.toContain("synthetic-test-token");
     expect(response.body.annualPlan.profession).toBe("ריפוי בעיסוק");
     expect(response.body.annualPlan.goals).toHaveLength(1);
     expect(response.body.annualPlan.goals[0].id).toBe("goal-1");
@@ -614,6 +630,11 @@ describe("annual work plan API", () => {
 
     const app = express();
     app.use(express.json());
+    const routeEvents: Array<Record<string, unknown>> = [];
+    app.use((req, _res, next) => {
+      (req as any).log = { info: (fields: Record<string, unknown>) => routeEvents.push(fields) };
+      next();
+    });
     app.use("/api", annualWorkPlansRouter);
     const response = await request(app)
       .post("/api/annual-work-plans/generate")
@@ -621,6 +642,14 @@ describe("annual work plan API", () => {
       .send({ childId: fixtures.child.id });
 
     expect(response.status).toBe(503);
+    const failureEvent = routeEvents.find((event) => event.event === "annual_plan.generate_failed");
+    expect(failureEvent).toMatchObject({
+      stage: "ai_core",
+      statusCode: 503,
+      errorCode: "annual_plan_validation_failed",
+    });
+    expect(JSON.stringify(routeEvents)).not.toContain(fixtures.child.id);
+    expect(JSON.stringify(routeEvents)).not.toContain(fixtures.child.name);
     expect(fixtures.prompts).toHaveLength(2);
     expect(fixtures.prompts[1][1]).toContain("invalid_support_level_progression|goal=0");
   });
