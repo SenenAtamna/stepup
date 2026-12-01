@@ -992,3 +992,17 @@ mtime_ms = 1796035483830
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/898c3277-6a08-4907-baee-e2328fce7a55/4994372d-7e85-43b2-aeb4-261faa8aa85e"
 storage_version_token = "1796035485924018"
 content_type = "text/html;profile=replit-chart"
+
+[[outputs]]
+id = "AOaZ4D8sS3c419c2kp67-"
+uri = "file://.local/outputs/stepup-email-traffic.chart.html"
+type = "text"
+title = "צפיות באתר אחרי המייל"
+description = "השוואת צפיות בדף הראשי בחלונות זמן זהים לפני ואחרי שליחת המייל."
+logical_id = "4414fedd-7c79-4c68-ac9a-c204630735f5"
+content_hash = "sha256:68475f4b62aabb85071ac91e189d16dc0c11afc35687fa3f04df7070f4044aee"
+size = 3431
+mtime_ms = 1796128758148
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:096aa04f-67db-42ef-8314-3f36b5505adf/4414fedd-7c79-4c68-ac9a-c204630735f5/08d33f69-41f2-44d8-8de5-4205c9ffe4b3"
+storage_version_token = "1796128760276050"
+content_type = "text/html;profile=replit-chart"
