@@ -1181,8 +1181,30 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
       expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-pressed")).toBe("true");
       expectNoDocumentOverflow(width);
+
+      expect(screen.getByTestId("child-section-picker-scroll").className).toContain("overflow-x-auto");
+      fireEvent.click(screen.getByTestId("child-section-smart-area"));
+      expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-pressed")).toBe("true");
+      const smartArea = await screen.findByTestId("child-smart-area-tab");
+      expect(within(smartArea).getByRole("heading", { name: "אזור חכם — מותאם אישית לכל ילד" })).toBeTruthy();
+      expect(within(smartArea).getByText("בקרוב ב-STEPUP")).toBeTruthy();
+      expect(within(smartArea).getByText("הצעות עבודה מותאמות לילד על בסיס הפרופיל, המטרות והמפגשים")).toBeTruthy();
+      expect(within(smartArea).getByText("הפיצ׳ר נמצא בפיתוח ויעלה בקרוב — אין צורך בפעולה מצדכם.")).toBeTruthy();
+      expect(within(smartArea).queryByRole("button")).toBeNull();
+      expectNoDocumentOverflow(width);
     },
   );
+
+  it("opens the smart area from the child section URL parameter", async () => {
+    renderRoute(
+      `/child/${child.id}?section=smart_area`,
+      "/child/:id",
+      <ChildProfile />,
+    );
+
+    expect(await screen.findByTestId("child-smart-area-tab")).toBeTruthy();
+    expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-pressed")).toBe("true");
+  });
 
   it("keeps the trend panel hidden until a child has at least two saved sessions", async () => {
     calendarFixture.childSessions = [{
