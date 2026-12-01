@@ -244,7 +244,7 @@ function normalizeOrganizationSessionProfession(profession: unknown): string | n
   return normalizeOrganizationIepProfession(profession);
 }
 
-function normalizeOrganizationProfileContent(value: unknown) {
+export function normalizeOrganizationProfileContent(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   if (JSON.stringify(value).length > 40_000) return null;
   const source = asPlainRecord(value);
@@ -321,7 +321,7 @@ async function activeChildAssignment(
   return data;
 }
 
-async function hasDocumentingChildAssignment(
+export async function hasDocumentingChildAssignment(
   auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
   childId: string,
   therapistId: string,

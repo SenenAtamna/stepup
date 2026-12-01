@@ -14,6 +14,8 @@ import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { VISUAL_WORKSHEET_CATALOG } from "../lib/visual-worksheets";
+import { canUseOrganizationGoalForProfession } from "../lib/adaptive-session-rules";
+import { displayAnnualPlanDomainLabel } from "../lib/annual-plan-domain-label";
 import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import {
   ANNUAL_WORK_PLAN_PERIOD_LABELS,
@@ -36,9 +38,17 @@ import {
   safeErrorCodeFrom,
   type SafeTelemetryStage,
 } from "../lib/safe-structured-logging";
+import {
+  authenticate as authenticateOrganization,
+  hasDocumentingChildAssignment,
+  isOrganizationProfileComplete,
+  normalizeOrganizationProfileContent,
+} from "./school-clinic";
 
 const router: IRouter = Router();
 const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-5";
+const ORGANIZATION_BASIC_DRAFT_OVERVIEW =
+  "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.";
 
 export function getAnnualWorkPlanModel(): string {
   return process.env.ANNUAL_WORK_PLAN_MODEL?.trim() || DEFAULT_ANNUAL_WORK_PLAN_MODEL;
@@ -150,6 +160,61 @@ function profileSupports(child: Record<string, any>, childName: string, identifi
     supportEntry("תפקודי יום־יום", child.adl_status, child.adl_notes, childName, identifiers),
     strengths ? `חוזקות: ${strengths}` : "",
   ].filter(Boolean).slice(0, 10);
+}
+
+function organizationProfileSupports(
+  profile: NonNullable<ReturnType<typeof normalizeOrganizationProfileContent>>,
+  childName: string,
+  identifiers: string[],
+): string[] {
+  const clean = (value: unknown, limit = 500) =>
+    sanitizeAnnualPlanText(value, childName, identifiers, limit);
+  const lines = [
+    profile.diagnosis ? `מידע אבחוני שנמסר: ${clean(profile.diagnosis)}` : "",
+    profile.background ? `רקע: ${clean(profile.background)}` : "",
+    profile.strengths ? `חוזקות: ${clean(profile.strengths)}` : "",
+    profile.adaptations ? `התאמות: ${clean(profile.adaptations)}` : "",
+    ...Object.entries(profile.answers).flatMap(([questionId, answers]) =>
+      answers.filter((answer) => clean(answer)).map((answer) =>
+        `פרט תפקודי ${questionId}: ${clean(answer)}`,
+      ),
+    ),
+    ...Object.entries(profile.notes).flatMap(([domainId, note]) =>
+      clean(note) ? [`${displayAnnualPlanDomainLabel(domainId)}: ${clean(note)}`] : [],
+    ),
+  ];
+  return lines.filter(Boolean).slice(0, 50);
+}
+
+function hasBasicDraftShape(value: unknown): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const plan = value as Record<string, any>;
+  const goals = Array.isArray(plan.goals) ? plan.goals : [];
+  const isEmptyList = (entry: unknown) => Array.isArray(entry) && entry.length === 0;
+  const hasNoGuidance = (guidance: unknown) => {
+    if (!guidance || typeof guidance !== "object" || Array.isArray(guidance)) return true;
+    const item = guidance as Record<string, unknown>;
+    return ![
+      ...(Array.isArray(item.whatToDo) ? item.whatToDo : []),
+      ...(Array.isArray(item.whatToAvoid) ? item.whatToAvoid : []),
+      item.realTimeMediationExample,
+      item.ifTooHard,
+      item.ifTooEasy,
+      ...(Array.isArray(item.recommendedMaterials) ? item.recommendedMaterials : []),
+    ].some((text) => typeof text === "string" && text.trim());
+  };
+  return plan.overview === ORGANIZATION_BASIC_DRAFT_OVERVIEW
+    && isEmptyList(plan.sessionBreakdown)
+    && isEmptyList(plan.principles)
+    && isEmptyList(plan.supportSummary)
+    && isEmptyList(plan.parentRecommendations)
+    && isEmptyList(plan.classroomActivities)
+    && goals.length > 0
+    && goals.every((goal) =>
+      goal
+      && isEmptyList(goal.periods)
+      && hasNoGuidance(goal.practicalGuidance),
+    );
 }
 
 export { distributeEstimatedSessions } from "../lib/annual-work-plan-session-breakdown";
@@ -432,7 +497,7 @@ function buildSessionActivityPrompts(input: {
     goals: input.goals.map((goal, goalIndex) => ({
       goalIndex,
       description: goal.description,
-      category: goal.category,
+        category: goal.category ? displayAnnualPlanDomainLabel(goal.category) : undefined,
       periods: goal.periods.map((period, periodIndex) => ({
         periodIndex,
         periodLabel: period.label,
@@ -1188,91 +1253,249 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     res.status(401).json({ error: "יש להתחבר כדי ליצור תוכנית עבודה" });
     return;
   }
+  const requestedOrganizationId = typeof req.headers["x-organization-id"] === "string"
+    ? req.headers["x-organization-id"].trim()
+    : "";
+  if (parsed.data.replaceBasicDraft && !requestedOrganizationId) {
+    res.status(400).json({ error: "אפשר להחליף טיוטת בסיס רק בתיק ארגוני." });
+    return;
+  }
 
   let outputValidationFailure: string | undefined;
   const childId = parsed.data.childId;
   try {
-    const supabase = callerClient(authHeader);
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-      return;
-    }
-    stage = "subscription_access";
-    const subscription = await checkSubscriptionAccess(supabase, user.id);
-    if (!subscription.allowed) {
-      res.status(subscription.status).json(subscription.payload);
-      return;
-    }
+    let supabase: any;
+    let user: any;
+    let child: Record<string, any>;
+    let therapist: { profession: string };
+    let professionKey: string;
+    let age: number;
+    let approvedGoals: Array<{ id: string; description: string; category?: string }>;
+    let organizationProfile: NonNullable<ReturnType<typeof normalizeOrganizationProfileContent>> | null = null;
+    let activePlanToReplace: Record<string, any> | null = null;
 
-    stage = "child_profile";
-    const { data: child, error: childError } = await supabase
-      .from("children")
-      .select("id, therapist_id, name, age, gender, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes, strengths, adaptations, yearly_goals")
-      .eq("id", childId)
-      .eq("therapist_id", user.id)
-      .maybeSingle();
-    if (childError) {
-      req.log?.warn({ code: "annual_work_plan_child_lookup_failed" }, "Annual work plan child lookup failed");
-      res.status(503).json({ error: "לא ניתן לטעון כרגע את פרופיל הילד. אפשר לנסות שוב." });
-      return;
-    }
-    if (!child) {
-      res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
-      return;
-    }
-    if (!hasCompleteWorksheetProfile(child as Record<string, unknown>)) {
-      res.status(422).json({ error: "להפקת תוכנית שנתית יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל." });
-      return;
-    }
-    const age = resolveClinicalAgeFromProfile(child).age;
-    if (age === null) {
-      res.status(422).json({ error: "לא נמצא גיל תקין בפרופיל הילד." });
-      return;
-    }
+    if (requestedOrganizationId) {
+      stage = "authentication";
+      const organizationAuth = await authenticateOrganization(req, res);
+      if (!organizationAuth) return;
+      if (organizationAuth.organizationId !== requestedOrganizationId) {
+        res.status(403).json({ error: "אין הרשאה לארגון שנבחר." });
+        return;
+      }
+      user = organizationAuth.user;
+      supabase = organizationAuth.admin;
+      stage = "subscription_access";
+      const subscription = await checkSubscriptionAccess(organizationAuth.caller, user.id);
+      if (!subscription.allowed) {
+        res.status(subscription.status).json(subscription.payload);
+        return;
+      }
 
-    stage = "profession";
-    const { data: therapist, error: therapistError } = await supabase
-      .from("profiles")
-      .select("profession")
-      .eq("id", user.id)
-      .maybeSingle();
-    const professionKey = resolveWorksheetProfession(therapist?.profession);
-    const professionModule = getWorksheetProfessionModule(therapist?.profession);
-    if (therapistError || !therapist || !professionKey || !professionModule) {
-      res.status(422).json({ error: "לא ניתן לאמת מקצוע נתמך עבור התיק." });
-      return;
+      stage = "child_profile";
+      if (!(await hasDocumentingChildAssignment(organizationAuth, childId, user.id))) {
+        res.status(403).json({ error: "יצירת תוכנית שנתית זמינה למטפל/ת עם שיוך פעיל והרשאת תיעוד." });
+        return;
+      }
+      const childResult = await supabase
+        .from("school_clinic_children")
+        .select("id, organization_id, name, age, class_name")
+        .eq("id", childId)
+        .eq("organization_id", requestedOrganizationId)
+        .maybeSingle();
+      if (childResult.error) {
+        req.log?.warn({ code: "annual_work_plan_organization_child_lookup_failed" }, "Organization annual plan child lookup failed");
+        res.status(503).json({ error: "לא ניתן לטעון כרגע את פרופיל הילד. אפשר לנסות שוב." });
+        return;
+      }
+      if (!childResult.data) {
+        res.status(404).json({ error: "התיק הארגוני אינו זמין בהרשאות הנוכחיות." });
+        return;
+      }
+      child = childResult.data as Record<string, any>;
+      const resolvedAge = resolveClinicalAgeFromProfile({ age: child.age }).age;
+      if (resolvedAge === null) {
+        res.status(422).json({ error: "לא נמצא גיל תקין בפרופיל הילד." });
+        return;
+      }
+      age = resolvedAge;
+
+      stage = "profession";
+      const profession = String(organizationAuth.profile.profession || "");
+      const resolvedProfessionKey = resolveWorksheetProfession(profession);
+      const professionModule = getWorksheetProfessionModule(profession);
+      if (!resolvedProfessionKey || !professionModule) {
+        res.status(422).json({ error: "לא ניתן לאמת מקצוע נתמך עבור התיק." });
+        return;
+      }
+      professionKey = resolvedProfessionKey;
+      therapist = { profession };
+
+      const profileResult = await supabase
+        .from("school_clinic_child_profiles")
+        .select("profession, content")
+        .eq("organization_id", requestedOrganizationId)
+        .eq("child_id", childId)
+        .eq("therapist_id", user.id)
+        .maybeSingle();
+      if (profileResult.error) {
+        req.log?.warn({ code: "annual_work_plan_organization_profile_lookup_failed" }, "Organization annual plan profile lookup failed");
+        res.status(503).json({ error: "לא ניתן לטעון כרגע את הפרופיל המקצועי. אפשר לנסות שוב." });
+        return;
+      }
+      organizationProfile = normalizeOrganizationProfileContent(profileResult.data?.content);
+      if (
+        !organizationProfile
+        || resolveWorksheetProfession(profileResult.data?.profession) !== professionKey
+        || !isOrganizationProfileComplete(profileResult.data?.content)
+      ) {
+        res.status(422).json({ error: "להפקת תוכנית שנתית יש להשלים פרופיל מקצועי ארגוני מלא למקצוע הנוכחי." });
+        return;
+      }
+
+      stage = "approved_goals";
+      const goalsResult = await supabase
+        .from("school_clinic_goals")
+        .select("id, title, category, source_metadata, owner_therapist_id, created_by")
+        .eq("organization_id", requestedOrganizationId)
+        .eq("child_id", childId)
+        .eq("is_active", true)
+        .limit(100);
+      if (goalsResult.error) {
+        req.log?.warn({ code: "annual_work_plan_organization_goal_lookup_failed" }, "Organization annual plan goal lookup failed");
+        res.status(503).json({ error: "לא ניתן לטעון כרגע את המטרות המאושרות לתוכנית." });
+        return;
+      }
+      approvedGoals = (goalsResult.data || [])
+        .filter((goal: Record<string, any>) => {
+          const metadata = goal.source_metadata && typeof goal.source_metadata === "object"
+            && !Array.isArray(goal.source_metadata)
+            ? goal.source_metadata
+            : {};
+          const declaredProfession = String(metadata.profession || metadata.ownerProfession || "");
+          if (declaredProfession) {
+            return resolveWorksheetProfession(declaredProfession) === professionKey;
+          }
+          return canUseOrganizationGoalForProfession({
+            declaredProfessionKey: null,
+            currentProfessionKey: professionKey,
+            ownerTherapistId: goal.owner_therapist_id,
+            createdBy: goal.created_by,
+            currentTherapistId: user.id,
+          });
+        })
+        .map((goal: Record<string, any>) => ({
+          id: String(goal.id || ""),
+          description: String(goal.title || ""),
+          ...(typeof goal.category === "string" && goal.category ? { category: goal.category } : {}),
+        }))
+        .filter((goal: { description: string }) => goal.description.trim())
+        .slice(0, 30);
+    } else {
+      stage = "authentication";
+      const privateClient = callerClient(authHeader);
+      const { data: { user: privateUser }, error: authError } = await privateClient.auth.getUser();
+      if (authError || !privateUser) {
+        res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
+        return;
+      }
+      user = privateUser;
+      supabase = privateClient;
+      stage = "subscription_access";
+      const subscription = await checkSubscriptionAccess(supabase, user.id);
+      if (!subscription.allowed) {
+        res.status(subscription.status).json(subscription.payload);
+        return;
+      }
+
+      stage = "child_profile";
+      const childResult = await supabase
+        .from("children")
+        .select("id, therapist_id, name, age, gender, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes, strengths, adaptations, yearly_goals")
+        .eq("id", childId)
+        .eq("therapist_id", user.id)
+        .maybeSingle();
+      if (childResult.error) {
+        req.log?.warn({ code: "annual_work_plan_child_lookup_failed" }, "Annual work plan child lookup failed");
+        res.status(503).json({ error: "לא ניתן לטעון כרגע את פרופיל הילד. אפשר לנסות שוב." });
+        return;
+      }
+      if (!childResult.data) {
+        res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
+        return;
+      }
+      child = childResult.data as Record<string, any>;
+      if (!hasCompleteWorksheetProfile(child)) {
+        res.status(422).json({ error: "להפקת תוכנית שנתית יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל." });
+        return;
+      }
+      const resolvedAge = resolveClinicalAgeFromProfile(child).age;
+      if (resolvedAge === null) {
+        res.status(422).json({ error: "לא נמצא גיל תקין בפרופיל הילד." });
+        return;
+      }
+      age = resolvedAge;
+
+      stage = "profession";
+      const { data: privateTherapist, error: therapistError } = await supabase
+        .from("profiles")
+        .select("profession")
+        .eq("id", user.id)
+        .maybeSingle();
+      const resolvedProfessionKey = resolveWorksheetProfession(privateTherapist?.profession);
+      const professionModule = getWorksheetProfessionModule(privateTherapist?.profession);
+      if (therapistError || !privateTherapist || !resolvedProfessionKey || !professionModule) {
+        res.status(422).json({ error: "לא ניתן לאמת מקצוע נתמך עבור התיק." });
+        return;
+      }
+      professionKey = resolvedProfessionKey;
+      therapist = privateTherapist;
+
+      stage = "approved_goals";
+      approvedGoals = await loadSessionPreparationGoals(
+        supabase,
+        childId,
+        child,
+        therapist.profession,
+      );
     }
 
     stage = "active_plan_lookup";
-    const { data: activePlan, error: activePlanError } = await supabase
+    let activePlanQuery = supabase
       .from("annual_work_plans")
-      .select("id")
-      .eq("scope", "private")
-      .is("organization_id", null)
+      .select("id, therapist_id, plan_json, updated_at")
+      .eq("scope", requestedOrganizationId ? "organization" : "private")
       .eq("child_id", childId)
       .eq("profession", professionKey)
-      .eq("is_active", true)
-      .maybeSingle();
+      .eq("is_active", true);
+    activePlanQuery = requestedOrganizationId
+      ? activePlanQuery.eq("organization_id", requestedOrganizationId)
+      : activePlanQuery.is("organization_id", null);
+    const { data: activePlan, error: activePlanError } = await activePlanQuery.maybeSingle();
     if (activePlanError) {
       req.log?.warn({ code: "annual_work_plan_active_lookup_failed" }, "Could not verify active annual plan");
       res.status(503).json({ error: "לא ניתן לבדוק כרגע אם קיימת תוכנית שנתית שמורה. לא בוצעה הפקה; אפשר לנסות שוב." });
       return;
     }
-    if (activePlan) {
+    if (activePlan && !requestedOrganizationId) {
       res.status(409).json({
         error: "כבר קיימת תוכנית שנתית פעילה לתיק זה. התאמות לאמצע שנה מתבצעות דרך רצף המפגשים המסתגל ולא באמצעות הפקת תוכנית חדשה.",
       });
       return;
     }
-
-    stage = "approved_goals";
-    const approvedGoals = await loadSessionPreparationGoals(
-      supabase,
-      childId,
-      child as Record<string, any>,
-      therapist.profession,
-    );
+    if (activePlan && requestedOrganizationId) {
+      if (!parsed.data.replaceBasicDraft || !hasBasicDraftShape(activePlan.plan_json)) {
+        res.status(409).json({
+          error: "כבר קיימת תוכנית שנתית פעילה. ניתן להחליף רק טיוטת בסיס חלקית ולאחר אישור מפורש.",
+        });
+        return;
+      }
+      activePlanToReplace = activePlan;
+    } else if (requestedOrganizationId && parsed.data.replaceBasicDraft) {
+      res.status(409).json({
+        error: "טיוטת הבסיס כבר אינה פעילה. רעננו את התיק לפני הפקת התוכנית.",
+      });
+      return;
+    }
     if (!approvedGoals.length) {
       res.status(422).json({ error: "נדרשת לפחות מטרה פעילה ומאושרת אחת המשויכת למקצוע שלך." });
       return;
@@ -1280,7 +1503,9 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
 
     const identifiers = collectKnownIdentifiers(child);
     const childName = typeof child.name === "string" ? child.name : "";
-    const supports = profileSupports(child, childName, identifiers);
+    const supports = organizationProfile
+      ? organizationProfileSupports(organizationProfile, childName, identifiers)
+      : profileSupports(child, childName, identifiers);
     const approved = approvedGoals.map((goal, index) => ({
       id: `goal-${index + 1}`,
       description: sanitizeAnnualPlanText(goal.description, childName, identifiers, 500),
@@ -1311,13 +1536,13 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       sessionLayout,
       goals: approved.map(({ description, category }) => ({
         description,
-        ...(category ? { category } : {}),
+        ...(category ? { category: displayAnnualPlanDomainLabel(category) } : {}),
       })),
     });
     const aiCallContext = {
       usageContext: {
         therapistId: user.id,
-        childId,
+        ...(!requestedOrganizationId ? { childId } : {}),
         taskType: "annual_work_plan",
       },
       suppressClinicalContentLogs: true,
@@ -1478,8 +1703,8 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     stage = "persistence";
     try {
       const planRow = {
-        scope: "private",
-        organization_id: null,
+        scope: requestedOrganizationId ? "organization" : "private",
+        organization_id: requestedOrganizationId || null,
         child_id: parsed.data.childId,
         therapist_id: user.id,
         profession: professionKey,
@@ -1487,15 +1712,56 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         is_active: true,
         updated_at: new Date().toISOString(),
       };
-      const savedPlan = await supabase.from("annual_work_plans").insert(planRow).select("id").single();
-      if (savedPlan.error) throw savedPlan.error;
-      storedPlanId = savedPlan.data?.id ?? null;
+      if (activePlanToReplace) {
+        let replacementQuery = supabase
+          .from("annual_work_plans")
+          .update({
+            therapist_id: user.id,
+            plan_json: annualPlan,
+            updated_at: planRow.updated_at,
+          })
+          .eq("id", activePlanToReplace.id)
+          .eq("scope", "organization")
+          .eq("organization_id", requestedOrganizationId)
+          .eq("child_id", childId)
+          .eq("profession", professionKey)
+          .eq("is_active", true)
+          .eq("plan_json", activePlanToReplace.plan_json);
+        if (typeof activePlanToReplace.updated_at === "string") {
+          replacementQuery = replacementQuery.eq("updated_at", activePlanToReplace.updated_at);
+        }
+        const replacement = await replacementQuery
+          .select("id")
+          .maybeSingle();
+        if (replacement.error) throw replacement.error;
+        if (!replacement.data?.id) {
+          throw Object.assign(new Error("annual_work_plan_basic_draft_changed"), {
+            code: "ANNUAL_PLAN_REPLACE_CONFLICT",
+          });
+        }
+        storedPlanId = replacement.data.id;
+      } else {
+        const savedPlan = await supabase.from("annual_work_plans").insert(planRow).select("id").single();
+        if (savedPlan.error) throw savedPlan.error;
+        storedPlanId = savedPlan.data?.id ?? null;
+      }
       emitSafeRequestEvent(req, "annual_plan.save_succeeded", {
         stage: "persistence",
         statusCode: 200,
       });
     } catch (storageError: any) {
       const code = String(storageError?.code || "").toUpperCase();
+      if (code === "ANNUAL_PLAN_REPLACE_CONFLICT") {
+        emitSafeRequestEvent(req, "annual_plan.save_failed", {
+          stage: "persistence",
+          statusCode: 409,
+          errorCode: "annual_plan_basic_draft_changed",
+        });
+        res.status(409).json({
+          error: "טיוטת הבסיס השתנתה בזמן ההפקה. לא בוצעה החלפה; רעננו את התיק ונסו שוב.",
+        });
+        return;
+      }
       if (code === "23505") {
         emitSafeRequestEvent(req, "annual_plan.save_failed", {
           stage: "persistence",
@@ -1520,6 +1786,12 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         },
         "Generated annual plan was not persisted",
       );
+      if (requestedOrganizationId) {
+        res.status(503).json({
+          error: "התוכנית נוצרה אך לא נשמרה בתיק הארגוני. לא הוצג מסמך; אפשר לנסות שוב.",
+        });
+        return;
+      }
     }
 
     stage = "document_export";

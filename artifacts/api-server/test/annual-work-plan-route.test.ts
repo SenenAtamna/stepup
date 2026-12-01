@@ -29,6 +29,46 @@ const fixtures = vi.hoisted(() => ({
   user: { id: "therapist-synthetic" },
   profile: { profession: "ריפוי בעיסוק" },
   tables: [] as string[],
+  organizationTables: [] as string[],
+  organizationId: "77777777-7777-4777-8777-777777777777",
+  organizationChild: {
+    id: "88888888-8888-4888-8888-888888888888",
+    organization_id: "77777777-7777-4777-8777-777777777777",
+    name: "שם ילד ארגוני סינתטי",
+    age: 5,
+    class_name: "גן סינתטי",
+  },
+  organizationProfile: {
+    profession: "ריפוי בעיסוק",
+    content: {
+      diagnosis: "",
+      background: "מתנסה במשחק מובנה בסביבה מוכרת.",
+      answers: { motor_fine: ["מתמיד/ה בפעילות קצרה עם תיווך"] },
+      notes: {},
+      strengths: "מתעניין/ת במשחקי בנייה.",
+      adaptations: "זמן תגובה נוסף.",
+    },
+  },
+  organizationGoals: [
+    {
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      title: "מטרה מאושרת במוטוריקה עדינה",
+      category: "motor_fine",
+      source_metadata: { profession: "ריפוי בעיסוק" },
+      owner_therapist_id: "therapist-synthetic",
+      created_by: "therapist-synthetic",
+    },
+    {
+      id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      title: "מטרה ממקצוע אחר שאסור לכלול",
+      category: "communication_language",
+      source_metadata: { profession: "קלינאות תקשורת" },
+      owner_therapist_id: "therapist-synthetic",
+      created_by: "therapist-synthetic",
+    },
+  ] as any[],
+  organizationAssignmentAllowed: true,
+  updatedPlan: null as Record<string, unknown> | null,
   persistedPlan: null as Record<string, unknown> | null,
   existingAnnualPlan: null as Record<string, unknown> | null,
   activePlanLookupErrorCode: "",
@@ -189,6 +229,69 @@ vi.mock("@supabase/supabase-js", () => ({
   }),
 }));
 
+vi.mock("../src/routes/school-clinic", () => {
+  const organizationAdmin = () => ({
+    from: (table: string) => {
+      fixtures.organizationTables.push(table);
+      let updateValue: Record<string, unknown> | null = null;
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        is: () => query,
+        limit: () => query,
+        update: (value: Record<string, unknown>) => {
+          updateValue = value;
+          fixtures.updatedPlan = value;
+          return query;
+        },
+        insert: (value: Record<string, unknown>) => {
+          fixtures.persistedPlan = value;
+          return query;
+        },
+        single: async () => ({
+          data: { id: "55555555-5555-4555-8555-555555555555" },
+          error: null,
+        }),
+        maybeSingle: async () => {
+          if (table === "annual_work_plans" && updateValue) {
+            return { data: { id: "44444444-4444-4444-8444-444444444444" }, error: null };
+          }
+          if (table === "school_clinic_children") return { data: fixtures.organizationChild, error: null };
+          if (table === "school_clinic_child_profiles") return { data: fixtures.organizationProfile, error: null };
+          if (table === "annual_work_plans") {
+            return {
+              data: fixtures.existingAnnualPlan,
+              error: fixtures.activePlanLookupErrorCode ? { code: fixtures.activePlanLookupErrorCode } : null,
+            };
+          }
+          return { data: null, error: null };
+        },
+        then: (resolve: (value: unknown) => unknown) => Promise.resolve({
+          data: table === "school_clinic_goals" ? fixtures.organizationGoals : [],
+          error: null,
+        }).then(resolve),
+      };
+      return query;
+    },
+  });
+  return {
+    authenticate: async () => ({
+      organizationId: fixtures.organizationId,
+      user: fixtures.user,
+      caller: {},
+      admin: organizationAdmin(),
+      profile: { profession: "ריפוי בעיסוק" },
+    }),
+    hasDocumentingChildAssignment: async () => fixtures.organizationAssignmentAllowed,
+    isOrganizationProfileComplete: (content: any) => Boolean(
+      content?.background
+      && Object.values(content?.answers || {}).some((options: any) => options.some((item: string) => item.trim())),
+    ),
+    normalizeOrganizationProfileContent: (content: any) =>
+      content && typeof content === "object" ? content : null,
+  };
+});
+
 vi.mock("../src/lib/subscription", () => ({
   checkSubscriptionAccess: async () => ({ allowed: true }),
 }));
@@ -256,6 +359,11 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   fixtures.tables.length = 0;
+  fixtures.organizationTables.length = 0;
+  fixtures.organizationAssignmentAllowed = true;
+  fixtures.updatedPlan = null;
+  fixtures.organizationChild.name = "שם ילד ארגוני סינתטי";
+  fixtures.organizationProfile.profession = "ריפוי בעיסוק";
   fixtures.persistedPlan = null;
   fixtures.existingAnnualPlan = null;
   fixtures.activePlanLookupErrorCode = "";
@@ -746,5 +854,118 @@ describe("annual work plan API", () => {
       .set("Authorization", "Bearer synthetic-test-token")
       .send({ childId: fixtures.child.id });
     expect(response.status).toBe(503);
+  });
+
+  it("generates organization plans from organization-only profile and profession-approved goals", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .set("x-organization-id", fixtures.organizationId)
+      .send({ childId: fixtures.organizationChild.id });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.organizationTables).toEqual(expect.arrayContaining([
+      "school_clinic_children",
+      "school_clinic_child_profiles",
+      "school_clinic_goals",
+      "annual_work_plans",
+    ]));
+    expect(fixtures.tables).not.toContain("children");
+    expect(fixtures.tables).not.toContain("profiles");
+    expect(fixtures.persistedPlan).toMatchObject({
+      scope: "organization",
+      organization_id: fixtures.organizationId,
+      child_id: fixtures.organizationChild.id,
+      profession: "occupational_therapy",
+    });
+    expect((fixtures.persistedPlan?.plan_json as any).goals).toHaveLength(1);
+    expect((fixtures.persistedPlan?.plan_json as any).goals[0].category).toBe("motor_fine");
+    expect(fixtures.prompts[0][1]).toContain("מתעניין/ת במשחקי בנייה");
+    expect(fixtures.prompts[0][1]).toContain("מטרה מאושרת במוטוריקה עדינה");
+    expect(fixtures.prompts[0][1]).not.toContain("מטרה ממקצוע אחר");
+    expect(fixtures.prompts[0][1]).not.toContain(fixtures.organizationChild.name);
+    expect(fixtures.prompts[0][1]).not.toContain(fixtures.organizationChild.id);
+    expect(fixtures.prompts[0][5].usageContext).not.toHaveProperty("childId");
+  });
+
+  it("rejects read-only organization managers without an active documenting assignment", async () => {
+    fixtures.organizationAssignmentAllowed = false;
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .set("x-organization-id", fixtures.organizationId)
+      .send({ childId: fixtures.organizationChild.id });
+
+    expect(response.status).toBe(403);
+    expect(fixtures.organizationTables).toEqual([]);
+    expect(fixtures.prompts).toHaveLength(0);
+  });
+
+  it("replaces only an explicitly confirmed organization basic draft after successful generation", async () => {
+    fixtures.existingAnnualPlan = {
+      id: "66666666-6666-4666-8666-666666666666",
+      therapist_id: "therapist-synthetic",
+      plan_json: {
+        overview: "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.",
+        supportSummary: [],
+        sessionBreakdown: [],
+        principles: [],
+        goals: [{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          periods: [],
+          practicalGuidance: {
+            whatToDo: [],
+            whatToAvoid: [],
+            realTimeMediationExample: "",
+            ifTooHard: "",
+            ifTooEasy: "",
+            recommendedMaterials: [],
+          },
+        }],
+        parentRecommendations: [],
+        classroomActivities: [],
+      },
+    };
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .set("x-organization-id", fixtures.organizationId)
+      .send({ childId: fixtures.organizationChild.id, replaceBasicDraft: true });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.updatedPlan).toMatchObject({
+      therapist_id: "therapist-synthetic",
+      plan_json: { overview: generatedResponse().overview },
+    });
+    expect(fixtures.persistedPlan).toBeNull();
+  });
+
+  it("never replaces an active complete organization plan even when replacement is requested", async () => {
+    fixtures.existingAnnualPlan = {
+      id: "66666666-6666-4666-8666-666666666666",
+      plan_json: { overview: "תוכנית מלאה", sessionBreakdown: [{ label: "תחילת שנה" }] },
+    };
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .set("x-organization-id", fixtures.organizationId)
+      .send({ childId: fixtures.organizationChild.id, replaceBasicDraft: true });
+
+    expect(response.status).toBe(409);
+    expect(fixtures.prompts).toHaveLength(0);
+    expect(fixtures.updatedPlan).toBeNull();
   });
 });

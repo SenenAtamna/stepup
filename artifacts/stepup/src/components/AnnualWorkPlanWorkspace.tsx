@@ -6,8 +6,17 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   getGetStoredAnnualWorkPlanQueryKey,
   useGetStoredAnnualWorkPlan,
-  useSaveStoredAnnualWorkPlan,
 } from "@workspace/api-client-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/components/AuthProvider";
 import { downloadApiBlob } from "@/lib/apiClient";
 import { startAIGenerationJob } from "@/lib/smartContent";
@@ -95,20 +104,9 @@ type AnnualWorkPlanWorkspaceProps = {
   organizationId?: string;
   approvedGoals?: Array<{ id: string; description: string; category?: string }>;
   ageBand?: string;
+  canGenerate?: boolean;
   onCompleteProfile: () => void;
 };
-
-function downloadDocx(base64: string, fileName: string) {
-  const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], {
-    type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function downloadBlob(blob: Blob, fileName: string) {
   const url = URL.createObjectURL(blob);
@@ -200,41 +198,6 @@ function normalizeSavedPlan(value: unknown, profession: string): AnnualWorkPlanR
   };
 }
 
-function createOrganizationDraft(
-  profession: string,
-  ageBand: string,
-  approvedGoals: Array<{ id: string; description: string; category?: string }>,
-): AnnualWorkPlanResult {
-  const goals: AnnualPlanGoal[] = approvedGoals
-    .filter((goal) => Boolean(goal.description.trim()))
-    .slice(0, 30)
-    .map((goal) => ({
-      id: goal.id,
-      description: goal.description,
-      ...(goal.category ? { category: goal.category } : {}),
-      periods: [],
-      practicalGuidance: {
-        whatToDo: [],
-        whatToAvoid: [],
-        realTimeMediationExample: "",
-        ifTooHard: "",
-        ifTooEasy: "",
-        recommendedMaterials: [],
-      },
-    }));
-  return {
-    profession,
-    ageBand: ageBand || "לא צוין",
-    supportSummary: [],
-    sessionBreakdown: [],
-    overview: "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.",
-    principles: [],
-    goals,
-    parentRecommendations: [],
-    classroomActivities: [],
-  };
-}
-
 function formatHebrewSessionCount(count: number): string {
   return count === 1 ? "מפגש אחד" : `${count} מפגשים`;
 }
@@ -291,8 +254,7 @@ export function AnnualWorkPlanWorkspace({
   profession,
   scope = "private",
   organizationId,
-  approvedGoals = [],
-  ageBand,
+  canGenerate = true,
   onCompleteProfile,
 }: AnnualWorkPlanWorkspaceProps) {
   const { session, loading: authLoading } = useAuth();
@@ -300,6 +262,7 @@ export function AnnualWorkPlanWorkspace({
   const request = scope === "organization" && organizationId
     ? { headers: { "x-organization-id": organizationId } }
     : undefined;
+  const canGeneratePlan = scope !== "organization" || canGenerate;
   const planQuery = useGetStoredAnnualWorkPlan(scope, childId, {
     query: {
       enabled: authReady && Boolean(childId) && (scope !== "organization" || Boolean(organizationId)),
@@ -307,26 +270,46 @@ export function AnnualWorkPlanWorkspace({
     },
     request,
   });
-  const savePlan = useSaveStoredAnnualWorkPlan({ request });
   const [estimatedSessions, setEstimatedSessions] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [replaceDraftConfirmationOpen, setReplaceDraftConfirmationOpen] = useState(false);
+  const [partialExportConfirmationOpen, setPartialExportConfirmationOpen] = useState(false);
   const [error, setError] = useState("");
-  const [generatedPlan, setGeneratedPlan] = useState<AnnualWorkPlanResult | null>(null);
-  const [docxBase64, setDocxBase64] = useState("");
   const [backgroundJobId, setBackgroundJobId] = useState<string | null>(null);
+  const backgroundJobIdRef = useRef<string | null>(null);
   const [openSections, setOpenSections] = useState<string[]>([]);
   const planContentRef = useRef<HTMLDivElement>(null);
   const prePrintOpenState = useRef<Map<HTMLDetailsElement, boolean>>(new Map());
   const isPreparingPrint = useRef(false);
   const storedPlan = planQuery.data?.plan ?? null;
-  const hasExistingPlan = Boolean(storedPlan || generatedPlan);
+  const hasExistingPlan = Boolean(storedPlan);
   const plan = useMemo(
-    () => generatedPlan ?? normalizeSavedPlan(storedPlan?.planJson, profession || ""),
-    [generatedPlan, profession, storedPlan?.planJson],
+    () => normalizeSavedPlan(storedPlan?.planJson, profession || ""),
+    [profession, storedPlan?.planJson],
   );
-  const updatedAt = storedPlan?.updatedAt || (generatedPlan ? new Date().toISOString() : "");
-  const planIsBasicDraft = scope === "organization" && Boolean(plan) && !plan?.sessionBreakdown.length;
+  const updatedAt = storedPlan?.updatedAt || "";
+  const planIsBasicDraft = scope === "organization"
+    && Boolean(plan)
+    && plan?.overview.includes("טיוטת בסיס")
+    && !plan?.sessionBreakdown.length
+    && Boolean(plan?.goals.length)
+    && plan?.goals.every((goal) => !goal.periods.length);
+  const planIsPartial = Boolean(plan) && (
+    !plan?.sessionBreakdown.length
+    || !plan?.goals.length
+    || !plan?.goals.every((goal) => goal.periods.some((period) =>
+      Boolean(period.objective.trim() || period.activities.some((activity) => activity.trim())),
+    ))
+    || !plan?.goals.every((goal) => [
+      ...goal.practicalGuidance.whatToDo,
+      ...goal.practicalGuidance.whatToAvoid,
+      ...goal.practicalGuidance.recommendedMaterials,
+      goal.practicalGuidance.realTimeMediationExample,
+      goal.practicalGuidance.ifTooHard,
+      goal.practicalGuidance.ifTooEasy,
+    ].some((entry) => entry.trim()))
+  );
   const sectionIds = plan
     ? [
         "overview",
@@ -343,6 +326,26 @@ export function AnnualWorkPlanWorkspace({
   useEffect(() => {
     setOpenSections([]);
   }, [plan]);
+
+  useEffect(() => {
+    backgroundJobIdRef.current = backgroundJobId;
+  }, [backgroundJobId]);
+
+  useEffect(() => {
+    const handleJobCompleted = (event: Event) => {
+      const detail = (event as CustomEvent<{ jobId?: string; kind?: string }>).detail;
+      if (!backgroundJobIdRef.current || detail?.jobId !== backgroundJobIdRef.current) return;
+      backgroundJobIdRef.current = null;
+      setBackgroundJobId(null);
+      if (detail.kind === "ready") {
+        void planQuery.refetch();
+      } else {
+        setError("יצירת התוכנית לא הושלמה. אם נשמרה טיוטת בסיס, היא נשארה ללא שינוי.");
+      }
+    };
+    window.addEventListener("stepup:ai-job-completed", handleJobCompleted);
+    return () => window.removeEventListener("stepup:ai-job-completed", handleJobCompleted);
+  }, [planQuery.refetch]);
 
   useEffect(() => {
     const prepareAllContentForPrint = () => {
@@ -383,25 +386,10 @@ export function AnnualWorkPlanWorkspace({
     });
   };
 
-  const persistPlan = (planJson: AnnualWorkPlanResult, onSuccess: () => void) => {
-    savePlan.mutate(
-      { scope, childId, data: { planJson } },
-      {
-        onSuccess: () => {
-          onSuccess();
-          void planQuery.refetch();
-        },
-        onError: (saveError) => setError(saveError instanceof Error ? saveError.message : "לא ניתן לשמור כרגע את התוכנית."),
-      },
-    );
-  };
-
-  const generate = async () => {
-    if (isGenerating) return;
+  const generate = async (replaceBasicDraft = false) => {
+    if (isGenerating || backgroundJobId) return;
     setIsGenerating(true);
     setError("");
-    setGeneratedPlan(null);
-    setDocxBase64("");
     const count = estimatedSessions.trim() ? Number(estimatedSessions) : undefined;
     if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 250)) {
       setError("יש להזין מספר מפגשים שלם בין 1 ל־250, או להשאיר את השדה ריק.");
@@ -411,25 +399,20 @@ export function AnnualWorkPlanWorkspace({
     try {
       if (scope === "organization") {
         if (!organizationId) throw new Error("לא נבחר ארגון פעיל לתיק הזה.");
-        if (!approvedGoals.length) throw new Error("לא נמצאו מטרות מאושרות מתאימות למקצוע בתיק.");
-        const draft = createOrganizationDraft(profession || "", ageBand || "", approvedGoals);
-        persistPlan(draft, () => {
-          setGeneratedPlan(draft);
-          setDocxBase64("");
-          setError("");
-        });
-        return;
       }
       const started = await startAIGenerationJob({
         operation: "annual_work_plan",
         childId,
+        ...(scope === "organization" && organizationId ? { organizationId } : {}),
         input: {
           ...(count ? { estimatedSessions: count } : {}),
+          ...(replaceBasicDraft ? { replaceBasicDraft: true } : {}),
         },
       });
       if (!started.ok || !started.jobId) {
         throw new Error(started.error || "לא ניתן להתחיל יצירה ברקע.");
       }
+      backgroundJobIdRef.current = started.jobId;
       setBackgroundJobId(started.jobId);
       setError("");
     } catch (requestError: any) {
@@ -439,13 +422,17 @@ export function AnnualWorkPlanWorkspace({
     }
   };
 
-  const downloadPlan = async () => {
+  const downloadPlan = async (confirmPartial = false) => {
     if (!plan || isDownloading) return;
-    const fileName = buildExportFilename("תוכנית עבודה שנתית", childName, "docx");
-    if (docxBase64) {
-      downloadDocx(docxBase64, fileName);
+    if (planIsPartial && !confirmPartial) {
+      setPartialExportConfirmationOpen(true);
       return;
     }
+    const fileName = buildExportFilename(
+      planIsPartial ? "טיוטה חלקית תוכנית עבודה שנתית" : "תוכנית עבודה שנתית",
+      childName,
+      "docx",
+    );
     setIsDownloading(true);
     setError("");
     try {
@@ -478,7 +465,7 @@ export function AnnualWorkPlanWorkspace({
             <CardTitle className="text-lg font-bold text-slate-900">תוכנית עבודה שנתית</CardTitle>
             <p className="mt-1 text-sm leading-6 text-slate-600">
               {scope === "organization"
-                ? "תוכנית בסיסית לפי המטרות המאושרות בתיק הארגוני, ללא גישה לתיק הפרטי."
+                ? "הפקה מלאה באמצעות AI מתוך הפרופיל המקצועי והמטרות המאושרות בארגון, ללא גישה לתיק הפרטי."
                 : "הצעה מקצועית המבוססת על הפרופיל, המטרות המאושרות והתמיכות שבתיק. אין צורך במפגש מתוזמן."}
             </p>
           </div>
@@ -491,9 +478,11 @@ export function AnnualWorkPlanWorkspace({
       </CardHeader>
 
       <CardContent className="space-y-4">
-        {backgroundJobId && !plan && (
+        {backgroundJobId && (
           <div className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm leading-6 text-sky-900" role="status" data-testid="annual-plan-background-status">
-            התוכנית נוצרת ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהיא תהיה מוכנה.
+            {planIsBasicDraft
+              ? "התוכנית המלאה נוצרת ברקע. טיוטת הבסיס תישאר פעילה עד שההפקה תסתיים בהצלחה."
+              : "התוכנית נוצרת ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהיא תהיה מוכנה."}
           </div>
         )}
         {!hasExistingPlan && (
@@ -512,7 +501,7 @@ export function AnnualWorkPlanWorkspace({
                 placeholder="השאירו ריק לתוכנית שנתית כללית"
                 value={estimatedSessions}
                 onChange={(event) => setEstimatedSessions(event.target.value)}
-                disabled={isGenerating}
+                disabled={isGenerating || Boolean(backgroundJobId)}
                 className="bg-white"
                 data-testid="input-annual-plan-estimated-sessions"
               />
@@ -520,12 +509,14 @@ export function AnnualWorkPlanWorkspace({
             <Button
               type="button"
               onClick={() => void generate()}
-              disabled={isGenerating || savePlan.isPending || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
+              disabled={!canGeneratePlan || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
               className="min-h-11 w-full gap-2 sm:w-auto"
               data-testid="button-generate-annual-work-plan"
             >
-              {isGenerating || savePlan.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {isGenerating || savePlan.isPending ? "יוצרים תוכנית..." : "הפקת תוכנית שנתית"}
+              {isGenerating || backgroundJobId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+              {isGenerating || backgroundJobId
+                ? "יוצרים תוכנית..."
+                : scope === "organization" ? "הפקת תוכנית שנתית מלאה באמצעות AI" : "הפקת תוכנית שנתית"}
             </Button>
           </div>
         )}
@@ -539,7 +530,7 @@ export function AnnualWorkPlanWorkspace({
             <Button type="button" variant="link" className="h-auto p-0 font-semibold" onClick={() => void planQuery.refetch()}>ניסיון חוזר</Button>
           </div>
         )}
-        {hasExistingPlan && (
+        {hasExistingPlan && !planIsBasicDraft && (
           <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm leading-6 text-emerald-900" role="status" data-testid="annual-plan-existing-notice">
             קיימת תוכנית שנתית פעילה בתיק. התאמות אמצע שנה מתבצעות דרך רצף המפגשים המסתגל, ולא באמצעות הפקת תוכנית נוספת.
           </p>
@@ -555,8 +546,43 @@ export function AnnualWorkPlanWorkspace({
           </p>
         )}
         {planIsBasicDraft && (
-          <p className="rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-900" data-testid="annual-plan-draft-note">
-            זו טיוטת בסיס מהמטרות המאושרות בלבד. היא אינה כוללת הצעות AI; יש להשלים ולבדוק אותה מקצועית לפני שימוש.
+          <div className="space-y-3 rounded-xl border border-sky-100 bg-sky-50 px-3 py-3 text-xs leading-5 text-sky-900" data-testid="annual-plan-draft-note">
+            <p>זו טיוטת בסיס מהמטרות המאושרות בלבד. היא אינה כוללת הצעות AI; יש להשלים ולבדוק אותה מקצועית לפני שימוש.</p>
+            <div className="max-w-sm space-y-1.5">
+              <label htmlFor="annual-plan-estimated-sessions" className="text-sm font-medium text-slate-800">
+                מספר מפגשים משוער לשנה <span className="font-normal text-slate-500">(לא חובה)</span>
+              </label>
+              <Input
+                id="annual-plan-estimated-sessions"
+                type="number"
+                min={1}
+                max={250}
+                step={1}
+                inputMode="numeric"
+                placeholder="השאירו ריק לתוכנית שנתית כללית"
+                value={estimatedSessions}
+                onChange={(event) => setEstimatedSessions(event.target.value)}
+                disabled={isGenerating || Boolean(backgroundJobId)}
+                className="bg-white"
+                data-testid="input-annual-plan-estimated-sessions"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10 gap-2 border-sky-300 bg-white"
+              onClick={() => setReplaceDraftConfirmationOpen(true)}
+              disabled={!canGeneratePlan || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess}
+              data-testid="button-generate-full-plan-from-basic-draft"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              הפקת תוכנית מלאה באמצעות AI
+            </Button>
+          </div>
+        )}
+        {scope === "organization" && !canGeneratePlan && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900" role="status" data-testid="annual-plan-generation-read-only">
+            הפקת תוכנית מלאה זמינה רק למטפל/ת עם שיוך פעיל והרשאת תיעוד בתיק.
           </p>
         )}
 
@@ -578,7 +604,9 @@ export function AnnualWorkPlanWorkspace({
           <div ref={planContentRef} className="space-y-4 border-t border-blue-100 pt-4" data-testid="annual-plan-result" aria-live="polite">
             <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <p className="font-semibold text-slate-900">התוכנית השנתית מוכנה לעיון ולהורדה</p>
+                <p className="font-semibold text-slate-900">
+                  {planIsPartial ? "טיוטה חלקית — תוכנית שנתית לעיון ולהורדה" : "התוכנית השנתית מוכנה לעיון ולהורדה"}
+                </p>
                 <p className="mt-1 text-xs text-slate-500">
                   {plan.profession} · {plan.ageBand}
                 </p>
@@ -833,6 +861,50 @@ export function AnnualWorkPlanWorkspace({
           </div>
         )}
       </CardContent>
+      <AlertDialog open={replaceDraftConfirmationOpen} onOpenChange={setReplaceDraftConfirmationOpen}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>להפיק תוכנית מלאה במקום טיוטת הבסיס?</AlertDialogTitle>
+            <AlertDialogDescription>
+              הטיוטה הנוכחית תישאר פעילה אם ההפקה תיכשל. רק לאחר יצירה מוצלחת היא תוחלף בתוכנית המלאה.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>ביטול</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setReplaceDraftConfirmationOpen(false);
+                void generate(true);
+              }}
+              data-testid="confirm-replace-basic-annual-plan"
+            >
+              כן, להפיק תוכנית מלאה
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={partialExportConfirmationOpen} onOpenChange={setPartialExportConfirmationOpen}>
+        <AlertDialogContent dir="rtl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>לייצא טיוטה חלקית?</AlertDialogTitle>
+            <AlertDialogDescription>
+              קובץ Word יסומן כטיוטה חלקית, משום שחסרים בו חלקים מהתוכנית. יש להשלים ולבדוק אותו מקצועית לפני שימוש.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>ביטול</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setPartialExportConfirmationOpen(false);
+                void downloadPlan(true);
+              }}
+              data-testid="confirm-download-partial-annual-plan"
+            >
+              אישור והורדת טיוטה
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

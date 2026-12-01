@@ -6,6 +6,10 @@ import {
   buildGenericAiJobCompletionEmail,
   sendGenericAiJobCompletionEmail,
 } from "../lib/ai-job-email";
+import {
+  authenticate as authenticateOrganization,
+  hasDocumentingChildAssignment,
+} from "./school-clinic";
 
 const router = Router();
 const LONG_SMART_CONTENT_TYPES = new Set([
@@ -143,6 +147,7 @@ function safeMetadata(input: StartInput, organizationId: string | null) {
     "profession",
     "targetGoalId",
     "sessionId",
+    "replaceBasicDraft",
   ];
   for (const key of copyKeys) {
     const value = input.input[key];
@@ -155,6 +160,8 @@ function safeMetadata(input: StartInput, organizationId: string | null) {
     } else if (key === "estimatedSessions" && typeof value === "number" && Number.isFinite(value)) {
       common[key] = value;
     } else if (key === "forceRegenerate" && typeof value === "boolean") {
+      common[key] = value;
+    } else if (key === "replaceBasicDraft" && typeof value === "boolean") {
       common[key] = value;
     }
   }
@@ -186,6 +193,19 @@ function resolveOperation(
       route: "/annual-work-plans/generate",
       targetRoute: (id) => `/child/${encodeURIComponent(id)}`,
       input: { ...input, childId },
+    };
+  }
+  if (operation === "annual_work_plan" && organizationId) {
+    if (input.replaceBasicDraft !== undefined && typeof input.replaceBasicDraft !== "boolean") return null;
+    return {
+      taskType: "annual_work_plan",
+      scope: "organization",
+      route: "/annual-work-plans/generate",
+      targetRoute: (id) => `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`,
+      input: {
+        ...input,
+        childId,
+      },
     };
   }
   if (operation === "adaptive_session_preparation") {
@@ -471,6 +491,17 @@ router.post("/ai-jobs/start", async (req, res) => {
   if (!childId || !route) {
     res.status(400).json({ error: "פרטי משימת ה-AI אינם תקינים", code: "invalid_ai_job" });
     return;
+  }
+  if (req.body?.operation === "annual_work_plan" && organizationId) {
+    const organizationAuth = await authenticateOrganization(req, res);
+    if (!organizationAuth) return;
+    if (
+      organizationAuth.organizationId !== organizationId
+      || !(await hasDocumentingChildAssignment(organizationAuth, childId, auth.user.id))
+    ) {
+      res.status(403).json({ error: "יצירת תוכנית שנתית זמינה למטפל/ת עם שיוך פעיל והרשאת תיעוד." });
+      return;
+    }
   }
 
   const scopeKey = organizationId ? `organization:${organizationId}` : "private";

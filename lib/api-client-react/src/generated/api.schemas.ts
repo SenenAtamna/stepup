@@ -12,6 +12,8 @@ export interface AnnualWorkPlanGenerationInput {
      * @maximum 250
      */
   estimatedSessions?: number;
+  /** Required only to replace an existing incomplete organization basic draft after explicit user confirmation. */
+  replaceBasicDraft?: boolean;
 }
 
 export interface AnnualWorkPlanSessionActivityIdea {

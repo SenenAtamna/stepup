@@ -15,6 +15,7 @@ import {
 } from "docx";
 import { enforceFullRtlInDocxBuffer } from "./visual-worksheet-docx";
 import { formatHebrewSessionCount } from "./annual-work-plan-session-breakdown";
+import { displayAnnualPlanDomainLabel } from "./annual-plan-domain-label";
 
 const PAGE_WIDTH = convertMillimetersToTwip(210);
 const PAGE_HEIGHT = convertMillimetersToTwip(297);
@@ -197,7 +198,19 @@ function fullWidthRtlTable(rows: TableRow[], columnWidths: number[]) {
   });
 }
 
-function goalTable(goal: AnnualPlanGoal) {
+function goalPeriodHasContent(period: AnnualPlanPeriod): boolean {
+  return Boolean(
+    clean(period.objective)
+    || period.strategies.some((item) => clean(item))
+    || period.mediation.some((item) => clean(item))
+    || period.activities.some((item) => clean(item))
+    || period.successIndicators.some((item) => clean(item)),
+  );
+}
+
+function goalTable(goal: AnnualPlanGoal): Table | null {
+  const periods = goal.periods.filter(goalPeriodHasContent);
+  if (!periods.length) return null;
   const columnWidths = scaledColumnWidths([4000, 4150, 1450]);
   const rows = [
     new TableRow({
@@ -208,20 +221,32 @@ function goalTable(goal: AnnualPlanGoal) {
         cell("תקופה", columnWidths[2], true),
       ],
     }),
-    ...goal.periods.map((period) => new TableRow({
+    ...periods.map((period) => {
+      const activityText = [
+        period.activities.filter((item) => clean(item)).length
+          ? `רעיונות לפעילות: ${period.activities.filter((item) => clean(item)).join(" · ")}`
+          : "",
+        period.successIndicators.filter((item) => clean(item)).length
+          ? `מדדי הצלחה: ${period.successIndicators.filter((item) => clean(item)).join(" · ")}`
+          : "",
+      ].filter(Boolean).join("\n");
+      const goalText = [
+        clean(period.objective) ? `יעד מדורג: ${period.objective}` : "",
+        period.strategies.filter((item) => clean(item)).length
+          ? `אסטרטגיות: ${period.strategies.filter((item) => clean(item)).join(" · ")}`
+          : "",
+        period.mediation.filter((item) => clean(item)).length
+          ? `דרכי תיווך: ${period.mediation.filter((item) => clean(item)).join(" · ")}`
+          : "",
+      ].filter(Boolean).join("\n");
+      return new TableRow({
       children: [
-        cell([
-          `רעיונות לפעילות: ${period.activities.join(" · ")}`,
-          `מדדי הצלחה: ${period.successIndicators.join(" · ")}`,
-        ].join("\n"), columnWidths[0]),
-        cell([
-          `יעד מדורג: ${period.objective}`,
-          `אסטרטגיות: ${period.strategies.join(" · ")}`,
-          `דרכי תיווך: ${period.mediation.join(" · ")}`,
-        ].join("\n"), columnWidths[1]),
-        cell(period.label, columnWidths[2], true),
+        cell(activityText || "לא צוינו פעילויות או מדדים לתקופה זו.", columnWidths[0]),
+        cell(goalText || "לא נמסרו פרטי יעד לתקופה זו.", columnWidths[1]),
+        cell(clean(period.label) || "תקופה", columnWidths[2], true),
       ],
-    })),
+      });
+    }),
   ];
   return fullWidthRtlTable(rows, columnWidths);
 }
@@ -245,7 +270,15 @@ function goalAllocationLines(allocations: AnnualPlanSessionGoalAllocation[]): st
   ).join(" · ");
 }
 
-function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
+function sessionBreakdownTable(period: AnnualPlanSessionPeriod): Table | null {
+  const blocks = period.blocks.filter((block) =>
+    Boolean(
+      clean(block.guidance)
+      || clean(block.allocationMode)
+      || block.goalAllocations.some((allocation) => clean(allocation.description)),
+    ),
+  );
+  if (!blocks.length) return null;
   const columnWidths = scaledColumnWidths([4000, 3400, 2200]);
   const rows = [
     new TableRow({
@@ -256,11 +289,11 @@ function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
         cell("בלוק ותחום מפגשים", columnWidths[2], true),
       ],
     }),
-    ...period.blocks.map((block) => new TableRow({
+    ...blocks.map((block) => new TableRow({
       children: [
-        cell(block.guidance, columnWidths[0]),
-        cell(`${block.allocationMode}\n${goalAllocationLines(block.goalAllocations)}`, columnWidths[1]),
-        cell(`${block.label}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, columnWidths[2], true),
+        cell(clean(block.guidance) || "לא נמסרה הנחיה לבלוק זה.", columnWidths[0]),
+        cell([clean(block.allocationMode), goalAllocationLines(block.goalAllocations)].filter(Boolean).join("\n"), columnWidths[1]),
+        cell(`${clean(block.label) || "בלוק"}\n${sessionRange(block.sessionStart, block.sessionEnd, block.sessionEstimate)}`, columnWidths[2], true),
       ],
     })),
   ];
@@ -268,6 +301,10 @@ function sessionBreakdownTable(period: AnnualPlanSessionPeriod) {
 }
 
 function sessionActivityTable(activities: AnnualPlanSessionActivity[]) {
+  activities = activities.filter((item) =>
+    Boolean(clean(item.activity) || clean(item.goalDescription) || clean(item.channel)),
+  );
+  if (!activities.length) return null;
   const columnWidths = scaledColumnWidths([4900, 3400, 1300]);
   const rows = [
     new TableRow({
@@ -280,8 +317,8 @@ function sessionActivityTable(activities: AnnualPlanSessionActivity[]) {
     }),
     ...activities.map((item) => new TableRow({
       children: [
-        cell(`${item.channel}\n${item.activity}`, columnWidths[0]),
-        cell(item.goalDescription, columnWidths[1]),
+        cell([clean(item.channel), clean(item.activity)].filter(Boolean).join("\n") || "לא צוינה פעילות", columnWidths[0]),
+        cell(clean(item.goalDescription) || "לא צוינה מטרה", columnWidths[1]),
         cell(`מפגש ${item.sessionNumber}`, columnWidths[2], true),
       ],
     })),
@@ -290,11 +327,56 @@ function sessionActivityTable(activities: AnnualPlanSessionActivity[]) {
 }
 
 export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Buffer> {
+  const documentGoals = plan.goals.filter((goal) => clean(goal.description));
+  const hasPracticalGuidance = documentGoals.length > 0 && documentGoals.every((goal) => {
+    const guidance = goal.practicalGuidance;
+    return Boolean(
+      guidance.whatToDo.some((item) => clean(item))
+      || guidance.whatToAvoid.some((item) => clean(item))
+      || clean(guidance.realTimeMediationExample)
+      || clean(guidance.ifTooHard)
+      || clean(guidance.ifTooEasy)
+      || guidance.recommendedMaterials.some((item) => clean(item)),
+    );
+  });
+  const hasGoalPeriods = documentGoals.length > 0
+    && documentGoals.every((goal) => goal.periods.some(goalPeriodHasContent));
+  const isPartialDraft = !plan.sessionBreakdown.length || !hasGoalPeriods || !hasPracticalGuidance;
+  const principles = plan.principles.filter((item) => clean(item));
+  const sessionPeriods = plan.sessionBreakdown.filter((period) =>
+    period.blocks.some((block) =>
+      Boolean(clean(block.guidance) || clean(block.allocationMode)
+        || block.goalAllocations.some((allocation) => clean(allocation.description))),
+    ),
+  );
+  const goals = plan.goals.filter((goal) => clean(goal.description));
+  const classroomActivities = plan.classroomActivities.filter((item) => clean(item));
+  const parentRecommendations = plan.parentRecommendations.filter((item) => clean(item));
+  const sessionActivities = (plan.sessionActivities || []).filter((item) =>
+    Boolean(clean(item.activity) || clean(item.goalDescription) || clean(item.channel)),
+  );
+  const renderableSessionActivities = sessionActivities.filter((item) =>
+    plan.sessionBreakdown.some((period) => period.label === item.periodLabel),
+  );
+  const activityPeriods = plan.sessionBreakdown.filter((period) =>
+    goals.some((goal) => goal.periods.some((goalPeriod) =>
+      goalPeriod.label === period.label && goalPeriod.sessionActivityBank.some((idea) =>
+        Boolean(clean(idea.activity) || clean(idea.channel)),
+      ),
+    )),
+  );
   const children: (Paragraph | Table)[] = [
     paragraph("תוכנית עבודה שנתית", { bold: true, size: 34, color: "17345C" }),
     paragraph("מסמך עבודה מקצועי — להתאמה ולבדיקה לפי שיקול דעת המטפל/ת", { size: 19, color: "475569" }),
-    paragraph("רקע מקצועי", { bold: true, size: 25, color: "17345C" }),
   ];
+  if (isPartialDraft) {
+    children.push(paragraph("טיוטה חלקית — מבוססת על המטרות המאושרות בלבד; יש להשלים ולבדוק מקצועית לפני שימוש.", {
+      bold: true,
+      size: 21,
+      color: "9A3412",
+    }));
+  }
+  children.push(paragraph("רקע מקצועי", { bold: true, size: 25, color: "17345C" }));
 
   const backgroundColumnWidths = scaledColumnWidths([7400, 2200]);
   const backgroundRows = [
@@ -329,13 +411,19 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
       : []),
   ];
   children.push(fullWidthRtlTable(backgroundRows, backgroundColumnWidths));
-  children.push(paragraph("תמצית התוכנית", { bold: true, size: 25, color: "17345C" }));
-  children.push(paragraph(plan.overview));
-  children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
-  plan.principles.forEach((principle, index) => children.push(paragraph(`${index + 1}. ${principle}`)));
+  if (clean(plan.overview)) {
+    children.push(paragraph("תמצית התוכנית", { bold: true, size: 25, color: "17345C" }));
+    children.push(paragraph(plan.overview));
+  }
+  if (principles.length) {
+    children.push(paragraph("עקרונות התוכנית", { bold: true, size: 25, color: "17345C" }));
+    principles.forEach((principle, index) => children.push(paragraph(`${index + 1}. ${principle}`)));
+  }
 
-  children.push(paragraph("חלוקת מפגשים ובלוקים", { bold: true, size: 25, color: "17345C" }));
-  plan.sessionBreakdown.forEach((period) => {
+  if (sessionPeriods.length) {
+    children.push(paragraph("חלוקת מפגשים ובלוקים", { bold: true, size: 25, color: "17345C" }));
+  }
+  sessionPeriods.forEach((period) => {
     const estimateSummary = period.sessionEstimate === undefined
       ? "היקף מפגשים לא הוזן — החלוקה מתארת שלבים יחסיים."
       : period.sessionStart !== undefined && period.sessionEnd !== undefined
@@ -343,53 +431,77 @@ export async function createAnnualWorkPlanDocx(plan: AnnualWorkPlan): Promise<Bu
         : "לא הוקצו מפגשים משוערים לתקופה זו.";
     children.push(paragraph(`${period.label}: ${estimateSummary}`, { bold: true, size: 21, color: "17345C" }));
     children.push(paragraph(`חלוקה לתקופה: ${goalAllocationLines(period.goalAllocations)}`, { size: 19, color: "475569" }));
-    children.push(sessionBreakdownTable(period));
+    const table = sessionBreakdownTable(period);
+    if (table) children.push(table);
   });
 
-  plan.goals.forEach((goal, index) => {
+  goals.forEach((goal, index) => {
     children.push(paragraph(`מטרה ${index + 1}: ${goal.description}`, { bold: true, size: 25, color: "17345C" }));
-    if (goal.category) children.push(paragraph(`תחום: ${goal.category}`, { size: 19, color: "475569" }));
+    if (clean(goal.category || "")) {
+      children.push(paragraph(`תחום: ${displayAnnualPlanDomainLabel(goal.category!)}`, { size: 19, color: "475569" }));
+    }
     if (goal.matchingTemplateTitle) {
       children.push(paragraph(`תבנית פעילות תואמת מהמאגר: ${goal.matchingTemplateTitle}`, { size: 19, color: "475569" }));
     }
-    children.push(goalTable(goal));
-    children.push(paragraph("הנחיות מעשיות למטרה", { bold: true, size: 22, color: "17345C" }));
-    children.push(paragraph(`מה נכון לעשות: ${goal.practicalGuidance.whatToDo.join(" · ")}`));
-    children.push(paragraph(`ממה כדאי להימנע: ${goal.practicalGuidance.whatToAvoid.join(" · ")}`));
-    children.push(paragraph(`דוגמה לתיווך ברגע האמת: ${goal.practicalGuidance.realTimeMediationExample}`));
-    children.push(paragraph(`אם קשה מדי: ${goal.practicalGuidance.ifTooHard}`));
-    children.push(paragraph(`אם קל מדי: ${goal.practicalGuidance.ifTooEasy}`));
-    children.push(paragraph(`ציוד וחומרים מומלצים: ${goal.practicalGuidance.recommendedMaterials.join(" · ")}`));
+    const table = goalTable(goal);
+    if (table) children.push(table);
+    const guidanceLines = [
+      goal.practicalGuidance.whatToDo.filter((item) => clean(item)).length
+        ? `מה נכון לעשות: ${goal.practicalGuidance.whatToDo.filter((item) => clean(item)).join(" · ")}`
+        : "",
+      goal.practicalGuidance.whatToAvoid.filter((item) => clean(item)).length
+        ? `ממה כדאי להימנע: ${goal.practicalGuidance.whatToAvoid.filter((item) => clean(item)).join(" · ")}`
+        : "",
+      clean(goal.practicalGuidance.realTimeMediationExample)
+        ? `דוגמה לתיווך ברגע האמת: ${goal.practicalGuidance.realTimeMediationExample}`
+        : "",
+      clean(goal.practicalGuidance.ifTooHard) ? `אם קשה מדי: ${goal.practicalGuidance.ifTooHard}` : "",
+      clean(goal.practicalGuidance.ifTooEasy) ? `אם קל מדי: ${goal.practicalGuidance.ifTooEasy}` : "",
+      goal.practicalGuidance.recommendedMaterials.filter((item) => clean(item)).length
+        ? `ציוד וחומרים מומלצים: ${goal.practicalGuidance.recommendedMaterials.filter((item) => clean(item)).join(" · ")}`
+        : "",
+    ].filter(Boolean);
+    if (guidanceLines.length) {
+      children.push(paragraph("הנחיות מעשיות למטרה", { bold: true, size: 22, color: "17345C" }));
+      guidanceLines.forEach((line) => children.push(paragraph(line)));
+    }
   });
 
-  children.push(paragraph("פעילויות והתאמות ליישום בכיתה / בגן", { bold: true, size: 25, color: "17345C" }));
-  plan.classroomActivities.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
+  if (classroomActivities.length) {
+    children.push(paragraph("פעילויות והתאמות ליישום בכיתה / בגן", { bold: true, size: 25, color: "17345C" }));
+    classroomActivities.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
+  }
 
-  if (plan.sessionActivities?.length) {
+  if (renderableSessionActivities.length) {
     children.push(paragraph("פעילות מומלצת לכל מפגש", { bold: true, size: 25, color: "17345C" }));
     for (const period of plan.sessionBreakdown) {
-      const periodActivities = plan.sessionActivities.filter((item) => item.periodLabel === period.label);
+      const periodActivities = renderableSessionActivities.filter((item) => item.periodLabel === period.label);
       if (!periodActivities.length) continue;
       children.push(paragraph(period.label, { bold: true, size: 21, color: "17345C" }));
-      children.push(sessionActivityTable(periodActivities));
+      const table = sessionActivityTable(periodActivities);
+      if (table) children.push(table);
     }
-  } else {
+  } else if (activityPeriods.length) {
     children.push(paragraph("בנק פעילויות מגוון לפי שלבי השנה", { bold: true, size: 25, color: "17345C" }));
-    for (const period of plan.sessionBreakdown) {
+    for (const period of activityPeriods) {
       children.push(paragraph(period.label, { bold: true, size: 21, color: "17345C" }));
-      for (const goal of plan.goals) {
+      for (const goal of goals) {
         const goalPeriod = goal.periods.find((item) => item.label === period.label);
         if (!goalPeriod) continue;
+        const ideas = goalPeriod.sessionActivityBank.filter((idea) => clean(idea.activity) || clean(idea.channel));
+        if (!ideas.length) continue;
         children.push(paragraph(goal.description, { bold: true, size: 19, color: "475569" }));
-        goalPeriod.sessionActivityBank.forEach((idea) => {
-          children.push(paragraph(`${idea.channel}: ${idea.activity}`, { size: 19 }));
+        ideas.forEach((idea) => {
+          children.push(paragraph([clean(idea.channel), clean(idea.activity)].filter(Boolean).join(": "), { size: 19 }));
         });
       }
     }
   }
 
-  children.push(paragraph("המלצות מעשיות להורים לבית", { bold: true, size: 25, color: "17345C" }));
-  plan.parentRecommendations.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
+  if (parentRecommendations.length) {
+    children.push(paragraph("המלצות מעשיות להורים לבית", { bold: true, size: 25, color: "17345C" }));
+    parentRecommendations.forEach((item, index) => children.push(paragraph(`${index + 1}. ${item}`)));
+  }
   children.push(paragraph("התוכנית היא הצעה מקצועית לעיון ולהתאמה, ואינה מחליפה שיקול דעת קליני.", { size: 17, color: "64748B" }));
 
   const document = new Document({

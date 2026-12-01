@@ -800,6 +800,7 @@ function OrganizationChildRecord() {
               profession={currentProfession || ""}
               ageBand={typeof child.age === "number" ? `גיל ${child.age}` : ""}
               approvedGoals={adaptiveApprovedGoals}
+              canGenerate={canRecordSession}
               onCompleteProfile={openProfessionalProfile}
             />
           </TabsContent>

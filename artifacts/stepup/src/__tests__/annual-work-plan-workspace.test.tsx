@@ -16,7 +16,6 @@ const api = vi.hoisted(() => ({
     isSuccess: true,
     refetch: vi.fn().mockResolvedValue(undefined),
   },
-  saveCalls: [] as any[],
   queryCalls: [] as any[],
 }));
 
@@ -38,13 +37,6 @@ vi.mock("@workspace/api-client-react", () => ({
     api.queryCalls.push(args);
     return api.query;
   },
-  useSaveStoredAnnualWorkPlan: () => ({
-    isPending: false,
-    mutate: (variables: any, callbacks: any) => {
-      api.saveCalls.push(variables);
-      callbacks?.onSuccess?.({ plan: { planJson: variables.data.planJson, updatedAt: "2026-11-28T10:00:00.000Z" } });
-    },
-  }),
 }));
 
 afterEach(() => {
@@ -57,7 +49,6 @@ afterEach(() => {
   api.query.isError = false;
   api.query.isSuccess = true;
   api.query.refetch.mockReset().mockResolvedValue(undefined);
-  api.saveCalls.length = 0;
   api.queryCalls.length = 0;
 });
 
@@ -269,7 +260,6 @@ describe("annual work plan inline workspace", () => {
     await screen.findByTestId("annual-plan-result");
 
     expect(api.invokeApi).not.toHaveBeenCalled();
-    expect(api.saveCalls).toHaveLength(0);
     expect(screen.getByText("רעיונות פשוטים לבית")).toBeTruthy();
     expect(screen.getByText("נשתמש בתמונות כדי לתמוך בהבנת מילים חדשות.")).toBeTruthy();
     expect(screen.getByTestId("annual-plan-session-breakdown")).toBeTruthy();
@@ -393,7 +383,7 @@ describe("annual work plan inline workspace", () => {
     expect(allDetails().every((detail) => !detail.open)).toBe(true);
   });
 
-  it("loads and saves organizational plans with the organization scope", async () => {
+  it("starts full organization annual-plan AI generation with the organization scope", async () => {
     api.query.data = { plan: null };
     render(
       <AnnualWorkPlanWorkspace
@@ -409,19 +399,147 @@ describe("annual work plan inline workspace", () => {
     );
 
     fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
-    await screen.findByTestId("annual-plan-result");
-    expect(api.saveCalls).toHaveLength(1);
-    expect(api.saveCalls[0]).toMatchObject({
-      scope: "organization",
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "annual_work_plan",
       childId: "org-child-fixture",
-      data: { planJson: { profession: "ריפוי בעיסוק", goals: [{ description: "מטרה ארגונית מאושרת" }] } },
-    });
+      organizationId: "org-fixture",
+      input: {},
+    }));
     expect(api.queryCalls[0]).toMatchObject([
       "organization",
       "org-child-fixture",
       { request: { headers: { "x-organization-id": "org-fixture" } } },
     ]);
-    expect(screen.getByTestId("annual-plan-draft-note")).toBeTruthy();
+    expect(screen.getByTestId("annual-plan-background-status")).toBeTruthy();
+    expect(screen.queryByTestId("annual-plan-result")).toBeNull();
+    fireEvent(window, new CustomEvent("stepup:ai-job-completed", {
+      detail: { jobId: "annual-plan-job-1", kind: "ready" },
+    }));
+    await waitFor(() => expect(api.query.refetch).toHaveBeenCalled());
+  });
+
+  it("hides organization AI generation behind the documenting-assignment capability", () => {
+    render(
+      <AnnualWorkPlanWorkspace
+        scope="organization"
+        organizationId="org-fixture"
+        childId="org-child-fixture"
+        profession="ריפוי בעיסוק"
+        canGenerate={false}
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("annual-plan-generation-read-only").textContent)
+      .toContain("שיוך פעיל והרשאת תיעוד");
+  });
+
+  it("requires explicit confirmation before replacing an active basic organization draft", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-org-basic-draft",
+        scope: "organization",
+        organizationId: "org-fixture",
+        childId: "org-child-fixture",
+        planJson: {
+          profession: "ריפוי בעיסוק",
+          ageBand: "גיל 6",
+          supportSummary: [],
+          sessionBreakdown: [],
+          overview: "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.",
+          principles: [],
+          goals: [{
+            id: "goal-org-1",
+            description: "מטרה ארגונית מאושרת",
+            periods: [],
+            practicalGuidance: {
+              whatToDo: [],
+              whatToAvoid: [],
+              realTimeMediationExample: "",
+              ifTooHard: "",
+              ifTooEasy: "",
+              recommendedMaterials: [],
+            },
+          }],
+          parentRecommendations: [],
+          classroomActivities: [],
+        },
+      },
+    };
+    render(
+      <AnnualWorkPlanWorkspace
+        scope="organization"
+        organizationId="org-fixture"
+        childId="org-child-fixture"
+        profession="ריפוי בעיסוק"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    await screen.findByTestId("annual-plan-draft-note");
+    fireEvent.click(screen.getByTestId("button-generate-full-plan-from-basic-draft"));
+    expect(screen.getByText("להפיק תוכנית מלאה במקום טיוטת הבסיס?")).toBeTruthy();
+    expect(api.startAIGenerationJob).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("confirm-replace-basic-annual-plan"));
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "annual_work_plan",
+      childId: "org-child-fixture",
+      organizationId: "org-fixture",
+      input: { replaceBasicDraft: true },
+    }));
+    expect(screen.getByTestId("annual-plan-background-status").textContent).toContain("טיוטת הבסיס תישאר פעילה");
+  });
+
+  it("requires confirmation before exporting a partial plan", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-org-basic-draft",
+        scope: "organization",
+        organizationId: "org-fixture",
+        childId: "org-child-fixture",
+        planJson: {
+          profession: "ריפוי בעיסוק",
+          ageBand: "גיל 6",
+          supportSummary: [],
+          sessionBreakdown: [],
+          overview: "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.",
+          principles: [],
+          goals: [{
+            id: "goal-org-1",
+            description: "מטרה ארגונית מאושרת",
+            periods: [],
+            practicalGuidance: {
+              whatToDo: [],
+              whatToAvoid: [],
+              realTimeMediationExample: "",
+              ifTooHard: "",
+              ifTooEasy: "",
+              recommendedMaterials: [],
+            },
+          }],
+          parentRecommendations: [],
+          classroomActivities: [],
+        },
+      },
+    };
+    api.downloadApiBlob.mockResolvedValue({ blob: new Blob(["docx"]), error: null });
+    render(
+      <AnnualWorkPlanWorkspace
+        scope="organization"
+        organizationId="org-fixture"
+        childId="org-child-fixture"
+        profession="ריפוי בעיסוק"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    await screen.findByTestId("annual-plan-result");
+    fireEvent.click(screen.getByTestId("button-download-annual-work-plan"));
+    expect(screen.getByText("לייצא טיוטה חלקית?")).toBeTruthy();
+    expect(api.downloadApiBlob).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("confirm-download-partial-annual-plan"));
+    await waitFor(() => expect(api.downloadApiBlob).toHaveBeenCalledWith(
+      "annual-work-plans/organization/org-child-fixture/docx",
+      { organizationId: "org-fixture" },
+    ));
   });
 
   it("blocks a second organization plan while keeping the active plan downloadable", async () => {

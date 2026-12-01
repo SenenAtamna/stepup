@@ -5,11 +5,17 @@ import request from "supertest";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   checkSubscriptionAccess: vi.fn(),
+  authenticateOrganization: vi.fn(),
+  hasDocumentingChildAssignment: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 vi.mock("../src/lib/subscription", () => ({
   checkSubscriptionAccess: mocks.checkSubscriptionAccess,
+}));
+vi.mock("../src/routes/school-clinic", () => ({
+  authenticate: mocks.authenticateOrganization,
+  hasDocumentingChildAssignment: mocks.hasDocumentingChildAssignment,
 }));
 
 import aiJobsRouter, { buildCompletionEmail, notificationCopy } from "../src/routes/ai-jobs";
@@ -88,6 +94,11 @@ beforeEach(() => {
   vi.stubEnv("EMAIL_DELIVERY_DISABLED", "1");
   vi.stubEnv("PORT", "8080");
   mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
+  mocks.authenticateOrganization.mockResolvedValue({
+    organizationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+  });
+  mocks.hasDocumentingChildAssignment.mockResolvedValue(true);
   mocks.createClient.mockImplementation((_url: string, key: string, options: any = {}) => {
     if (key === "service-test") return { from: (table: string) => query(table) };
     const authorization = options.global?.headers?.Authorization ?? "";
@@ -140,6 +151,67 @@ describe("shared background AI jobs", () => {
     expect(tables.ai_generation_jobs).toHaveLength(1);
     expect(JSON.stringify(tables.ai_generation_jobs[0].request)).not.toContain("clinical text must not persist");
     releaseRoute?.();
+  });
+
+  it("starts organization annual-plan jobs only for active documenting assignments", async () => {
+    const organizationId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const childId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn(() => new Promise<Response>((resolve) => {
+      releaseRoute = () => resolve({ ok: true, status: 200 } as Response);
+    })) as any;
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .set("x-organization-id", organizationId)
+      .send({
+        operation: "annual_work_plan",
+        childId,
+        input: { estimatedSessions: 24, replaceBasicDraft: true },
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    const [, init] = (globalThis.fetch as any).mock.calls[0];
+    expect(init.headers["x-organization-id"]).toBe(organizationId);
+    expect(JSON.parse(init.body)).toMatchObject({
+      childId,
+      estimatedSessions: 24,
+      replaceBasicDraft: true,
+    });
+    expect(tables.ai_generation_jobs[0]).toMatchObject({
+      child_id: null,
+      request: {
+        scope: "organization",
+        organizationId,
+        childId,
+        replaceBasicDraft: true,
+      },
+    });
+    expect(JSON.stringify(tables.ai_generation_jobs[0].request)).not.toMatch(/שם ילד|אבחנה|clinical text/i);
+    releaseRoute?.();
+  });
+
+  it("blocks organization annual-plan jobs without a documenting assignment", async () => {
+    mocks.hasDocumentingChildAssignment.mockResolvedValue(false);
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn() as any;
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .set("x-organization-id", "dddddddd-dddd-4ddd-8ddd-dddddddddddd")
+      .send({
+        operation: "annual_work_plan",
+        childId: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+        input: {},
+      });
+
+    expect(response.status).toBe(403);
+    expect(tables.ai_generation_jobs).toBeUndefined();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   it("returns recent jobs only to the authenticated owner", async () => {

@@ -3507,7 +3507,7 @@ export const getGenerateAnnualWorkPlanUrl = () => {
 }
 
 /**
- * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
+ * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. An organization request must provide x-organization-id and is restricted to the assigned documenting therapist. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
  * @summary Generate and persist an annual work plan and A4 RTL DOCX
  */
 export const generateAnnualWorkPlan = async (annualWorkPlanGenerationInput: AnnualWorkPlanGenerationInput, options?: Parameters<typeof customFetch>[1]): Promise<AnnualWorkPlanGenerationResponse> => {

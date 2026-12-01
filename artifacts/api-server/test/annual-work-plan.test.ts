@@ -9,6 +9,7 @@ import {
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../src/lib/annual-work-plan-docx";
+import { displayAnnualPlanDomainLabel } from "../src/lib/annual-plan-domain-label";
 import {
   ANNUAL_WORK_PLAN_PERIOD_LABELS,
   createAnnualSessionLayout,
@@ -200,6 +201,7 @@ describe("annual work plan generation contract and document", () => {
     const childId = "4a448e27-5e77-4dd3-a94a-1b2f28f0b111";
     expect(GenerateAnnualWorkPlanBody.safeParse({ childId }).success).toBe(true);
     expect(GenerateAnnualWorkPlanBody.safeParse({ childId, estimatedSessions: 36 }).success).toBe(true);
+    expect(GenerateAnnualWorkPlanBody.safeParse({ childId, replaceBasicDraft: true }).success).toBe(true);
     expect(GenerateAnnualWorkPlanBody.safeParse({ childId, estimatedSessions: 0 }).success).toBe(false);
     expect(GenerateAnnualWorkPlanBody.strict().safeParse({ childId, unexpected: "ignored?" }).success).toBe(false);
   });
@@ -366,7 +368,10 @@ describe("annual work plan generation contract and document", () => {
   });
 
   it("creates a DOCX with A4 dimensions and full RTL paragraph, run, section, and table properties", async () => {
-    const docx = await createAnnualWorkPlanDocx(samplePlan);
+    const docx = await createAnnualWorkPlanDocx({
+      ...samplePlan,
+      goals: samplePlan.goals.map((goal) => ({ ...goal, category: "motor_fine" })),
+    });
     const zip = await JSZip.loadAsync(docx);
     const xml = await zip.file("word/document.xml")!.async("string");
     expectAnnualPlanTablesHaveFullRtlLayout(xml);
@@ -378,6 +383,7 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).toContain('w:val="he-IL"');
     expect(xml).not.toContain("<w:bidiVisual");
     expect(xml).toContain("תוכנית עבודה שנתית");
+    expect(xml).toContain("תחום: מוטוריקה עדינה");
     expect(xml).toContain("המלצות מעשיות להורים לבית");
     expect(xml).toContain("עקרונות התוכנית");
     expect(xml).toContain("חלוקת מפגשים ובלוקים");
@@ -392,6 +398,47 @@ describe("annual work plan generation contract and document", () => {
     expect(xml).not.toContain("התאמות ותמיכות:");
     expect(xml).not.toContain("תמיכה חושית: תמיכה חזותית:");
     expect(xml).not.toContain("דנה כהן");
+  });
+
+  it("maps category slugs to Hebrew and omits empty partial-plan sections", async () => {
+    expect(displayAnnualPlanDomainLabel("motor_fine")).toBe("מוטוריקה עדינה");
+    expect(displayAnnualPlanDomainLabel("sensory")).toBe("עיבוד חושי");
+    expect(displayAnnualPlanDomainLabel("social")).toBe("חברתי");
+    const partialPlan: AnnualWorkPlan = {
+      ...samplePlan,
+      overview: "",
+      sessionBreakdown: [],
+      principles: [],
+      goals: [{
+        ...samplePlan.goals[0],
+        category: "sensory",
+        periods: [],
+        practicalGuidance: {
+          whatToDo: [],
+          whatToAvoid: [],
+          realTimeMediationExample: "",
+          ifTooHard: "",
+          ifTooEasy: "",
+          recommendedMaterials: [],
+        },
+      }],
+      parentRecommendations: [],
+      classroomActivities: [],
+    };
+    const docx = await createAnnualWorkPlanDocx(partialPlan);
+    const zip = await JSZip.loadAsync(docx);
+    const xml = await zip.file("word/document.xml")!.async("string");
+    expect(xml).toContain("טיוטה חלקית");
+    expect(xml).toContain("תחום: עיבוד חושי");
+    expect(xml).not.toContain("תמצית התוכנית");
+    expect(xml).not.toContain("עקרונות התוכנית");
+    expect(xml).not.toContain("חלוקת מפגשים ובלוקים");
+    expect(xml).not.toContain("פעילויות ומדדי הצלחה");
+    expect(xml).not.toContain("הנחיות מעשיות למטרה");
+    expect(xml).not.toContain("מה נכון לעשות:");
+    expect(xml).not.toContain("דוגמה לתיווך ברגע האמת:");
+    expect(xml).not.toContain("המלצות מעשיות להורים לבית");
+    expect(xml).not.toContain("פעילויות והתאמות ליישום בכיתה / בגן");
   });
 
   it("removes internal question tags from the DOCX support summary", async () => {

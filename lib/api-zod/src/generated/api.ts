@@ -689,8 +689,6 @@ export const startOrganizationIepDraftBodySuggestedGoalsItemMax = 500;
 
 export const startOrganizationIepDraftBodySuggestedGoalsMax = 3;
 
-export const startOrganizationIepDraftBodySuggestedGoalIdsMax = 3;
-
 
 
 export const StartOrganizationIepDraftBody = zod.object({
@@ -698,8 +696,7 @@ export const StartOrganizationIepDraftBody = zod.object({
   "schoolYear": zod.string().min(1).max(startOrganizationIepDraftBodySchoolYearMax),
   "period": zod.enum(['beginning', 'mid', 'end']),
   "goalIds": zod.array(zod.string()).max(startOrganizationIepDraftBodyGoalIdsMax).optional(),
-  "suggestedGoals": zod.array(zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalsItemMax)).max(startOrganizationIepDraftBodySuggestedGoalsMax).optional(),
-  "suggestedGoalIds": zod.array(zod.string().uuid()).max(startOrganizationIepDraftBodySuggestedGoalIdsMax).optional()
+  "suggestedGoals": zod.array(zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalsItemMax)).max(startOrganizationIepDraftBodySuggestedGoalsMax).optional()
 })
 
 export const startOrganizationIepDraftResponseDraftGoalsMax = 6;
@@ -1082,16 +1079,21 @@ export const RedeemSessionPreparationDocxResponse = zod.unknown()
 
 
 /**
- * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
+ * Uses the authenticated therapist's profession, current child profile, active approved goals, and optional estimated annual session count. An organization request must provide x-organization-id and is restricted to the assigned documenting therapist. The plan content and DOCX omit child identifiers; the child name is used only in the client-side download filename.
  * @summary Generate and persist an annual work plan and A4 RTL DOCX
  */
+export const GenerateAnnualWorkPlanHeader = zod.object({
+  "x-organization-id": zod.uuid().optional()
+})
+
 export const generateAnnualWorkPlanBodyEstimatedSessionsMax = 250;
 
 
 
 export const GenerateAnnualWorkPlanBody = zod.object({
   "childId": zod.uuid(),
-  "estimatedSessions": zod.int().min(1).max(generateAnnualWorkPlanBodyEstimatedSessionsMax).optional()
+  "estimatedSessions": zod.int().min(1).max(generateAnnualWorkPlanBodyEstimatedSessionsMax).optional(),
+  "replaceBasicDraft": zod.boolean().optional().describe('Required only to replace an existing incomplete organization basic draft after explicit user confirmation.')
 })
 
 export const generateAnnualWorkPlanResponseAnnualPlanPrinciplesMin = 3;
