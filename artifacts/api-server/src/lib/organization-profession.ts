@@ -1,4 +1,7 @@
-/** Organization professions never mutate the member's private profile. */
-export function organizationProfession(base: string | null | undefined, teacher: boolean) {
-  return teacher ? "גננת" : base;
+/** Normalize supported profile aliases to the canonical Hebrew display label. */
+export function organizationProfession(base: string | null | undefined) {
+  const value = base?.trim();
+  if (!value) return value;
+  if (["גננת", "גנן", "kindergarten_teacher"].includes(value.toLowerCase())) return "גננת";
+  return value;
 }

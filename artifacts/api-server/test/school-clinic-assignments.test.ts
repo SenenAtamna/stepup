@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   callOpenAIWithRetry: vi.fn(),
   uploadOrganizationReport: vi.fn(),
   userId: "tm-1",
-  setProfession: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -38,7 +37,6 @@ const notes: Row[] = [];
 const observations: Row[] = [];
 const ieps: Row[] = [];
 const childProfiles: Row[] = [];
-const teacherProfessions: Row[] = [];
 const parentConversations: Row[] = [];
 const organizationReports: Row[] = [];
 const organizationDocumentDeliveries: Row[] = [];
@@ -119,7 +117,6 @@ function queryFor(table: string) {
   };
 
   function tableRows() {
-    if (table === "organization_ecological_teacher_permissions") return teacherProfessions;
     if (table === "school_clinic_children") return children;
     if (table === "school_clinic_child_assignments") return assignments;
     if (table === "school_clinic_goals") return goals;
@@ -237,8 +234,6 @@ function resetDatabase() {
   observations.length = 0;
   ieps.length = 0;
   childProfiles.length = 0;
-  teacherProfessions.length = 0;
-  mocks.setProfession.mockReset().mockResolvedValue({ data: { ok: true }, error: null });
   parentConversations.length = 0;
   organizationReports.length = 0;
   organizationDocumentDeliveries.length = 0;
@@ -325,7 +320,6 @@ async function withServer(callback: (baseUrl: string) => Promise<void>) {
         from: () => ({ upload: mocks.uploadOrganizationReport }),
       },
       rpc: (name: string, args: Record<string, any>) => {
-        if (name === "set_organization_teacher_profession") return mocks.setProfession(args);
         if (name === "set_school_clinic_child_active_track") {
           const child = children.find((row) => row.id === args.p_child_id && row.organization_id === args.p_organization_id);
           if (!child) return Promise.resolve({ data: null, error: { code: "P0002" } });
@@ -589,82 +583,32 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
-  it("sets the organization profession with server-derived actor and scope", async () => {
-    await withServer(async (baseUrl) => {
-      const member = "11111111-1111-4111-8111-111111111111";
-      const response = await request(baseUrl, `/school-clinic/team/${member}/profession`, {
-        method: "PUT", body: JSON.stringify({ profession: "kindergarten_teacher", p_actor: "forged", p_org: "other" }),
-      });
-      expect(response.status).toBe(200);
-      expect(mocks.setProfession).toHaveBeenCalledWith({
-        p_actor: "tm-1", p_org: organizationId, p_member: member, p_profession: "kindergarten_teacher",
-      });
-    });
-  });
-
-  it("allows restoring the base profession without deleting professional records", async () => {
-    await withServer(async (baseUrl) => {
-      const response = await request(baseUrl, "/school-clinic/team/11111111-1111-4111-8111-111111111111/profession", {
-        method: "PUT", body: JSON.stringify({ profession: null }),
-      });
-      expect(response.status).toBe(200);
-      expect(mocks.setProfession).toHaveBeenCalledWith(expect.objectContaining({ p_profession: null }));
-    });
-  });
-
-  it("rejects a non-manager assigning an organization profession", async () => {
-    mocks.userId = "tm-2";
+  it("does not expose the removed organization profession override route", async () => {
     await withServer(async (baseUrl) => {
       const response = await request(baseUrl, "/school-clinic/team/11111111-1111-4111-8111-111111111111/profession", {
         method: "PUT", body: JSON.stringify({ profession: "kindergarten_teacher" }),
       });
-      expect(response.status).toBe(403);
-      expect(mocks.setProfession).not.toHaveBeenCalled();
+      expect(response.status).toBe(404);
     });
   });
 
-  it("rejects unsupported or missing profession values", async () => {
-    await withServer(async (baseUrl) => {
-      for (const value of [{}, { profession: "manager" }]) {
-        const response = await request(baseUrl, "/school-clinic/team/11111111-1111-4111-8111-111111111111/profession", {
-          method: "PUT", body: JSON.stringify(value),
-        });
-        expect(response.status).toBe(400);
-      }
-      expect(mocks.setProfession).not.toHaveBeenCalled();
-    });
-  });
-
-  it("propagates membership changes detected by the atomic profession operation", async () => {
-    mocks.setProfession.mockResolvedValue({ error: { code: "42501" } });
-    await withServer(async (baseUrl) => {
-      const response = await request(baseUrl, "/school-clinic/team/11111111-1111-4111-8111-111111111111/profession", {
-        method: "PUT", body: JSON.stringify({ profession: "kindergarten_teacher" }),
-      });
-      expect(response.status).toBe(403);
-    });
-  });
-
-  it("shows a manager's teacher profession separately and isolates other organizations", async () => {
-    teacherProfessions.push({ organization_id: organizationId, user_id: "tm-1" });
-    teacherProfessions.push({ organization_id: otherOrganizationId, user_id: "tm-2" });
+  it("uses the member's canonical profile profession and does not query legacy overrides", async () => {
+    actorProfession = "kindergarten_teacher";
     await withServer(async (baseUrl) => {
       const response = await request(baseUrl, "/school-clinic/workspace");
       expect(response.status).toBe(200);
       const body = await response.json();
       expect(body.currentUserProfession).toBe("גננת");
       expect(body.currentUserRole).toBe("manager");
-      expect(body.team.find((m: Row) => m.id === "tm-1")).toMatchObject({
-        focus: "גננת", baseProfession: "ריפוי בעיסוק", organizationProfession: "kindergarten_teacher",
-      });
-      expect(body.team.find((m: Row) => m.id === "tm-2")).toMatchObject({
-        focus: "קלינאות תקשורת", organizationProfession: null,
-      });
+      expect(body.team.find((m: Row) => m.id === "tm-1").focus).toBe("גננת");
+      expect(body.team.find((m: Row) => m.id === "tm-2").focus).toBe("קלינאות תקשורת");
+      expect(body.team.find((m: Row) => m.id === "tm-1")).not.toHaveProperty("organizationProfession");
+      expect(tableReads).not.toContain("organization_ecological_teacher_permissions");
     });
   });
 
-  it("records an assigned teacher's own session without borrowing her private profession", async () => {
-    teacherProfessions.push({ organization_id: organizationId, user_id: "tm-1" });
+  it("records an assigned teacher's own session from her primary profile profession", async () => {
+    actorProfession = "גננת";
     await withServer(async (baseUrl) => {
       const created = await request(baseUrl, "/school-clinic/children", {
         method: "POST", body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
@@ -767,8 +711,8 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
-  it("saves a separate organization-only kindergarten teacher profile without changing private profession", async () => {
-    teacherProfessions.push({ organization_id: organizationId, user_id: "tm-1" });
+  it("saves a kindergarten teacher's organization child profile using her primary profession", async () => {
+    actorProfession = "גננת";
     await withServer(async (baseUrl) => {
       const created = await request(baseUrl, "/school-clinic/children", {
         method: "POST",
@@ -808,8 +752,6 @@ describe("school/clinic care-team regression coverage", () => {
       expect(childProfiles[0].content.answers).toEqual({
         kt_routine_participation: ["עם תזכורת או הכנה"],
       });
-      expect(teacherProfessions).toEqual([{ organization_id: organizationId, user_id: "tm-1" }]);
-
       const profileId = "00000000-0000-4000-8000-000000000001";
       childProfiles[0].id = profileId;
       const recommendations = await request(baseUrl, `/school-clinic/children/${childId}/ieps/recommend-goals`, {

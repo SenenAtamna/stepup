@@ -72,7 +72,6 @@ import {
   deleteSchoolClinicChild,
   getSchoolClinicWorkspace,
   removeSchoolClinicMember,
-  setSchoolClinicMemberProfession,
   reviewOrganizationJoinRequest,
   requestOrganizationJoin,
   SchoolClinicApiError,
@@ -97,7 +96,7 @@ type AssignmentRole = 'מובילה' | 'מטפלת נוספת' | 'יועצת' | 
 type AssignmentChoice = 'מטפל/ת' | 'יועצת' | 'צפייה בלבד';
 type ChildAssignment = { id: string; therapistId: string; role: AssignmentRole; status: 'פעילה' | 'לא פעילה'; startDate: string; endDate?: string };
 type Child = { id: string; name: string; age: number; className: string; status: ChildStatus; activeTrack: ChildActiveTrack; activeTrackManuallySet: boolean; assignments: ChildAssignment[]; therapistId?: string; educationalSettingType?: EducationalSettingType | null; updated: string; goals: number; progress: number };
-type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string; organizationProfession?: 'kindergarten_teacher' | null; baseProfession?: string | null };
+type TeamMember = { id: string; name: string; role: Role; focus: string; status: TeamStatus; email: string; initials: string };
 type Session = {
   id: string;
   childId: string;
@@ -677,7 +676,7 @@ function ChildDetail({ store, saveChild, deleteChild, addGoal, addSession, addNo
       name: member.name,
       role: member.role === "מנהל/ת ארגון" || member.role === "מנהל/ת מערכת"
         ? member.role
-        : member.baseProfession || "איש צוות",
+        : member.focus || "איש צוות",
     }));
   const assignmentHistory = childAssignments(child).filter((assignment) => assignment.status !== 'פעילה');
   const profession = sessionProfession(store.currentUserProfession);
@@ -912,39 +911,7 @@ export function openEcologicalProfile() {
   target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-export function isTeacherMember(member: Pick<TeamMember, 'focus' | 'organizationProfession'>) {
-  return member.organizationProfession === 'kindergarten_teacher' || member.focus === 'גננת';
-}
-
-export function MemberProfessionControl({ member, isSelf, onSave }: { member: TeamMember; isSelf: boolean; onSave: (memberId: string, profession: 'kindergarten_teacher' | null) => Promise<void> }) {
-  const current = isTeacherMember(member) ? 'kindergarten_teacher' : '';
-  const [value, setValue] = useState(current);
-  const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [message, setMessage] = useState('');
-  useEffect(() => { setValue(current); }, [current]);
-  const base = member.baseProfession || (current ? '' : member.focus) || 'מקצוע מהפרופיל';
-  const save = async () => {
-    setState('saving'); setMessage('');
-    try {
-      await onSave(member.id, value === 'kindergarten_teacher' ? 'kindergarten_teacher' : null);
-      setState('saved');
-      setMessage(value ? `${isSelf ? 'הוגדרת' : member.name + ' הוגדר/ה'} כגננת בארגון. הפרופיל הפרטי לא השתנה.` : `הוחזר המקצוע מהפרופיל: ${base}.`);
-    } catch (err) {
-      setState('error'); setMessage(err instanceof Error ? err.message : 'שמירת המקצוע נכשלה');
-    }
-  };
-  return <div className="profession-control" data-testid={`profession-control-${member.id}`}>
-    <select className="select" aria-label={`מקצוע בארגון עבור ${member.name}`} value={value} onChange={(event) => { setValue(event.target.value); setState('idle'); setMessage(''); }} disabled={state === 'saving'} data-testid={`select-member-profession-${member.id}`}>
-      <option value="">{base} (מהפרופיל)</option>
-      <option value="kindergarten_teacher">גננת</option>
-    </select>
-    <button type="button" className="btn btn-secondary btn-sm" onClick={() => void save()} disabled={value === current || state === 'saving'} data-testid={`button-save-member-profession-${member.id}`}>{state === 'saving' ? 'שומר...' : 'שמירה'}</button>
-    {message && <small role={state === 'error' ? 'alert' : 'status'} className={state === 'error' ? 'profession-msg error' : 'profession-msg'} data-testid={`status-member-profession-${member.id}`}>{message}</small>}
-  </div>;
-}
-
-function TeamPage({ store, approveJoinRequest, rejectJoinRequest, removeMember, setMemberProfession }: { store: Store; approveJoinRequest: (requestId: string) => Promise<void>; rejectJoinRequest: (requestId: string) => Promise<void>; removeMember: (memberId: string) => Promise<void>; setMemberProfession: (memberId: string, profession: 'kindergarten_teacher' | null) => Promise<void> }) {
-  const isManager = store.currentUserRole === 'manager';
+function TeamPage({ store, approveJoinRequest, rejectJoinRequest, removeMember }: { store: Store; approveJoinRequest: (requestId: string) => Promise<void>; rejectJoinRequest: (requestId: string) => Promise<void>; removeMember: (memberId: string) => Promise<void> }) {
   const [role, setRole] = useState('הכול');
   const members = role === 'הכול' ? store.team : store.team.filter((member) => member.role === role);
   const remove = async (member: TeamMember) => {
@@ -961,8 +928,8 @@ function TeamPage({ store, approveJoinRequest, rejectJoinRequest, removeMember, 
     {pendingRequests.length > 0 && <section className="card pending-requests animate-in delay-1"><div className="section-head"><div><h2 className="section-title">בקשות הצטרפות</h2><p className="page-subtitle" style={{ fontSize:'.84rem', marginTop:3 }}>מטפלים שנרשמו בעצמם וממתינים לאישור</p></div><span className="chip chip-coral">{pendingRequests.length} ממתינות</span></div><div className="pending-request-list">{pendingRequests.map((request) => <div className="pending-request" key={request.id} data-testid={`join-request-${request.id}`}><div className="avatar">{initials(request.name)}</div><div style={{ flex:1, minWidth:0 }}><strong>{request.name}</strong><small>{request.email} · {request.profession} · {request.createdAt}</small></div><button type="button" className="btn btn-primary btn-sm" onClick={() => void approveJoinRequest(request.id)} data-testid={`button-approve-${request.id}`}><Check size={15} />אישור</button><button type="button" className="btn btn-danger btn-sm" onClick={() => void rejectJoinRequest(request.id)} data-testid={`button-reject-${request.id}`}><X size={15} />דחייה</button></div>)}</div></section>}
     <div className="r-grid-3 animate-in delay-1"><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(var(--primary)/.1)' }}><Users size={18} /></div><div><div className="stat-label">חברי צוות</div><strong style={{ fontSize:'1.45rem' }}>{store.team.length}</strong></div></div><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(var(--accent)/.18)', color:'hsl(19 59% 43%)' }}><ShieldCheck size={18} /></div><div><div className="stat-label">פעילים עכשיו</div><strong style={{ fontSize:'1.45rem' }}>{store.team.filter((member) => member.status === 'פעיל').length}</strong></div></div><div className="card" style={{ padding:18, display:'flex', alignItems:'center', gap:13 }}><div className="avatar" style={{ background:'hsl(42 73% 73% / .3)', color:'hsl(37 42% 37%)' }}><ClipboardList size={18} /></div><div><div className="stat-label">שיבוצי ילדים</div><strong style={{ fontSize:'1.45rem' }}>{store.children.reduce((total, child) => total + childAssignments(child).length, 0)}</strong></div></div></div>
     <div className="card animate-in delay-2" style={{ padding:16, marginBottom:18, display:'flex', gap:6, overflowX:'auto' }}>{['הכול','מטפל/ת','רכז/ת','מורה','הורה','צפייה בלבד'].map((item) => <button type="button" className={`btn btn-sm ${role === item ? 'btn-primary':'btn-ghost'}`} onClick={() => setRole(item)} key={item} data-testid={`button-filter-role-${item}`}>{item}</button>)}</div>
-    <section className="card teacher-help animate-in delay-2" data-testid="section-teacher-help"><h2 className="section-title">גננת בצוות</h2><p>גננת מצטרפת עם החשבון האישי שלה דרך קישור ההצטרפות, ואחרי האישור מנהל/ת הארגון מגדיר/ה לה בעמודה "מקצוע בארגון" את המקצוע גננת. זו הגדרת מקצוע לארגון בלבד, לא הרשאה ולא שינוי בפרופיל הפרטי. גם מנהל/ת יכול/ה להגדיר את עצמו/ה כגננת.</p><p>לאחר מכן משייכים אותה לילד/ה דרך עריכת הילד/ה. הגננת ממלאת את השאלון שלה בכרטיס הילד/ה תחת "הפרופיל שלי · גננת" בתוכנית האקולוגית. התשובות נשמרות בנפרד ואינן פרופיל של מטפל/ת אחר/ת.</p></section>
-    <section className="card animate-in delay-3"><div className="table-wrap"><table className="data-table"><thead><tr><th>חבר/ת צוות</th><th>תפקיד</th><th>מקצוע בארגון</th><th>ילדים באחריות</th><th>סטטוס</th><th aria-label="פעולות" /></tr></thead><tbody>{members.map((member) => { const count = store.children.filter((child) => childAssignments(child).some((assignment) => assignment.therapistId === member.id && assignment.status === 'פעילה')).length; return <tr key={member.id} data-testid={`row-member-${member.id}`}><td><div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar">{member.initials}</div><div><strong>{member.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{member.email}</small></div></div></td><td><span className="chip chip-slate">{member.role}</span></td><td>{isManager ? <MemberProfessionControl member={member} isSelf={member.id === store.currentUserId} onSave={setMemberProfession} /> : <span data-testid={`text-member-profession-${member.id}`}>{member.focus}</span>}</td><td><strong style={{ color:count ? 'hsl(var(--primary))':'hsl(var(--muted-foreground))' }}>{count}</strong> <span style={{ color:'hsl(var(--muted-foreground))' }}>ילדים</span></td><td><span className={`chip ${statusClass(member.status)}`}><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} />{member.status}</span></td><td>{store.currentUserRole === "manager" && member.role !== "מנהל/ת ארגון" && member.id !== store.currentUserId ? <IconButton label="הסרת חבר/ת צוות" onClick={() => { void remove(member); }} testId={`button-remove-member-${member.id}`}><Trash2 size={16} /></IconButton> : null}</td></tr>; })}</tbody></table></div></section>
+    <section className="card teacher-help animate-in delay-2" data-testid="section-teacher-help"><h2 className="section-title">המקצוע ותפקיד הארגון</h2><p>המקצוע של כל חבר/ת צוות נלקח מהפרופיל האישי ואינו משתנה בין ארגונים. תפקיד מנהל/ת הארגון והרשאות הגישה נקבעים בנפרד, ושיוך לילדים נעשה בנפרד.</p><p>גננת מצטרפת עם החשבון האישי שלה דרך קישור ההצטרפות. לאחר אישור החברות משייכים אותה לילד/ה דרך עריכת הילד/ה; היא ממלאת את השאלון שלה בכרטיס הילד/ה תחת "הפרופיל שלי · גננת" בתוכנית האקולוגית. התשובות נשמרות בנפרד ואינן פרופיל של מטפל/ת אחר/ת.</p></section>
+    <section className="card animate-in delay-3"><div className="table-wrap"><table className="data-table"><thead><tr><th>חבר/ת צוות</th><th>תפקיד</th><th>מקצוע</th><th>ילדים באחריות</th><th>סטטוס</th><th aria-label="פעולות" /></tr></thead><tbody>{members.map((member) => { const count = store.children.filter((child) => childAssignments(child).some((assignment) => assignment.therapistId === member.id && assignment.status === 'פעילה')).length; return <tr key={member.id} data-testid={`row-member-${member.id}`}><td><div style={{ display:'flex', alignItems:'center', gap:10 }}><div className="avatar">{member.initials}</div><div><strong>{member.name}</strong><small style={{ display:'block', color:'hsl(var(--muted-foreground))' }}>{member.email}</small></div></div></td><td><span className="chip chip-slate">{member.role}</span></td><td><span data-testid={`text-member-profession-${member.id}`}>{member.focus}</span></td><td><strong style={{ color:count ? 'hsl(var(--primary))':'hsl(var(--muted-foreground))' }}>{count}</strong> <span style={{ color:'hsl(var(--muted-foreground))' }}>ילדים</span></td><td><span className={`chip ${statusClass(member.status)}`}><span style={{ width:6, height:6, borderRadius:'50%', background:'currentColor' }} />{member.status}</span></td><td>{store.currentUserRole === "manager" && member.role !== "מנהל/ת ארגון" && member.id !== store.currentUserId ? <IconButton label="הסרת חבר/ת צוות" onClick={() => { void remove(member); }} testId={`button-remove-member-${member.id}`}><Trash2 size={16} /></IconButton> : null}</td></tr>; })}</tbody></table></div></section>
   </main>;
 }
 
@@ -1349,7 +1316,6 @@ function AppContent() {
     mutate(() => reviewOrganizationJoinRequest(requestId, "reject"));
   const deleteChild = (id: string) => mutate(() => deleteSchoolClinicChild(id));
   const removeMember = (memberId: string) => mutate(() => removeSchoolClinicMember(memberId));
-  const setMemberProfession = (memberId: string, profession: 'kindergarten_teacher' | null) => mutate(() => setSchoolClinicMemberProfession(memberId, profession));
 
   if (location.startsWith("/join/")) {
     return <JoinPage />;
@@ -1368,7 +1334,7 @@ function AppContent() {
   return <OrganizationCapabilityBoundary organizationId={organizationId} policy={store.capabilities}><Shell store={store} onOrganizationChange={openOrganization}><>{error && <div role="alert" style={{ marginBottom:18, padding:'12px 16px', borderRadius:12, background:'hsl(var(--accent)/.14)', color:'hsl(19 59% 35%)', fontWeight:700 }}>{error}</div>}</><Switch>
     <Route path="/org/:organizationId/children/:id"><ChildDetail store={store} saveChild={saveChild} deleteChild={deleteChild} addGoal={addGoal} addSession={addSession} addNote={addNote} onRefresh={() => refresh(organizationId)} /></Route>
     <Route path="/org/:organizationId/children"><ChildrenPage store={store} openAddChild={() => setAddOpen(true)} saveChild={saveChild} /></Route>
-    <Route path="/org/:organizationId/team"><TeamPage store={store} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} removeMember={removeMember} setMemberProfession={setMemberProfession} /></Route>
+    <Route path="/org/:organizationId/team"><TeamPage store={store} approveJoinRequest={approveJoinRequest} rejectJoinRequest={rejectJoinRequest} removeMember={removeMember} /></Route>
     <Route path="/org/:organizationId/organization"><OrganizationPage store={store} onRefresh={() => refresh(organizationId)} /></Route>
     <Route path="/org/:organizationId/reports"><ReportsPage store={store} /></Route>
     <Route path="/org/:organizationId"><Overview store={store} openAddChild={() => setAddOpen(true)} /></Route>

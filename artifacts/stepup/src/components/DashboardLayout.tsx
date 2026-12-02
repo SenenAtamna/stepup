@@ -38,7 +38,7 @@ import { BrandMark } from '@/components/BrandMark';
 import { SupportInboxDialog } from '@/components/SupportInboxDialog';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
-import { APP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
+import { SELF_SIGNUP_PROFESSION_LABELS, getProfessionFormConfig } from '@/utils/profession-form-config';
 import { GenerationNotifier } from '@/components/GenerationNotifier';
 import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SystemAlerts from '@/components/SystemAlerts';
@@ -154,7 +154,7 @@ const DashboardLayout = ({
     }
   };
 
-  const professions = APP_PROFESSION_LABELS;
+  const professions = SELF_SIGNUP_PROFESSION_LABELS;
 
   const handleInstall = async () => {
     if (deferredPrompt) {

@@ -112,30 +112,6 @@ paths:
         "403": { description: Organization manager or assigned team member required }
         "404": { description: Child not found }
         "503": { description: Archive unavailable }
-  /school-clinic/team/{memberId}/profession:
-    parameters:
-      - name: memberId
-        in: path
-        required: true
-        schema: { type: string, pattern: '^[0-9a-fA-F-]{36}$' }
-    put:
-      operationId: setSchoolClinicMemberProfession
-      tags: [school-clinic]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/OrganizationMemberProfessionInput" }
-      responses:
-        "200":
-          description: Organization profession saved without changing private profession or manager role
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/OrganizationMemberProfessionResult" }
-        "400": { description: Invalid profession }
-        "401": { description: Not authenticated }
-        "403": { description: Organization manager and approved member required }
-        "503": { description: Service unavailable }
   /school-clinic/educational-settings:
     get:
       operationId: getSchoolClinicEducationalSettings
@@ -1875,19 +1851,6 @@ components:
           additionalProperties: true
         created_at: { type: string, format: date-time }
         updated_at: { type: string, format: date-time }
-    OrganizationMemberProfessionInput:
-      type: object
-      additionalProperties: false
-      required: [profession]
-      properties:
-        profession:
-          type: [string, "null"]
-          enum: [kindergarten_teacher, null]
-    OrganizationMemberProfessionResult:
-      type: object
-      required: [ok]
-      properties:
-        ok: { type: boolean }
     EcologicalRecord:
       type: object
       additionalProperties: {}
@@ -1897,7 +1860,7 @@ components:
       properties:
         action:
           type: string
-          enum: [contribution, draft, plan, configuration, teacher, progress]
+          enum: [contribution, draft, plan, configuration, progress]
       additionalProperties: {}
     OrganizationCapabilityInput:
       type: object

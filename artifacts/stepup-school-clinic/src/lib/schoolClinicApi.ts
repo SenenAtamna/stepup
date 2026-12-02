@@ -362,13 +362,3 @@ export async function downloadOrganizationPlanDocx(childId: string, documentId: 
 
 export const downloadOrganizationTachiDocx = downloadOrganizationPlanDocx;
 
-export type OrganizationProfession = "kindergarten_teacher";
-
-/** Manager-only. Sets an organization-specific profession; null restores the member's own profile profession. */
-export async function setSchoolClinicMemberProfession(memberId: string, profession: OrganizationProfession | null) {
-  const { body } = await request(`school-clinic/team/${encodeURIComponent(memberId)}/profession`, {
-    method: "PUT",
-    body: JSON.stringify({ profession }),
-  });
-  return body;
-}

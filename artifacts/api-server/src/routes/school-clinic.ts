@@ -1,5 +1,4 @@
 import { randomUUID } from "node:crypto";
-import { SetSchoolClinicMemberProfessionBody, SetSchoolClinicMemberProfessionParams } from "@workspace/api-zod";
 import { organizationProfession } from "../lib/organization-profession";
 import { syncApprovedActiveGoalPool } from "../lib/active-goal-pool";
 import { Router, type IRouter, type Request, type Response } from "express";
@@ -901,17 +900,11 @@ export async function authenticate(req: Request, res: Response) {
     profile.organization_id = organizationId;
     profile.organization_role = selectedMembership?.organization_role || "therapist";
   }
-  // Resolve the profession for this organization only. Never persist it to
-  // profiles: that would change private practice and other organizations.
-  const { data: teacherDesignation, error: teacherDesignationError } = await admin
-    .from("organization_ecological_teacher_permissions")
-    .select("user_id").eq("organization_id", organizationId).eq("user_id", user.id).maybeSingle();
-  if (teacherDesignationError) throw teacherDesignationError;
   return {
     caller,
     admin,
     user,
-    profile: { ...profile, profession: organizationProfession(profile.profession, Boolean(teacherDesignation)) },
+    profile: { ...profile, profession: organizationProfession(profile.profession) },
     memberships: approvedMemberships,
     organizationId,
     availableOrganizations,
@@ -1287,15 +1280,12 @@ async function workspace(
     : { data: [] as Array<{ id: string; full_name: string | null; email: string | null; profession: string | null; is_admin: boolean }>, error: null };
   if (profileError) throw profileError;
   const roleByMemberId = new Map(asArray(teamResult.data).map((member: any) => [member.user_id, member.organization_role]));
-  const { data: teacherRows, error: teacherError } = await admin
-    .from("organization_ecological_teacher_permissions").select("user_id").eq("organization_id", organizationId);
-  if (teacherError) throw teacherError;
-  const teacherIds = new Set(asArray(teacherRows).map((row: any) => row.user_id));
   const profileByMemberId = new Map(asArray(profileRows).map((member: any) => [
-    member.id, { ...member, profession: organizationProfession(member.profession, teacherIds.has(member.id)) },
+    member.id, { ...member, profession: organizationProfession(member.profession) },
   ]));
   const profiles = asArray(profileRows).map((member: any) => ({
     ...member,
+    profession: organizationProfession(member.profession),
     organization_role: roleByMemberId.get(member.id),
   }));
   return {
@@ -1304,7 +1294,7 @@ async function workspace(
       organizationId: auth.organizationId!, verified: false, optional: {},
     })),
     currentUserName: auth.profile.full_name ?? auth.profile.email ?? auth.user.email ?? "",
-    currentUserProfession: organizationProfession(auth.profile.profession, teacherIds.has(auth.user.id)) ?? undefined,
+    currentUserProfession: organizationProfession(auth.profile.profession) ?? undefined,
     currentUserRole: selectedMembership?.organization_role ?? (auth.profile.is_admin ? "admin" : "member"),
     childActions: childId
       ? {
@@ -1326,9 +1316,7 @@ async function workspace(
         : member.is_admin
           ? "מנהל/ת מערכת"
           : "מטפל/ת",
-      focus: organizationProfession(member.profession, teacherIds.has(member.id)) ?? "כללי",
-      baseProfession: member.profession ?? "",
-      organizationProfession: teacherIds.has(member.id) ? "kindergarten_teacher" : null,
+      focus: organizationProfession(member.profession) ?? "כללי",
       status: "פעיל",
       email: member.email ?? "",
       initials: (member.full_name ?? member.email ?? "צוות").split(/\s+/).slice(0, 2).map((part: string) => part[0]).join(""),
@@ -2177,35 +2165,6 @@ router.delete("/school-clinic/children/:childId", async (req, res) => {
     console.error("[school-clinic] child delete failed", error);
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה בהסרת הילד/ה" });
-  }
-});
-
-router.put("/school-clinic/team/:memberId/profession", async (req, res): Promise<void> => {
-  try {
-    const auth = await authenticate(req, res);
-    if (!auth) return;
-    // Explicit organization management, not a global administrator override.
-    if (membershipForOrganization(auth)?.organization_role !== "manager") {
-      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה להגדיר מקצוע בצוות" }); return;
-    }
-    const params = SetSchoolClinicMemberProfessionParams.safeParse(req.params);
-    const body = SetSchoolClinicMemberProfessionBody.safeParse(req.body);
-    if (!params.success || !body.success) {
-      res.status(400).json({ error: "יש לבחור חבר/ת צוות ומקצוע תקינים" }); return;
-    }
-    const { error } = await auth.admin.rpc("set_organization_teacher_profession", {
-      p_actor: auth.user.id, p_org: auth.organizationId,
-      p_member: params.data.memberId, p_profession: body.data.profession,
-    });
-    if (error) {
-      if (error.code === "42501") {
-        res.status(403).json({ error: "ההרשאה או חברות הצוות השתנתה. יש לרענן ולנסות שוב." }); return;
-      }
-      throw error;
-    }
-    res.json({ ok: true });
-  } catch {
-    res.status(503).json({ error: "לא ניתן לשמור את מקצוע הגננת כרגע. נסו שוב." });
   }
 });
 

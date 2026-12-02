@@ -10,7 +10,6 @@ const fx = vi.hoisted(() => ({
   team: [] as Array<Record<string, unknown>>,
   children: [] as Array<Record<string, unknown>>,
   getWorkspace: vi.fn(),
-  setProfession: vi.fn(),
   createSession: vi.fn(),
 }));
 
@@ -26,7 +25,6 @@ vi.mock("@/components/EcologicalPanelMount", async () => {
 });
 vi.mock("@/lib/schoolClinicApi", () => ({
   getSchoolClinicWorkspace: fx.getWorkspace,
-  setSchoolClinicMemberProfession: fx.setProfession,
   createSchoolClinicChild: vi.fn(), updateSchoolClinicChild: vi.fn(), createSchoolClinicGoal: vi.fn(),
   createSchoolClinicSession: fx.createSession, createSchoolClinicNote: vi.fn(), deleteSchoolClinicChild: vi.fn(),
   removeSchoolClinicMember: vi.fn(), requestOrganizationJoin: vi.fn(), reviewOrganizationJoinRequest: vi.fn(),
@@ -46,15 +44,11 @@ const ws = () => ({
 beforeEach(() => {
   fx.role = "manager"; fx.ecoOn = true; fx.profession = "ריפוי בעיסוק"; fx.children = [];
   fx.team = [
-    { id: "mgr", name: "מנהלת הגן", role: "מנהל/ת ארגון", focus: "ריפוי בעיסוק", baseProfession: "ריפוי בעיסוק", organizationProfession: null, status: "פעיל", email: "m@x.test", initials: "מה" },
-    { id: "tm-2", name: "מטפלת שתיים", role: "מטפל/ת", focus: "קלינאות תקשורת", baseProfession: "קלינאות תקשורת", organizationProfession: null, status: "פעיל", email: "t@x.test", initials: "מש" },
+    { id: "mgr", name: "מנהלת הגן", role: "מנהל/ת ארגון", focus: "ריפוי בעיסוק", status: "פעיל", email: "m@x.test", initials: "מה" },
+    { id: "tm-2", name: "מטפלת שתיים", role: "מטפל/ת", focus: "קלינאות תקשורת", status: "פעיל", email: "t@x.test", initials: "מש" },
   ];
   fx.getWorkspace.mockReset().mockImplementation(async () => ws());
   fx.createSession.mockReset().mockResolvedValue({ ok: true });
-  fx.setProfession.mockReset().mockImplementation(async (id: string, profession: string | null) => {
-    fx.team = fx.team.map((m) => m.id === id ? { ...m, organizationProfession: profession, focus: profession ? "גננת" : m.baseProfession } : m);
-    return { ok: true };
-  });
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => cleanup());
@@ -129,27 +123,14 @@ describe("organization teacher profession", () => {
     }));
   });
 
-  it("manager sets self as גננת, sends PUT contract, refetches and confirms", async () => {
+  it("manager sees the primary profile profession read-only", async () => {
+    fx.profession = "גננת";
+    fx.team[0] = { ...fx.team[0], focus: "גננת" };
     window.history.replaceState({}, "", "/org/org-fixture/team");
     render(<App />);
-    const select = await screen.findByTestId("select-member-profession-mgr");
-    const before = fx.getWorkspace.mock.calls.length;
-    fireEvent.change(select, { target: { value: "kindergarten_teacher" } });
-    fireEvent.click(screen.getByTestId("button-save-member-profession-mgr"));
-    await waitFor(() => expect(fx.setProfession).toHaveBeenCalledWith("mgr", "kindergarten_teacher"));
-    await waitFor(() => expect(fx.getWorkspace.mock.calls.length).toBeGreaterThan(before));
-    expect(await screen.findByTestId("status-member-profession-mgr")).toHaveTextContent("הפרופיל הפרטי לא השתנה");
-    expect((screen.getByTestId("select-member-profession-mgr") as HTMLSelectElement).value).toBe("kindergarten_teacher");
-    expect(fx.team.find((m) => m.id === "tm-2")?.focus).toBe("קלינאות תקשורת");
-  });
-
-  it("restoring sends null so profile profession comes back", async () => {
-    fx.team[1] = { ...fx.team[1], focus: "גננת", organizationProfession: "kindergarten_teacher" };
-    window.history.replaceState({}, "", "/org/org-fixture/team");
-    render(<App />);
-    fireEvent.change(await screen.findByTestId("select-member-profession-tm-2"), { target: { value: "" } });
-    fireEvent.click(screen.getByTestId("button-save-member-profession-tm-2"));
-    await waitFor(() => expect(fx.setProfession).toHaveBeenCalledWith("tm-2", null));
+    expect(await screen.findByTestId("text-member-profession-mgr")).toHaveTextContent("גננת");
+    expect(screen.queryByTestId("select-member-profession-mgr")).toBeNull();
+    expect(screen.getByText(/המקצוע של כל חבר\/ת צוות נלקח מהפרופיל האישי/)).toBeInTheDocument();
   });
 
   it("members see read-only profession", async () => {

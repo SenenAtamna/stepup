@@ -8,11 +8,10 @@ import { assertIsolatedTestProject } from "./sync-test-supabase-schema.mjs";
 /*
  * Task 623 reusable isolated-data/API harness.
  *
- * setup:   creates only synthetic test-project users/orgs/children. The manager
- *          remains unassigned and is not designated a kindergarten teacher;
- *          perform both required actions through the browser UI.
- * prepare: set the organization-only teacher profession and child assignment
- *          through the real school-clinic API for targeted UI follow-ups.
+ * setup:   creates only synthetic test-project users/orgs/children. The manager's
+ *          primary profile profession is kindergarten teacher.
+ * prepare: assigns the synthetic manager to the child through the real
+ *          school-clinic API for targeted UI follow-ups.
  * verify:  after the browser journey, verifies persisted manager contribution,
  *          peer own-form isolation, cross-organization authorization, and
  *          resistance to forged contribution author IDs.
@@ -180,7 +179,7 @@ async function setup(c) {
     fixture.otherOrg = other.id;
     await saveJournal(file, fixture);
 
-    const managerId = await createUser("manager", "ריפוי בעיסוק", main.id, "manager", 1);
+    const managerId = await createUser("manager", "kindergarten_teacher", main.id, "manager", 1);
     const peerId = await createUser("peer", "גננת", main.id, "therapist", 2);
     const externalId = await createUser("external", "גננת", other.id, "therapist", 3);
 
@@ -304,15 +303,7 @@ async function prepare(c, fixture) {
   if (!appOrigin) throw new Error("Set TASK623_APP_ORIGIN to the isolated app/API origin");
   const manager = fixture.accounts.manager;
   const token = await signIn(c, manager);
-  const profession = await appApi(
-    appOrigin,
-    `/api/school-clinic/team/${encodeURIComponent(manager.id)}/profession`,
-    token,
-    fixture.mainOrg,
-    "PUT",
-    { profession: "kindergarten_teacher" },
-  );
-  if (profession.status !== 200) throw new Error(`Setting the org-only teacher profession returned ${profession.status}`);
+  await patchProfile(c, manager.id, { profession: "kindergarten_teacher" });
   const assignment = await appApi(
     appOrigin,
     `/api/school-clinic/children/${encodeURIComponent(fixture.child)}`,
@@ -331,7 +322,7 @@ async function prepare(c, fixture) {
     },
   );
   if (assignment.status !== 200) throw new Error(`Assigning the manager through the school-clinic API returned ${assignment.status}`);
-  console.log(JSON.stringify({ phase: "prepare", professionStatus: profession.status, assignmentStatus: assignment.status }));
+  console.log(JSON.stringify({ phase: "prepare", primaryProfession: "kindergarten_teacher", assignmentStatus: assignment.status }));
 }
 
 async function verifyAuthorship(c, fixture, tokens) {
@@ -432,11 +423,8 @@ async function verify(c, fixture) {
     manager: managerToken,
     peer: peerToken,
   });
-  const [profileRows, designationRows, assignmentRows] = await Promise.all([
+  const [profileRows, assignmentRows] = await Promise.all([
     request(`${c.url}/rest/v1/profiles?id=eq.${encodeURIComponent(fixture.accounts.manager.id)}&select=profession`, {
-      headers: serviceHeaders(c),
-    }),
-    request(`${c.url}/rest/v1/organization_ecological_teacher_permissions?organization_id=eq.${encodeURIComponent(fixture.mainOrg)}&user_id=eq.${encodeURIComponent(fixture.accounts.manager.id)}&select=user_id`, {
       headers: serviceHeaders(c),
     }),
     request(`${c.url}/rest/v1/school_clinic_child_assignments?organization_id=eq.${encodeURIComponent(fixture.mainOrg)}&child_id=eq.${encodeURIComponent(fixture.child)}&therapist_id=eq.${encodeURIComponent(fixture.accounts.manager.id)}&status=eq.${encodeURIComponent("פעילה")}&select=id`, {
@@ -455,8 +443,7 @@ async function verify(c, fixture) {
       status: manager.status,
       userIdMatches: manager.data.currentUserId === fixture.accounts.manager.id,
       profession: manager.data.profession,
-      privateProfession: profileRows[0]?.profession ?? null,
-      orgTeacherDesignationPersisted: designationRows.length === 1,
+      primaryProfession: profileRows[0]?.profession ?? null,
       assignedToChild: assignmentRows.length === 1,
       version: managerMine?.version ?? null,
       stepUpAnswerMatches: Object.values(managerMine?.content?.answers ?? {}).includes(expectedStepUpAnswer),
@@ -481,8 +468,7 @@ async function verify(c, fixture) {
     report.manager.status === 200
     && report.manager.userIdMatches
     && report.manager.profession === "kindergarten_teacher"
-    && report.manager.privateProfession === "ריפוי בעיסוק"
-    && report.manager.orgTeacherDesignationPersisted
+    && report.manager.primaryProfession === "kindergarten_teacher"
     && report.manager.assignedToChild
     && report.manager.version >= 1
     && report.manager.stepUpAnswerMatches

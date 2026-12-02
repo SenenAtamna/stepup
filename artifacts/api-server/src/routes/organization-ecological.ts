@@ -353,13 +353,6 @@ router.post(path, async (req, res): Promise<void> => {
         profession: state.profession, content: validateContribution(body.content, state) });
       res.json({ ok: true }); return;
     }
-    if (body.action === "teacher") {
-      if (typeof body.userId !== "string" || !uuid.test(body.userId) || typeof body.enabled !== "boolean") {
-        throw new EcoError(400, "eco_invalid_input", "יש לבחור חבר/ת צוות והרשאה.");
-      }
-      await rpc(auth, "teacher", { userId: body.userId, enabled: body.enabled });
-      res.json({ ok: true }); return;
-    }
     if (body.action === "configuration") {
       await rpc(auth, "configuration", { expectedVersion: expectedVersion(body.expectedVersion),
         environments: validateEnvironments(body.environments, state.environments) });

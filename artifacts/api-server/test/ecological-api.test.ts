@@ -189,13 +189,20 @@ describe("ecological HTTP boundary", () => {
     expect(reused.status).toBe(404);
     expect(fixture.consume).toHaveBeenCalledTimes(3);
   });
-  it("denies therapist direct generation/finalization and teacher permission grants", async () => {
-    for (const action of ["draft", "plan", "teacher", "configuration"]) {
+  it("denies therapist direct generation and finalization", async () => {
+    for (const action of ["draft", "plan", "configuration"]) {
       const response = await post({ action, sourceIds: ["source"], status: "final" });
       expect(response.status).toBe(403);
     }
     expect(fixture.model).not.toHaveBeenCalled();
     expect(fixture.claim).not.toHaveBeenCalled();
+  });
+  it("rejects the retired teacher profession override action", async () => {
+    const response = await post({ action: "teacher", userId: "other-member", enabled: true });
+    expect(response.status).toBe(400);
+    expect(fixture.rpc).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+      p_action: "teacher",
+    }));
   });
   it("fails closed for disabled capability or missing schema", async () => {
     fixture.rpc.mockResolvedValue({ error: { code: "42501" } });
