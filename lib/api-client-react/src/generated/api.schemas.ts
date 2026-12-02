@@ -910,7 +910,9 @@ export interface OrganizationChildInput {
      * @minLength 1
      * @maxLength 100
      */
-  className: string;
+  className?: string;
+  /** @nullable */
+  classId?: string | null;
   status: OrganizationChildInputStatus;
   activeTrack?: ChildActiveTrack;
   activeTrackManuallySet?: boolean;
@@ -963,7 +965,9 @@ export interface OrganizationChildUpdate {
      * @minLength 1
      * @maxLength 100
      */
-  className: string;
+  className?: string;
+  /** @nullable */
+  classId?: string | null;
   status: OrganizationChildUpdateStatus;
   activeTrack?: ChildActiveTrack;
   activeTrackManuallySet?: boolean;
@@ -976,6 +980,88 @@ export interface OrganizationChildUpdate {
   educationalSettingSchoolYear?: string;
   assignments?: OrganizationChildAssignmentInput[];
 }
+
+export type OrganizationClassKind = typeof OrganizationClassKind[keyof typeof OrganizationClassKind];
+
+
+export const OrganizationClassKind = {
+  class: 'class',
+  group: 'group',
+} as const;
+
+export interface OrganizationClass {
+  id: string;
+  name: string;
+  normalizedName: string;
+  kind: OrganizationClassKind;
+  /** @nullable */
+  schoolYear: string | null;
+  isActive: boolean;
+  /** @minimum 0 */
+  childCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type OrganizationClassInputKind = typeof OrganizationClassInputKind[keyof typeof OrganizationClassInputKind];
+
+
+export const OrganizationClassInputKind = {
+  class: 'class',
+  group: 'group',
+} as const;
+
+export interface OrganizationClassInput {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name: string;
+  kind?: OrganizationClassInputKind;
+  /**
+     * @maxLength 30
+     * @nullable
+     */
+  schoolYear?: string | null;
+}
+
+export type OrganizationClassUpdateKind = typeof OrganizationClassUpdateKind[keyof typeof OrganizationClassUpdateKind];
+
+
+export const OrganizationClassUpdateKind = {
+  class: 'class',
+  group: 'group',
+} as const;
+
+export interface OrganizationClassUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  name?: string;
+  kind?: OrganizationClassUpdateKind;
+  /**
+     * @maxLength 30
+     * @nullable
+     */
+  schoolYear?: string | null;
+  isActive?: boolean;
+}
+
+export interface OrganizationClassList {
+  classes: OrganizationClass[];
+  setupRequired: boolean;
+}
+
+export interface OrganizationClassResult {
+  class: OrganizationClass;
+}
+
+export interface SchoolClinicWorkspace {
+  classes?: OrganizationClass[];
+  classesSetupRequired?: boolean;
+  [key: string]: unknown;
+ }
 
 export type OrganizationChildResultChild = { [key: string]: unknown };
 
@@ -1466,6 +1552,15 @@ export interface OrganizationIepDraftJobStatus {
 export interface OrganizationIepDraftResponse {
   draft: OrganizationIepDraft;
 }
+
+export type GetSchoolClinicWorkspaceParams = {
+organization_id?: string;
+child_id?: string;
+};
+
+export type ListSchoolClinicClassesParams = {
+organization_id?: string;
+};
 
 export type DownloadPublicDocumentExampleParams = {
 /**

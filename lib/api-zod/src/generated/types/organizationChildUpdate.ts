@@ -25,7 +25,9 @@ export interface OrganizationChildUpdate {
      * @minLength 1
      * @maxLength 100
      */
-  className: string;
+  className?: string;
+  /** @nullable */
+  classId?: string | null;
   status: OrganizationChildUpdateStatus;
   activeTrack?: ChildActiveTrack;
   activeTrackManuallySet?: boolean;

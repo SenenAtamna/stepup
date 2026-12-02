@@ -84,6 +84,38 @@ describe("organization manager dashboard", () => {
     expect(screen.getByText("עדיין אין ילדים בארגון")).toBeTruthy();
   });
 
+  it("includes managed classes with no children in the manager filter", async () => {
+    invokeApi.mockImplementation(async (path: string) => {
+      if (path === "school-clinic/classes") {
+        return {
+          data: {
+            classes: [
+              { id: "class-a1", name: "א1", normalizedName: "א1", childCount: 1, isActive: true },
+              { id: "class-empty", name: "כיתה חדשה", normalizedName: "כיתה חדשה", childCount: 0, isActive: true },
+            ],
+          },
+          error: null,
+        };
+      }
+      return {
+        data: {
+          organizations: [{ id: "org-a", name: "גן השקמה", organization_role: "manager" }],
+          active_organization_id: "org-a",
+          organization_patients: children,
+          manager_summary: { therapist_count: 4, child_count: 2 },
+        },
+        error: null,
+      };
+    });
+    renderAt("/organization/org-a");
+    await screen.findByTestId("manager-organization-dashboard");
+    expect(screen.getByTestId("stat-classes").textContent).toBe("2");
+    fireEvent.click(await screen.findByTestId("filter-class-class-empty"));
+    expect(screen.queryByTestId("link-open-organization-patient-c1")).toBeNull();
+    expect(screen.queryByTestId("link-open-organization-patient-c2")).toBeNull();
+    expect(screen.getByTestId("text-no-search-results")).toBeTruthy();
+  });
+
   it("keeps the therapist view for therapists", async () => {
     invokeApi.mockResolvedValue({
       data: {

@@ -22,8 +22,17 @@ type ChildDetails = {
   id: string;
   name: string;
   age?: number;
+  classId?: string | null;
   className?: string;
   status?: string;
+};
+
+type ManagedClass = {
+  id: string;
+  name: string;
+  kind: "class" | "group";
+  schoolYear: string | null;
+  isActive: boolean;
 };
 
 type Props = {
@@ -41,6 +50,11 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
   const [name, setName] = useState(child.name);
   const [age, setAge] = useState(child.age === undefined ? "" : String(child.age));
   const [className, setClassName] = useState(child.className || "");
+  const [classId, setClassId] = useState(child.classId || "");
+  const [classes, setClasses] = useState<ManagedClass[]>([]);
+  const [classesLoading, setClassesLoading] = useState(false);
+  const [classesSetupRequired, setClassesSetupRequired] = useState(false);
+  const [classesError, setClassesError] = useState("");
   const [status, setStatus] = useState<ChildStatus>(
     isChildStatus(child.status) ? child.status : "פעיל",
   );
@@ -52,9 +66,44 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
     setName(child.name);
     setAge(child.age === undefined ? "" : String(child.age));
     setClassName(child.className || "");
+    setClassId(child.classId || "");
     setStatus(isChildStatus(child.status) ? child.status : "פעיל");
     setError("");
-  }, [open, child.id, child.name, child.age, child.className, child.status]);
+  }, [open, child.id, child.name, child.age, child.classId, child.className, child.status]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setClassesLoading(true);
+    setClassesError("");
+    void invokeApi("school-clinic/classes", {}, {
+      method: "GET",
+      query: { organization_id: organizationId },
+    }).then((result) => {
+      if (!active) return;
+      if (result.error || result.data?.error) {
+        setClassesError(result.data?.error || result.error?.message || "לא ניתן לטעון את הכיתות בארגון.");
+        return;
+      }
+      const nextClasses = Array.isArray(result.data?.classes) ? result.data.classes : [];
+      setClasses(nextClasses);
+      setClassesSetupRequired(result.data?.setupRequired === true);
+      const linked = child.classId && nextClasses.some((item: ManagedClass) => item.id === child.classId)
+        ? child.classId
+        : nextClasses.find((item: ManagedClass) =>
+            item.isActive
+            &&
+            item.name.trim().replace(/\s+/gu, " ").toLocaleLowerCase("he")
+              === (child.className || "").trim().replace(/\s+/gu, " ").toLocaleLowerCase("he"),
+          )?.id;
+      setClassId(linked || (child.className ? "__legacy__" : ""));
+    }).catch(() => {
+      if (active) setClassesError("לא ניתן לטעון את הכיתות בארגון. נסו שוב.");
+    }).finally(() => {
+      if (active) setClassesLoading(false);
+    });
+    return () => { active = false; };
+  }, [open, organizationId, child.classId, child.className]);
 
   const save = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -70,17 +119,26 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
       setError("יש להזין גיל שלם בין 1 ל־30.");
       return;
     }
-    if (!trimmedClassName || trimmedClassName.length > 100) {
-      setError("יש להזין כיתה או מסגרת תקינה.");
+    if (className.length > 100) {
+      setError("שם הכיתה או הקבוצה ארוך מדי.");
       return;
     }
+    if (classesError || classesLoading) {
+      setError("יש להמתין לטעינת הכיתות לפני שמירת הפרטים.");
+      return;
+    }
+    const selectedClass = classes.find((item) => item.id === classId);
+    const selectedClassName = classesSetupRequired
+      ? trimmedClassName
+      : selectedClass?.name ?? (classId === "__legacy__" ? trimmedClassName : "");
+    const selectedClassId = classesSetupRequired || classId === "__legacy__" ? undefined : classId || null;
 
     setSaving(true);
     setError("");
     try {
       const result = await invokeApi(
         `school-clinic/children/${child.id}`,
-        { name: trimmedName, age: numericAge, className: trimmedClassName, status },
+        { name: trimmedName, age: numericAge, classId: selectedClassId, className: selectedClassName, status },
         { method: "PATCH", organizationId },
       );
       if (result.error || result.data?.error) {
@@ -146,17 +204,44 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="organization-child-edit-class">כיתה או מסגרת</Label>
-              <Input
-                id="organization-child-edit-class"
-                value={className}
-                onChange={(event) => setClassName(event.target.value)}
-                maxLength={100}
-                required
-                data-testid="input-organization-child-edit-class"
-              />
+              <Label htmlFor="organization-child-edit-class">כיתה או קבוצה</Label>
+              {classesSetupRequired ? (
+                <>
+                  <Input
+                    id="organization-child-edit-class"
+                    value={className}
+                    onChange={(event) => setClassName(event.target.value)}
+                    maxLength={100}
+                    data-testid="input-organization-child-edit-class"
+                  />
+                  <p className="text-xs text-muted-foreground">הכיתות המנוהלות יופעלו לאחר התקנת עדכון הנתונים; הערך הקיים יישמר.</p>
+                </>
+              ) : (
+                <select
+                  id="organization-child-edit-class"
+                  value={classId}
+                  disabled={classesLoading || Boolean(classesError)}
+                  onChange={(event) => {
+                    setClassId(event.target.value);
+                    const next = classes.find((item) => item.id === event.target.value);
+                    if (next) setClassName(next.name);
+                    else if (!event.target.value) setClassName("");
+                  }}
+                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  data-testid="select-organization-child-edit-class"
+                >
+                  <option value="">ללא שיוך לכיתה או לקבוצה</option>
+                  {classId === "__legacy__" ? <option value="__legacy__">ערך קודם: {className}</option> : null}
+                  {classes.map((item) => (
+                    <option key={item.id} value={item.id} disabled={!item.isActive && item.id !== child.classId}>
+                      {item.name}{item.schoolYear ? ` · ${item.schoolYear}` : ""}{item.isActive ? "" : " · מאורכבת"}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
+          {classesError ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-5 text-red-800" data-testid="organization-child-classes-error">{classesError}</p> : null}
           <div className="space-y-2">
             <Label htmlFor="organization-child-edit-status">סטטוס בתיק</Label>
             <select
@@ -174,7 +259,7 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
               ביטול
             </Button>
-            <Button type="submit" disabled={saving} className="gap-2" data-testid="button-save-organization-child-details">
+            <Button type="submit" disabled={saving || classesLoading || Boolean(classesError)} className="gap-2" data-testid="button-save-organization-child-details">
               {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
               {saving ? "שומר/ת..." : "שמירת פרטים"}
             </Button>

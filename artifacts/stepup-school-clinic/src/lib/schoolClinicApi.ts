@@ -5,6 +5,28 @@ import type { ChildActiveTrack, EducationalSettingType } from "@workspace/stepup
 type ApiResult = { response: Response; body: any };
 let activeOrganizationId: string | undefined;
 
+export type OrganizationClassRecord = {
+  id: string;
+  name: string;
+  normalizedName: string;
+  kind: "class" | "group";
+  schoolYear: string | null;
+  isActive: boolean;
+  childCount: number;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type OrganizationClassInput = {
+  name: string;
+  kind?: "class" | "group";
+  schoolYear?: string | null;
+};
+
+export type OrganizationClassUpdate = Partial<OrganizationClassInput> & {
+  isActive?: boolean;
+};
+
 export class SchoolClinicApiError extends Error {
   readonly status?: number;
   readonly code?: string;
@@ -134,6 +156,22 @@ export async function updateSchoolClinicChild(childId: string, value: Record<str
     body: JSON.stringify(value),
   });
   return body;
+}
+
+export async function createSchoolClinicClass(value: OrganizationClassInput) {
+  const { body } = await request("school-clinic/classes", {
+    method: "POST",
+    body: JSON.stringify(value),
+  });
+  return body as { class: OrganizationClassRecord };
+}
+
+export async function updateSchoolClinicClass(classId: string, value: OrganizationClassUpdate) {
+  const { body } = await request(`school-clinic/classes/${encodeURIComponent(classId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(value),
+  });
+  return body as { class: OrganizationClassRecord };
 }
 
 export async function deleteSchoolClinicChild(childId: string) {

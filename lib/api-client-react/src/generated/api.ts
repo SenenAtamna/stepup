@@ -42,7 +42,9 @@ import type {
   EmailMarketingUnsubscribeResponse,
   GetEcologicalDocxParams,
   GetEcologicalWorkspaceParams,
+  GetSchoolClinicWorkspaceParams,
   HealthStatus,
+  ListSchoolClinicClassesParams,
   MetaPageViewInput,
   MetaPageViewResponse,
   OrganizationCapabilityInput,
@@ -51,6 +53,10 @@ import type {
   OrganizationChildResult,
   OrganizationChildTrackArchive,
   OrganizationChildUpdate,
+  OrganizationClassInput,
+  OrganizationClassList,
+  OrganizationClassResult,
+  OrganizationClassUpdate,
   OrganizationClinicalProfileInput,
   OrganizationClinicalProfileResponse,
   OrganizationDocumentDeliveryResponse,
@@ -76,6 +82,7 @@ import type {
   OrganizationReportGenerateInput,
   OrganizationReportResponse,
   OrganizationReportsResponse,
+  SchoolClinicWorkspace,
   SessionPreparationDocxEmailResponse,
   SessionPreparationDocxRedeemInput,
   SessionPreparationTemplateFallbackInput,
@@ -114,6 +121,327 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getGetSchoolClinicWorkspaceUrl = (params?: GetSchoolClinicWorkspaceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/school-clinic/workspace?${stringifiedParams}` : `/api/school-clinic/workspace`
+}
+
+export const getSchoolClinicWorkspace = async (params?: GetSchoolClinicWorkspaceParams, options?: Parameters<typeof customFetch>[1]): Promise<SchoolClinicWorkspace> => {
+
+  return customFetch<SchoolClinicWorkspace>(getGetSchoolClinicWorkspaceUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetSchoolClinicWorkspaceQueryKey = (params?: GetSchoolClinicWorkspaceParams,) => {
+    return [
+    `/api/school-clinic/workspace`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetSchoolClinicWorkspaceQueryOptions = <TData = Awaited<ReturnType<typeof getSchoolClinicWorkspace>>, TError = ErrorType<void>>(params?: GetSchoolClinicWorkspaceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSchoolClinicWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetSchoolClinicWorkspaceQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getSchoolClinicWorkspace>>> = ({ signal }) => getSchoolClinicWorkspace(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getSchoolClinicWorkspace>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetSchoolClinicWorkspaceQueryResult = NonNullable<Awaited<ReturnType<typeof getSchoolClinicWorkspace>>>
+export type GetSchoolClinicWorkspaceQueryError = ErrorType<void>
+
+
+
+export function useGetSchoolClinicWorkspace<TData = Awaited<ReturnType<typeof getSchoolClinicWorkspace>>, TError = ErrorType<void>>(
+ params?: GetSchoolClinicWorkspaceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getSchoolClinicWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetSchoolClinicWorkspaceQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListSchoolClinicClassesUrl = (params?: ListSchoolClinicClassesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/school-clinic/classes?${stringifiedParams}` : `/api/school-clinic/classes`
+}
+
+export const listSchoolClinicClasses = async (params?: ListSchoolClinicClassesParams, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationClassList> => {
+
+  return customFetch<OrganizationClassList>(getListSchoolClinicClassesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListSchoolClinicClassesQueryKey = (params?: ListSchoolClinicClassesParams,) => {
+    return [
+    `/api/school-clinic/classes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListSchoolClinicClassesQueryOptions = <TData = Awaited<ReturnType<typeof listSchoolClinicClasses>>, TError = ErrorType<void>>(params?: ListSchoolClinicClassesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSchoolClinicClasses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListSchoolClinicClassesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listSchoolClinicClasses>>> = ({ signal }) => listSchoolClinicClasses(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listSchoolClinicClasses>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListSchoolClinicClassesQueryResult = NonNullable<Awaited<ReturnType<typeof listSchoolClinicClasses>>>
+export type ListSchoolClinicClassesQueryError = ErrorType<void>
+
+
+
+export function useListSchoolClinicClasses<TData = Awaited<ReturnType<typeof listSchoolClinicClasses>>, TError = ErrorType<void>>(
+ params?: ListSchoolClinicClassesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listSchoolClinicClasses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListSchoolClinicClassesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateSchoolClinicClassUrl = () => {
+
+
+
+
+  return `/api/school-clinic/classes`
+}
+
+export const createSchoolClinicClass = async (organizationClassInput: OrganizationClassInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationClassResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationClassResult>(getCreateSchoolClinicClassUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationClassInput)
+  }
+);}
+
+
+
+
+
+export const getCreateSchoolClinicClassMutationKey = () => ['createSchoolClinicClass'] as const;
+
+export const getCreateSchoolClinicClassMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSchoolClinicClass>>, TError,CreateSchoolClinicClassMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createSchoolClinicClass>>, TError,CreateSchoolClinicClassMutationVariables, TContext> => {
+
+const mutationKey = getCreateSchoolClinicClassMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createSchoolClinicClass>>, CreateSchoolClinicClassMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createSchoolClinicClass(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateSchoolClinicClassMutationResult = NonNullable<Awaited<ReturnType<typeof createSchoolClinicClass>>>
+    export type CreateSchoolClinicClassMutationBody = BodyType<OrganizationClassInput>
+    export type CreateSchoolClinicClassMutationError = ErrorType<void>
+    export type CreateSchoolClinicClassMutationVariables = {data: BodyType<OrganizationClassInput>}
+
+    export const useCreateSchoolClinicClass = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createSchoolClinicClass>>, TError,CreateSchoolClinicClassMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createSchoolClinicClass>>,
+        TError,
+        CreateSchoolClinicClassMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateSchoolClinicClassMutationOptions(options));
+    }
+
+export const getUpdateSchoolClinicClassUrl = (classId: string,) => {
+
+
+
+
+  return `/api/school-clinic/classes/${classId}`
+}
+
+export const updateSchoolClinicClass = async (classId: string,
+    organizationClassUpdate: OrganizationClassUpdate, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationClassResult> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<OrganizationClassResult>(getUpdateSchoolClinicClassUrl(classId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(organizationClassUpdate)
+  }
+);}
+
+
+
+
+
+export const getUpdateSchoolClinicClassMutationKey = () => ['updateSchoolClinicClass'] as const;
+
+export const getUpdateSchoolClinicClassMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSchoolClinicClass>>, TError,UpdateSchoolClinicClassMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateSchoolClinicClass>>, TError,UpdateSchoolClinicClassMutationVariables, TContext> => {
+
+const mutationKey = getUpdateSchoolClinicClassMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateSchoolClinicClass>>, UpdateSchoolClinicClassMutationVariables> = (props) => {
+          const {classId,data} = props ?? {};
+
+          return  updateSchoolClinicClass(classId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateSchoolClinicClassMutationResult = NonNullable<Awaited<ReturnType<typeof updateSchoolClinicClass>>>
+    export type UpdateSchoolClinicClassMutationBody = BodyType<OrganizationClassUpdate>
+    export type UpdateSchoolClinicClassMutationError = ErrorType<void>
+    export type UpdateSchoolClinicClassMutationVariables = {classId: string;data: BodyType<OrganizationClassUpdate>}
+
+    export const useUpdateSchoolClinicClass = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateSchoolClinicClass>>, TError,UpdateSchoolClinicClassMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateSchoolClinicClass>>,
+        TError,
+        UpdateSchoolClinicClassMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdateSchoolClinicClassMutationOptions(options));
+    }
 
 export const getCreateSchoolClinicChildUrl = () => {
 

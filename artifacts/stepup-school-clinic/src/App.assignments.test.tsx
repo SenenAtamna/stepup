@@ -27,6 +27,17 @@ const fixture = vi.hoisted(() => {
 
   return {
     team,
+    classes: [{
+      id: "class-fixture",
+      name: "ג׳2",
+      normalizedName: "ג׳2",
+      kind: "class",
+      schoolYear: "2026-2027",
+      isActive: true,
+      childCount: 1,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    }],
     currentUserId: "tm-1",
     currentUserRole: "manager" as string,
     children: [] as Array<Record<string, unknown>>,
@@ -35,6 +46,8 @@ const fixture = vi.hoisted(() => {
     getWorkspace: vi.fn(),
     createChild: vi.fn(),
     updateChild: vi.fn(),
+    createClass: vi.fn(),
+    updateClass: vi.fn(),
     createGoal: vi.fn(),
     createSession: vi.fn(),
     syncActiveGoals: vi.fn(),
@@ -62,6 +75,8 @@ vi.mock("@/lib/schoolClinicApi", () => ({
   getSchoolClinicWorkspace: fixture.getWorkspace,
   createSchoolClinicChild: fixture.createChild,
   updateSchoolClinicChild: fixture.updateChild,
+  createSchoolClinicClass: fixture.createClass,
+  updateSchoolClinicClass: fixture.updateClass,
   createSchoolClinicGoal: fixture.createGoal,
   createSchoolClinicSession: fixture.createSession,
   syncSchoolClinicActiveGoals: fixture.syncActiveGoals,
@@ -87,6 +102,8 @@ function workspace() {
       connection_code: "FIXTURE01",
     },
     children: fixture.children,
+    classes: fixture.classes,
+    classesSetupRequired: false,
     team: fixture.team,
     goals: fixture.goals,
     sessions: fixture.sessions,
@@ -132,6 +149,17 @@ beforeEach(() => {
   fixture.children = [];
   fixture.goals = [];
   fixture.sessions = [];
+  fixture.classes = [{
+    id: "class-fixture",
+    name: "ג׳2",
+    normalizedName: "ג׳2",
+    kind: "class",
+    schoolYear: "2026-2027",
+    isActive: true,
+    childCount: 1,
+    createdAt: "2026-12-02T00:00:00.000Z",
+    updatedAt: "2026-12-02T00:00:00.000Z",
+  }];
   fixture.syncActiveGoals.mockReset().mockResolvedValue({ syncedCount: 0 });
   fixture.getWorkspace.mockReset().mockImplementation(async () => workspace());
   fixture.createChild.mockReset().mockImplementation(async (value: Record<string, unknown>) => {
@@ -152,6 +180,8 @@ beforeEach(() => {
     } : child);
     return fixture.children.find((child) => child.id === id);
   });
+  fixture.createClass.mockReset().mockResolvedValue(undefined);
+  fixture.updateClass.mockReset().mockResolvedValue(undefined);
   fixture.createGoal.mockReset().mockImplementation(async (childId: string, value: Record<string, unknown>) => {
     const goal = { ...value, id: "goal-fixture", childId };
     fixture.goals = [goal];
@@ -172,6 +202,91 @@ afterEach(() => {
 });
 
 describe("school/clinic child assignment browser flow", () => {
+  it("filters the children list by a managed class", async () => {
+    const secondClass = {
+      id: "class-second",
+      name: "גן חובה",
+      normalizedName: "גן חובה",
+      kind: "class",
+      schoolYear: "2026-2027",
+      isActive: true,
+      childCount: 1,
+      createdAt: "2026-12-02T00:00:00.000Z",
+      updatedAt: "2026-12-02T00:00:00.000Z",
+    };
+    fixture.classes = [...fixture.classes, secondClass];
+    fixture.children = [
+      {
+        id: "child-a",
+        name: "ילד א",
+        age: 6,
+        classId: "class-fixture",
+        className: "ג׳2",
+        status: "פעיל",
+        activeTrack: "ecological_tala",
+        activeTrackManuallySet: false,
+        assignments: [],
+        updated: "היום",
+        goals: 0,
+        progress: 0,
+      },
+      {
+        id: "child-b",
+        name: "ילד ב",
+        age: 7,
+        classId: "class-second",
+        className: "גן חובה",
+        status: "פעיל",
+        activeTrack: "ecological_tala",
+        activeTrackManuallySet: false,
+        assignments: [],
+        updated: "היום",
+        goals: 0,
+        progress: 0,
+      },
+    ];
+    render(<App />);
+    await screen.findByRole("button", { name: "ילד/ה חדש/ה" });
+    fireEvent.click(screen.getByTestId("link-nav-ילדים"));
+    await screen.findByTestId("row-child-child-a");
+    expect(screen.getByTestId("row-child-child-b")).toBeTruthy();
+
+    fireEvent.change(screen.getByTestId("select-child-class-filter"), { target: { value: "class-second" } });
+    expect(screen.queryByTestId("row-child-child-a")).toBeNull();
+    expect(screen.getByTestId("row-child-child-b")).toBeTruthy();
+  });
+
+  it("hides child and assignment editing from organization members", async () => {
+    fixture.currentUserRole = "member";
+    fixture.children = [{
+      id: "child-fixture",
+      name: "ילד קיים",
+      age: 8,
+      classId: "class-fixture",
+      className: "ג׳2",
+      status: "פעיל",
+      activeTrack: "ecological_tala",
+      activeTrackManuallySet: false,
+      assignments: [],
+      updated: "היום",
+      goals: 0,
+      progress: 0,
+    }];
+    window.history.replaceState({}, "", "/org/org-fixture/children/child-fixture");
+    render(<App />);
+
+    await screen.findByRole("heading", { name: "ילד קיים" });
+    expect(screen.queryByTestId("button-edit-child-detail")).toBeNull();
+    expect(screen.queryByTestId("button-edit-assignment")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("link-back-to-children"));
+    await screen.findByTestId("row-child-child-fixture");
+    expect(screen.queryByTestId("button-edit-child-child-fixture")).toBeNull();
+    expect(screen.queryByTestId("button-add-child")).toBeNull();
+    expect(screen.queryByTestId("organization-classes-panel")).toBeNull();
+    expect(screen.getByTestId("select-child-class-filter")).toBeTruthy();
+  });
+
   it("does not show a previous child's clinical data after switching records during a pending load", async () => {
     const firstReports = deferred<{ reports: Array<{ id: string; title: string }> }>();
     const firstConversations = deferred<{ conversations: Array<{ id: string; notes: string }> }>();
@@ -246,7 +361,7 @@ describe("school/clinic child assignment browser flow", () => {
 
     const dialog = await screen.findByRole("dialog", { name: "הוספת ילד/ה לארגון" });
     fireEvent.change(within(dialog).getByTestId("input-child-name"), { target: { value: "ילד בדיקת שיבוץ" } });
-    fireEvent.change(within(dialog).getByTestId("input-child-class"), { target: { value: "ג׳2" } });
+    fireEvent.change(within(dialog).getByTestId("select-child-class"), { target: { value: "class-fixture" } });
     fireEvent.click(within(dialog).getByTestId("option-track-tachi"));
     fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-1"));
     fireEvent.click(within(dialog).getByTestId("checkbox-child-therapist-tm-2"));
@@ -257,6 +372,8 @@ describe("school/clinic child assignment browser flow", () => {
 
     await waitFor(() => expect(fixture.createChild).toHaveBeenCalledWith(expect.objectContaining({
       name: "ילד בדיקת שיבוץ",
+      classId: "class-fixture",
+      className: "ג׳2",
       activeTrack: "tachi",
       activeTrackManuallySet: true,
       assignments: [

@@ -15,6 +15,88 @@ tags:
   - name: school-clinic
     description: Organization-scoped school and clinic operations
 paths:
+  /school-clinic/workspace:
+    get:
+      operationId: getSchoolClinicWorkspace
+      tags: [school-clinic]
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+        - name: child_id
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Authorized, organization-scoped workspace data
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SchoolClinicWorkspace" }
+        "403": { description: Organization or child access denied }
+        "409": { description: Organization selection required }
+        "503": { description: Organization schema unavailable }
+  /school-clinic/classes:
+    get:
+      operationId: listSchoolClinicClasses
+      tags: [school-clinic]
+      parameters:
+        - name: organization_id
+          in: query
+          required: false
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Organization classes scoped to the caller's access
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationClassList" }
+        "403": { description: Organization access denied }
+        "503": { description: Organization data unavailable }
+    post:
+      operationId: createSchoolClinicClass
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationClassInput" }
+      responses:
+        "201":
+          description: Created organization class
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationClassResult" }
+        "400": { description: Invalid class details }
+        "403": { description: Organization manager required }
+        "409": { description: Duplicate active class name }
+        "503": { description: Organization data unavailable }
+  /school-clinic/classes/{classId}:
+    parameters:
+      - name: classId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: updateSchoolClinicClass
+      tags: [school-clinic]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrganizationClassUpdate" }
+      responses:
+        "200":
+          description: Updated organization class
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OrganizationClassResult" }
+        "400": { description: Invalid class details }
+        "403": { description: Organization manager required }
+        "404": { description: Class not found in selected organization }
+        "409": { description: Duplicate active class name }
+        "503": { description: Organization data unavailable }
   /school-clinic/children:
     post:
       operationId: createSchoolClinicChild
@@ -2043,6 +2125,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         age: { type: number, minimum: 1, maximum: 30, multipleOf: 1 }
         className: { type: string, minLength: 1, maxLength: 100 }
+        classId: { type: ["string", "null"], format: uuid }
         status: { type: string, enum: [פעיל, ממתין לשיבוץ, בתהליך קליטה] }
         activeTrack: { $ref: "#/components/schemas/ChildActiveTrack" }
         activeTrackManuallySet: { type: boolean }
@@ -2053,7 +2136,7 @@ components:
         assignments:
           type: array
           items: { $ref: "#/components/schemas/OrganizationChildAssignmentInput" }
-      required: [name, age, className, status, assignments]
+      required: [name, age, status, assignments]
       additionalProperties: false
     OrganizationChildUpdate:
       type: object
@@ -2061,6 +2144,7 @@ components:
         name: { type: string, minLength: 1, maxLength: 200 }
         age: { type: number, minimum: 1, maximum: 30, multipleOf: 1 }
         className: { type: string, minLength: 1, maxLength: 100 }
+        classId: { type: ["string", "null"], format: uuid }
         status: { type: string, enum: [פעיל, ממתין לשיבוץ, בתהליך קליטה] }
         activeTrack: { $ref: "#/components/schemas/ChildActiveTrack" }
         activeTrackManuallySet: { type: boolean }
@@ -2071,8 +2155,58 @@ components:
         assignments:
           type: array
           items: { $ref: "#/components/schemas/OrganizationChildAssignmentInput" }
-      required: [name, age, className, status]
+      required: [name, age, status]
       additionalProperties: false
+    OrganizationClass:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        normalizedName: { type: string }
+        kind: { type: string, enum: [class, group] }
+        schoolYear: { type: ["string", "null"] }
+        isActive: { type: boolean }
+        childCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+      required: [id, name, normalizedName, kind, schoolYear, isActive, childCount, createdAt, updatedAt]
+    OrganizationClassInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [class, group] }
+        schoolYear: { type: ["string", "null"], maxLength: 30 }
+      required: [name]
+      additionalProperties: false
+    OrganizationClassUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        kind: { type: string, enum: [class, group] }
+        schoolYear: { type: ["string", "null"], maxLength: 30 }
+        isActive: { type: boolean }
+      additionalProperties: false
+    OrganizationClassList:
+      type: object
+      properties:
+        classes:
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationClass" }
+        setupRequired: { type: boolean }
+      required: [classes, setupRequired]
+    OrganizationClassResult:
+      type: object
+      properties:
+        class: { $ref: "#/components/schemas/OrganizationClass" }
+      required: [class]
+    SchoolClinicWorkspace:
+      type: object
+      properties:
+        classes:
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationClass" }
+        classesSetupRequired: { type: boolean }
+      additionalProperties: true
     OrganizationChildResult:
       type: object
       properties:

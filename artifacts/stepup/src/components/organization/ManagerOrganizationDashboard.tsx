@@ -17,9 +17,18 @@ export type ManagerDashboardChild = {
   id: string;
   name: string;
   age?: number;
+  class_id?: string | null;
   class_name?: string;
   status?: string;
   updated_at?: string;
+};
+
+export type ManagerDashboardClass = {
+  id: string;
+  name: string;
+  normalizedName?: string;
+  isActive?: boolean;
+  childCount?: number;
 };
 
 export type ManagerSummary = { therapist_count: number; child_count: number };
@@ -28,6 +37,7 @@ type Props = {
   organization: { id: string; name: string; type?: string | null; organization_role?: string | null };
   isSystemAdmin: boolean;
   childrenList: ManagerDashboardChild[];
+  managedClasses?: ManagerDashboardClass[];
   summary: ManagerSummary | null;
   onBack: () => void;
 };
@@ -44,26 +54,49 @@ export function workspaceSectionPath(organizationId: string, section: "" | "chil
   return `${organizationWorkspacePath(organizationId)}${section}`;
 }
 
-export default function ManagerOrganizationDashboard({ organization, isSystemAdmin, childrenList, summary, onBack }: Props) {
+export default function ManagerOrganizationDashboard({ organization, isSystemAdmin, childrenList, managedClasses = [], summary, onBack }: Props) {
   const [query, setQuery] = useState("");
   const [classFilter, setClassFilter] = useState<string | null>(null);
 
   const classes = useMemo(() => {
+    if (managedClasses.length) {
+      return managedClasses.map((item) => ({
+        id: item.id,
+        name: item.name,
+        normalizedName: item.normalizedName || item.name.trim().replace(/\s+/gu, " ").toLocaleLowerCase("he"),
+        count: item.childCount ?? childrenList.filter((child) =>
+          child.class_id === item.id
+          || child.class_name?.trim().replace(/\s+/gu, " ").toLocaleLowerCase("he")
+            === (item.normalizedName || item.name.trim().replace(/\s+/gu, " ").toLocaleLowerCase("he")),
+        ).length,
+        isActive: item.isActive !== false,
+      })).sort((a, b) => a.name.localeCompare(b.name, "he"));
+    }
     const counts = new Map<string, number>();
     for (const child of childrenList) {
       if (child.class_name) counts.set(child.class_name, (counts.get(child.class_name) || 0) + 1);
     }
-    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "he"));
-  }, [childrenList]);
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], "he")).map(([name, count]) => ({
+      id: name,
+      name,
+      normalizedName: name.trim().replace(/\s+/gu, " ").toLocaleLowerCase("he"),
+      count,
+      isActive: true,
+    }));
+  }, [childrenList, managedClasses]);
 
   const filtered = useMemo(() => {
     const term = query.trim().toLowerCase();
     return childrenList.filter((child) => {
-      if (classFilter && child.class_name !== classFilter) return false;
+      if (classFilter) {
+        const selectedClass = classes.find((item) => item.id === classFilter);
+        const childClassName = (child.class_name || "").trim().replace(/\s+/gu, " ").toLocaleLowerCase("he");
+        if (child.class_id !== classFilter && childClassName !== selectedClass?.normalizedName) return false;
+      }
       if (!term) return true;
       return [child.name, child.class_name, child.status].some((v) => v?.toLowerCase().includes(term));
     });
-  }, [childrenList, query, classFilter]);
+  }, [childrenList, query, classFilter, classes]);
 
   const roleLabel = organization.organization_role === "manager" ? "מנהל/ת ארגון" : isSystemAdmin ? "גישת מנהל מערכת" : "מנהל/ת ארגון";
   const tools = [
@@ -169,8 +202,8 @@ export default function ManagerOrganizationDashboard({ organization, isSystemAdm
         {classes.length > 1 ? (
           <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="סינון לפי כיתה">
             <FilterChip active={classFilter === null} onClick={() => setClassFilter(null)} label={`הכל · ${childrenList.length}`} testId="filter-class-all" />
-            {classes.map(([name, count]) => (
-              <FilterChip key={name} active={classFilter === name} onClick={() => setClassFilter(classFilter === name ? null : name)} label={`${name} · ${count}`} testId={`filter-class-${name}`} />
+            {classes.map((item) => (
+              <FilterChip key={item.id} active={classFilter === item.id} onClick={() => setClassFilter(classFilter === item.id ? null : item.id)} label={`${item.name} · ${item.count}${item.isActive ? "" : " · מאורכבת"}`} testId={`filter-class-${item.id}`} />
             ))}
           </div>
         ) : null}

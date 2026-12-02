@@ -192,6 +192,23 @@ beforeEach(() => {
       return organizationContext();
     }
 
+    if (name === "school-clinic/classes") {
+      expect(options).toEqual({
+        method: "GET",
+        query: { organization_id: organization.id },
+      });
+      return {
+        data: {
+          setupRequired: false,
+          classes: [
+            { id: "class-kindergarten-a", name: "ג׳2", normalizedName: "ג׳2", kind: "class", schoolYear: null, isActive: true, childCount: 1 },
+            { id: "class-kindergarten-b", name: "גן ב׳", normalizedName: "גן ב׳", kind: "class", schoolYear: "2026-2027", isActive: true, childCount: 0 },
+          ],
+        },
+        error: null,
+      };
+    }
+
     if (name === "school-clinic/workspace") {
       expect(options).toEqual({
         method: "GET",
@@ -312,15 +329,16 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.change(within(dialog).getByTestId("input-organization-child-edit-age"), {
       target: { value: "9" },
     });
-    fireEvent.change(within(dialog).getByTestId("input-organization-child-edit-class"), {
-      target: { value: "גן ב׳" },
+    await waitFor(() => expect((within(dialog).getByTestId("select-organization-child-edit-class") as HTMLSelectElement).disabled).toBe(false));
+    fireEvent.change(within(dialog).getByTestId("select-organization-child-edit-class"), {
+      target: { value: "class-kindergarten-b" },
     });
     fireEvent.click(within(dialog).getByTestId("button-save-organization-child-details"));
 
     await waitFor(() => {
       expect(invokeApi).toHaveBeenCalledWith(
         `school-clinic/children/${patient.id}`,
-        { name: "פרטים מעודכנים", age: 9, className: "גן ב׳", status: "פעיל" },
+        { name: "פרטים מעודכנים", age: 9, classId: "class-kindergarten-b", className: "גן ב׳", status: "פעיל" },
         { method: "PATCH", organizationId: organization.id },
       );
     });

@@ -25,7 +25,9 @@ export interface OrganizationChildInput {
      * @minLength 1
      * @maxLength 100
      */
-  className: string;
+  className?: string;
+  /** @nullable */
+  classId?: string | null;
   status: OrganizationChildInputStatus;
   activeTrack?: ChildActiveTrack;
   activeTrackManuallySet?: boolean;

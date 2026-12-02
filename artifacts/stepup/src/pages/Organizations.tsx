@@ -23,7 +23,7 @@ import {
 } from "@/lib/organizationLeave";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
-import ManagerOrganizationDashboard, { type ManagerSummary } from "@/components/organization/ManagerOrganizationDashboard";
+import ManagerOrganizationDashboard, { type ManagerDashboardClass, type ManagerSummary } from "@/components/organization/ManagerOrganizationDashboard";
 
 type Organization = {
   id: string;
@@ -64,6 +64,7 @@ export default function Organizations() {
   const { organizationId: routeOrganizationId } = useParams();
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [patients, setPatients] = useState<OrganizationPatient[]>([]);
+  const [managedClasses, setManagedClasses] = useState<ManagerDashboardClass[]>([]);
   const [managerSummary, setManagerSummary] = useState<ManagerSummary | null>(null);
   const [joinCode, setJoinCode] = useState("");
   const [loading, setLoading] = useState(true);
@@ -248,6 +249,32 @@ export default function Organizations() {
     ),
   );
 
+  useEffect(() => {
+    if (!openedOrganizationId || !isManagerView) {
+      setManagedClasses([]);
+      return;
+    }
+    let active = true;
+    setManagedClasses([]);
+    void invokeApi("school-clinic/classes", {}, {
+      method: "GET",
+      query: { organization_id: openedOrganizationId },
+    }).then((result) => {
+      if (!active) return;
+      const rows = Array.isArray(result.data?.classes) ? result.data.classes : [];
+      setManagedClasses(rows.map((item: any) => ({
+        id: String(item.id),
+        name: String(item.name ?? ""),
+        normalizedName: typeof item.normalizedName === "string" ? item.normalizedName : undefined,
+        isActive: item.isActive !== false,
+        childCount: Number.isFinite(Number(item.childCount)) ? Number(item.childCount) : undefined,
+      })));
+    }).catch(() => {
+      if (active) setManagedClasses([]);
+    });
+    return () => { active = false; };
+  }, [openedOrganizationId, isManagerView]);
+
   const submitJoinRequest = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!joinCode.trim() || joining) return;
@@ -309,6 +336,7 @@ export default function Organizations() {
           organization={openedOrganization}
           isSystemAdmin={therapist?.isAdmin === true}
           childrenList={patients}
+          managedClasses={managedClasses}
           summary={managerSummary}
           onBack={returnToOrganizationList}
         />

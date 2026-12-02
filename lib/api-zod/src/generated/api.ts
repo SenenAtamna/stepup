@@ -8,6 +8,122 @@
 import * as zod from 'zod';
 
 
+export const GetSchoolClinicWorkspaceQueryParams = zod.object({
+  "organization_id": zod.uuid().optional(),
+  "child_id": zod.uuid().optional()
+})
+
+export const getSchoolClinicWorkspaceResponseClassesItemChildCountMin = 0;
+
+
+
+export const GetSchoolClinicWorkspaceResponse = zod.object({
+  "classes": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "normalizedName": zod.string(),
+  "kind": zod.enum(['class', 'group']),
+  "schoolYear": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "childCount": zod.int().min(getSchoolClinicWorkspaceResponseClassesItemChildCountMin),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})).optional(),
+  "classesSetupRequired": zod.boolean().optional()
+})
+
+
+export const ListSchoolClinicClassesQueryParams = zod.object({
+  "organization_id": zod.uuid().optional()
+})
+
+export const listSchoolClinicClassesResponseClassesItemChildCountMin = 0;
+
+
+
+export const ListSchoolClinicClassesResponse = zod.object({
+  "classes": zod.array(zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "normalizedName": zod.string(),
+  "kind": zod.enum(['class', 'group']),
+  "schoolYear": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "childCount": zod.int().min(listSchoolClinicClassesResponseClassesItemChildCountMin),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})),
+  "setupRequired": zod.boolean()
+})
+
+
+export const createSchoolClinicClassBodyNameMax = 100;
+
+export const createSchoolClinicClassBodySchoolYearMax = 30;
+
+
+
+export const CreateSchoolClinicClassBody = zod.object({
+  "name": zod.string().min(1).max(createSchoolClinicClassBodyNameMax),
+  "kind": zod.enum(['class', 'group']).optional(),
+  "schoolYear": zod.string().max(createSchoolClinicClassBodySchoolYearMax).nullish()
+})
+
+export const createSchoolClinicClassResponseClassChildCountMin = 0;
+
+
+
+export const CreateSchoolClinicClassResponse = zod.object({
+  "class": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "normalizedName": zod.string(),
+  "kind": zod.enum(['class', 'group']),
+  "schoolYear": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "childCount": zod.int().min(createSchoolClinicClassResponseClassChildCountMin),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
+export const UpdateSchoolClinicClassParams = zod.object({
+  "classId": zod.uuid()
+})
+
+export const updateSchoolClinicClassBodyNameMax = 100;
+
+export const updateSchoolClinicClassBodySchoolYearMax = 30;
+
+
+
+export const UpdateSchoolClinicClassBody = zod.object({
+  "name": zod.string().min(1).max(updateSchoolClinicClassBodyNameMax).optional(),
+  "kind": zod.enum(['class', 'group']).optional(),
+  "schoolYear": zod.string().max(updateSchoolClinicClassBodySchoolYearMax).nullish(),
+  "isActive": zod.boolean().optional()
+})
+
+export const updateSchoolClinicClassResponseClassChildCountMin = 0;
+
+
+
+export const UpdateSchoolClinicClassResponse = zod.object({
+  "class": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "normalizedName": zod.string(),
+  "kind": zod.enum(['class', 'group']),
+  "schoolYear": zod.string().nullable(),
+  "isActive": zod.boolean(),
+  "childCount": zod.int().min(updateSchoolClinicClassResponseClassChildCountMin),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+})
+
+
 export const createSchoolClinicChildBodyNameMax = 200;
 
 export const createSchoolClinicChildBodyAgeMax = 30;
@@ -24,7 +140,8 @@ export const createSchoolClinicChildBodyEducationalSettingSchoolYearMax = 30;
 export const CreateSchoolClinicChildBody = zod.object({
   "name": zod.string().min(1).max(createSchoolClinicChildBodyNameMax),
   "age": zod.number().min(1).max(createSchoolClinicChildBodyAgeMax).multipleOf(createSchoolClinicChildBodyAgeMultipleOf),
-  "className": zod.string().min(1).max(createSchoolClinicChildBodyClassNameMax),
+  "className": zod.string().min(1).max(createSchoolClinicChildBodyClassNameMax).optional(),
+  "classId": zod.uuid().nullish(),
   "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
   "activeTrack": zod.enum(['ecological_tala', 'tachi']).optional(),
   "activeTrackManuallySet": zod.boolean().optional(),
@@ -82,7 +199,8 @@ export const updateSchoolClinicChildBodyEducationalSettingSchoolYearMax = 30;
 export const UpdateSchoolClinicChildBody = zod.object({
   "name": zod.string().min(1).max(updateSchoolClinicChildBodyNameMax),
   "age": zod.number().min(1).max(updateSchoolClinicChildBodyAgeMax).multipleOf(updateSchoolClinicChildBodyAgeMultipleOf),
-  "className": zod.string().min(1).max(updateSchoolClinicChildBodyClassNameMax),
+  "className": zod.string().min(1).max(updateSchoolClinicChildBodyClassNameMax).optional(),
+  "classId": zod.uuid().nullish(),
   "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
   "activeTrack": zod.enum(['ecological_tala', 'tachi']).optional(),
   "activeTrackManuallySet": zod.boolean().optional(),

@@ -11,6 +11,8 @@ import {
   ApproveOrganizationTachiPlanResponse,
   CreateSchoolClinicChildBody,
   CreateSchoolClinicChildResponse,
+  CreateSchoolClinicClassBody,
+  CreateSchoolClinicClassResponse,
   DownloadOrganizationTachiDocxParams,
   GenerateOrganizationReportBody,
   GenerateOrganizationReportParams,
@@ -40,7 +42,11 @@ import {
   SaveSchoolClinicChildEducationalSettingParams,
   SaveSchoolClinicChildEducationalSettingBody,
   SaveSchoolClinicChildEducationalSettingResponse,
+  ListSchoolClinicClassesResponse,
   StartOrganizationIepDraftBody,
+  UpdateSchoolClinicClassBody,
+  UpdateSchoolClinicClassParams,
+  UpdateSchoolClinicClassResponse,
   UpdateSchoolClinicChildBody,
   UpdateSchoolClinicChildParams,
   UpdateSchoolClinicChildResponse,
@@ -111,6 +117,160 @@ function stringList(value: unknown, maxItems = 20): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string").map((item) => item.trim()).filter(Boolean).slice(0, maxItems)
     : [];
+}
+
+type OrganizationClassKind = "class" | "group";
+
+function normalizeOrganizationClassName(value: string) {
+  return value.trim().replace(/\s+/gu, " ").toLocaleLowerCase("he");
+}
+
+function isOrganizationClassSchemaMissing(error: any) {
+  const code = String(error?.code ?? "").toUpperCase();
+  const message = String(error?.message ?? "");
+  return ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(code)
+    && (message.includes("organization_classes") || message.includes("class_id"));
+}
+
+function toOrganizationClass(row: any, childCount = 0) {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    normalizedName: String(row.normalized_name),
+    kind: row.kind === "group" ? "group" as const : "class" as const,
+    schoolYear: typeof row.school_year === "string" ? row.school_year : null,
+    isActive: row.is_active === true,
+    childCount,
+    createdAt: row.created_at ?? new Date(0).toISOString(),
+    updatedAt: row.updated_at ?? new Date(0).toISOString(),
+  };
+}
+
+async function loadOrganizationClasses(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  visibleChildren?: any[],
+) {
+  const organizationId = auth.organizationId!;
+  const [classesResult, classColumnProbe] = await Promise.all([
+    auth.admin.from("organization_classes")
+      .select("id, organization_id, name, normalized_name, kind, school_year, is_active, created_at, updated_at")
+      .eq("organization_id", organizationId)
+      .order("name", { ascending: true }),
+    auth.admin.from("school_clinic_children")
+      .select("id, class_id")
+      .eq("organization_id", organizationId)
+      .limit(0),
+  ]);
+
+  const schemaError = classesResult.error || classColumnProbe.error;
+  if (schemaError && isOrganizationClassSchemaMissing(schemaError)) {
+    return { classes: [], setupRequired: true };
+  }
+  if (classesResult.error || classColumnProbe.error) {
+    throw classesResult.error || classColumnProbe.error;
+  }
+
+  let children = visibleChildren;
+  if (!children) {
+    if (canManageOrganization(auth)) {
+      const { data, error } = await auth.admin.from("school_clinic_children")
+        .select("id, class_id")
+        .eq("organization_id", organizationId);
+      if (error) throw error;
+      children = asArray(data);
+    } else {
+      const { data: assignedRows, error: assignmentsError } = await auth.admin
+        .from("school_clinic_child_assignments")
+        .select("child_id")
+        .eq("organization_id", organizationId)
+        .eq("therapist_id", auth.user.id)
+        .eq("status", "פעילה");
+      if (assignmentsError) throw assignmentsError;
+      const assignedIds = [...new Set(asArray<any>(assignedRows).map((row) => String(row.child_id)))];
+      if (!assignedIds.length) {
+        children = [];
+      } else {
+        const { data, error } = await auth.admin.from("school_clinic_children")
+          .select("id, class_id")
+          .eq("organization_id", organizationId)
+          .in("id", assignedIds);
+        if (error) throw error;
+        children = asArray(data);
+      }
+    }
+  }
+
+  const counts = new Map<string, number>();
+  for (const child of children ?? []) {
+    if (typeof child.class_id === "string") {
+      counts.set(child.class_id, (counts.get(child.class_id) ?? 0) + 1);
+    }
+  }
+  const manager = canManageOrganization(auth);
+  const classes = asArray<any>(classesResult.data)
+    .filter((row) => manager || counts.has(String(row.id)))
+    .map((row) => toOrganizationClass(row, counts.get(String(row.id)) ?? 0));
+  return { classes, setupRequired: false };
+}
+
+class OrganizationClassRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+async function resolveChildClassSelection(
+  auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>,
+  body: any,
+  currentChild?: any,
+) {
+  if (body.classId === undefined) {
+    const className = typeof body.className === "string"
+      ? body.className.trim()
+      : String(currentChild?.class_name ?? "");
+    const hasClassIdColumn = currentChild
+      && Object.prototype.hasOwnProperty.call(currentChild, "class_id");
+    const classId = hasClassIdColumn
+      ? (className === String(currentChild.class_name ?? "") ? currentChild.class_id ?? null : null)
+      : undefined;
+    return { className, classId };
+  }
+
+  if (body.classId === null) {
+    return {
+      className: typeof body.className === "string" ? body.className.trim() : "",
+      classId: null,
+    };
+  }
+
+  const { data: organizationClass, error } = await auth.admin
+    .from("organization_classes")
+    .select("id, organization_id, name, is_active")
+    .eq("id", body.classId)
+    .eq("organization_id", auth.organizationId)
+    .maybeSingle();
+  if (error) {
+    if (isOrganizationClassSchemaMissing(error)) {
+      throw new OrganizationClassRequestError(
+        "נדרשת התקנת עדכון הכיתות לפני שאפשר לשייך כיתה מנוהלת.",
+        503,
+        "organization_class_schema_setup_required",
+      );
+    }
+    throw error;
+  }
+  if (!organizationClass) {
+    throw new OrganizationClassRequestError("הכיתה אינה זמינה בארגון שנבחר.", 400, "organization_class_unavailable");
+  }
+  const isCurrentClass = currentChild?.class_id === organizationClass.id;
+  if (organizationClass.is_active !== true && !isCurrentClass) {
+    throw new OrganizationClassRequestError("אפשר לשייך ילד/ה רק לכיתה פעילה.", 400, "organization_class_archived");
+  }
+  return { className: String(organizationClass.name), classId: String(organizationClass.id) };
 }
 
 function isOrganizationProfileSchemaMissing(error: any) {
@@ -954,6 +1114,7 @@ function toChild(
     id: row.id,
     name: row.name,
     age: row.age,
+    classId: typeof row.class_id === "string" ? row.class_id : null,
     className: row.class_name,
     educationalSettingType,
     activeTrack: isChildActiveTrack(row.active_track)
@@ -1110,6 +1271,7 @@ async function workspace(
   const children = allChildren.filter((child: any) =>
     visibleChildIds.has(child.id) && (!childId || child.id === childId),
   );
+  const organizationClasses = await loadOrganizationClasses(auth, children);
   const selectedChildIds = new Set(children.map((child: any) => child.id));
   const assignments = allAssignments.filter((assignment: any) => selectedChildIds.has(assignment.child_id));
   const goals = asArray(goalsResult.data)
@@ -1331,6 +1493,8 @@ async function workspace(
       child, assignments, goals, profileByMemberId, roleByMemberId,
       childEducationalSettingById.get(child.id) ?? null,
     )),
+    classes: organizationClasses.classes,
+    classesSetupRequired: organizationClasses.setupRequired,
     goals: goals.map((goal: any) => ({
       id: goal.id,
       childId: goal.child_id,
@@ -1413,7 +1577,7 @@ function validateChildBody(body: any) {
   const className = typeof body?.className === "string" ? body.className.trim() : "";
   const age = Number(body?.age);
   const status = body?.status;
-  if (!name || name.length > 200 || !className || className.length > 100) return "יש להזין שם וכיתה תקינים";
+  if (!name || name.length > 200 || className.length > 100) return "יש להזין שם וכיתה תקינים";
   if (!Number.isInteger(age) || age <= 0 || age > 30) return "נא להזין גיל תקין";
   if (!["פעיל", "ממתין לשיבוץ", "בתהליך קליטה"].includes(status)) return "סטטוס ילד/ה אינו תקין";
   return null;
@@ -1889,7 +2053,7 @@ router.get("/school-clinic/workspace", async (req, res) => {
     }
     return res.json(result);
   } catch (error: any) {
-    console.error("[school-clinic] workspace read failed", error);
+    req.log?.error({ err: error }, "school_clinic_workspace_read_failed");
     if (isOrganizationSchemaSetupError(error)) {
       return res.status(503).json({
         error: ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW,
@@ -1898,6 +2062,192 @@ router.get("/school-clinic/workspace", async (req, res) => {
     }
     if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(500).json({ error: "שגיאה בטעינת נתוני הארגון" });
+  }
+});
+
+router.get("/school-clinic/classes", async (req, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    const result = await loadOrganizationClasses(auth);
+    res.json(ListSchoolClinicClassesResponse.parse(result));
+  } catch (error: any) {
+    req.log?.error({ err: error }, "school_clinic_classes_list_failed");
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    res.status(500).json({ error: "לא ניתן לטעון את הכיתות בארגון." });
+  }
+});
+
+router.post("/school-clinic/classes", async (req, res): Promise<void> => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!canCreateOrganizationChild(auth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לנהל כיתות וקבוצות." });
+      return;
+    }
+    const parsedBody = CreateSchoolClinicClassBody.safeParse(req.body);
+    if (!parsedBody.success) {
+      res.status(400).json({ error: "פרטי הכיתה או הקבוצה אינם תקינים." });
+      return;
+    }
+    const name = parsedBody.data.name.trim();
+    if (!name || name.length > 100) {
+      res.status(400).json({ error: "יש להזין שם כיתה או קבוצה באורך של עד 100 תווים." });
+      return;
+    }
+    const readiness = await loadOrganizationClasses(auth);
+    if (readiness.setupRequired) {
+      res.status(503).json({
+        error: "נדרשת התקנת עדכון הכיתות לפני שניתן לנהל כיתות וקבוצות.",
+        code: "organization_class_schema_setup_required",
+      });
+      return;
+    }
+    const { data, error } = await auth.admin.rpc("save_organization_class", {
+      p_organization_id: auth.organizationId,
+      p_actor_id: auth.user.id,
+      p_class_id: null,
+      p_name: name,
+      p_kind: parsedBody.data.kind ?? "class",
+      p_school_year: parsedBody.data.schoolYear?.trim() || null,
+      p_is_active: true,
+    });
+    if (error) throw error;
+    const savedClass = asArray<any>(data)[0] ?? data;
+    res.status(201).json(CreateSchoolClinicClassResponse.parse({
+      class: toOrganizationClass(savedClass, 0),
+    }));
+  } catch (error: any) {
+    if (error?.code === "23505") {
+      res.status(409).json({ error: "כיתה או קבוצה פעילה בשם הזה כבר קיימת בארגון.", code: "organization_class_duplicate" });
+      return;
+    }
+    if (error?.code === "42501") {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לנהל כיתות וקבוצות." });
+      return;
+    }
+    if (error?.code === "22023") {
+      res.status(400).json({ error: "פרטי הכיתה או הקבוצה אינם תקינים." });
+      return;
+    }
+    if (isOrganizationClassSchemaMissing(error)) {
+      res.status(503).json({
+        error: "נדרשת התקנת עדכון הכיתות לפני שניתן לנהל כיתות וקבוצות.",
+        code: "organization_class_schema_setup_required",
+      });
+      return;
+    }
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    req.log?.error({ err: error }, "school_clinic_class_create_failed");
+    res.status(500).json({ error: "לא ניתן ליצור את הכיתה או הקבוצה." });
+  }
+});
+
+router.patch("/school-clinic/classes/:classId", async (req, res): Promise<void> => {
+  try {
+    const auth = await authenticate(req, res);
+    if (!auth) return;
+    if (!canCreateOrganizationChild(auth)) {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לנהל כיתות וקבוצות." });
+      return;
+    }
+    const params = UpdateSchoolClinicClassParams.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ error: "מזהה הכיתה או הקבוצה אינו תקין." });
+      return;
+    }
+    const parsedBody = UpdateSchoolClinicClassBody.safeParse(req.body);
+    if (!parsedBody.success || Object.keys(parsedBody.data ?? {}).length === 0) {
+      res.status(400).json({ error: "יש להזין שינוי תקין לכיתה או לקבוצה." });
+      return;
+    }
+    const readiness = await loadOrganizationClasses(auth);
+    if (readiness.setupRequired) {
+      res.status(503).json({
+        error: "נדרשת התקנת עדכון הכיתות לפני שניתן לנהל כיתות וקבוצות.",
+        code: "organization_class_schema_setup_required",
+      });
+      return;
+    }
+    const { data: currentClass, error: currentError } = await auth.admin
+      .from("organization_classes")
+      .select("id, organization_id, name, normalized_name, kind, school_year, is_active, created_at, updated_at")
+      .eq("id", params.data.classId)
+      .eq("organization_id", auth.organizationId)
+      .maybeSingle();
+    if (currentError) throw currentError;
+    if (!currentClass) {
+      res.status(404).json({ error: "הכיתה או הקבוצה לא נמצאה בארגון שנבחר." });
+      return;
+    }
+    const name = parsedBody.data.name === undefined ? currentClass.name : parsedBody.data.name.trim();
+    const kind = parsedBody.data.kind ?? currentClass.kind;
+    const schoolYear = parsedBody.data.schoolYear === undefined
+      ? currentClass.school_year
+      : parsedBody.data.schoolYear?.trim() || null;
+    const isActive = parsedBody.data.isActive ?? currentClass.is_active;
+    if (!name || name.length > 100 || (schoolYear && schoolYear.length > 30)) {
+      res.status(400).json({ error: "פרטי הכיתה או הקבוצה אינם תקינים." });
+      return;
+    }
+    const { data: linkedChildren, error: linkedChildrenError } = await auth.admin
+      .from("school_clinic_children")
+      .select("id")
+      .eq("organization_id", auth.organizationId)
+      .eq("class_id", params.data.classId);
+    if (linkedChildrenError) throw linkedChildrenError;
+    const { data, error } = await auth.admin.rpc("save_organization_class", {
+      p_organization_id: auth.organizationId,
+      p_actor_id: auth.user.id,
+      p_class_id: params.data.classId,
+      p_name: name,
+      p_kind: kind,
+      p_school_year: schoolYear,
+      p_is_active: isActive,
+    });
+    if (error) throw error;
+    const savedClass = asArray<any>(data)[0] ?? data;
+    res.json(UpdateSchoolClinicClassResponse.parse({
+      class: toOrganizationClass(savedClass, asArray(linkedChildren).length),
+    }));
+  } catch (error: any) {
+    if (error?.code === "23505") {
+      res.status(409).json({ error: "כיתה או קבוצה פעילה בשם הזה כבר קיימת בארגון.", code: "organization_class_duplicate" });
+      return;
+    }
+    if (error?.code === "42501") {
+      res.status(403).json({ error: "רק מנהל/ת הארגון יכול/ה לנהל כיתות וקבוצות." });
+      return;
+    }
+    if (error?.code === "P0002") {
+      res.status(404).json({ error: "הכיתה או הקבוצה לא נמצאה בארגון שנבחר." });
+      return;
+    }
+    if (error?.code === "22023") {
+      res.status(400).json({ error: "פרטי הכיתה או הקבוצה אינם תקינים." });
+      return;
+    }
+    if (isOrganizationClassSchemaMissing(error)) {
+      res.status(503).json({
+        error: "נדרשת התקנת עדכון הכיתות לפני שניתן לנהל כיתות וקבוצות.",
+        code: "organization_class_schema_setup_required",
+      });
+      return;
+    }
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    req.log?.error({ err: error }, "school_clinic_class_update_failed");
+    res.status(500).json({ error: "לא ניתן לעדכן את הכיתה או הקבוצה." });
   }
 });
 
@@ -1935,19 +2285,23 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
       res.status(400).json({ error: "יש לציין שנת לימודים לשיוך המסגרת" });
       return;
     }
+    const classSelection = await resolveChildClassSelection(auth, body);
     const activeTrack = body.activeTrack
       ?? (body.educationalSettingType ? getDefaultChildActiveTrack(body.educationalSettingType) : "ecological_tala");
     const activeTrackManuallySet = body.activeTrackManuallySet === true;
-    const { data: child, error } = await auth.admin.from("school_clinic_children").insert({
+    const childPayload = {
       organization_id: auth.organizationId,
       name: body.name.trim(),
       age: Number(body.age),
-      class_name: body.className.trim(),
+      class_name: classSelection.className,
+      ...(classSelection.classId !== undefined ? { class_id: classSelection.classId } : {}),
       status: body.status,
       active_track: activeTrack,
       active_track_manually_set: activeTrackManuallySet,
       created_by: auth.user.id,
-    }).select("*").single();
+    };
+    const { data: child, error } = await auth.admin.from("school_clinic_children")
+      .insert(childPayload).select("*").single();
     if (error) throw error;
     createdChildId = child.id;
     if (body.educationalSettingType && body.educationalSettingSchoolYear) {
@@ -1964,7 +2318,7 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
     const result = CreateSchoolClinicChildResponse.parse({ child: toChild(child, [], [], new Map(), new Map(), body.educationalSettingType ?? null) });
     res.status(201).json(result);
   } catch (error: any) {
-    console.error("[school-clinic] child create failed", error);
+    req.log?.error({ err: error }, "school_clinic_child_create_failed");
     if (cleanupAdmin && createdChildId) {
       try {
         const { error: cleanupError } = await cleanupAdmin.from("school_clinic_children").delete().eq("id", createdChildId);
@@ -1979,6 +2333,17 @@ router.post("/school-clinic/children", async (req, res): Promise<void> => {
     }
     if (isAssignmentConflict(error)) {
       res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
+      return;
+    }
+    if (error instanceof OrganizationClassRequestError) {
+      res.status(error.status).json({ error: error.message, code: error.code });
+      return;
+    }
+    if (isOrganizationClassSchemaMissing(error)) {
+      res.status(503).json({
+        error: "נדרשת התקנת עדכון הכיתות לפני שאפשר לשייך כיתה מנוהלת.",
+        code: "organization_class_schema_setup_required",
+      });
       return;
     }
     res.status(400).json({ error: error.message || "שגיאה בשמירת הילד/ה" });
@@ -2013,13 +2378,28 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
       res.status(400).json({ error: "יש לבחור מסלול לפני שמסמנים אותו כבחירה ידנית" });
       return;
     }
-    const { data: child, error } = await auth.admin.from("school_clinic_children").update({
+    const { data: existingChild, error: existingChildError } = await auth.admin
+      .from("school_clinic_children")
+      .select("*")
+      .eq("id", params.data.childId)
+      .eq("organization_id", auth.organizationId)
+      .maybeSingle();
+    if (existingChildError) throw existingChildError;
+    if (!existingChild) {
+      res.status(404).json({ error: "הרשומה לא נמצאה" });
+      return;
+    }
+    const classSelection = await resolveChildClassSelection(auth, body, existingChild);
+    const childPayload = {
       name: body.name.trim(),
       age: Number(body.age),
-      class_name: body.className.trim(),
+      class_name: classSelection.className,
+      ...(classSelection.classId !== undefined ? { class_id: classSelection.classId } : {}),
       status: body.status,
       updated_at: new Date().toISOString(),
-    }).eq("id", params.data.childId).eq("organization_id", auth.organizationId).select("*").maybeSingle();
+    };
+    const { data: child, error } = await auth.admin.from("school_clinic_children").update(childPayload)
+      .eq("id", params.data.childId).eq("organization_id", auth.organizationId).select("*").maybeSingle();
     if (error) throw error;
     if (!child) {
       res.status(404).json({ error: "הרשומה לא נמצאה" });
@@ -2064,13 +2444,24 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
     const result = UpdateSchoolClinicChildResponse.parse({ child: toChild(trackedRow, [], []) });
     res.json(result);
   } catch (error: any) {
-    console.error("[school-clinic] child update failed", error);
+    req.log?.error({ err: error }, "school_clinic_child_update_failed");
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
     if (isAssignmentConflict(error)) {
       res.status(409).json({ error: "הילד/ה עודכן/ה על ידי מנהל/ת אחר/ת. יש לרענן ולנסות שוב.", code: "assignment_conflict" });
+      return;
+    }
+    if (error instanceof OrganizationClassRequestError) {
+      res.status(error.status).json({ error: error.message, code: error.code });
+      return;
+    }
+    if (isOrganizationClassSchemaMissing(error)) {
+      res.status(503).json({
+        error: "נדרשת התקנת עדכון הכיתות לפני שאפשר לשייך כיתה מנוהלת.",
+        code: "organization_class_schema_setup_required",
+      });
       return;
     }
     res.status(400).json({ error: error.message || "שגיאה בעדכון הילד/ה" });

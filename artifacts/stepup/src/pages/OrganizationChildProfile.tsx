@@ -58,6 +58,7 @@ type OrganizationChild = {
   name: string;
   age?: number;
   educationalSettingType?: string | null;
+  classId?: string | null;
   className?: string;
   status?: string;
   assignments?: Assignment[];
