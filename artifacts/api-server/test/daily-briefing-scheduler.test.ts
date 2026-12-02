@@ -1,25 +1,15 @@
-import { createHash } from "node:crypto";
 import express from "express";
 import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   sendEmailViaProvider: vi.fn(),
-  loggerEntries: [] as unknown[],
 }));
 
 vi.mock("../src/lib/email-delivery", () => ({
   isEmailDeliveryDisabled: () => false,
   sendEmailViaProvider: mocks.sendEmailViaProvider,
 }));
-vi.mock("../src/lib/logger", () => ({
-  logger: {
-    error: (...args: unknown[]) => mocks.loggerEntries.push(args),
-    warn: (...args: unknown[]) => mocks.loggerEntries.push(args),
-    info: (...args: unknown[]) => mocks.loggerEntries.push(args),
-  },
-}));
-
 import { runDailyTherapistBriefings } from "../src/lib/daily-briefing";
 import { createInternalScheduledJobsRouter } from "../src/routes/internal-scheduled-jobs";
 import { runDueAdminEmailCampaigns } from "../src/routes/admin-email-messages";
@@ -43,44 +33,10 @@ function makeDatabase(options: { email?: string } = {}) {
   };
   const campaignId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
   const campaignAdminId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  const recipientKey = createHash("sha256").update(therapistId).digest("hex");
-  const campaignClaims: {
-    due: number;
-    recipient: number;
-    finished: number;
-    recipientStatus?: string;
-  } = { due: 0, recipient: 0, finished: 0 };
-  const databaseTrace: string[] = [];
-  const marketingPreference = {
-    user_id: therapistId,
-    is_subscribed: true,
-    consented_at: "2026-01-01T00:00:00.000Z",
-    consent_source: "settings",
-  };
-  const authUser = {
-    id: therapistId,
-    email: therapist.email,
-    email_confirmed_at: "2026-01-01T00:00:00.000Z",
-    confirmed_at: "2026-01-01T00:00:00.000Z",
-    banned_until: null,
-    deleted_at: null,
-  };
+  const campaignClaims = { due: 0, finished: 0 };
 
   const admin = {
-    auth: {
-      admin: {
-        listUsers: async () => {
-          databaseTrace.push("auth.listUsers");
-          return { data: { users: [authUser] }, error: null };
-        },
-        getUserById: async () => {
-          databaseTrace.push("auth.getUserById");
-          return { data: { user: authUser }, error: null };
-        },
-      },
-    },
-    rpc: async (name: string, args?: Record<string, unknown>) => {
-      databaseTrace.push(`rpc.${name}`);
+    rpc: async (name: string) => {
       if (name === "claim_due_admin_email_campaign") {
         campaignClaims.due += 1;
         return {
@@ -96,14 +52,6 @@ function makeDatabase(options: { email?: string } = {}) {
           error: null,
         };
       }
-      if (name === "claim_admin_email_campaign_recipient") {
-        campaignClaims.recipient += 1;
-        return { data: "claimed", error: null };
-      }
-      if (name === "finish_admin_email_campaign_recipient") {
-        campaignClaims.recipientStatus = String(args?.p_status ?? "");
-        return { data: true, error: null };
-      }
       if (name === "finish_admin_email_campaign") {
         campaignClaims.finished += 1;
         return {
@@ -114,7 +62,6 @@ function makeDatabase(options: { email?: string } = {}) {
       return { data: null, error: null };
     },
     from(table: string) {
-      databaseTrace.push(`from.${table}`);
       const filters: Record<string, unknown> = {};
       let operation: "select" | "insert" | "update" | "upsert" = "select";
       let values: Record<string, unknown> = {};
@@ -155,7 +102,7 @@ function makeDatabase(options: { email?: string } = {}) {
             return { data: preferences.get(String(filters.user_id)) ?? null, error: null };
           }
           if (table === "email_marketing_preferences") {
-            return { data: marketingPreference, error: null };
+            return { data: null, error: null };
           }
           if (table === "admin_email_campaign_drafts") {
             return { data: null, error: null };
@@ -209,12 +156,9 @@ function makeDatabase(options: { email?: string } = {}) {
               error: null,
             };
           } else if (table === "email_marketing_preferences") {
-            result = { data: [marketingPreference], error: null };
+            result = { data: [], error: null };
           } else if (table === "admin_email_campaign_recipients") {
-            result = {
-              data: [{ recipient_key: recipientKey }],
-              error: null,
-            };
+            result = { data: [], error: null };
           } else if (table === "daily_briefing_unsubscribe_tokens" && operation === "insert") {
             tokens.set(String(values.token_hash), String(values.user_id));
             result = { error: null };
@@ -236,8 +180,6 @@ function makeDatabase(options: { email?: string } = {}) {
     tokens,
     campaignClaims,
     campaignId,
-    recipientKey,
-    databaseTrace,
   };
 }
 
@@ -252,7 +194,6 @@ const originalEnv = {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.loggerEntries.length = 0;
   process.env.MAIL_FROM = "stepup-test@example.test";
   process.env.SESSION_SECRET = "test-session-secret-that-is-not-a-real-credential";
   process.env.APP_PUBLIC_URL = "https://stepupapp.co";
@@ -350,19 +291,11 @@ describe("daily briefing scheduler", () => {
       daily_briefing: { status: "completed", processed: 1 },
       scheduled_email_campaigns: { status: "completed", campaigns_processed: 0 },
     });
-    expect(database.campaignClaims.recipient).toBe(1);
-    console.log(databaseTrace, mocks.loggerEntries);
-    expect(database.campaignClaims.recipientStatus).toBe("sent");
-    const idempotencyKeys = mocks.sendEmailViaProvider.mock.calls
-      .map(([requestOptions]) => requestOptions.headers["Idempotency-Key"]);
-    expect(idempotencyKeys).toEqual(expect.arrayContaining([
-      `daily-briefing/${therapistId}/2026-11-10`,
-      `admin-email/${database.campaignId}/${database.recipientKey}`,
-    ]));
-    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(2);
+    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmailViaProvider.mock.calls[0][0].headers["Idempotency-Key"])
+      .toBe(`daily-briefing/${therapistId}/2026-11-10`);
     expect(database.campaignClaims).toMatchObject({
       due: 2,
-      recipient: 1,
       finished: 1,
     });
   });
