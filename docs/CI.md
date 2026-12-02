@@ -24,8 +24,9 @@ Placeholder values are used for `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `
 
 These API suites are excluded from the blocking job because the plain runner image lacks what they need:
 
-- `test/visual-worksheet-docx.test.ts` needs LibreOffice (`libreoffice` binary).
+- `test/visual-worksheet-docx.test.ts` needs LibreOffice (`libreoffice` binary) and `pdfinfo` (poppler-utils).
 - `test/approved-clinical-goal-bank-migration.test.ts`, `test/organization-capabilities-sql.test.ts`, `test/organization-classes-migration.test.ts` and `test/organization-plan-documents-migration.test.ts` start a temporary PostgreSQL (`initdb`).
+- `test/approved-clinical-goal-bank-migration.test.ts` also reads `attached_assets/Pasted--system-architecture-AI-Clinical-Decision-Engine-School_1788079749824.txt`, which is not committed to the repository, so it fails on a fresh checkout until that file is added or the test stops depending on it.
 
 The extended job installs those tools. It is informational until it has proven stable; once it is green on `main`, remove `continue-on-error: true` and drop the `--exclude` flags from the blocking job.
 
