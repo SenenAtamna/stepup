@@ -1,19 +1,32 @@
+import { createHash } from "node:crypto";
+import express from "express";
+import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   sendEmailViaProvider: vi.fn(),
+  loggerEntries: [] as unknown[],
 }));
 
 vi.mock("../src/lib/email-delivery", () => ({
   isEmailDeliveryDisabled: () => false,
   sendEmailViaProvider: mocks.sendEmailViaProvider,
 }));
+vi.mock("../src/lib/logger", () => ({
+  logger: {
+    error: (...args: unknown[]) => mocks.loggerEntries.push(args),
+    warn: (...args: unknown[]) => mocks.loggerEntries.push(args),
+    info: (...args: unknown[]) => mocks.loggerEntries.push(args),
+  },
+}));
 
 import { runDailyTherapistBriefings } from "../src/lib/daily-briefing";
+import { createInternalScheduledJobsRouter } from "../src/routes/internal-scheduled-jobs";
+import { runDueAdminEmailCampaigns } from "../src/routes/admin-email-messages";
 
 const therapistId = "11111111-1111-4111-8111-111111111111";
 
-function makeDatabase() {
+function makeDatabase(options: { email?: string } = {}) {
   const preferences = new Map<string, Record<string, unknown>>();
   const tokens = new Map<string, string>();
   const deliveries = new Map<string, Record<string, any>>();
@@ -21,15 +34,87 @@ function makeDatabase() {
   const deliveryKey = (userId: string, date: string) => `${userId}:${date}`;
   const therapist = {
     id: therapistId,
-    email: "daily-briefing-test@example.test",
+    email: options.email ?? "daily-briefing-test@example.test",
+    full_name: "בדיקת תזמון",
     profession: "ריפוי בעיסוק",
     subscription_status: "free",
     organization_role: null,
     is_admin: false,
   };
+  const campaignId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const campaignAdminId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const recipientKey = createHash("sha256").update(therapistId).digest("hex");
+  const campaignClaims: {
+    due: number;
+    recipient: number;
+    finished: number;
+    recipientStatus?: string;
+  } = { due: 0, recipient: 0, finished: 0 };
+  const databaseTrace: string[] = [];
+  const marketingPreference = {
+    user_id: therapistId,
+    is_subscribed: true,
+    consented_at: "2026-01-01T00:00:00.000Z",
+    consent_source: "settings",
+  };
+  const authUser = {
+    id: therapistId,
+    email: therapist.email,
+    email_confirmed_at: "2026-01-01T00:00:00.000Z",
+    confirmed_at: "2026-01-01T00:00:00.000Z",
+    banned_until: null,
+    deleted_at: null,
+  };
 
   const admin = {
+    auth: {
+      admin: {
+        listUsers: async () => {
+          databaseTrace.push("auth.listUsers");
+          return { data: { users: [authUser] }, error: null };
+        },
+        getUserById: async () => {
+          databaseTrace.push("auth.getUserById");
+          return { data: { user: authUser }, error: null };
+        },
+      },
+    },
+    rpc: async (name: string, args?: Record<string, unknown>) => {
+      databaseTrace.push(`rpc.${name}`);
+      if (name === "claim_due_admin_email_campaign") {
+        campaignClaims.due += 1;
+        return {
+          data: campaignClaims.due === 1
+            ? [{
+                campaign_id: campaignId,
+                admin_id: campaignAdminId,
+                recipient_count: 1,
+                subject: "עדכון בדיקה",
+                content: "תוכן בדיקה שאינו נשלח בפועל",
+              }]
+            : [],
+          error: null,
+        };
+      }
+      if (name === "claim_admin_email_campaign_recipient") {
+        campaignClaims.recipient += 1;
+        return { data: "claimed", error: null };
+      }
+      if (name === "finish_admin_email_campaign_recipient") {
+        campaignClaims.recipientStatus = String(args?.p_status ?? "");
+        return { data: true, error: null };
+      }
+      if (name === "finish_admin_email_campaign") {
+        campaignClaims.finished += 1;
+        return {
+          data: { status: "completed", sent: 1, failed: 0, skipped: 0 },
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    },
     from(table: string) {
+      databaseTrace.push(`from.${table}`);
       const filters: Record<string, unknown> = {};
       let operation: "select" | "insert" | "update" | "upsert" = "select";
       let values: Record<string, unknown> = {};
@@ -43,6 +128,7 @@ function makeDatabase() {
           filters[column] = value;
           return query;
         },
+        limit: () => query,
         range: () => query,
         gte: () => query,
         lt: () => query,
@@ -67,6 +153,12 @@ function makeDatabase() {
           if (table === "profiles") return { data: { profession: therapist.profession }, error: null };
           if (table === "daily_briefing_preferences") {
             return { data: preferences.get(String(filters.user_id)) ?? null, error: null };
+          }
+          if (table === "email_marketing_preferences") {
+            return { data: marketingPreference, error: null };
+          }
+          if (table === "admin_email_campaign_drafts") {
+            return { data: null, error: null };
           }
           if (table === "daily_briefing_deliveries") {
             const row = filters.id
@@ -116,6 +208,13 @@ function makeDatabase() {
                 .map(([user_id]) => ({ user_id })),
               error: null,
             };
+          } else if (table === "email_marketing_preferences") {
+            result = { data: [marketingPreference], error: null };
+          } else if (table === "admin_email_campaign_recipients") {
+            result = {
+              data: [{ recipient_key: recipientKey }],
+              error: null,
+            };
           } else if (table === "daily_briefing_unsubscribe_tokens" && operation === "insert") {
             tokens.set(String(values.token_hash), String(values.user_id));
             result = { error: null };
@@ -130,7 +229,16 @@ function makeDatabase() {
       return query;
     },
   };
-  return { admin: admin as any, deliveries, preferences, tokens };
+  return {
+    admin: admin as any,
+    deliveries,
+    preferences,
+    tokens,
+    campaignClaims,
+    campaignId,
+    recipientKey,
+    databaseTrace,
+  };
 }
 
 const originalEnv = {
@@ -139,10 +247,12 @@ const originalEnv = {
   deliveryDisabled: process.env.EMAIL_DELIVERY_DISABLED,
   sendHour: process.env.DAILY_BRIEFING_SEND_HOUR,
   appUrl: process.env.APP_PUBLIC_URL,
+  nodeEnv: process.env.NODE_ENV,
 };
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.loggerEntries.length = 0;
   process.env.MAIL_FROM = "stepup-test@example.test";
   process.env.SESSION_SECRET = "test-session-secret-that-is-not-a-real-credential";
   process.env.APP_PUBLIC_URL = "https://stepupapp.co";
@@ -161,6 +271,8 @@ afterEach(() => {
   else process.env.DAILY_BRIEFING_SEND_HOUR = originalEnv.sendHour;
   if (originalEnv.appUrl === undefined) delete process.env.APP_PUBLIC_URL;
   else process.env.APP_PUBLIC_URL = originalEnv.appUrl;
+  if (originalEnv.nodeEnv === undefined) delete process.env.NODE_ENV;
+  else process.env.NODE_ENV = originalEnv.nodeEnv;
 });
 
 describe("daily briefing scheduler", () => {
@@ -196,6 +308,62 @@ describe("daily briefing scheduler", () => {
       status: "failed",
       attempt_count: 3,
       last_error: "provider_or_snapshot_failure",
+    });
+  });
+
+  it("does not send duplicates when the interval and protected endpoint overlap", async () => {
+    const database = makeDatabase({ email: "scheduler-recipient@example.org" });
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
+    process.env.NODE_ENV = "production";
+    const now = new Date("2026-11-10T06:00:00.000Z");
+    const app = express();
+    app.use("/api", createInternalScheduledJobsRouter({
+      env: {
+        SCHEDULER_CRON_SECRET:
+          "test-only-scheduler-secret-that-is-not-a-credential",
+      },
+      createAdminClient: () => database.admin,
+      runDailyBriefings: (admin) => runDailyTherapistBriefings(admin, now),
+      runEmailCampaigns: runDueAdminEmailCampaigns,
+    }));
+
+    const first = await request(app)
+      .post("/api/internal/run-scheduled-jobs")
+      .set(
+        "x-scheduler-secret",
+        "test-only-scheduler-secret-that-is-not-a-credential",
+      );
+    const second = await request(app)
+      .post("/api/internal/run-scheduled-jobs")
+      .set(
+        "x-scheduler-secret",
+        "test-only-scheduler-secret-that-is-not-a-credential",
+      );
+
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(first.body.jobs).toMatchObject({
+      daily_briefing: { status: "completed", processed: 1 },
+      scheduled_email_campaigns: { status: "completed", campaigns_processed: 1 },
+    });
+    expect(second.body.jobs).toMatchObject({
+      daily_briefing: { status: "completed", processed: 1 },
+      scheduled_email_campaigns: { status: "completed", campaigns_processed: 0 },
+    });
+    expect(database.campaignClaims.recipient).toBe(1);
+    console.log(databaseTrace, mocks.loggerEntries);
+    expect(database.campaignClaims.recipientStatus).toBe("sent");
+    const idempotencyKeys = mocks.sendEmailViaProvider.mock.calls
+      .map(([requestOptions]) => requestOptions.headers["Idempotency-Key"]);
+    expect(idempotencyKeys).toEqual(expect.arrayContaining([
+      `daily-briefing/${therapistId}/2026-11-10`,
+      `admin-email/${database.campaignId}/${database.recipientKey}`,
+    ]));
+    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(2);
+    expect(database.campaignClaims).toMatchObject({
+      due: 2,
+      recipient: 1,
+      finished: 1,
     });
   });
 });
