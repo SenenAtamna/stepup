@@ -48,6 +48,7 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+/.migration-backup/
 
 # Secrets — never commit API keys
 .env

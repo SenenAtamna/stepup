@@ -34,7 +34,7 @@ Backend: Supabase (Postgres + Auth + Storage) with Drizzle. Deployed on Replit a
 - **Highest-risk code**: any route using the service-role client. Admin routes (`admin-*.ts`) and self-service routes that use service-role (`profile.ts`, `join-requests.ts`, `children.ts`). Token flows: `child-sharing.ts`, `document-deliveries.ts`, `lib/document-delivery-security.ts`.
 - **Public surfaces**: `/api/health`, `POST /api/join-request` (public signup, backs `stepup/src/pages/Join.tsx`), document-delivery token redemption.
 - **Authz helpers**: `admin-catalog.ts` (`parseTherapistProfileUpdate` allow-list mass-assignment guard; `profileFieldsFromInvite`/`permanentFreeAccountFields` force self-signup to free/non-admin), per-route `isAdmin()`/`requireAdmin()`.
-- **Dev-only / ignore unless proven reachable**: `.migration-backup/`, `artifacts/mockup-sandbox`, `artifacts/stepup-pitch-deck`, `artifacts/stepup-promo-video`, `scripts/`, `*.test.ts`.
+- **Dev-only / ignore unless proven reachable**: `artifacts/mockup-sandbox`, `artifacts/stepup-pitch-deck`, `artifacts/stepup-promo-video`, `scripts/`, `*.test.ts`.
 - **Confirmed non-findings**: all SAST "hardcoded secret" hits are Supabase **anon** JWTs (role `anon`) — public by design. `stepup-mobile/server/serve.js` path traversal is guarded (`path.normalize` + `filePath.startsWith(STATIC_ROOT)` 403).
 
 ## Threat Categories
