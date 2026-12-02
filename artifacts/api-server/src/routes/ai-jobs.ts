@@ -63,7 +63,48 @@ function taskLabel(taskType: string) {
             : "סיכום הטיפול";
 }
 
-export function notificationCopy(taskType: string, success: boolean) {
+const ANNUAL_WORK_PLAN_ERROR_COPY: Record<string, { title: string; message: string }> = {
+  child_age_invalid: {
+    title: "נדרש גיל תקין בפרופיל",
+    message: "לא ניתן להפיק תוכנית שנתית עד לעדכון גיל תקין בפרופיל הילד/ה.",
+  },
+  child_profile_incomplete: {
+    title: "נדרש להשלים את פרופיל הילד/ה",
+    message: "יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל הילד/ה לפני הפקת התוכנית.",
+  },
+  unsupported_profession: {
+    title: "לא זוהה מקצוע נתמך",
+    message: "לא ניתן להפיק תוכנית שנתית: לא זוהה מקצוע נתמך בתפקיד הארגוני או בתיק.",
+  },
+  profile_profession_mismatch: {
+    title: "נדרשת התאמת מקצוע בפרופיל",
+    message: "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
+  },
+  organization_profile_incomplete: {
+    title: "נדרש להשלים את הפרופיל המקצועי",
+    message: "יש להשלים פרופיל מקצועי ארגוני מלא התואם לתפקיד הנוכחי לפני הפקת התוכנית.",
+  },
+  approved_goal_required: {
+    title: "נדרשת מטרה מקצועית מאושרת",
+    message: "נדרשת לפחות מטרה פעילה ומאושרת אחת המשויכת למקצוע שלך.",
+  },
+  approved_goal_unusable: {
+    title: "לא נמצאה מטרה מתאימה",
+    message: "לא נמצאה מטרה מקצועית מאושרת שניתן להשתמש בה לאחר הסרת פרטים מזהים.",
+  },
+};
+const SAFE_ANNUAL_WORK_PLAN_ERROR_CODES = new Set(Object.keys(ANNUAL_WORK_PLAN_ERROR_COPY));
+
+function safeJobErrorCode(taskType: string, value: unknown): value is string {
+  if (typeof value !== "string" || !/^[a-z0-9_-]{1,80}$/i.test(value)) return false;
+  return taskType !== "annual_work_plan" || SAFE_ANNUAL_WORK_PLAN_ERROR_CODES.has(value);
+}
+
+export function notificationCopy(taskType: string, success: boolean, errorCode?: string | null) {
+  if (!success && taskType === "annual_work_plan" && errorCode) {
+    const specificCopy = ANNUAL_WORK_PLAN_ERROR_COPY[errorCode];
+    if (specificCopy) return specificCopy;
+  }
   const label = taskLabel(taskType);
   const masculine =
     taskType.includes("parent") ||
@@ -281,7 +322,7 @@ async function makeNotification(input: {
   success: boolean;
   errorCode?: string;
 }) {
-  const { title, message } = notificationCopy(input.taskType, input.success);
+  const { title, message } = notificationCopy(input.taskType, input.success, input.errorCode);
   const { error } = await adminClient().from("generation_notifications").insert({
     therapist_id: input.therapistId,
     job_id: input.jobId,
@@ -376,7 +417,7 @@ async function runDetached(input: {
       status = "failed";
       try {
         const payload = await response.json() as { code?: unknown };
-        if (typeof payload?.code === "string" && /^[a-z0-9_-]{1,80}$/i.test(payload.code)) {
+        if (safeJobErrorCode(input.route.taskType, payload?.code)) {
           errorCode = payload.code;
         }
       } catch {
@@ -652,11 +693,17 @@ router.get("/ai-jobs/recent", async (req, res) => {
       !item.job_id || accessibleJobs.has(item.job_id),
     ).map((item: any) => {
       const job = jobById.get(item.job_id);
-      const copy = notificationCopy(String(job?.type || "ai_generation"), item.kind === "ready");
+      const errorCode = typeof job?.error_code === "string" ? job.error_code : null;
+      const copy = notificationCopy(
+        String(job?.type || "ai_generation"),
+        item.kind === "ready",
+        errorCode,
+      );
       return {
         id: item.id,
         jobId: item.job_id,
         kind: item.kind,
+        errorCode,
         title: copy.title,
         message: copy.message,
         targetRoute: safeTargetRoute(job?.request?.targetRoute),

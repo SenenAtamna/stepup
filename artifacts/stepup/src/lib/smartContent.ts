@@ -501,6 +501,7 @@ export interface AIGenerationJobOverview {
     kind: "ready" | "error";
     title: string;
     message: string;
+    errorCode?: string | null;
     targetRoute: string | null;
     isRead: boolean;
     createdAt: string;

@@ -124,6 +124,8 @@ describe("shared background AI jobs", () => {
       .toBe("סיכום הטיפול מוכן לצפייה.");
     expect(notificationCopy("organization_parent_update", true).message)
       .toBe("עדכון ההורים מוכן לצפייה.");
+    expect(notificationCopy("annual_work_plan", false, "profile_profession_mismatch").message)
+      .toBe("לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.");
   });
 
   it("returns 202 and reuses a running job during concurrent starts", async () => {
@@ -212,6 +214,42 @@ describe("shared background AI jobs", () => {
     expect(response.status).toBe(403);
     expect(tables.ai_generation_jobs).toBeUndefined();
     expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it("persists a safe annual-plan 422 code and creates an actionable notification", async () => {
+    const organizationId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const childId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn(async () => ({
+      ok: false,
+      status: 422,
+      json: async () => ({ code: "profile_profession_mismatch" }),
+    } as Response)) as any;
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .set("x-organization-id", organizationId)
+      .send({
+        operation: "annual_work_plan",
+        childId,
+        input: {},
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(tables.ai_generation_jobs[0]).toMatchObject({
+      status: "error",
+      error_code: "profile_profession_mismatch",
+      error_message: null,
+    }));
+    expect(tables.generation_notifications).toHaveLength(1);
+    expect(tables.generation_notifications[0]).toMatchObject({
+      kind: "error",
+      message: "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
+    });
+    expect(JSON.stringify(tables.generation_notifications[0])).not.toContain(childId);
+    expect(tables.ai_generation_jobs[0].error_message).toBeNull();
   });
 
   it("returns recent jobs only to the authenticated owner", async () => {

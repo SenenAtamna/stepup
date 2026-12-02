@@ -132,4 +132,45 @@ describe("background AI notification bell", () => {
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
+
+  it("shows the actionable profession mismatch and forwards its safe code", async () => {
+    const jobId = "annual-plan-job";
+    const mismatchMessage = "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.";
+    let completionDetail: any;
+    const onCompleted = (event: Event) => {
+      completionDetail = (event as CustomEvent).detail;
+    };
+    window.addEventListener("stepup:ai-job-completed", onCompleted);
+    mocks.overviewQueue.push(
+      { jobs: [], notifications: [], unreadCount: 0 },
+      {
+        jobs: [{ jobId, status: "failed" }],
+        notifications: [{
+          id: "profession-mismatch-notification",
+          jobId,
+          kind: "error",
+          errorCode: "profile_profession_mismatch",
+          title: "נדרשת התאמת מקצוע בפרופיל",
+          message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק.",
+          targetRoute: null,
+          isRead: false,
+          createdAt: new Date().toISOString(),
+        }],
+        unreadCount: 1,
+      },
+    );
+    renderNotifier();
+
+    await waitFor(() => expect(mocks.fetchAIGenerationOverview).toHaveBeenCalledTimes(1));
+    act(() => window.dispatchEvent(new CustomEvent("stepup:ai-job-started")));
+
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledTimes(1));
+    expect(mocks.toastError.mock.calls[0][0]).toBe(mismatchMessage);
+    expect(completionDetail).toEqual({
+      jobId,
+      kind: "error",
+      errorCode: "profile_profession_mismatch",
+    });
+    window.removeEventListener("stepup:ai-job-completed", onCompleted);
+  });
 });

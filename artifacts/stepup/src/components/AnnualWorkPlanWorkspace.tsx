@@ -21,6 +21,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { downloadApiBlob } from "@/lib/apiClient";
 import { startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
+import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
 
 type AnnualPlanPeriod = {
   label: string;
@@ -333,14 +334,21 @@ export function AnnualWorkPlanWorkspace({
 
   useEffect(() => {
     const handleJobCompleted = (event: Event) => {
-      const detail = (event as CustomEvent<{ jobId?: string; kind?: string }>).detail;
+      const detail = (event as CustomEvent<{
+        jobId?: string;
+        kind?: string;
+        errorCode?: string | null;
+      }>).detail;
       if (!backgroundJobIdRef.current || detail?.jobId !== backgroundJobIdRef.current) return;
       backgroundJobIdRef.current = null;
       setBackgroundJobId(null);
       if (detail.kind === "ready") {
         void planQuery.refetch();
       } else {
-        setError("יצירת התוכנית לא הושלמה. אם נשמרה טיוטת בסיס, היא נשארה ללא שינוי.");
+        setError(
+          getAIJobErrorMessage(detail.errorCode)
+          || "יצירת התוכנית לא הושלמה. אם נשמרה טיוטת בסיס, היא נשארה ללא שינוי.",
+        );
       }
     };
     window.addEventListener("stepup:ai-job-completed", handleJobCompleted);

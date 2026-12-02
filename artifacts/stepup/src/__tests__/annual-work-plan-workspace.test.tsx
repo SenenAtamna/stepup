@@ -678,4 +678,34 @@ describe("annual work plan inline workspace", () => {
     expect(open).not.toHaveBeenCalled();
     open.mockRestore();
   });
+
+  it("shows the specific safe profession-mismatch message for a failed background job", async () => {
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="ריפוי בעיסוק"
+        scope="organization"
+        organizationId="synthetic-organization-id"
+        canGenerate
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await screen.findByTestId("annual-plan-background-status");
+    fireEvent(
+      window,
+      new CustomEvent("stepup:ai-job-completed", {
+        detail: {
+          jobId: "annual-plan-job-1",
+          kind: "error",
+          errorCode: "profile_profession_mismatch",
+        },
+      }),
+    );
+
+    expect(await screen.findByTestId("annual-plan-error").textContent).toBe(
+      "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
+    );
+  });
 });

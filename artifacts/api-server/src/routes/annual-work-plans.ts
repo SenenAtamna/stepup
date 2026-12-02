@@ -1314,7 +1314,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       child = childResult.data as Record<string, any>;
       const resolvedAge = resolveClinicalAgeFromProfile({ age: child.age }).age;
       if (resolvedAge === null) {
-        res.status(422).json({ error: "לא נמצא גיל תקין בפרופיל הילד." });
+        res.status(422).json({
+          error: "לא נמצא גיל תקין בפרופיל הילד.",
+          code: "child_age_invalid",
+        });
         return;
       }
       age = resolvedAge;
@@ -1324,7 +1327,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       const resolvedProfessionKey = resolveWorksheetProfession(profession);
       const professionModule = getWorksheetProfessionModule(profession);
       if (!resolvedProfessionKey || !professionModule) {
-        res.status(422).json({ error: "לא ניתן לאמת מקצוע נתמך עבור התיק." });
+        res.status(422).json({
+          error: "לא ניתן לאמת מקצוע נתמך עבור התיק.",
+          code: "unsupported_profession",
+        });
         return;
       }
       professionKey = resolvedProfessionKey;
@@ -1342,13 +1348,25 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         res.status(503).json({ error: "לא ניתן לטעון כרגע את הפרופיל המקצועי. אפשר לנסות שוב." });
         return;
       }
+      if (
+        profileResult.data
+        && resolveWorksheetProfession(profileResult.data.profession) !== professionKey
+      ) {
+        res.status(422).json({
+          error: "פרופיל הילד/ה שמור למקצוע שונה מהתפקיד הארגוני.",
+          code: "profile_profession_mismatch",
+        });
+        return;
+      }
       organizationProfile = normalizeOrganizationProfileContent(profileResult.data?.content);
       if (
         !organizationProfile
-        || resolveWorksheetProfession(profileResult.data?.profession) !== professionKey
         || !isOrganizationProfileComplete(profileResult.data?.content)
       ) {
-        res.status(422).json({ error: "להפקת תוכנית שנתית יש להשלים פרופיל מקצועי ארגוני מלא למקצוע הנוכחי." });
+        res.status(422).json({
+          error: "להפקת תוכנית שנתית יש להשלים פרופיל מקצועי ארגוני מלא למקצוע הנוכחי.",
+          code: "organization_profile_incomplete",
+        });
         return;
       }
 
@@ -1425,12 +1443,18 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       }
       child = childResult.data as Record<string, any>;
       if (!hasCompleteWorksheetProfile(child)) {
-        res.status(422).json({ error: "להפקת תוכנית שנתית יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל." });
+        res.status(422).json({
+          error: "להפקת תוכנית שנתית יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל.",
+          code: "child_profile_incomplete",
+        });
         return;
       }
       const resolvedAge = resolveClinicalAgeFromProfile(child).age;
       if (resolvedAge === null) {
-        res.status(422).json({ error: "לא נמצא גיל תקין בפרופיל הילד." });
+        res.status(422).json({
+          error: "לא נמצא גיל תקין בפרופיל הילד.",
+          code: "child_age_invalid",
+        });
         return;
       }
       age = resolvedAge;
@@ -1444,7 +1468,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       const resolvedProfessionKey = resolveWorksheetProfession(privateTherapist?.profession);
       const professionModule = getWorksheetProfessionModule(privateTherapist?.profession);
       if (therapistError || !privateTherapist || !resolvedProfessionKey || !professionModule) {
-        res.status(422).json({ error: "לא ניתן לאמת מקצוע נתמך עבור התיק." });
+        res.status(422).json({
+          error: "לא ניתן לאמת מקצוע נתמך עבור התיק.",
+          code: "unsupported_profession",
+        });
         return;
       }
       professionKey = resolvedProfessionKey;
@@ -1497,7 +1524,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       return;
     }
     if (!approvedGoals.length) {
-      res.status(422).json({ error: "נדרשת לפחות מטרה פעילה ומאושרת אחת המשויכת למקצוע שלך." });
+      res.status(422).json({
+        error: "נדרשת לפחות מטרה פעילה ומאושרת אחת המשויכת למקצוע שלך.",
+        code: "approved_goal_required",
+      });
       return;
     }
 
@@ -1512,7 +1542,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       ...(goal.category ? { category: sanitizeAnnualPlanText(goal.category, childName, identifiers, 120) } : {}),
     })).filter((goal) => goal.description);
     if (!approved.length) {
-      res.status(422).json({ error: "לא נמצאה בתיק מטרה שניתן להשתמש בה לאחר הסרת פרטים מזהים." });
+      res.status(422).json({
+        error: "לא נמצאה בתיק מטרה שניתן להשתמש בה לאחר הסרת פרטים מזהים.",
+        code: "approved_goal_unusable",
+      });
       return;
     }
     const professionalLabel = normalizeProfession(therapist.profession);

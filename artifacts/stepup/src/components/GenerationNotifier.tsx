@@ -12,6 +12,7 @@ import {
   retryAIGenerationJob,
 } from "@/lib/smartContent";
 import { formatAppDate } from "@/lib/utils";
+import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
 import { showError, showSuccess } from "@/utils/toast";
 import { toast } from "sonner";
 
@@ -90,9 +91,11 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
       seenToasts.current.add(note.id);
       persistSeenToastIds(seenToasts.current);
       window.dispatchEvent(new CustomEvent("stepup:ai-job-completed", {
-        detail: { jobId: note.jobId, kind: note.kind },
+        detail: { jobId: note.jobId, kind: note.kind, errorCode: note.errorCode ?? null },
       }));
-      const msg = note.message || "היצירה מוכנה לצפייה.";
+      const msg = note.kind === "error"
+        ? getAIJobErrorMessage(note.errorCode) || note.message || "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק."
+        : note.message || "היצירה מוכנה לצפייה.";
       if (note.kind === "ready" && !openRef.current) {
         void queryClient.invalidateQueries();
         toast.success(msg, {

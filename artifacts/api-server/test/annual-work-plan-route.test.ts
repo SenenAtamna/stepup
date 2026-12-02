@@ -896,6 +896,26 @@ describe("annual work plan API", () => {
     expect(fixtures.prompts[0][5].usageContext).not.toHaveProperty("childId");
   });
 
+  it("returns a safe profession-mismatch code before generating an organization plan", async () => {
+    fixtures.organizationProfile.profession = "קלינאות תקשורת";
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .set("x-organization-id", fixtures.organizationId)
+      .send({ childId: fixtures.organizationChild.id });
+
+    expect(response.status).toBe(422);
+    expect(response.body.code).toBe("profile_profession_mismatch");
+    expect(fixtures.prompts).toHaveLength(0);
+    expect(fixtures.persistedPlan).toBeNull();
+    expect(JSON.stringify(response.body)).not.toContain(fixtures.organizationChild.name);
+    expect(JSON.stringify(response.body)).not.toContain(fixtures.organizationChild.id);
+  });
+
   it("rejects read-only organization managers without an active documenting assignment", async () => {
     fixtures.organizationAssignmentAllowed = false;
     const app = express();
