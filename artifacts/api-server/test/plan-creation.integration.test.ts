@@ -52,7 +52,9 @@ const DOCX_MIME =
 type TestUser = {
   id: string;
   email: string;
+  password: string;
   token: string;
+  tokenExpiresAtMs: number;
   label: string;
 };
 
@@ -189,11 +191,34 @@ async function signIn(email: string, password: string) {
   if (!response.ok) {
     throw new Error(`Could not sign in synthetic therapist (${response.status}).`);
   }
-  const body = await response.json();
+  const body = await response.json() as {
+    access_token?: unknown;
+    expires_at?: unknown;
+    expires_in?: unknown;
+  };
   if (typeof body.access_token !== "string") {
     throw new Error("Synthetic therapist sign-in returned no access token.");
   }
-  return body.access_token as string;
+  const expiresAtSeconds = Number(body.expires_at);
+  const expiresInSeconds = Number(body.expires_in);
+  const expiresAtMs = Number.isFinite(expiresAtSeconds) && expiresAtSeconds > 0
+    ? expiresAtSeconds * 1000
+    : Date.now() + (
+      Number.isFinite(expiresInSeconds) && expiresInSeconds > 0
+        ? expiresInSeconds
+        : 300
+    ) * 1000;
+  return { token: body.access_token, expiresAtMs };
+}
+
+async function refreshTestUserTokenIfNeeded(user: TestUser) {
+  // The full integration file can run longer than a short-lived test JWT.
+  // Refresh before protected reads rather than turning an expired token into
+  // an authorization failure that looks like an application regression.
+  if (user.token && user.tokenExpiresAtMs > Date.now() + 60_000) return;
+  const session = await signIn(user.email, user.password);
+  user.token = session.token;
+  user.tokenExpiresAtMs = session.expiresAtMs;
 }
 
 const createdUsers: TestUser[] = [];
@@ -242,7 +267,9 @@ async function createTestUser(
   const user: TestUser = {
     id: created.id,
     email,
+    password,
     token: "",
+    tokenExpiresAtMs: 0,
     label,
   };
   // Track the ID immediately so teardown can remove an account even if a later
@@ -276,7 +303,9 @@ async function createTestUser(
       approved_at: new Date().toISOString(),
     });
   }
-  user.token = await signIn(email, password);
+  const session = await signIn(email, password);
+  user.token = session.token;
+  user.tokenExpiresAtMs = session.expiresAtMs;
   return user;
 }
 
@@ -331,6 +360,7 @@ async function apiRequest(
   init: RequestInit = {},
   organizationId?: string,
 ) {
+  await refreshTestUserTokenIfNeeded(user);
   return fetch(`${apiBase}${path}`, {
     ...init,
     headers: { ...userHeaders(user, organizationId), ...(init.headers ?? {}) },
@@ -936,6 +966,7 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
     privateReportId = privateReports[0].id;
     ecologicalPlanId = ecologicalPlans[0].id;
 
+    await refreshTestUserTokenIfNeeded(privateTherapist);
     const privateRead = await fetch(
       serviceUrl(`ai_reports?id=eq.${encodeURIComponent(privateReportId)}&select=id,child_id,type,content`),
       { headers: userHeaders(privateTherapist) },
@@ -1052,6 +1083,7 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
     ];
 
     for (const user of [manager, ...therapistAccounts]) {
+      await refreshTestUserTokenIfNeeded(user);
       const response = await fetch(
         serviceUrl(`ai_reports?id=eq.${encodeURIComponent(privateReportId)}&select=id,child_id,type,content`),
         { headers: userHeaders(user) },
@@ -1077,12 +1109,16 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
     }
 
     for (const user of [manager, ...therapistAccounts]) {
+      if (user.id === manager.id) user.tokenExpiresAtMs = 0;
       const response = await apiRequest(
         `/school-clinic/children/${tachiChild.id}/plan-documents/${tachiDocumentId}/docx`,
         user,
         { method: "GET" },
         organization.id,
       );
+      if (user.id === manager.id) {
+        expect(user.tokenExpiresAtMs).toBeGreaterThan(Date.now() + 60_000);
+      }
       const shouldHaveAccess = user.id === manager.id || user.id === speechTherapist.id;
       expect(response.status, `TACHI document access for ${user.label}`)
         .toBe(shouldHaveAccess ? 200 : user.id === privateTherapist.id ? 403 : 404);
