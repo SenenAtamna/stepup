@@ -61,7 +61,7 @@ it("backfills managed classes without changing legacy labels and enforces SQL-le
         ('${childA2}', '${orgA}', 'ג׳1'),
         ('${childB}', '${orgB}', 'ג׳1');`);
 
-    sql(readFileSync(new URL("../../../supabase/migrations/20261202100000_managed_organization_classes.sql", import.meta.url), "utf8"));
+    sql(readFileSync(new URL("../../../supabase/migrations/20261202140000_managed_organization_classes.sql", import.meta.url), "utf8"));
 
     const orgAClassId = sql(`select class_id::text from public.school_clinic_children where id='${childA}'`);
     expect(orgAClassId).toMatch(/^[0-9a-f-]{36}$/i);
