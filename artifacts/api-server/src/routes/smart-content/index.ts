@@ -42,6 +42,7 @@ import {
   collectKnownIdentifiers,
 } from "./redaction";
 import { checkSubscriptionAccess } from "../../lib/subscription";
+import { respondWithInternalError } from "../../lib/http-errors";
 import { sendGenericAiJobCompletionEmail } from "../../lib/ai-job-email";
 import { normalizeAutismWording } from "../../lib/diagnosis";
 import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
@@ -2773,11 +2774,7 @@ router.post("/generate-smart-content", async (req, res) => {
     const outcome = await executeSmartContent(supabaseClient, user, body);
     return res.status(outcome.status).json(outcome.payload);
   } catch (error: any) {
-    console.error(`[generate-smart-content] Fatal error: ${error.message}`);
-    return res.status(500).json({
-      error: userFacingGenerationError(error.message),
-      code: "generation_failed",
-    });
+    return respondWithInternalError(req, res, error, { code: "generation_failed" });
   }
 });
 
@@ -2857,7 +2854,7 @@ router.get("/smart-content-jobs/:jobId", async (req, res) => {
       startedAt: job.createdAt,
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -2888,7 +2885,7 @@ router.get("/smart-content-jobs", async (req, res) => {
       })),
     });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -2929,7 +2926,7 @@ router.post("/smart-content-jobs/:jobId/retry", async (req, res) => {
     runGenerationJob(durable.id, supabaseClient, user, requestToBody(durable.request), { resume: true });
     return res.status(202).json({ jobId: durable.id, stage: "queued", reused: false });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -2953,7 +2950,7 @@ router.get("/generation-notifications", async (req, res) => {
     }
     return res.status(200).json({ notifications: accessibleNotifications.rows });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -2978,7 +2975,7 @@ router.post("/generation-notifications/:id/read", async (req, res) => {
     await markNotificationRead(user.id, req.params.id);
     return res.status(200).json({ success: true });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -3053,8 +3050,7 @@ router.post("/iep-docx", async (req, res) => {
       storagePath: link.storage_path,
     });
   } catch (error: any) {
-    console.error(`[iep-docx] Error: ${error.message}`);
-    return res.status(500).json({ error: error.message });
+    return respondWithInternalError(req, res, error);
   }
 });
 

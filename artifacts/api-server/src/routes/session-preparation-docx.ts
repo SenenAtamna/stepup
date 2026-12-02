@@ -12,6 +12,7 @@ import {
 import { buildEmailBrandHeader, buildEmailDocument } from "../lib/email-brand";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { respondWithInternalError } from "../lib/http-errors";
 import { documentDeliveryAppOrigin } from "../lib/public-app-url";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
@@ -522,10 +523,7 @@ router.post("/session-preparations/:id/docx/email", async (req, res): Promise<vo
       }
     }
     await releaseQuota(req, userId, childId, reservation);
-    req.log?.error({ code: "session_preparation_docx_email_failed" }, "Preparation document email failed");
-    res.status(502).json({
-      error: error instanceof Error ? error.message : "לא ניתן לשלוח כרגע את קישור המסמך.",
-    });
+    respondWithInternalError(req, res, error, { statusCode: 502, code: "document_delivery_failed" });
   }
 });
 

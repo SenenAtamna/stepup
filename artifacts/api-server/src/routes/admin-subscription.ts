@@ -32,6 +32,7 @@ import {
   parseLegacyTrialProfileIds,
   previewLegacyTrialProfilesPage,
 } from "../lib/invite-user";
+import { respondWithInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -378,8 +379,8 @@ router.post("/admin/update-subscription", async (req, res) => {
       try {
         await syncAuthBan(adminClient, user_id, true);
       } catch (banErr: any) {
-        return res.status(502).json({
-          error: `חסימת המשתמש נכשלה — הסטטוס לא עודכן (${banErr?.message ?? "auth ban failed"})`,
+        return respondWithInternalError(req, res, banErr, {
+          statusCode: 502,
           code: "auth_ban_failed",
         });
       }
@@ -407,7 +408,7 @@ router.post("/admin/update-subscription", async (req, res) => {
       if (isDbConnectionError(updateError)) {
         return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       }
-      return res.status(500).json({ error: updateError.message });
+      return respondWithInternalError(req, res, updateError);
     }
 
     if (!ban && syncBan) {
@@ -426,8 +427,8 @@ router.post("/admin/update-subscription", async (req, res) => {
             rollbackError.message,
           );
         }
-        return res.status(502).json({
-          error: `שחרור החסימה נכשל — הסטטוס לא עודכן (${unbanErr?.message ?? "auth unban failed"})`,
+        return respondWithInternalError(req, res, unbanErr, {
+          statusCode: 502,
           code: "auth_unban_failed",
         });
       }
@@ -486,7 +487,7 @@ router.post("/admin/update-subscription", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err.message ?? "שגיאה בלתי צפויה" });
+    return respondWithInternalError(req, res, err);
   }
 });
 
@@ -581,7 +582,7 @@ router.post("/upgrade-requests", async (req, res) => {
         code: "pending_request_exists",
       });
     }
-    return res.status(500).json({ error: err?.message ?? "שגיאה בטעינת בקשות ההרחבה" });
+    return respondWithInternalError(req, res, err);
   }
 });
 
@@ -706,7 +707,7 @@ router.post("/admin/multi-patient-upgrade-requests", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err?.message ?? "שגיאה בניהול בקשת ההרחבה" });
+    return respondWithInternalError(req, res, err);
   }
 });
 
@@ -738,7 +739,7 @@ router.post("/admin/sync-blocked-users", async (req, res) => {
     return res.status(200).json({ success: true });
   } catch (err: any) {
     console.error("[admin-subscription] sync-blocked-users error:", err);
-    return res.status(500).json({ error: err.message ?? "שגיאה בסנכרון" });
+    return respondWithInternalError(req, res, err);
   }
 });
 
@@ -945,7 +946,7 @@ router.post("/admin/legacy-trial-migration", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err?.message ?? "שגיאה בסקירת מיגרציית חשבונות הניסיון" });
+    return respondWithInternalError(req, res, err);
   }
 });
 

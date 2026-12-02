@@ -10,6 +10,7 @@ import {
   sendWelcomeEmail,
 } from "../lib/invite-user";
 import { publicAppOrigin } from "../lib/public-app-url";
+import { respondWithInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -292,11 +293,9 @@ router.post("/join-request", async (req, res) => {
         return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       }
       if (/phone/i.test(error.message || error.details || "")) {
-        return res.status(500).json({
-          error: "חסרה עמודת טלפון בטבלת הבקשות. הריצו את עדכון מסד הנתונים ואז נסו שוב.",
-        });
+        return respondWithInternalError(req, res, error);
       }
-      return res.status(500).json({ error: "שגיאה בשליחת הבקשה. ודאו שטבלת הבקשות קיימת." });
+      return respondWithInternalError(req, res, error);
     }
 
     // The confirmation message has already been sent. Prevent an immediate
@@ -312,7 +311,7 @@ router.post("/join-request", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);
-    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+    return respondWithInternalError(req, res, err);
   }
 });
 
@@ -740,7 +739,7 @@ router.post("/admin/join-requests", async (req, res) => {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) {
-        return res.status(500).json({ error: error.message });
+        return respondWithInternalError(req, res, error);
       }
       const requests = await Promise.all(
         (data || []).map(async (request) => {
@@ -799,7 +798,7 @@ router.post("/admin/join-requests", async (req, res) => {
           reviewed_by: gate.userId,
         })
         .eq("id", id);
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return respondWithInternalError(req, res, error);
       if (request.user_id) {
         try {
           await admin.auth.admin.deleteUser(request.user_id);
@@ -871,7 +870,7 @@ router.post("/admin/join-requests", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+    return respondWithInternalError(req, res, err);
   }
 });
 

@@ -133,8 +133,6 @@ export function classifyGenerationError(message: string | null | undefined): Err
   return "transient";
 }
 
-const HEBREW = /[\u0590-\u05FF]/;
-
 /** PostgREST: write succeeded but RETURNING / .single() got an empty body. */
 export function isEmptyReturningError(message?: string | null): boolean {
   return /no rows returned|pgrst116|cannot coerce the result to a single json object/i.test(
@@ -154,7 +152,7 @@ export function userFacingGenerationError(error?: string | null): string {
     return "לא ניתן היה ליצור עדכון להורים. תעדו מפגש עם הערות, ואז נסו שוב.";
   }
   if (/אין חיבור לשרת|AI_INTEGRATIONS_OPENAI|openai ping failed|incorrect api key|invalid_api_key/.test(lower)) {
-    return "אין חיבור לשרת ה-AI. בדקו את מפתח AI_INTEGRATIONS_OPENAI_API_KEY ונסו שוב.";
+    return "אין חיבור לשירות יצירת התוכן כרגע. נסו שוב מאוחר יותר.";
   }
   if (
     /save_failed|failed to save|failed saved|duplicate key|unique_iep_per_child|23505/.test(lower)
@@ -167,7 +165,6 @@ export function userFacingGenerationError(error?: string | null): string {
   if (/generation failed/.test(lower)) {
     return 'יצירת המסמך נכשלה. אפשר להמשיך מאותו מידע.';
   }
-  if (HEBREW.test(text)) return text;
   return 'יצירת המסמך נכשלה. אפשר להמשיך מאותו מידע.';
 }
 

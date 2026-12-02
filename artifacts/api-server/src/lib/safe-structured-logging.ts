@@ -86,7 +86,7 @@ export function markSafeRequestStarted(req: Request): void {
   requestStartedAt.set(req, Date.now());
 }
 
-function requestIdFor(req: Request): string {
+export function safeRequestIdFor(req: Request): string {
   const id = (req as Request & { id?: unknown }).id;
   if (typeof id === "string" && /^[0-9a-f-]{36}$/iu.test(id)) return id;
   const existing = fallbackRequestIds.get(req);
@@ -180,7 +180,7 @@ export function safeRequestLogFields(
   },
 ): Record<string, string | number> {
   const fields: Record<string, string | number> = {
-    requestId: requestIdFor(req),
+    requestId: safeRequestIdFor(req),
     event: options.event,
     method: /^[A-Z]{3,10}$/u.test(req.method) ? req.method : "OTHER",
     route: normalizedRouteFor(req),

@@ -1,18 +1,16 @@
-import express, { type Express, type Request, type Response, type NextFunction } from "express";
+import express, { type Express, type Request, type Response } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
 import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
 import { metricsMiddleware } from "./lib/metrics";
 import {
-  emitSafeRequestEvent,
   markSafeRequestStarted,
   normalizedRouteFor,
   safeHttpLogRecord,
-  safeErrorCodeFrom,
 } from "./lib/safe-structured-logging";
+import { apiErrorHandler } from "./lib/http-errors";
 import { randomUUID } from "node:crypto";
 
 const app: Express = express();
@@ -90,28 +88,6 @@ app.use(sentryErrorHandler());
  * friendly Hebrew message so the frontend can surface a "service is waking up"
  * banner instead of a blank screen.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
-  if (isDbConnectionError(err)) {
-    emitSafeRequestEvent(req, "http.db_unavailable", {
-      stage: "http_response",
-      statusCode: 503,
-      errorCode: "db_connection_error",
-    });
-    return res.status(503).json({
-      error: DB_UNAVAILABLE_HEBREW,
-      code: "db_unavailable",
-    });
-  }
-
-  emitSafeRequestEvent(req, "http.unhandled_error", {
-    stage: "http_response",
-    statusCode: 500,
-    errorCode: safeErrorCodeFrom(err, "http_5xx"),
-  });
-  const message =
-    err instanceof Error ? err.message : "שגיאה פנימית בשרת";
-  return res.status(500).json({ error: message });
-});
+app.use(apiErrorHandler);
 
 export default app;

@@ -98,14 +98,14 @@ router.get("/healthz/openai", async (_req, res) => {
     if (!isOpenAIConfigured()) {
       return res.status(503).json({
         status: "unavailable",
-        message: "AI_INTEGRATIONS_OPENAI_API_KEY is not set",
+        message: "שירות יצירת התוכן אינו זמין כרגע.",
       });
     }
     const ping = await pingOpenAI(true);
     if (!ping.ok) {
       return res.status(503).json({
         status: "unavailable",
-        error: ping.error,
+        error: "שירות יצירת התוכן אינו זמין כרגע.",
         latencyMs: ping.latencyMs,
         model: getOpenAIFastModel(),
       });
@@ -115,10 +115,10 @@ router.get("/healthz/openai", async (_req, res) => {
       latencyMs: ping.latencyMs,
       model: ping.model,
     });
-  } catch (err) {
+  } catch {
     return res.status(503).json({
       status: "unavailable",
-      error: err instanceof Error ? err.message : String(err),
+      error: "שירות יצירת התוכן אינו זמין כרגע.",
     });
   }
 });
@@ -133,12 +133,12 @@ async function checkDatabase(): Promise<HealthCheck> {
     if (result.rows[0]?.health === 1) {
       return { status: "ok", latency_ms: Date.now() - start };
     }
-    return { status: "error", error: "Unexpected response" };
-  } catch (error) {
+    return { status: "error", error: "בדיקת מסד הנתונים החזירה תשובה לא צפויה." };
+  } catch {
     return {
       status: "error",
       latency_ms: Date.now() - start,
-      error: error instanceof Error ? error.message : "Unknown error",
+      error: "בדיקת מסד הנתונים נכשלה.",
     };
   }
 }
@@ -150,7 +150,7 @@ async function checkSupabaseAuth(): Promise<HealthCheck> {
     const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !anonKey) {
-      return { status: "error", error: "Missing Supabase credentials" };
+      return { status: "error", error: "החיבור לשירות ההתחברות אינו זמין." };
     }
 
     const supabase = createClient(supabaseUrl, anonKey, {
@@ -162,13 +162,13 @@ async function checkSupabaseAuth(): Promise<HealthCheck> {
     return {
       status: error ? "error" : "ok",
       latency_ms: Date.now() - start,
-      error: error?.message,
+      error: error ? "בדיקת שירות ההתחברות נכשלה." : undefined,
     };
-  } catch (error) {
+  } catch {
     return {
       status: "error",
       latency_ms: Date.now() - start,
-      error: error instanceof Error ? error.message : "Unknown error",
+      error: "בדיקת שירות ההתחברות נכשלה.",
     };
   }
 }
@@ -180,7 +180,7 @@ async function checkSupabaseStorage(): Promise<HealthCheck> {
     const anonKey = process.env.VITE_SUPABASE_ANON_KEY;
 
     if (!supabaseUrl || !anonKey) {
-      return { status: "error", error: "Missing Supabase credentials" };
+      return { status: "error", error: "החיבור לאחסון הקבצים אינו זמין." };
     }
 
     const supabase = createClient(supabaseUrl, anonKey);
@@ -189,13 +189,13 @@ async function checkSupabaseStorage(): Promise<HealthCheck> {
     return {
       status: error ? "error" : "ok",
       latency_ms: Date.now() - start,
-      error: error?.message,
+      error: error ? "בדיקת אחסון הקבצים נכשלה." : undefined,
     };
-  } catch (error) {
+  } catch {
     return {
       status: "error",
       latency_ms: Date.now() - start,
-      error: error instanceof Error ? error.message : "Unknown error",
+      error: "בדיקת אחסון הקבצים נכשלה.",
     };
   }
 }
@@ -217,7 +217,7 @@ async function checkOpenAI(): Promise<HealthCheck> {
       return {
         status: "error",
         latency_ms: ping.latencyMs,
-        error: ping.error || "OpenAI ping failed",
+        error: "שירות יצירת התוכן אינו זמין כרגע.",
       };
     }
 
@@ -225,11 +225,11 @@ async function checkOpenAI(): Promise<HealthCheck> {
       status: "ok",
       latency_ms: ping.latencyMs,
     };
-  } catch (error) {
+  } catch {
     return {
       status: "error",
       latency_ms: Date.now() - start,
-      error: error instanceof Error ? error.message : "Unknown error",
+      error: "בדיקת שירות יצירת התוכן נכשלה.",
     };
   }
 }

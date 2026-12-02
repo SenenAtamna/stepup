@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { removeOrganizationStorageFiles } from "../lib/organization-storage-cleanup";
 import organizationCapabilitiesRouter from "./organization-capabilities";
+import { respondWithInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 router.use(organizationCapabilitiesRouter);
@@ -145,7 +146,7 @@ router.post("/admin/force-delete-organization", async (req, res): Promise<void> 
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
-    res.status(500).json({ error: error?.message || "מחיקת הארגון נכשלה" });
+    respondWithInternalError(req, res, error);
   } finally {
     if (deletionGuardActive && deletionGateAdmin && deletionAdminId) {
       try {

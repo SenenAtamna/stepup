@@ -11,6 +11,7 @@ import {
   VISUAL_WORKSHEET_CATALOG,
 } from "../lib/visual-worksheets";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
+import { respondWithInternalError } from "../lib/http-errors";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
 import {
   chooseSessionPreparationGoal,
@@ -266,7 +267,7 @@ router.get("/session-preparations", async (req, res) => {
     if (error) return res.status(400).json({ error: error.message });
     return res.status(200).json({ preparations: (data || []).map((row) => publicPreparation(row)) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לטעון את ההכנות" });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -283,7 +284,7 @@ router.get("/session-preparations/:id/worksheet", async (req, res) => {
     if (!data) return res.status(404).json({ error: "preparation_not_found" });
     return res.status(200).json({ preparation: publicPreparation(data, true) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לטעון את דף העבודה" });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -300,7 +301,7 @@ router.get("/session-preparations/:id", async (req, res) => {
     if (!data) return res.status(404).json({ error: "preparation_not_found" });
     return res.status(200).json({ preparation: publicPreparation(data) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לטעון את ההכנה" });
+    return respondWithInternalError(req, res, error);
   }
 });
 
@@ -390,7 +391,7 @@ router.patch("/session-preparations/:id", async (req, res) => {
     if (!data) return res.status(404).json({ error: "preparation_not_found" });
     return res.status(200).json({ preparation: publicPreparation(data) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לשמור את ההכנה" });
+    return respondWithInternalError(req, res, error);
   }
 });
 
