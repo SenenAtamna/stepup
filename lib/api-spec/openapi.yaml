@@ -2056,8 +2056,23 @@ components:
       required: [name, age, className, status, assignments]
       additionalProperties: false
     OrganizationChildUpdate:
-      allOf:
-        - $ref: "#/components/schemas/OrganizationChildInput"
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        age: { type: number, minimum: 1, maximum: 30, multipleOf: 1 }
+        className: { type: string, minLength: 1, maxLength: 100 }
+        status: { type: string, enum: [פעיל, ממתין לשיבוץ, בתהליך קליטה] }
+        activeTrack: { $ref: "#/components/schemas/ChildActiveTrack" }
+        activeTrackManuallySet: { type: boolean }
+        educationalSettingType:
+          type: ["string", "null"]
+          enum: [rehabilitative_daycare, special_ed_kindergarten, special_ed_class_in_regular_school, special_ed_school, mainstream_personal_eligibility, mainstream_institutional_inclusion, null]
+        educationalSettingSchoolYear: { type: string, minLength: 1, maxLength: 30 }
+        assignments:
+          type: array
+          items: { $ref: "#/components/schemas/OrganizationChildAssignmentInput" }
+      required: [name, age, className, status]
+      additionalProperties: false
     OrganizationChildResult:
       type: object
       properties:

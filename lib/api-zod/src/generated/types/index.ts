@@ -83,6 +83,8 @@ export * from './organizationChildTrackArchive';
 export * from './organizationChildTrackArchiveDocumentsItem';
 export * from './organizationChildTrackArchiveEcologicalPlansItem';
 export * from './organizationChildUpdate';
+export * from './organizationChildUpdateEducationalSettingType';
+export * from './organizationChildUpdateStatus';
 export * from './organizationClinicalProfile';
 export * from './organizationClinicalProfileContent';
 export * from './organizationClinicalProfileContentAnswers';

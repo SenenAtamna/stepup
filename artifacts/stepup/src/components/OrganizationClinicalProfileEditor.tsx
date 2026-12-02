@@ -30,6 +30,7 @@ import {
 } from "@/utils/organization-clinical-profile";
 import { showError, showSuccess } from "@/utils/toast";
 import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
+import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
 
 type Props = {
   childId: string;
@@ -83,6 +84,12 @@ export function OrganizationClinicalProfileEditor({
   );
   const supportedProfession = formConfig.professionKey !== "generic";
   const isKindergartenTeacher = formConfig.professionKey === "kindergarten_teacher";
+  const activeProfession = organizationProfession || currentUserProfession || "";
+  const storedProfessionMismatch = Boolean(
+    myProfile?.profession
+    && activeProfession
+    && resolveWorksheetProfession(myProfile.profession) !== resolveWorksheetProfession(activeProfession),
+  );
   const [content, setContent] = useState(emptyOrganizationClinicalProfile);
   const [saving, setSaving] = useState(false);
   const [goalSuggestions, setGoalSuggestions] = useState<GoalRecommendation[]>([]);
@@ -233,6 +240,17 @@ export function OrganizationClinicalProfileEditor({
         </CardHeader>
         <CardContent className="space-y-5">
           <StudentDataPrivacyNotice />
+          {storedProfessionMismatch && (
+            <p
+              role="status"
+              className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900"
+              data-testid="organization-profile-profession-mismatch-guidance"
+            >
+              {canEdit
+                ? "הפרופיל נשמר בעבר תחת מקצוע אחר. לחיצה על שמירת הפרופיל תעדכן אותו למקצוע הנוכחי שלך ותאפשר הפקת תוכנית שנתית."
+                : "הפרופיל המקצועי נשמר בעבר תחת מקצוע אחר. יש לעדכן את המקצוע בפרופיל האישי ולשמור מחדש את הפרופיל הארגוני."}
+            </p>
+          )}
           {!supportedProfession ? (
             <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-profile-profession-unavailable">
               לא ניתן לזהות מקצוע נתמך עבור המשתמש/ת. יש לעדכן את המקצוע בפרופיל לפני מילוי השאלון.

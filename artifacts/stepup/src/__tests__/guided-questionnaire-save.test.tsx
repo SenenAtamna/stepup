@@ -303,6 +303,52 @@ describe("guided questionnaire draft saving", () => {
     expect(onSaved).toHaveBeenCalledOnce();
   });
 
+  it("explains how to align a saved profile with the user's single profession", async () => {
+    const onSaved = vi.fn();
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-profession-mismatch-child"
+        organizationId="org-profession-mismatch"
+        currentUserId="org-profession-mismatch-therapist"
+        currentUserProfession="קלינאות תקשורת"
+        canEdit
+        profiles={[{
+          id: "org-profile-saved-under-old-profession",
+          childId: "org-profession-mismatch-child",
+          therapistId: "org-profession-mismatch-therapist",
+          therapistName: "מטפל/ת",
+          profession: "ריפוי בעיסוק",
+          content: {
+            diagnosis: "",
+            background: "הקשר מקצועי שנשמר בעבר",
+            answers: {},
+            notes: {},
+            strengths: "",
+            adaptations: "",
+          },
+          updatedAt: "2026-01-01T00:00:00.000Z",
+          isComplete: false,
+        }]}
+        onSaved={onSaved}
+      />,
+    );
+
+    expect(screen.getByTestId("organization-profile-profession-mismatch-guidance").textContent)
+      .toContain("הפרופיל נשמר בעבר תחת מקצוע אחר");
+    expect(screen.getByTestId("organization-profile-profession-mismatch-guidance").textContent)
+      .toContain("לחיצה על שמירת הפרופיל תעדכן אותו למקצוע הנוכחי שלך");
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+    expect(mocks.invokeApi).toHaveBeenCalledWith(
+      "school-clinic/children/org-profession-mismatch-child/professional-profile",
+      expect.objectContaining({
+        content: expect.objectContaining({ background: "הקשר מקצועי שנשמר בעבר" }),
+      }),
+      { method: "PUT", organizationId: "org-profession-mismatch" },
+    );
+  });
+
   it("saves a separate kindergarten-teacher organization profile without requesting clinical goal suggestions", async () => {
     const onSaved = vi.fn();
     render(

@@ -1071,6 +1071,71 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it("updates child details without replacing existing team assignments when assignments are omitted", async () => {
+    await withServer(async (baseUrl) => {
+      const createdResponse = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      expect(createdResponse.status).toBe(201);
+      const childId = children[0].id;
+      const existingAssignments = assignments
+        .filter((row) => row.child_id === childId)
+        .map((row) => ({ ...row }));
+      const assignmentWritesBeforeEdit = assignmentRpcCalls;
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: "פרטים מעודכנים",
+          age: 9,
+          className: "גן ב׳",
+          status: "פעיל",
+        }),
+      });
+
+      expect(response.status, JSON.stringify(await response.json())).toBe(200);
+      expect(children[0]).toMatchObject({
+        name: "פרטים מעודכנים",
+        age: 9,
+        class_name: "גן ב׳",
+        status: "פעיל",
+      });
+      expect(assignmentRpcCalls).toBe(assignmentWritesBeforeEdit);
+      expect(assignments.filter((row) => row.child_id === childId)).toEqual(existingAssignments);
+    });
+  });
+
+  it("keeps organization child detail updates manager-only", async () => {
+    await withServer(async (baseUrl) => {
+      const createdResponse = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      expect(createdResponse.status).toBe(201);
+      const childId = children[0].id;
+      const assignmentsBeforeEdit = assignments
+        .filter((row) => row.child_id === childId)
+        .map((row) => ({ ...row }));
+      mocks.userId = "tm-2";
+
+      const response = await request(baseUrl, `/school-clinic/children/${childId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: "עדכון לא מורשה",
+          age: 9,
+          className: "גן ב׳",
+          status: "פעיל",
+        }),
+      });
+
+      expect(response.status).toBe(403);
+      expect(children[0].name).toBe("ילד בדיקה");
+      expect(assignments.filter((row) => row.child_id === childId)).toEqual(assignmentsBeforeEdit);
+      expect(assignmentRpcCalls).toBe(1);
+    });
+  });
+
   it("allows a new session only for an actively assigned therapist", async () => {
     await withServer(async (baseUrl) => {
       await request(baseUrl, "/school-clinic/children", {

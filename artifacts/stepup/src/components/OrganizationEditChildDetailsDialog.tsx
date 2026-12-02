@@ -1,0 +1,186 @@
+import React, { useEffect, useState } from "react";
+import { Loader2, Pencil, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { invokeApi } from "@/lib/apiClient";
+import { showSuccess } from "@/utils/toast";
+
+const CHILD_STATUSES = ["פעיל", "ממתין לשיבוץ", "בתהליך קליטה"] as const;
+type ChildStatus = typeof CHILD_STATUSES[number];
+
+type ChildDetails = {
+  id: string;
+  name: string;
+  age?: number;
+  className?: string;
+  status?: string;
+};
+
+type Props = {
+  child: ChildDetails;
+  organizationId: string;
+  onSaved: () => Promise<void> | void;
+};
+
+function isChildStatus(value: string | undefined): value is ChildStatus {
+  return CHILD_STATUSES.includes(value as ChildStatus);
+}
+
+export function OrganizationEditChildDetailsDialog({ child, organizationId, onSaved }: Props) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(child.name);
+  const [age, setAge] = useState(child.age === undefined ? "" : String(child.age));
+  const [className, setClassName] = useState(child.className || "");
+  const [status, setStatus] = useState<ChildStatus>(
+    isChildStatus(child.status) ? child.status : "פעיל",
+  );
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setName(child.name);
+    setAge(child.age === undefined ? "" : String(child.age));
+    setClassName(child.className || "");
+    setStatus(isChildStatus(child.status) ? child.status : "פעיל");
+    setError("");
+  }, [open, child.id, child.name, child.age, child.className, child.status]);
+
+  const save = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (saving) return;
+    const trimmedName = name.trim();
+    const trimmedClassName = className.trim();
+    const numericAge = Number(age);
+    if (!trimmedName || trimmedName.length > 200) {
+      setError("יש להזין שם תקין לילד/ה.");
+      return;
+    }
+    if (!Number.isInteger(numericAge) || numericAge < 1 || numericAge > 30) {
+      setError("יש להזין גיל שלם בין 1 ל־30.");
+      return;
+    }
+    if (!trimmedClassName || trimmedClassName.length > 100) {
+      setError("יש להזין כיתה או מסגרת תקינה.");
+      return;
+    }
+
+    setSaving(true);
+    setError("");
+    try {
+      const result = await invokeApi(
+        `school-clinic/children/${child.id}`,
+        { name: trimmedName, age: numericAge, className: trimmedClassName, status },
+        { method: "PATCH", organizationId },
+      );
+      if (result.error || result.data?.error) {
+        setError(result.data?.error || result.error?.message || "לא ניתן לשמור את פרטי הילד/ה.");
+        return;
+      }
+      await onSaved();
+      setOpen(false);
+      showSuccess("פרטי הילד/ה עודכנו בתיק הארגוני");
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "לא ניתן לשמור את פרטי הילד/ה.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant="outline"
+          className="min-h-11 gap-2 whitespace-normal"
+          data-testid="button-edit-organization-child-details"
+        >
+          <Pencil className="h-4 w-4" aria-hidden="true" />
+          עריכת פרטי הילד/ה
+        </Button>
+      </DialogTrigger>
+      <DialogContent dir="rtl" data-testid="dialog-edit-organization-child-details">
+        <DialogHeader>
+          <DialogTitle>עריכת פרטי הילד/ה</DialogTitle>
+          <DialogDescription>
+            אפשר לעדכן את השם, הגיל, הכיתה או המסגרת והסטטוס. שיוכי הצוות נשארים ללא שינוי.
+          </DialogDescription>
+        </DialogHeader>
+        <form className="space-y-4" onSubmit={save} noValidate>
+          <div className="space-y-2">
+            <Label htmlFor="organization-child-edit-name">שם הילד/ה</Label>
+            <Input
+              id="organization-child-edit-name"
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={200}
+              required
+              data-testid="input-organization-child-edit-name"
+            />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="organization-child-edit-age">גיל</Label>
+              <Input
+                id="organization-child-edit-age"
+                type="number"
+                min={1}
+                max={30}
+                step={1}
+                inputMode="numeric"
+                value={age}
+                onChange={(event) => setAge(event.target.value)}
+                required
+                data-testid="input-organization-child-edit-age"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="organization-child-edit-class">כיתה או מסגרת</Label>
+              <Input
+                id="organization-child-edit-class"
+                value={className}
+                onChange={(event) => setClassName(event.target.value)}
+                maxLength={100}
+                required
+                data-testid="input-organization-child-edit-class"
+              />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="organization-child-edit-status">סטטוס בתיק</Label>
+            <select
+              id="organization-child-edit-status"
+              value={status}
+              onChange={(event) => setStatus(event.target.value as ChildStatus)}
+              className="min-h-11 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+              data-testid="select-organization-child-edit-status"
+            >
+              {CHILD_STATUSES.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+          </div>
+          {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm leading-5 text-red-800" data-testid="organization-child-edit-error">{error}</p>}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>
+              ביטול
+            </Button>
+            <Button type="submit" disabled={saving} className="gap-2" data-testid="button-save-organization-child-details">
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+              {saving ? "שומר/ת..." : "שמירת פרטים"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

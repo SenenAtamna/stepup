@@ -924,7 +924,58 @@ export interface OrganizationChildInput {
   assignments: OrganizationChildAssignmentInput[];
 }
 
-export type OrganizationChildUpdate = OrganizationChildInput;
+export type OrganizationChildUpdateStatus = typeof OrganizationChildUpdateStatus[keyof typeof OrganizationChildUpdateStatus];
+
+
+export const OrganizationChildUpdateStatus = {
+  פעיל: 'פעיל',
+  ממתין_לשיבוץ: 'ממתין לשיבוץ',
+  בתהליך_קליטה: 'בתהליך קליטה',
+} as const;
+
+/**
+ * @nullable
+ */
+export type OrganizationChildUpdateEducationalSettingType = typeof OrganizationChildUpdateEducationalSettingType[keyof typeof OrganizationChildUpdateEducationalSettingType] | null;
+
+
+export const OrganizationChildUpdateEducationalSettingType = {
+  rehabilitative_daycare: 'rehabilitative_daycare',
+  special_ed_kindergarten: 'special_ed_kindergarten',
+  special_ed_class_in_regular_school: 'special_ed_class_in_regular_school',
+  special_ed_school: 'special_ed_school',
+  mainstream_personal_eligibility: 'mainstream_personal_eligibility',
+  mainstream_institutional_inclusion: 'mainstream_institutional_inclusion',
+} as const;
+
+export interface OrganizationChildUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  age: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  className: string;
+  status: OrganizationChildUpdateStatus;
+  activeTrack?: ChildActiveTrack;
+  activeTrackManuallySet?: boolean;
+  /** @nullable */
+  educationalSettingType?: OrganizationChildUpdateEducationalSettingType;
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  educationalSettingSchoolYear?: string;
+  assignments?: OrganizationChildAssignmentInput[];
+}
 
 export type OrganizationChildResultChild = { [key: string]: unknown };
 

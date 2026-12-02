@@ -66,28 +66,28 @@ export const UpdateSchoolClinicChildParams = zod.object({
   "childId": zod.coerce.string().regex(updateSchoolClinicChildPathChildIdRegExp)
 })
 
-export const updateSchoolClinicChildBodyOneNameMax = 200;
+export const updateSchoolClinicChildBodyNameMax = 200;
 
-export const updateSchoolClinicChildBodyOneAgeMax = 30;
-export const updateSchoolClinicChildBodyOneAgeMultipleOf = 1;
+export const updateSchoolClinicChildBodyAgeMax = 30;
+export const updateSchoolClinicChildBodyAgeMultipleOf = 1;
 
-export const updateSchoolClinicChildBodyOneClassNameMax = 100;
+export const updateSchoolClinicChildBodyClassNameMax = 100;
 
-export const updateSchoolClinicChildBodyOneEducationalSettingSchoolYearMax = 30;
+export const updateSchoolClinicChildBodyEducationalSettingSchoolYearMax = 30;
 
 
 
 
 
 export const UpdateSchoolClinicChildBody = zod.object({
-  "name": zod.string().min(1).max(updateSchoolClinicChildBodyOneNameMax),
-  "age": zod.number().min(1).max(updateSchoolClinicChildBodyOneAgeMax).multipleOf(updateSchoolClinicChildBodyOneAgeMultipleOf),
-  "className": zod.string().min(1).max(updateSchoolClinicChildBodyOneClassNameMax),
+  "name": zod.string().min(1).max(updateSchoolClinicChildBodyNameMax),
+  "age": zod.number().min(1).max(updateSchoolClinicChildBodyAgeMax).multipleOf(updateSchoolClinicChildBodyAgeMultipleOf),
+  "className": zod.string().min(1).max(updateSchoolClinicChildBodyClassNameMax),
   "status": zod.enum(['פעיל', 'ממתין לשיבוץ', 'בתהליך קליטה']),
   "activeTrack": zod.enum(['ecological_tala', 'tachi']).optional(),
   "activeTrackManuallySet": zod.boolean().optional(),
   "educationalSettingType": zod.union([zod.literal('rehabilitative_daycare'),zod.literal('special_ed_kindergarten'),zod.literal('special_ed_class_in_regular_school'),zod.literal('special_ed_school'),zod.literal('mainstream_personal_eligibility'),zod.literal('mainstream_institutional_inclusion'),zod.literal(null)]).nullish(),
-  "educationalSettingSchoolYear": zod.string().min(1).max(updateSchoolClinicChildBodyOneEducationalSettingSchoolYearMax).optional(),
+  "educationalSettingSchoolYear": zod.string().min(1).max(updateSchoolClinicChildBodyEducationalSettingSchoolYearMax).optional(),
   "assignments": zod.array(zod.object({
   "id": zod.string().optional(),
   "therapistId": zod.string().min(1),
@@ -95,7 +95,7 @@ export const UpdateSchoolClinicChildBody = zod.object({
   "status": zod.enum(['פעילה', 'לא פעילה']).optional(),
   "startDate": zod.string().min(1),
   "endDate": zod.string().optional()
-}))
+})).optional()
 })
 
 export const UpdateSchoolClinicChildResponse = zod.object({

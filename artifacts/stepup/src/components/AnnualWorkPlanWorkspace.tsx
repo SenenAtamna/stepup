@@ -106,7 +106,9 @@ type AnnualWorkPlanWorkspaceProps = {
   approvedGoals?: Array<{ id: string; description: string; category?: string }>;
   ageBand?: string;
   canGenerate?: boolean;
+  professionMismatchDetected?: boolean;
   onCompleteProfile: () => void;
+  onOpenOrgClinicalProfile?: () => void;
 };
 
 function downloadBlob(blob: Blob, fileName: string) {
@@ -256,7 +258,9 @@ export function AnnualWorkPlanWorkspace({
   scope = "private",
   organizationId,
   canGenerate = true,
+  professionMismatchDetected = false,
   onCompleteProfile,
+  onOpenOrgClinicalProfile,
 }: AnnualWorkPlanWorkspaceProps) {
   const { session, loading: authLoading } = useAuth();
   const authReady = !authLoading && Boolean(session?.access_token);
@@ -277,6 +281,7 @@ export function AnnualWorkPlanWorkspace({
   const [replaceDraftConfirmationOpen, setReplaceDraftConfirmationOpen] = useState(false);
   const [partialExportConfirmationOpen, setPartialExportConfirmationOpen] = useState(false);
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [backgroundJobId, setBackgroundJobId] = useState<string | null>(null);
   const backgroundJobIdRef = useRef<string | null>(null);
   const [openSections, setOpenSections] = useState<string[]>([]);
@@ -343,8 +348,10 @@ export function AnnualWorkPlanWorkspace({
       backgroundJobIdRef.current = null;
       setBackgroundJobId(null);
       if (detail.kind === "ready") {
+        setErrorCode(null);
         void planQuery.refetch();
       } else {
+        setErrorCode(typeof detail.errorCode === "string" ? detail.errorCode : null);
         setError(
           getAIJobErrorMessage(detail.errorCode)
           || "יצירת התוכנית לא הושלמה. אם נשמרה טיוטת בסיס, היא נשארה ללא שינוי.",
@@ -398,6 +405,7 @@ export function AnnualWorkPlanWorkspace({
     if (isGenerating || backgroundJobId) return;
     setIsGenerating(true);
     setError("");
+    setErrorCode(null);
     const count = estimatedSessions.trim() ? Number(estimatedSessions) : undefined;
     if (count !== undefined && (!Number.isInteger(count) || count < 1 || count > 250)) {
       setError("יש להזין מספר מפגשים שלם בין 1 ל־250, או להשאיר את השדה ריק.");
@@ -597,9 +605,38 @@ export function AnnualWorkPlanWorkspace({
         <p className="text-xs leading-5 text-slate-500">
           שם הילד/ה אינו נשלח ליצירת התוכנית; הוא מופיע רק בשם הקובץ שיורד למכשיר שלך.
         </p>
+        {professionMismatchDetected && !error && onOpenOrgClinicalProfile && (
+          <p
+            className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-900"
+            role="status"
+            data-testid="annual-plan-profile-profession-mismatch"
+          >
+            הפרופיל המקצועי שלך נשמר בעבר תחת מקצוע אחר.
+            <Button
+              type="button"
+              variant="link"
+              className="mr-1 h-auto p-0 text-amber-950 underline"
+              onClick={onOpenOrgClinicalProfile}
+              data-testid="button-open-org-clinical-profile-for-mismatch"
+            >
+              מעבר לפרופיל המקצועי שלי
+            </Button>
+          </p>
+        )}
         {error && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert" data-testid="annual-plan-error">
             {error}
+            {errorCode === "profile_profession_mismatch" && onOpenOrgClinicalProfile && (
+              <Button
+                type="button"
+                variant="link"
+                className="mr-1 h-auto p-0 text-red-900 underline"
+                onClick={onOpenOrgClinicalProfile}
+                data-testid="button-open-org-clinical-profile-from-mismatch"
+              >
+                מעבר לפרופיל המקצועי שלי
+              </Button>
+            )}
             {error.includes("להשלים גיל") && (
               <Button type="button" variant="link" className="mr-1 h-auto p-0 text-red-900 underline" onClick={onCompleteProfile}>
                 להשלמת הפרופיל

@@ -174,7 +174,12 @@ beforeEach(() => {
   showSuccess.mockReset();
   startAIGenerationJob.mockReset().mockResolvedValue({ ok: true, jobId: "organization-iep-job-1" });
   childWorkspace.currentUserProfession = "ריפוי בעיסוק";
+  childWorkspace.currentUserRole = "therapist";
   childWorkspace.childActions.canRecordSession = true;
+  childWorkspace.children[0].name = patient.name;
+  childWorkspace.children[0].age = patient.age;
+  childWorkspace.children[0].className = "ג׳2";
+  childWorkspace.children[0].status = patient.status;
   childWorkspace.children[0].assignments = [...defaultAssignments];
   childWorkspace.agreedGoals = [...defaultAgreedGoals];
   childWorkspace.children[0].assignments[0].profession = "ריפוי בעיסוק";
@@ -199,6 +204,11 @@ beforeEach(() => {
         },
         error: null,
       };
+    }
+
+    if (name === `school-clinic/children/${patient.id}`) {
+      Object.assign(childWorkspace.children[0], body);
+      return { data: { child: childWorkspace.children[0] }, error: null };
     }
 
     if (name === `school-clinic/children/${patient.id}/reports`) {
@@ -283,6 +293,106 @@ afterEach(() => {
 });
 
 describe("assigned organization patient browser flow", () => {
+  it("lets organization managers edit child details without sending team assignments", async () => {
+    childWorkspace.currentUserRole = "manager";
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId("organization-child-identity");
+    fireEvent.click(screen.getByTestId("button-edit-organization-child-details"));
+    const dialog = await screen.findByRole("dialog", { name: "עריכת פרטי הילד/ה" });
+    fireEvent.change(within(dialog).getByTestId("input-organization-child-edit-name"), {
+      target: { value: "פרטים מעודכנים" },
+    });
+    fireEvent.change(within(dialog).getByTestId("input-organization-child-edit-age"), {
+      target: { value: "9" },
+    });
+    fireEvent.change(within(dialog).getByTestId("input-organization-child-edit-class"), {
+      target: { value: "גן ב׳" },
+    });
+    fireEvent.click(within(dialog).getByTestId("button-save-organization-child-details"));
+
+    await waitFor(() => {
+      expect(invokeApi).toHaveBeenCalledWith(
+        `school-clinic/children/${patient.id}`,
+        { name: "פרטים מעודכנים", age: 9, className: "גן ב׳", status: "פעיל" },
+        { method: "PATCH", organizationId: organization.id },
+      );
+    });
+    expect(screen.queryByRole("dialog", { name: "עריכת פרטי הילד/ה" })).toBeNull();
+    expect(screen.getByTestId("organization-child-identity-name").textContent).toBe("פרטים מעודכנים");
+    expect(childWorkspace.children[0].assignments).toEqual(defaultAssignments);
+  });
+
+  it("shows non-manager guidance instead of the child-edit action", async () => {
+    const therapistView = render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId("organization-child-identity");
+    expect(screen.getByTestId("organization-child-identity-note").textContent)
+      .toBe("עדכון פרטי זיהוי וגיל מתבצע דרך מנהל/ת הארגון");
+    expect(screen.queryByTestId("button-edit-organization-child-details")).toBeNull();
+
+    therapistView.unmount();
+    childWorkspace.currentUserRole = "therapist";
+    childWorkspace.childActions.canRecordSession = false;
+    childWorkspace.children[0].assignments = childWorkspace.children[0].assignments.map((assignment, index) =>
+      index === 0 ? { ...assignment, role: "צפייה בלבד" } : assignment,
+    );
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByTestId("organization-child-identity");
+    expect(screen.getByTestId("organization-child-identity-note").textContent)
+      .toBe("עדכון פרטי זיהוי וגיל מתבצע דרך מנהל/ת הארגון");
+    expect(screen.queryByTestId("button-edit-organization-child-details")).toBeNull();
+  });
+
+  it("detects a saved profession mismatch and opens the current user's profile editor directly", async () => {
+    childWorkspace.clinicalProfiles = defaultClinicalProfiles.map((profile) => ({
+      ...profile,
+      profession: "קלינאות תקשורת",
+    }));
+    render(
+      <MemoryRouter initialEntries={[`/organization/${organization.id}/child/${patient.id}`]}>
+        <Routes>
+          <Route path="/organization/:organizationId/child/:childId" element={<OrganizationChildProfile />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByTestId("organization-child-identity");
+    fireEvent.click(screen.getByRole("tab", { name: "תוכנית שנתית" }));
+    const mismatchNotice = await screen.findByTestId("annual-plan-profile-profession-mismatch");
+    expect(mismatchNotice.textContent)
+      .toContain("הפרופיל המקצועי שלך נשמר בעבר תחת מקצוע אחר");
+    const profileScroll = vi.fn();
+    const originalScrollDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollIntoView");
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: profileScroll });
+    fireEvent.click(screen.getByTestId("button-open-org-clinical-profile-for-mismatch"));
+
+    await waitFor(() => {
+      expect(profileScroll).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+      expect(screen.getByRole("tab", { name: "מידע נוסף" }).getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByTestId("organization-more-profile-trigger").getAttribute("data-state")).toBe("open");
+    });
+    if (originalScrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScrollDescriptor);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+  });
+
   it("explains missing organization database setup and lets the user retry after it is applied", async () => {
     invokeApi.mockImplementation(async () => ({
       data: null,

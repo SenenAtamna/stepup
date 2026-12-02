@@ -31,6 +31,7 @@ import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel"
 import { OrganizationEcologicalPanel } from "@/components/OrganizationEcologicalPanel";
 import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
 import { ChildIdentityBar } from "@/components/ChildIdentityBar";
+import { OrganizationEditChildDetailsDialog } from "@/components/OrganizationEditChildDetailsDialog";
 import { getProfessionSessionForm } from "@/utils/profession-session-form-schema";
 import { getProfessionLabel } from "@/utils/profession-form-config";
 import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
@@ -406,6 +407,14 @@ function OrganizationChildRecord() {
     profile.therapistId === workspace?.currentUserId
     && resolveWorksheetProfession(profile.profession) === resolveWorksheetProfession(currentProfession),
   );
+  const currentUserClinicalProfile = clinicalProfiles.find((profile) =>
+    profile.therapistId === workspace?.currentUserId,
+  );
+  const currentProfileProfessionMismatch = Boolean(
+    currentUserClinicalProfile?.profession
+    && currentProfession
+    && resolveWorksheetProfession(currentUserClinicalProfile.profession) !== resolveWorksheetProfession(currentProfession),
+  );
   const adaptiveApprovedGoals = agreedGoals
     .filter((goal) => !goal.profession || resolveWorksheetProfession(goal.profession) === resolveWorksheetProfession(currentProfession))
     .map((goal) => ({ id: goal.id, description: goal.description, category: goal.category }));
@@ -426,6 +435,7 @@ function OrganizationChildRecord() {
     [agreedGoals, currentTherapistSessions],
   );
   const actions = workspace?.childActions || {};
+  const canEditChildDetails = workspace?.currentUserRole === "manager";
   const canRecordSession = Boolean(actions.canRecordSession && currentSessionProfession);
   const canAddNote = Boolean(actions.canAddNote);
   const canAddObservation = Boolean(actions.canAddObservation);
@@ -541,6 +551,16 @@ function OrganizationChildRecord() {
           canRecordSession ? "הרשאת תיעוד" : "צפייה בלבד",
           currentProfession || (workspace?.currentUserRole === "manager" ? "מנהלת ארגון" : "חבר/ת צוות"),
         ]}
+        action={canEditChildDetails && organizationId ? (
+          <OrganizationEditChildDetailsDialog
+            child={child}
+            organizationId={organizationId}
+            onSaved={loadWorkspace}
+          />
+        ) : undefined}
+        note={!canEditChildDetails
+          ? "עדכון פרטי זיהוי וגיל מתבצע דרך מנהל/ת הארגון"
+          : undefined}
         testId="organization-child-identity"
       />
 
@@ -801,7 +821,9 @@ function OrganizationChildRecord() {
               ageBand={typeof child.age === "number" ? `גיל ${child.age}` : ""}
               approvedGoals={adaptiveApprovedGoals}
               canGenerate={canRecordSession}
+              professionMismatchDetected={currentProfileProfessionMismatch}
               onCompleteProfile={openProfessionalProfile}
+              onOpenOrgClinicalProfile={actions.canEditOwnProfile ? openProfessionalProfile : undefined}
             />
           </TabsContent>
         )}

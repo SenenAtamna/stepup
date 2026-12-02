@@ -680,6 +680,7 @@ describe("annual work plan inline workspace", () => {
   });
 
   it("shows the specific safe profession-mismatch message for a failed background job", async () => {
+    const openProfile = vi.fn();
     render(
       <AnnualWorkPlanWorkspace
         childId="synthetic-child-id"
@@ -688,6 +689,7 @@ describe("annual work plan inline workspace", () => {
         organizationId="synthetic-organization-id"
         canGenerate
         onCompleteProfile={vi.fn()}
+        onOpenOrgClinicalProfile={openProfile}
       />,
     );
 
@@ -705,7 +707,30 @@ describe("annual work plan inline workspace", () => {
     );
 
     expect((await screen.findByTestId("annual-plan-error")).textContent).toBe(
-      "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
+      "פרופיל הילד/ה שמור תחת מקצוע שונה מהמקצוע בפרופיל האישי שלך. יש לפתוח את הפרופיל המקצועי שלי ולשמור אותו מחדש כדי ליישר את המקצוע.מעבר לפרופיל המקצועי שלי",
     );
+    fireEvent.click(screen.getByTestId("button-open-org-clinical-profile-from-mismatch"));
+    expect(openProfile).toHaveBeenCalledOnce();
+  });
+
+  it("shows a direct profile action when a saved profile profession mismatch is already known", () => {
+    const openProfile = vi.fn();
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="ריפוי בעיסוק"
+        scope="organization"
+        organizationId="synthetic-organization-id"
+        canGenerate
+        professionMismatchDetected
+        onCompleteProfile={vi.fn()}
+        onOpenOrgClinicalProfile={openProfile}
+      />,
+    );
+
+    expect(screen.getByTestId("annual-plan-profile-profession-mismatch").textContent)
+      .toContain("הפרופיל המקצועי שלך נשמר בעבר תחת מקצוע אחר");
+    fireEvent.click(screen.getByTestId("button-open-org-clinical-profile-for-mismatch"));
+    expect(openProfile).toHaveBeenCalledOnce();
   });
 });

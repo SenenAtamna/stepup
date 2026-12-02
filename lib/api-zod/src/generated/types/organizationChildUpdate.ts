@@ -5,6 +5,36 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { OrganizationChildInput } from './organizationChildInput';
+import type { ChildActiveTrack } from './childActiveTrack';
+import type { OrganizationChildAssignmentInput } from './organizationChildAssignmentInput';
+import type { OrganizationChildUpdateEducationalSettingType } from './organizationChildUpdateEducationalSettingType';
+import type { OrganizationChildUpdateStatus } from './organizationChildUpdateStatus';
 
-export type OrganizationChildUpdate = OrganizationChildInput;
+export interface OrganizationChildUpdate {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 30
+     */
+  age: number;
+  /**
+     * @minLength 1
+     * @maxLength 100
+     */
+  className: string;
+  status: OrganizationChildUpdateStatus;
+  activeTrack?: ChildActiveTrack;
+  activeTrackManuallySet?: boolean;
+  /** @nullable */
+  educationalSettingType?: OrganizationChildUpdateEducationalSettingType;
+  /**
+     * @minLength 1
+     * @maxLength 30
+     */
+  educationalSettingSchoolYear?: string;
+  assignments?: OrganizationChildAssignmentInput[];
+}

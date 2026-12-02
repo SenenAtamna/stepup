@@ -135,7 +135,7 @@ describe("background AI notification bell", () => {
 
   it("shows the actionable profession mismatch and forwards its safe code", async () => {
     const jobId = "annual-plan-job";
-    const mismatchMessage = "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.";
+    const mismatchMessage = "פרופיל הילד/ה שמור תחת מקצוע שונה מהמקצוע בפרופיל האישי שלך. יש לפתוח את הפרופיל המקצועי שלי ולשמור אותו מחדש כדי ליישר את המקצוע.";
     let completionDetail: any;
     const onCompleted = (event: Event) => {
       completionDetail = (event as CustomEvent).detail;

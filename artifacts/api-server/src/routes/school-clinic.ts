@@ -2047,7 +2047,9 @@ router.patch("/school-clinic/children/:childId", async (req, res): Promise<void>
       }
       trackedRow = asArray<any>(trackedChild)[0] ?? trackedChild ?? child;
     }
-    await replaceAssignments(auth.admin, auth.organizationId, child.id, auth.user.id, body.assignments);
+    if (body.assignments !== undefined) {
+      await replaceAssignments(auth.admin, auth.organizationId, child.id, auth.user.id, body.assignments);
+    }
     try {
       await syncApprovedActiveGoalPool({
         admin: auth.admin,
