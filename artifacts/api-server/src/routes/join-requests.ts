@@ -10,6 +10,7 @@ import {
   sendWelcomeEmail,
 } from "../lib/invite-user";
 import { publicAppOrigin } from "../lib/public-app-url";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -312,7 +313,7 @@ router.post("/join-request", async (req, res) => {
     });
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);
-    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+    return respondInternalError(req, res, err, "שגיאה בלתי צפויה");
   }
 });
 
@@ -740,7 +741,7 @@ router.post("/admin/join-requests", async (req, res) => {
         .order("created_at", { ascending: false })
         .limit(100);
       if (error) {
-        return res.status(500).json({ error: error.message });
+        return respondInternalError(req, res, error);
       }
       const requests = await Promise.all(
         (data || []).map(async (request) => {
@@ -799,7 +800,7 @@ router.post("/admin/join-requests", async (req, res) => {
           reviewed_by: gate.userId,
         })
         .eq("id", id);
-      if (error) return res.status(500).json({ error: error.message });
+      if (error) return respondInternalError(req, res, error);
       if (request.user_id) {
         try {
           await admin.auth.admin.deleteUser(request.user_id);
@@ -871,7 +872,7 @@ router.post("/admin/join-requests", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+    return respondInternalError(req, res, err, "שגיאה בלתי צפויה");
   }
 });
 

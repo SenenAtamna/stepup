@@ -7,6 +7,7 @@ import {
   parseInviteUserBody,
   sendPasswordResetEmail,
 } from "../lib/invite-user";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -107,7 +108,7 @@ router.post("/create-user", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+    return respondInternalError(req, res, err, "שגיאה בלתי צפויה");
   }
 });
 
@@ -191,7 +192,7 @@ router.post("/admin/reset-password", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err.message || "שגיאה בשליחת קישור איפוס" });
+    return respondInternalError(req, res, err, "שגיאה בשליחת קישור איפוס");
   }
 });
 

@@ -17,6 +17,7 @@ import {
   loadSessionPreparationGoals,
 } from "../lib/session-preparation-goals";
 import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -266,7 +267,7 @@ router.get("/session-preparations", async (req, res) => {
     if (error) return res.status(400).json({ error: error.message });
     return res.status(200).json({ preparations: (data || []).map((row) => publicPreparation(row)) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לטעון את ההכנות" });
+    return respondInternalError(req, res, error, "לא ניתן לטעון את ההכנות");
   }
 });
 
@@ -283,7 +284,7 @@ router.get("/session-preparations/:id/worksheet", async (req, res) => {
     if (!data) return res.status(404).json({ error: "preparation_not_found" });
     return res.status(200).json({ preparation: publicPreparation(data, true) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לטעון את דף העבודה" });
+    return respondInternalError(req, res, error, "לא ניתן לטעון את דף העבודה");
   }
 });
 
@@ -300,7 +301,7 @@ router.get("/session-preparations/:id", async (req, res) => {
     if (!data) return res.status(404).json({ error: "preparation_not_found" });
     return res.status(200).json({ preparation: publicPreparation(data) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לטעון את ההכנה" });
+    return respondInternalError(req, res, error, "לא ניתן לטעון את ההכנה");
   }
 });
 
@@ -390,7 +391,7 @@ router.patch("/session-preparations/:id", async (req, res) => {
     if (!data) return res.status(404).json({ error: "preparation_not_found" });
     return res.status(200).json({ preparation: publicPreparation(data) });
   } catch (error: any) {
-    return res.status(500).json({ error: error.message || "לא ניתן לשמור את ההכנה" });
+    return respondInternalError(req, res, error, "לא ניתן לשמור את ההכנה");
   }
 });
 

@@ -6,16 +6,19 @@ import { logger } from "./lib/logger";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "./lib/db-error";
 import { sentryRequestHandler, sentryTracingHandler, sentryErrorHandler } from "./lib/sentry";
 import { metricsMiddleware } from "./lib/metrics";
+import { respondInternalError } from "./lib/http-errors";
+import { apiRateLimiters } from "./lib/api-rate-limits";
+import { buildCorsOptions, resolveTrustProxy, securityHeaders } from "./lib/http-security";
 import {
   emitSafeRequestEvent,
   markSafeRequestStarted,
   normalizedRouteFor,
   safeHttpLogRecord,
-  safeErrorCodeFrom,
 } from "./lib/safe-structured-logging";
 import { randomUUID } from "node:crypto";
 
 const app: Express = express();
+app.set("trust proxy", resolveTrustProxy());
 
 // Sentry request handler must be the first middleware
 app.use(sentryRequestHandler());
@@ -69,7 +72,11 @@ app.use(
         : "info",
   }),
 );
-app.use(cors());
+app.use(securityHeaders);
+app.use(cors(buildCorsOptions()));
+if (process.env.NODE_ENV !== "test") {
+  app.use("/api", ...apiRateLimiters());
+}
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -104,14 +111,7 @@ app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
     });
   }
 
-  emitSafeRequestEvent(req, "http.unhandled_error", {
-    stage: "http_response",
-    statusCode: 500,
-    errorCode: safeErrorCodeFrom(err, "http_5xx"),
-  });
-  const message =
-    err instanceof Error ? err.message : "שגיאה פנימית בשרת";
-  return res.status(500).json({ error: message });
+  return respondInternalError(req, res, err);
 });
 
 export default app;

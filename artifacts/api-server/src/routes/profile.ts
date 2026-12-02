@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { parseTherapistProfileUpdate } from "../lib/admin-catalog";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -56,7 +57,7 @@ router.post("/profile", async (req, res) => {
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: err.message || "שגיאה בלתי צפויה" });
+    return respondInternalError(req, res, err, "שגיאה בלתי צפויה");
   }
 });
 

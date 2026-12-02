@@ -11,6 +11,7 @@ import { Router, type IRouter } from "express";
 import { createClient } from "@supabase/supabase-js";
 import { signChildDocumentUrl } from "./smart-content/iep-docx";
 import { buildChildDossierDocx } from "./smart-content/iep-docx";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
@@ -90,7 +91,7 @@ router.post("/child-dossier-docx", async (req, res) => {
     return res.status(200).send(buffer);
   } catch (error: any) {
     console.error(`[child-dossier-docx] Error: ${error.message}`);
-    return res.status(500).json({ error: error.message });
+    return respondInternalError(req, res, error);
   }
 });
 
@@ -166,7 +167,7 @@ router.post("/child-file-url", async (req, res) => {
     });
   } catch (error: any) {
     console.error(`[child-file-url] Error: ${error.message}`);
-    return res.status(500).json({ error: error.message });
+    return respondInternalError(req, res, error);
   }
 });
 
