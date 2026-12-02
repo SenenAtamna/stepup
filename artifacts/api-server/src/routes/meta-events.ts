@@ -26,12 +26,7 @@ type MetaPageViewEvent = {
 };
 
 function requestIp(req: Request): string {
-  const forwardedFor = req.headers["x-forwarded-for"];
-  return (
-    (typeof forwardedFor === "string" ? forwardedFor.split(",")[0]?.trim() : "") ||
-    req.ip ||
-    "unknown"
-  );
+  return req.ip || "unknown";
 }
 
 function isRateLimited(ip: string): boolean {
@@ -130,7 +125,8 @@ router.post("/meta/page-view", async (req, res) => {
   }
 
   if (isRateLimited(requestIp(req))) {
-    return res.status(429).json({ error: "Too many Meta events" });
+    res.setHeader("Retry-After", String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
+    return res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב בעוד דקה." });
   }
 
   const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();

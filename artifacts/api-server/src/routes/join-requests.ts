@@ -1,4 +1,5 @@
-import { Router, type IRouter } from "express";
+import { createHash } from "node:crypto";
+import { Router, type IRouter, type Request } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { parseJoinRequestBody, parseOptionalString } from "../lib/admin-catalog";
@@ -17,9 +18,13 @@ const router: IRouter = Router();
 const RATE_LIMIT_MAX = 8;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const SIGNUP_EMAIL_LIMIT = 3;
+const SIGNUP_EMAIL_WINDOW_MS = 60 * 60_000;
 const RESEND_EMAIL_COOLDOWN_MS = 60_000;
 const RESEND_IP_LIMIT = 5;
 const resendRateBuckets = new Map<string, { count: number; resetAt: number }>();
+let lastRateBucketSweepAt = 0;
+let lastResendBucketSweepAt = 0;
 const RESEND_CONFIRMATION_ERROR =
   "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.";
 const SIGNUP_ALERT_WINDOW_DAYS = 30;
@@ -29,20 +34,33 @@ const SIGNUP_ALERT_STATE_ACTIONS = [
   "signup_alert_dismissed",
 ] as const;
 
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  if (rateBuckets.size > 5000) {
-    for (const [key, bucket] of rateBuckets) {
-      if (bucket.resetAt <= now) rateBuckets.delete(key);
-    }
+function sweepRateBuckets(
+  buckets: Map<string, { count: number; resetAt: number }>,
+  now: number,
+): void {
+  for (const [key, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(key);
   }
-  const bucket = rateBuckets.get(ip);
+}
+
+function isRateLimited(
+  key: string,
+  maxRequests = RATE_LIMIT_MAX,
+  windowMs = RATE_LIMIT_WINDOW_MS,
+): boolean {
+  const now = Date.now();
+  if (now - lastRateBucketSweepAt >= 30_000 || rateBuckets.size >= 5000) {
+    sweepRateBuckets(rateBuckets, now);
+    lastRateBucketSweepAt = now;
+  }
+  if (!rateBuckets.has(key) && rateBuckets.size >= 5000) return true;
+  const bucket = rateBuckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
-    rateBuckets.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
     return false;
   }
   bucket.count += 1;
-  return bucket.count > RATE_LIMIT_MAX;
+  return bucket.count > maxRequests;
 }
 
 function consumeResendLimit(
@@ -50,10 +68,12 @@ function consumeResendLimit(
   maxRequests: number,
 ): { limited: boolean; retryAfterSeconds: number } {
   const now = Date.now();
-  if (resendRateBuckets.size > 5000) {
-    for (const [bucketKey, bucket] of resendRateBuckets) {
-      if (bucket.resetAt <= now) resendRateBuckets.delete(bucketKey);
-    }
+  if (now - lastResendBucketSweepAt >= 30_000 || resendRateBuckets.size >= 5000) {
+    sweepRateBuckets(resendRateBuckets, now);
+    lastResendBucketSweepAt = now;
+  }
+  if (!resendRateBuckets.has(key) && resendRateBuckets.size >= 5000) {
+    return { limited: true, retryAfterSeconds: Math.ceil(RESEND_EMAIL_COOLDOWN_MS / 1000) };
   }
   const bucket = resendRateBuckets.get(key);
   if (!bucket || bucket.resetAt <= now) {
@@ -73,12 +93,12 @@ function consumeResendLimit(
   return { limited: false, retryAfterSeconds: 0 };
 }
 
-function clientIp(req: { headers: Record<string, unknown>; ip?: string }): string {
-  return (
-    (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() ||
-    req.ip ||
-    "unknown"
-  );
+function clientIp(req: Request): string {
+  return req.ip || "unknown";
+}
+
+function hashedEmailKey(email: string): string {
+  return createHash("sha256").update(email.trim().toLowerCase()).digest("hex");
 }
 
 function envClients(authHeader?: string) {
@@ -126,7 +146,8 @@ async function requireAdmin(
 router.post("/join-request", async (req, res) => {
   try {
     if (isRateLimited(clientIp(req))) {
-      return res.status(429).json({ error: "יותר מדי בקשות, אנא נסה שוב מאוחר יותר" });
+      res.setHeader("Retry-After", String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
+      return res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב בעוד מספר דקות." });
     }
 
     const parsed = parseJoinRequestBody(req.body);
@@ -143,6 +164,11 @@ router.post("/join-request", async (req, res) => {
       notes,
       password,
     } = parsed.value;
+    const signupKey = `signup:${clientIp(req)}:${hashedEmailKey(email)}`;
+    if (isRateLimited(signupKey, SIGNUP_EMAIL_LIMIT, SIGNUP_EMAIL_WINDOW_MS)) {
+      res.setHeader("Retry-After", String(Math.ceil(SIGNUP_EMAIL_WINDOW_MS / 1000)));
+      return res.status(429).json({ error: "בוצעו יותר מדי בקשות לכתובת הזו. נסו שוב בעוד מספר דקות." });
+    }
 
     const { admin, publicAuth } = envClients();
     const { data: existingPending } = await admin
@@ -300,7 +326,7 @@ router.post("/join-request", async (req, res) => {
 
     // The confirmation message has already been sent. Prevent an immediate
     // resend (including from a refreshed browser or another tab).
-    consumeResendLimit(`email:${email.trim().toLowerCase()}`, 1);
+    consumeResendLimit(`email:${hashedEmailKey(email)}`, 1);
 
     return res.status(200).json({
       success: true,
@@ -324,12 +350,13 @@ router.post("/resend-confirmation", async (req, res): Promise<void> => {
   }
 
   const ipLimit = consumeResendLimit(`ip:${clientIp(req)}`, RESEND_IP_LIMIT);
-  const emailLimit = consumeResendLimit(`email:${email}`, 1);
+  const emailLimit = consumeResendLimit(`email:${hashedEmailKey(email)}`, 1);
   if (ipLimit.limited || emailLimit.limited) {
     const retryAfterSeconds = Math.max(
       ipLimit.retryAfterSeconds,
       emailLimit.retryAfterSeconds,
     );
+    res.setHeader("Retry-After", String(retryAfterSeconds));
     res.status(429).json({
       error: `כבר התקבלה בקשת אימות לאחרונה. נסו שוב בעוד ${retryAfterSeconds} שניות.`,
       retryAfterSeconds,
@@ -616,6 +643,7 @@ router.post("/admin/signup-alerts/verification-whatsapp", async (req, res): Prom
       1,
     );
     if (rateLimit.limited) {
+      res.setHeader("Retry-After", String(rateLimit.retryAfterSeconds));
       res.status(429).json({
         error: `אפשר להכין הודעת אימות נוספת בעוד ${rateLimit.retryAfterSeconds} שניות.`,
         retryAfterSeconds: rateLimit.retryAfterSeconds,

@@ -1,5 +1,4 @@
 import express, { type Express, type Request, type Response } from "express";
-import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
@@ -11,6 +10,7 @@ import {
   safeHttpLogRecord,
 } from "./lib/safe-structured-logging";
 import { apiErrorHandler } from "./lib/http-errors";
+import { installHttpSecurity } from "./lib/http-security";
 import { randomUUID } from "node:crypto";
 
 const app: Express = express();
@@ -67,7 +67,7 @@ app.use(
         : "info",
   }),
 );
-app.use(cors());
+installHttpSecurity(app);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

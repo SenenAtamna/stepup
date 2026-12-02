@@ -1914,6 +1914,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         return;
       }
       if (scheduleOutcome === "rate_limited") {
+        res.setHeader("Retry-After", String(EMAIL_CAMPAIGN_RATE_LIMIT_SECONDS));
         res.status(429).json({
           error: "תוזמן או נשלח עדכון לאחרונה. אפשר לנסות שוב בעוד דקה.",
           code: "campaign_rate_limited",
