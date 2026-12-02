@@ -1,0 +1,147 @@
+name: StepUp CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      run_isolated_supabase_tests:
+        description: Run the isolated Supabase integration tests
+        required: false
+        default: false
+        type: boolean
+      run_real_ai_e2e:
+        description: Run the synthetic annual-plan test against the real AI provider
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stepup-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-and-typecheck:
+    name: Typecheck and secret-free tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck workspace
+        run: pnpm run typecheck
+
+      - name: Test StepUp web app
+        run: pnpm --filter @workspace/stepup test
+
+      - name: Check generated API libraries
+        run: |
+          pnpm --filter @workspace/api-server run library:check
+          node scripts/generate-ecological-questionnaires.mjs --check
+          node scripts/generate-ecological-output-guidance.mjs --check
+          node scripts/generate-organization-plan-schemas.mjs --check
+
+      - name: Test API unit suites without external integrations
+        run: >-
+          pnpm --filter @workspace/api-server exec node scripts/run-vitest.mjs
+          --exclude '**/*.integration.test.ts'
+          --exclude '**/*.e2e.test.ts'
+
+      - name: Test school and clinic web app
+        run: pnpm --filter @workspace/stepup-school-clinic test
+
+  isolated-supabase-integration:
+    name: Optional isolated Supabase integration tests
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_isolated_supabase_tests }}
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_TEST_URL: ${{ secrets.SUPABASE_TEST_URL }}
+      SUPABASE_TEST_ANON_KEY: ${{ secrets.SUPABASE_TEST_ANON_KEY }}
+      SUPABASE_TEST_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+      SUPABASE_TEST_PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
+      SUPABASE_PRODUCTION_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
+      EMAIL_DELIVERY_DISABLED: "1"
+      AI_LIVE_TESTS_DISABLED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Synchronize schema to the isolated test project
+        run: pnpm run sync:test-schema
+
+      - name: Run isolated Supabase integration tests
+        run: >-
+          pnpm --filter @workspace/api-server exec node scripts/run-vitest.mjs
+          test/admin-support-messages.integration.test.ts
+          test/calendar-treatment-occurrences.integration.test.ts
+          test/daily-briefing-concurrency.integration.test.ts
+          test/plan-creation.integration.test.ts
+          test/private-shared-plans.integration.test.ts
+          test/session-preparations-route.test.ts
+
+  annual-work-plan-real-ai-e2e:
+    name: Optional synthetic annual-plan real-AI E2E
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_real_ai_e2e }}
+    runs-on: ubuntu-latest
+    env:
+      AI_INTEGRATIONS_OPENAI_API_KEY: ${{ secrets.AI_INTEGRATIONS_OPENAI_API_KEY }}
+      AI_INTEGRATIONS_OPENAI_BASE_URL: ${{ secrets.AI_INTEGRATIONS_OPENAI_BASE_URL }}
+      RUN_ANNUAL_WORK_PLAN_REAL_AI_E2E: "1"
+      AI_LIVE_TESTS_DISABLED: "0"
+      EMAIL_DELIVERY_DISABLED: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run synthetic annual-plan real-AI E2E
+        run: >-
+          pnpm --filter @workspace/api-server exec node scripts/run-vitest.mjs
+          test/annual-work-plan-real-ai.e2e.test.ts
