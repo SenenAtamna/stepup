@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CI: "true"
+  # Public placeholders only. Tests that need a real Supabase project are not
+  # part of this workflow (see docs/CI.md).
+  VITE_SUPABASE_URL: https://ci-placeholder.supabase.co
+  VITE_SUPABASE_ANON_KEY: ci-placeholder-anon-key
+  EMAIL_DELIVERY_DISABLED: "1"
+  AI_LIVE_TESTS_DISABLED: "1"
+
+jobs:
+  typecheck:
+    name: Typecheck
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run typecheck
+
+  generated-files:
+    name: Generated files are up to date
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: node artifacts/api-server/scripts/generate-library.mjs --check
+      - run: node scripts/generate-ecological-questionnaires.mjs --check
+      - run: node scripts/generate-ecological-output-guidance.mjs --check
+      - run: node scripts/generate-organization-plan-schemas.mjs --check
+
+  web-tests:
+    name: Web tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Production server route tests
+        working-directory: artifacts/stepup
+        run: node --test scripts/production-server-routes.test.mjs
+      - name: Web app unit and component tests
+        working-directory: artifacts/stepup
+        run: pnpm exec vitest run --testTimeout=15000
+      - name: School and clinic app tests
+        working-directory: artifacts/stepup-school-clinic
+        run: pnpm exec vitest run
+
+  api-tests:
+    name: API tests (no external services)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      APP_PUBLIC_URL: https://stepupapp.co
+      DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: API vitest (excluding suites that need LibreOffice or a local Postgres)
+        working-directory: artifacts/api-server
+        run: >
+          node scripts/run-vitest.mjs
+          --exclude test/visual-worksheet-docx.test.ts
+          --exclude test/approved-clinical-goal-bank-migration.test.ts
+          --exclude test/organization-capabilities-sql.test.ts
+          --exclude test/organization-classes-migration.test.ts
+          --exclude test/organization-plan-documents-migration.test.ts
+
+  api-tests-extended:
+    name: API tests (LibreOffice and local Postgres, informational)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    continue-on-error: true
+    env:
+      APP_PUBLIC_URL: https://stepupapp.co
+      DATABASE_URL: postgres://ci:ci@127.0.0.1:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Install LibreOffice
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libreoffice-writer
+      - name: Expose the runner's PostgreSQL binaries (initdb)
+        run: |
+          pg_bin="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)"
+          echo "$pg_bin" >> "$GITHUB_PATH"
+      - name: API vitest (suites that need external tools)
+        working-directory: artifacts/api-server
+        run: >
+          node scripts/run-vitest.mjs
+          test/visual-worksheet-docx.test.ts
+          test/approved-clinical-goal-bank-migration.test.ts
+          test/organization-capabilities-sql.test.ts
+          test/organization-classes-migration.test.ts
+          test/organization-plan-documents-migration.test.ts
