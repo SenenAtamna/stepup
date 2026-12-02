@@ -1878,7 +1878,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname.startsWith("/child/") && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-pressed") === "true" && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
+    `window.location.pathname.startsWith("/child/") && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true" && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
     "the newly created private patient profile",
   );
   const privateChildId = await browser.evaluate(
@@ -1924,7 +1924,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     "the private questionnaire advancing past a skipped domain",
   );
   const profileAfterReload =
-    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="private-child-identity"]')) && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-pressed") === "true" && document.body.innerText.includes(${JSON.stringify(privateChildName)})`;
+    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="private-child-identity"]')) && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true" && document.body.innerText.includes(${JSON.stringify(privateChildName)})`;
   await reloadAndWaitForExpression(
     browser,
     profileAfterReload,
@@ -2034,7 +2034,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && document.querySelector('[data-testid="child-section-reports"]')?.getAttribute("aria-pressed") === "true"`,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && document.querySelector('[data-testid="child-section-reports"]')?.getAttribute("aria-selected") === "true"`,
     "the existing תל״א report view for the selected patient",
   );
 
@@ -2278,7 +2278,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await waitForExpression(
     browser,
     `window.location.pathname === "/child/${fixture.privateChild.id}"`
-      + ` && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-pressed") === "true"`
+      + ` && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true"`
       + ` && document.body.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`
       + ` && Boolean(document.querySelector('[data-testid="child-profile-actions"]'))`,
     "the disposable child's profile quick actions",

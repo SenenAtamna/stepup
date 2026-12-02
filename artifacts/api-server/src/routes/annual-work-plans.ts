@@ -1726,10 +1726,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
           .eq("child_id", childId)
           .eq("profession", professionKey)
           .eq("is_active", true)
-          .eq("plan_json", activePlanToReplace.plan_json);
-        if (typeof activePlanToReplace.updated_at === "string") {
-          replacementQuery = replacementQuery.eq("updated_at", activePlanToReplace.updated_at);
-        }
+          .eq("updated_at", activePlanToReplace.updated_at);
         const replacement = await replacementQuery
           .select("id")
           .maybeSingle();

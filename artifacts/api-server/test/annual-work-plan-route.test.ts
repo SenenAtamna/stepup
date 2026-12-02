@@ -69,6 +69,7 @@ const fixtures = vi.hoisted(() => ({
   ] as any[],
   organizationAssignmentAllowed: true,
   updatedPlan: null as Record<string, unknown> | null,
+  organizationFilters: [] as Array<{ table: string; column: string; value: unknown }>,
   persistedPlan: null as Record<string, unknown> | null,
   existingAnnualPlan: null as Record<string, unknown> | null,
   activePlanLookupErrorCode: "",
@@ -236,7 +237,10 @@ vi.mock("../src/routes/school-clinic", () => {
       let updateValue: Record<string, unknown> | null = null;
       const query: any = {
         select: () => query,
-        eq: () => query,
+        eq: (column: string, value: unknown) => {
+          fixtures.organizationFilters.push({ table, column, value });
+          return query;
+        },
         is: () => query,
         limit: () => query,
         update: (value: Record<string, unknown>) => {
@@ -362,6 +366,7 @@ afterEach(() => {
   fixtures.organizationTables.length = 0;
   fixtures.organizationAssignmentAllowed = true;
   fixtures.updatedPlan = null;
+  fixtures.organizationFilters = [];
   fixtures.organizationChild.name = "שם ילד ארגוני סינתטי";
   fixtures.organizationProfile.profession = "ריפוי בעיסוק";
   fixtures.persistedPlan = null;
@@ -911,6 +916,7 @@ describe("annual work plan API", () => {
     fixtures.existingAnnualPlan = {
       id: "66666666-6666-4666-8666-666666666666",
       therapist_id: "therapist-synthetic",
+      updated_at: "2026-12-02T00:00:00.000Z",
       plan_json: {
         overview: "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.",
         supportSummary: [],
@@ -947,6 +953,14 @@ describe("annual work plan API", () => {
       therapist_id: "therapist-synthetic",
       plan_json: { overview: generatedResponse().overview },
     });
+    expect(fixtures.organizationFilters).toContainEqual({
+      table: "annual_work_plans",
+      column: "updated_at",
+      value: "2026-12-02T00:00:00.000Z",
+    });
+    expect(fixtures.organizationFilters.some((filter) =>
+      filter.table === "annual_work_plans" && filter.column === "plan_json",
+    )).toBe(false);
     expect(fixtures.persistedPlan).toBeNull();
   });
 
