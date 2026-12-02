@@ -7,6 +7,7 @@ import {
   parseInviteUserBody,
 } from "../lib/invite-user";
 import { isEducationalSettingTypeList } from "@workspace/stepup-catalog/educational-settings";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -172,7 +173,7 @@ router.post("/admin/create-organization-manager", async (req, res) => {
     if (isDbConnectionError(error)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
-    return res.status(500).json({ error: error?.message || "שגיאה ביצירת מנהל/ת הארגון" });
+    return respondInternalError(req, res, error, "שגיאה ביצירת מנהל/ת הארגון");
   }
 });
 

@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { respondInternalError } from "../lib/http-errors";
 
 const router: IRouter = Router();
 
@@ -108,7 +109,7 @@ router.post("/admin/delete-user", async (req, res): Promise<void> => {
 
     const { error: deleteError } = await admin.auth.admin.deleteUser(userId);
     if (deleteError) {
-      res.status(500).json({ error: deleteError.message || "מחיקת המשתמש נכשלה" });
+      respondInternalError(req, res, deleteError, "מחיקת המשתמש נכשלה");
       return;
     }
 
@@ -136,7 +137,7 @@ router.post("/admin/delete-user", async (req, res): Promise<void> => {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
-    res.status(500).json({ error: err?.message || "מחיקת המשתמש נכשלה" });
+    respondInternalError(req, res, err, "מחיקת המשתמש נכשלה");
   }
 });
 

@@ -524,7 +524,10 @@ router.post("/session-preparations/:id/docx/email", async (req, res): Promise<vo
     await releaseQuota(req, userId, childId, reservation);
     req.log?.error({ code: "session_preparation_docx_email_failed" }, "Preparation document email failed");
     res.status(502).json({
-      error: error instanceof Error ? error.message : "לא ניתן לשלוח כרגע את קישור המסמך.",
+      error:
+        error instanceof Error && /[\u0590-\u05FF]/.test(error.message)
+          ? error.message
+          : "לא ניתן לשלוח כרגע את קישור המסמך.",
     });
   }
 });

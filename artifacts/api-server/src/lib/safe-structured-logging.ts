@@ -86,7 +86,7 @@ export function markSafeRequestStarted(req: Request): void {
   requestStartedAt.set(req, Date.now());
 }
 
-function requestIdFor(req: Request): string {
+export function requestIdFor(req: Request): string {
   const id = (req as Request & { id?: unknown }).id;
   if (typeof id === "string" && /^[0-9a-f-]{36}$/iu.test(id)) return id;
   const existing = fallbackRequestIds.get(req);
