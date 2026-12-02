@@ -15,6 +15,7 @@
     "check:daily-briefing-schema": "node scripts/check-daily-briefing-schema.mjs",
     "test:daily-briefing-schema": "node --test scripts/check-daily-briefing-schema.test.mjs",
     "organization:browser-smoke": "node scripts/organization-browser-smoke.mjs",
+    "school-clinic:managed-classes-browser-smoke": "node scripts/organization-classes-browser-smoke.mjs",
     "school-clinic:track-browser-smoke": "node scripts/school-clinic-track-browser-smoke.mjs",
     "school-clinic:tachi-full-ui-e2e": "node scripts/tachi-full-ui-e2e.mjs",
     "ecological-comparison:browser-smoke": "node scripts/ecological-comparison-browser-smoke.mjs",
