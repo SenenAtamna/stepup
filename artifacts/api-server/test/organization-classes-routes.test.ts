@@ -6,13 +6,13 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 
 import schoolClinicRouter from "../src/routes/school-clinic";
 
-const organizationId = "00000000-0000-0000-0000-000000000001";
-const otherOrganizationId = "00000000-0000-0000-0000-000000000002";
-const managerId = "00000000-0000-0000-0000-000000000011";
-const therapistId = "00000000-0000-0000-0000-000000000012";
-const childId = "00000000-0000-0000-0000-000000000021";
-const managerClassId = "00000000-0000-0000-0000-000000000031";
-const foreignClassId = "00000000-0000-0000-0000-000000000032";
+const organizationId = "11111111-1111-4111-8111-111111111111";
+const otherOrganizationId = "22222222-2222-4222-8222-222222222222";
+const managerId = "33333333-3333-4333-8333-333333333333";
+const therapistId = "44444444-4444-4444-8444-444444444444";
+const childId = "55555555-5555-4555-8555-555555555555";
+const managerClassId = "66666666-6666-4666-8666-666666666666";
+const foreignClassId = "77777777-7777-4777-8777-777777777777";
 
 function setupApi(role: "manager" | "therapist" = "manager") {
   process.env.VITE_SUPABASE_URL = "https://supabase.test";
@@ -156,7 +156,7 @@ function setupApi(role: "manager" | "therapist" = "manager") {
               ? classRows.find((row) => row.id === args.p_class_id && row.organization_id === args.p_organization_id)
               : undefined;
             const row = existing ?? {
-              id: "00000000-0000-0000-0000-000000000099",
+              id: "99999999-9999-4999-8999-999999999999",
               organization_id: args.p_organization_id,
               created_at: "2026-12-02T00:00:00.000Z",
             };
@@ -250,6 +250,65 @@ describe("managed organization classes routes", () => {
       expect(memberApi.rpcCalls).toHaveLength(0);
     } finally {
       await new Promise<void>((resolve) => memberApi.server.close(() => resolve()));
+    }
+  });
+
+  it("allows managers to rename and archive classes, while denying class edits to therapists", async () => {
+    const api = setupApi();
+    try {
+      const renameResponse = await api.request(`/school-clinic/classes/${managerClassId}`, {
+        method: "PATCH",
+        body: { name: "גן מעודכן", schoolYear: "2026-2027" },
+      });
+      const renamed = await renameResponse.json();
+      expect(renameResponse.status, JSON.stringify(renamed)).toBe(200);
+      expect(renamed.class.name).toBe("גן מעודכן");
+      expect(renamed.class.schoolYear).toBe("2026-2027");
+
+      const archiveResponse = await api.request(`/school-clinic/classes/${managerClassId}`, {
+        method: "PATCH",
+        body: { isActive: false },
+      });
+      const archived = await archiveResponse.json();
+      expect(archiveResponse.status, JSON.stringify(archived)).toBe(200);
+      expect(archived.class.isActive).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => api.server.close(() => resolve()));
+    }
+
+    const memberApi = setupApi("therapist");
+    try {
+      const response = await memberApi.request(`/school-clinic/classes/${managerClassId}`, {
+        method: "PATCH",
+        body: { name: "לא מורשה" },
+      });
+      expect(response.status).toBe(403);
+      expect(memberApi.rpcCalls).toHaveLength(0);
+    } finally {
+      await new Promise<void>((resolve) => memberApi.server.close(() => resolve()));
+    }
+  });
+
+  it("saves the managed class id and mirrors its name on child updates", async () => {
+    const api = setupApi();
+    try {
+      const response = await api.request(`/school-clinic/children/${childId}`, {
+        method: "PATCH",
+        body: {
+          name: "ילד בדיקה",
+          age: 6,
+          classId: managerClassId,
+          status: "פעיל",
+        },
+      });
+      const body = await response.json();
+      expect(response.status, JSON.stringify(body)).toBe(200);
+      expect(body.child.classId).toBe(managerClassId);
+      expect(body.child.className).toBe("גן א");
+      expect(api.childRows[0].class_id).toBe(managerClassId);
+      expect(api.childRows[0].class_name).toBe("גן א");
+    } finally {
+      await new Promise<void>((resolve) => api.server.close(() => resolve()));
     }
   });
 
