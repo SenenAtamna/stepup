@@ -51,12 +51,14 @@ Each artifact's `.replit-artifact/artifact.toml` is the source of truth for its 
 - Main web unit tests: `pnpm --filter @workspace/stepup test`
 - School/clinic unit tests: `pnpm --filter @workspace/stepup-school-clinic test`
 - Mobile unit tests: `pnpm --filter @workspace/stepup-mobile test`
-- API unit tests without integration or real-AI suites: `pnpm --filter @workspace/api-server exec node scripts/run-vitest.mjs --exclude '**/*.integration.test.ts' --exclude '**/*.e2e.test.ts'`
+- API unit tests without integration, external health probes, or real-AI suites: `pnpm --filter @workspace/api-server exec node scripts/run-vitest.mjs --exclude '**/*.integration.test.ts' --exclude '**/*.e2e.test.ts' --exclude 'test/health-comprehensive.test.ts'`
 - API generated-library validation: `pnpm --filter @workspace/api-server run library:check`
 - Validate the slide deck: `pnpm --filter @workspace/stepup-pitch-deck run validate-slides`
 - Root checks: `pnpm run check:types-react`, `pnpm run check:stepup`, and `pnpm run release:gate`.
 
 GitHub CI in `.github/workflows/ci.yml` runs the workspace typecheck, main web tests, generated-library checks, API tests excluding integration/E2E suites, and school/clinic tests. Isolated Supabase integration tests and the synthetic real-AI annual-plan E2E run only through manually selected workflow-dispatch options. The Replit `Project` workflow also starts `ai-smoke`, `types-react-dedup`, `stepup-dashboard`, `release-gate`, and `test-schema-sync`; schema-sync and release checks require the configured isolated test project and should not be treated as ordinary offline unit tests.
+
+For offline API unit tests, leave all four `SUPABASE_TEST_*` variables unset; the test setup rejects a partial isolated-project configuration and integration tests require the complete isolated test configuration. Do not substitute production credentials for offline test values.
 
 ## Environment variables
 
@@ -90,9 +92,9 @@ Set secret values through Replit Secrets or the relevant CI secret store. This f
 | `METRICS_BEARER_TOKEN` | Protected metrics access | Optional bearer-token check. |
 | `ALLOWED_ORIGINS` | Production API CORS policy | Explicit browser origins allowed by the API. |
 | `TRUST_PROXY_HOPS` | Production API network configuration | Bounded trusted proxy hop count for client IP handling. |
-| `DAILY_BRIEFING_SEND_HOUR` | Daily briefing scheduler | Send hour in `Asia/Jerusalem`; defaults to 7. |
+| `DAILY_BRIEFING_SEND_HOUR` | Daily briefing scheduler | Send hour in `Asia/Jerusalem`. |
 | `AUTH_BAN_SYNC_PRODUCTION_APPROVED` | Production auth-ban synchronization | Explicit approval guard. |
-| `DISABLE_DEV_STARTUP_SIDE_EFFECTS` | Development startup | Disables startup maintenance and recovery work when set to `1`. |
+| `DISABLE_DEV_STARTUP_SIDE_EFFECTS` | Development startup | Controls startup maintenance and recovery work. |
 | `EMAIL_DELIVERY_DISABLED` | Tests and controlled development runs | Prevents outbound email. |
 | `EMAIL_DELIVERY_TEST_MODE` | Guarded local email tests | Enables test-only email behavior. |
 | `EMAIL_DELIVERY_CAPTURE_FILE` | Email browser-smoke tests | Optional local capture path. |
