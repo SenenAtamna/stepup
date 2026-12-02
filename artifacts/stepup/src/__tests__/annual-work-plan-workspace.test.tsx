@@ -704,7 +704,7 @@ describe("annual work plan inline workspace", () => {
       }),
     );
 
-    expect(await screen.findByTestId("annual-plan-error").textContent).toBe(
+    expect((await screen.findByTestId("annual-plan-error")).textContent).toBe(
       "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
     );
   });

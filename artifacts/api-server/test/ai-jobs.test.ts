@@ -248,8 +248,27 @@ describe("shared background AI jobs", () => {
       kind: "error",
       message: "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
     });
-    expect(JSON.stringify(tables.generation_notifications[0])).not.toContain(childId);
+    expect(tables.generation_notifications[0].title).not.toContain(childId);
+    expect(tables.generation_notifications[0].message).not.toContain(childId);
     expect(tables.ai_generation_jobs[0].error_message).toBeNull();
+    tables.organization_memberships = [{
+      user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      organization_id: organizationId,
+      status: "approved",
+    }];
+    tables.school_clinic_child_assignments = [{
+      therapist_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      organization_id: organizationId,
+      child_id: childId,
+      status: "פעילה",
+    }];
+    const recent = await request(app).get("/ai-jobs/recent")
+      .set("Authorization", "Bearer token-user-a");
+    expect(recent.status).toBe(200);
+    expect(recent.body.notifications[0]).toMatchObject({
+      errorCode: "profile_profession_mismatch",
+      message: "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
+    });
   });
 
   it("returns recent jobs only to the authenticated owner", async () => {

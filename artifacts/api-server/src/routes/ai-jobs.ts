@@ -513,7 +513,7 @@ function publicJob(job: any, notification?: any) {
     taskType: job.type,
     status,
     targetRoute: metadata.targetRoute || null,
-    errorCode: job.error_code || null,
+    errorCode: safeJobErrorCode(String(job.type || ""), job.error_code) ? job.error_code : null,
     createdAt: job.created_at,
     completedAt: job.finished_at,
     isRead: notification?.is_read === true,
@@ -693,7 +693,9 @@ router.get("/ai-jobs/recent", async (req, res) => {
       !item.job_id || accessibleJobs.has(item.job_id),
     ).map((item: any) => {
       const job = jobById.get(item.job_id);
-      const errorCode = typeof job?.error_code === "string" ? job.error_code : null;
+      const errorCode = job && safeJobErrorCode(String(job.type || ""), job.error_code)
+        ? job.error_code
+        : null;
       const copy = notificationCopy(
         String(job?.type || "ai_generation"),
         item.kind === "ready",
