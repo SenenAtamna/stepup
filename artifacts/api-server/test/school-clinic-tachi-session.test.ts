@@ -65,7 +65,6 @@ beforeEach(() => {
                 organizationId,
               })}`,
             }],
-            organization_ecological_teacher_permissions: [],
             school_clinic_children: [{ id: childId, organization_id: organizationId, active_track: "tachi" }],
             school_clinic_child_assignments: [{
               id: "assignment-1",

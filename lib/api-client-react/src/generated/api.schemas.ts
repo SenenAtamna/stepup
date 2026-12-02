@@ -653,25 +653,6 @@ export interface SessionPreparationTemplateFallbackResponse {
   preparation: SessionPreparationTemplateFallbackRecord;
 }
 
-/**
- * @nullable
- */
-export type OrganizationMemberProfessionInputProfession = typeof OrganizationMemberProfessionInputProfession[keyof typeof OrganizationMemberProfessionInputProfession] | null;
-
-
-export const OrganizationMemberProfessionInputProfession = {
-  kindergarten_teacher: 'kindergarten_teacher',
-} as const;
-
-export interface OrganizationMemberProfessionInput {
-  /** @nullable */
-  profession: OrganizationMemberProfessionInputProfession;
-}
-
-export interface OrganizationMemberProfessionResult {
-  ok: boolean;
-}
-
 export interface EcologicalRecord {[key: string]: unknown}
 
 export type EcologicalMutationAction = typeof EcologicalMutationAction[keyof typeof EcologicalMutationAction];
@@ -682,7 +663,6 @@ export const EcologicalMutationAction = {
   draft: 'draft',
   plan: 'plan',
   configuration: 'configuration',
-  teacher: 'teacher',
   progress: 'progress',
 } as const;
 

@@ -117,22 +117,6 @@ export const GetSchoolClinicChildTrackArchiveResponse = zod.object({
 })
 
 
-export const setSchoolClinicMemberProfessionPathMemberIdRegExp = new RegExp('^[0-9a-fA-F-]{36}$');
-
-
-export const SetSchoolClinicMemberProfessionParams = zod.object({
-  "memberId": zod.coerce.string().regex(setSchoolClinicMemberProfessionPathMemberIdRegExp)
-})
-
-export const SetSchoolClinicMemberProfessionBody = zod.object({
-  "profession": zod.union([zod.literal('kindergarten_teacher'),zod.literal(null)]).nullable()
-})
-
-export const SetSchoolClinicMemberProfessionResponse = zod.object({
-  "ok": zod.boolean()
-})
-
-
 export const getSchoolClinicEducationalSettingsResponseEnabledSettingTypesMax = 6;
 
 
@@ -223,7 +207,7 @@ export const UpdateEcologicalWorkspaceQueryParams = zod.object({
 })
 
 export const UpdateEcologicalWorkspaceBody = zod.object({
-  "action": zod.enum(['contribution', 'draft', 'plan', 'configuration', 'teacher', 'progress'])
+  "action": zod.enum(['contribution', 'draft', 'plan', 'configuration', 'progress'])
 })
 
 export const UpdateEcologicalWorkspaceResponse = zod.record(zod.string(), zod.unknown())

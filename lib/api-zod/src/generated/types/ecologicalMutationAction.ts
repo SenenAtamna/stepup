@@ -14,6 +14,5 @@ export const EcologicalMutationAction = {
   draft: 'draft',
   plan: 'plan',
   configuration: 'configuration',
-  teacher: 'teacher',
   progress: 'progress',
 } as const;

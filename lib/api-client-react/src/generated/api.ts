@@ -63,8 +63,6 @@ import type {
   OrganizationIepDraftResponse,
   OrganizationIepGoalRecommendationsInput,
   OrganizationIepGoalRecommendationsResponse,
-  OrganizationMemberProfessionInput,
-  OrganizationMemberProfessionResult,
   OrganizationParentConversationCreateResponse,
   OrganizationParentConversationDraftInput,
   OrganizationParentConversationDraftResponse,
@@ -441,89 +439,6 @@ export function useGetSchoolClinicChildTrackArchive<TData = Awaited<ReturnType<t
 
 
 
-
-export const getSetSchoolClinicMemberProfessionUrl = (memberId: string,) => {
-
-
-
-
-  return `/api/school-clinic/team/${memberId}/profession`
-}
-
-export const setSchoolClinicMemberProfession = async (memberId: string,
-    organizationMemberProfessionInput: OrganizationMemberProfessionInput, options?: Parameters<typeof customFetch>[1]): Promise<OrganizationMemberProfessionResult> => {
-
-    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
-    if (!h) return {};
-    if (h instanceof Headers) return Object.fromEntries(h.entries());
-    if (Symbol.iterator in h) {
-      return Object.fromEntries(
-        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
-      );
-    }
-    const headers: Record<string, string | readonly string[]> = {};
-    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
-      if (value !== undefined) headers[name] = value;
-    }
-    return headers;
-  };
-return customFetch<OrganizationMemberProfessionResult>(getSetSchoolClinicMemberProfessionUrl(memberId),
-  {
-    ...options,
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
-    body: JSON.stringify(organizationMemberProfessionInput)
-  }
-);}
-
-
-
-
-
-export const getSetSchoolClinicMemberProfessionMutationKey = () => ['setSchoolClinicMemberProfession'] as const;
-
-export const getSetSchoolClinicMemberProfessionMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSchoolClinicMemberProfession>>, TError,SetSchoolClinicMemberProfessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof setSchoolClinicMemberProfession>>, TError,SetSchoolClinicMemberProfessionMutationVariables, TContext> => {
-
-const mutationKey = getSetSchoolClinicMemberProfessionMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof setSchoolClinicMemberProfession>>, SetSchoolClinicMemberProfessionMutationVariables> = (props) => {
-          const {memberId,data} = props ?? {};
-
-          return  setSchoolClinicMemberProfession(memberId,data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SetSchoolClinicMemberProfessionMutationResult = NonNullable<Awaited<ReturnType<typeof setSchoolClinicMemberProfession>>>
-    export type SetSchoolClinicMemberProfessionMutationBody = BodyType<OrganizationMemberProfessionInput>
-    export type SetSchoolClinicMemberProfessionMutationError = ErrorType<void>
-    export type SetSchoolClinicMemberProfessionMutationVariables = {memberId: string;data: BodyType<OrganizationMemberProfessionInput>}
-
-    export const useSetSchoolClinicMemberProfession = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof setSchoolClinicMemberProfession>>, TError,SetSchoolClinicMemberProfessionMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
- ): UseMutationResult<
-        Awaited<ReturnType<typeof setSchoolClinicMemberProfession>>,
-        TError,
-        SetSchoolClinicMemberProfessionMutationVariables,
-        TContext
-      > => {
-      return useMutation(getSetSchoolClinicMemberProfessionMutationOptions(options));
-    }
 
 export const getGetSchoolClinicEducationalSettingsUrl = () => {
 
