@@ -8,35 +8,19 @@
 // service client (same privileged-island pattern as the IEP docx route).
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { signChildDocumentUrl } from "./smart-content/iep-docx";
 import { buildChildDossierDocx } from "./smart-content/iep-docx";
 import { respondWithInternalError } from "../lib/http-errors";
+import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const CHILD_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-function makeSupabaseClient(authHeader: string) {
-  return createClient(
-    process.env.VITE_SUPABASE_URL ?? "",
-    process.env.VITE_SUPABASE_ANON_KEY ?? "",
-    {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    },
-  );
-}
-
-router.post("/child-dossier-docx", async (req, res) => {
+router.post("/child-dossier-docx", requireAuth, async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
-
-    const supabaseClient = makeSupabaseClient(authHeader);
-    const { data: { user } } = await supabaseClient.auth.getUser();
-    if (!user) return res.status(401).json({ error: "User not found" });
+    const { caller: supabaseClient, user } = getAuthenticatedContext(req);
 
     const subCheck = await checkSubscriptionAccess(supabaseClient, user.id);
     if (!subCheck.allowed) return res.status(subCheck.status).json(subCheck.payload);
@@ -94,20 +78,9 @@ router.post("/child-dossier-docx", async (req, res) => {
   }
 });
 
-router.post("/child-file-url", async (req, res) => {
+router.post("/child-file-url", requireAuth, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-      return res.status(401).json({ error: "Unauthorized" });
-    }
-
-    const supabaseClient = makeSupabaseClient(authHeader);
-    const {
-      data: { user },
-    } = await supabaseClient.auth.getUser();
-    if (!user) {
-      return res.status(401).json({ error: "User not found" });
-    }
+    const { caller: supabaseClient, user } = getAuthenticatedContext(req);
 
     // Blocked subscriptions cannot access stored documents (fails CLOSED on
     // unverifiable entitlement).

@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import {
   inviteAndProvisionUser,
@@ -8,41 +7,13 @@ import {
 } from "../lib/invite-user";
 import { isEducationalSettingTypeList } from "@workspace/stepup-catalog/educational-settings";
 import { respondWithInternalError } from "../lib/http-errors";
+import { getAdminAuthenticatedContext, requireAdmin } from "../middleware/auth";
 
 const router: IRouter = Router();
 
-router.post("/admin/create-organization-manager", async (req, res) => {
+router.post("/admin/create-organization-manager", requireAdmin, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
-
-    const supabaseUrl = process.env.VITE_SUPABASE_URL ?? "";
-    const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-    const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-    if (!supabaseUrl || !serviceRoleKey || !anonKey) {
-      return res.status(500).json({ error: "תצורת השרת חסרה" });
-    }
-
-    const callerClient = createClient(supabaseUrl, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const {
-      data: { user: caller },
-    } = await callerClient.auth.getUser();
-    if (!caller) return res.status(401).json({ error: "Invalid session" });
-
-    const adminClient = createClient(supabaseUrl, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-    const { data: callerProfile } = await adminClient
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", caller.id)
-      .maybeSingle();
-    if (!callerProfile?.is_admin) {
-      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
-    }
+    const { admin: adminClient } = getAdminAuthenticatedContext(req);
 
     const organizationId =
       typeof req.body?.organization_id === "string"

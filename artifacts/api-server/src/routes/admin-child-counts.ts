@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { getAdminAuthenticatedContext, requireAdmin } from "../middleware/auth";
 
 type ChildOwnerRow = {
   therapist_id: string | null;
@@ -31,29 +31,6 @@ export function countChildrenByTherapist(
     .map(([therapist_id, child_count]) => ({ therapist_id, child_count }));
 }
 
-function makeClients(authHeader: string): {
-  caller: SupabaseClient;
-  admin: SupabaseClient;
-} {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-
-  if (!url || !anonKey || !serviceRoleKey) {
-    throw new Error("missing supabase env");
-  }
-
-  return {
-    caller: createClient(url, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-    admin: createClient(url, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-  };
-}
-
 const router: IRouter = Router();
 
 /**
@@ -62,39 +39,9 @@ const router: IRouter = Router();
  * Returns aggregate counts only. The browser must never read another
  * therapist's clinical rows just to render an admin screen.
  */
-router.post("/admin/therapist-child-counts", async (req, res) => {
+router.post("/admin/therapist-child-counts", requireAdmin, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
-
-    const { caller, admin } = makeClients(authHeader);
-    const {
-      data: { user: callerUser },
-      error: callerError,
-    } = await caller.auth.getUser();
-
-    if (callerError || !callerUser) {
-      return res.status(401).json({ error: "Invalid session" });
-    }
-
-    const { data: callerProfile, error: profileError } = await admin
-      .from("profiles")
-      .select("is_admin")
-      .eq("id", callerUser.id)
-      .maybeSingle();
-
-    if (profileError) {
-      if (isDbConnectionError(profileError)) {
-        return res
-          .status(503)
-          .json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
-      }
-      return res.status(500).json({ error: "לא ניתן לאמת הרשאות מנהל" });
-    }
-
-    if (!callerProfile?.is_admin) {
-      return res.status(403).json({ error: "הפעולה מותרת למנהלים בלבד" });
-    }
+    const { admin } = getAdminAuthenticatedContext(req);
 
     const { data: childOwners, error: childrenError } = await admin
       .from("children")

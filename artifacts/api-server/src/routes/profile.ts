@@ -3,38 +3,25 @@ import { createClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { parseTherapistProfileUpdate } from "../lib/admin-catalog";
 import { respondWithInternalError } from "../lib/http-errors";
+import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
 
-function clients(authHeader: string) {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+function createProfileAdminClient() {
+  const url = process.env.VITE_SUPABASE_URL?.trim() ?? "";
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (!url || !anonKey || !serviceRoleKey) throw new Error("missing supabase env");
+  if (!url || !serviceRoleKey) throw new Error("חסרה תצורת שרת לעדכון הפרופיל");
 
-  return {
-    caller: createClient(url, anonKey, {
-      global: { headers: { Authorization: authHeader } },
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-    admin: createClient(url, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-  };
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }
 
 /** Update only the caller's personal and professional profile fields. */
-router.post("/profile", async (req, res) => {
+router.post("/profile", requireAuth, async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
-
-    const { caller, admin } = clients(authHeader);
-    const {
-      data: { user },
-      error: userError,
-    } = await caller.auth.getUser();
-    if (userError || !user) return res.status(401).json({ error: "Invalid session" });
+    const { user } = getAuthenticatedContext(req);
+    const admin = createProfileAdminClient();
 
     const parsed = parseTherapistProfileUpdate(req.body);
     if (!parsed.ok) return res.status(parsed.status).json({ error: parsed.error });

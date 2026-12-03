@@ -1,64 +1,12 @@
 import { Router, type IRouter } from "express";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import { getAdminAuthenticatedContext, requireAdmin } from "../middleware/auth";
 
 const router: IRouter = Router();
 
-function clients(authHeader?: string): {
-  caller: SupabaseClient;
-  admin: SupabaseClient;
-} {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-  if (!url || !anonKey || !serviceRoleKey) {
-    throw new Error("missing supabase env");
-  }
-  return {
-    caller: createClient(url, anonKey, {
-      global: { headers: authHeader ? { Authorization: authHeader } : {} },
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-    admin: createClient(url, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    }),
-  };
-}
-
-async function requireAdmin(
-  caller: SupabaseClient,
-  admin: SupabaseClient,
-): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
-  const {
-    data: { user },
-  } = await caller.auth.getUser();
-  if (!user) return { ok: false, status: 401, error: "Unauthorized" };
-
-  const { data: profile, error } = await admin
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!profile?.is_admin) {
-    return { ok: false, status: 403, error: "הפעולה מותרת למנהלים בלבד" };
-  }
-  return { ok: true };
-}
-
-router.post("/admin/ai-usage", async (req, res): Promise<void> => {
+router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) {
-      res.status(401).json({ error: "Unauthorized" });
-      return;
-    }
-    const { caller, admin } = clients(authHeader);
-    const gate = await requireAdmin(caller, admin);
-    if (!gate.ok) {
-      res.status(gate.status).json({ error: gate.error });
-      return;
-    }
+    const { admin } = getAdminAuthenticatedContext(req);
     const therapistId =
       typeof req.body?.therapistId === "string" && req.body.therapistId.trim().length > 0
         ? req.body.therapistId.trim()
