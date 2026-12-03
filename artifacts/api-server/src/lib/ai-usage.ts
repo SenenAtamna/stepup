@@ -75,7 +75,9 @@ export async function recordAIUsage(record: AIUsageRecord): Promise<void> {
     }
   } catch (error: unknown) {
     // Usage reporting must never fail the therapist's generation.
-    const message = error && typeof error === "object" && "message" in error
+    const message = (
+      (typeof error === "object" && error !== null) || typeof error === "function"
+    ) && "message" in error
       ? error.message
       : error;
     console.warn("[ai-usage] Usage event failed:", message || error);
