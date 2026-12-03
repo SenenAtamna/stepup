@@ -73,8 +73,11 @@ export async function recordAIUsage(record: AIUsageRecord): Promise<void> {
     if (error) {
       console.warn("[ai-usage] Could not persist usage event:", error.message);
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     // Usage reporting must never fail the therapist's generation.
-    console.warn("[ai-usage] Usage event failed:", error?.message || error);
+    const message = error && typeof error === "object" && "message" in error
+      ? error.message
+      : error;
+    console.warn("[ai-usage] Usage event failed:", message || error);
   }
 }

@@ -5,6 +5,8 @@
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
     "build": "pnpm run typecheck && pnpm -r --workspace-concurrency=1 --if-present run build",
+    "lint": "eslint . && node scripts/check-any-baseline.mjs",
+    "lint:any-baseline": "node scripts/check-any-baseline.mjs",
     "typecheck:libs": "tsc --build",
     "typecheck": "pnpm run typecheck:libs && pnpm -r --filter \"./artifacts/**\" --filter \"./scripts\" --if-present run typecheck",
     "check:stepup": "pnpm --filter @workspace/stepup run typecheck && pnpm --filter @workspace/stepup run build",
@@ -33,7 +35,12 @@
   "private": true,
   "packageManager": "pnpm@10.26.1",
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^6.1.1",
+    "globals": "^17.15.0",
     "prettier": "^3.8.4",
-    "typescript": "~5.9.3"
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

@@ -39,7 +39,7 @@ router.post("/profile", requireAuth, async (req, res) => {
     if (error) return res.status(500).json({ error: "שגיאה בעדכון הפרופיל" });
     if (!data) return res.status(404).json({ error: "פרופיל המשתמש לא נמצא" });
     return res.status(200).json({ success: true, profile: data });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[profile] unexpected error", err);
     if (isDbConnectionError(err)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });

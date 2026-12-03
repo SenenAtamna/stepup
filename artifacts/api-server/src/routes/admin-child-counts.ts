@@ -63,7 +63,7 @@ router.post("/admin/therapist-child-counts", requireAdmin, async (req, res) => {
     return res.status(200).json({
       counts: countChildrenByTherapist((childOwners ?? []) as ChildOwnerRow[]),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[admin-child-counts] unexpected error:", err);
     if (isDbConnectionError(err)) {
       return res
