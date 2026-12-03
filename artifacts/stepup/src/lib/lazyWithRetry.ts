@@ -6,7 +6,7 @@ type DynamicImport<T extends ComponentType<any>> = () => Promise<{
 
 const RETRY_KEY_PREFIX = "stepup:lazy-import-retry:";
 
-function isChunkLoadError(error: unknown): boolean {
+export function isChunkLoadError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /(?:dynamically imported module|importing a module script failed|failed to fetch dynamically imported module|chunkloaderror|loading chunk)/i.test(
     message,

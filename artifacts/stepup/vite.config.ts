@@ -57,6 +57,14 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("/node_modules/html2canvas/")) return "pdf-render-html2canvas";
+          return undefined;
+        },
+      },
+    },
   },
   server: {
     port,

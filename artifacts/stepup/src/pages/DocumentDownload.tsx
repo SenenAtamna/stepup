@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import mammoth from "mammoth";
 import { AlertCircle, CheckCircle2, Download, FileText, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthProvider";
@@ -122,6 +121,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
           return response.blob();
         })();
         setDocumentBlob(previewBlob);
+        const { default: mammoth } = await import("mammoth");
         const converted = await mammoth.convertToHtml(
           { arrayBuffer: await previewBlob.arrayBuffer() },
           { externalFileAccess: false },

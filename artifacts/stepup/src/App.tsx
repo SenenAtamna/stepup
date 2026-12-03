@@ -15,19 +15,22 @@ import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { AdminWhatsAppHelp } from "./components/AdminWhatsAppHelp";
 import { GoogleAdsRouteTracker } from "./components/GoogleAdsRouteTracker";
 import { GoogleAdsTrackingConsentBanner } from "./components/MetaTrackingConsent";
-import Dashboard from "./pages/Dashboard";
-import ChildProfile from "./pages/ChildProfile";
-import HelperPages from "./pages/HelperPages";
-import CalendarPage from "./pages/Calendar";
-import Organizations from "./pages/Organizations";
-import OrganizationChildProfile from "./pages/OrganizationChildProfile";
 import Index from "./pages/Index";
-import PrivacyCenter from "./pages/PrivacyCenter";
-import Documents from "./pages/Documents";
 import { publicRoutes } from "./public-routes";
 
 // Keep the public homepage eager so visitors see the hero instead of a
-// full-screen loading state. Auth and admin pages remain lazy.
+// full-screen loading state. Route-specific screens stay out of the entry.
+const Dashboard = lazyWithRetry(() => import("./pages/Dashboard"), "dashboard");
+const ChildProfile = lazyWithRetry(() => import("./pages/ChildProfile"), "child-profile");
+const HelperPages = lazyWithRetry(() => import("./pages/HelperPages"), "helpers");
+const CalendarPage = lazyWithRetry(() => import("./pages/Calendar"), "calendar");
+const Organizations = lazyWithRetry(() => import("./pages/Organizations"), "organizations");
+const OrganizationChildProfile = lazyWithRetry(
+  () => import("./pages/OrganizationChildProfile"),
+  "organization-child-profile",
+);
+const PrivacyCenter = lazyWithRetry(() => import("./pages/PrivacyCenter"), "privacy");
+const Documents = lazyWithRetry(() => import("./pages/Documents"), "documents");
 const Auth = lazyWithRetry(() => import("./pages/Auth"), "auth");
 const PricingPage = lazyWithRetry(() => import("./pages/Pricing"), "pricing");
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"), "not-found");

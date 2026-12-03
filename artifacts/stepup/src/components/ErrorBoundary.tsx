@@ -1,6 +1,7 @@
 import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, RotateCcw, Home } from "lucide-react";
 import { Button } from "./ui/button";
+import { isChunkLoadError } from "@/lib/lazyWithRetry";
 
 interface Props {
   children: ReactNode;
@@ -28,6 +29,10 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleReset = () => {
+    if (this.state.error && isChunkLoadError(this.state.error)) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false, error: null });
   };
 
@@ -39,6 +44,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      const chunkLoadFailed = Boolean(this.state.error && isChunkLoadError(this.state.error));
       return (
         <div
           className="min-h-screen flex items-center justify-center bg-slate-50 p-6 md:p-8 font-sans"
@@ -51,7 +57,9 @@ export class ErrorBoundary extends Component<Props, State> {
               </div>
               <h1 className="text-xl md:text-2xl font-bold">אופס! משהו השתבש</h1>
               <p className="text-white/80 text-xs md:text-sm">
-                אירעה שגיאה בלתי צפויה במערכת. אל דאגה, המידע שלך שמור בבטחה.
+                {chunkLoadFailed
+                  ? "לא הצלחנו לטעון את העמוד. כדאי לרענן את הדף ולנסות שוב."
+                  : "אירעה שגיאה בלתי צפויה במערכת. אל דאגה, המידע שלך שמור בבטחה."}
               </p>
             </div>
 
@@ -72,7 +80,7 @@ export class ErrorBoundary extends Component<Props, State> {
                   className="gap-2 rounded-xl h-11 text-sm md:text-base"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  נסה שוב
+                  {chunkLoadFailed ? "רענון הדף" : "נסה שוב"}
                 </Button>
                 <Button
                   variant="outline"

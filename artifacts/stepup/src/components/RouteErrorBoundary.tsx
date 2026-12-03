@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { AlertTriangle, RotateCcw, Home } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
+import { isChunkLoadError } from "@/lib/lazyWithRetry";
 
 interface Props {
   children: ReactNode;
@@ -77,6 +78,7 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
 
   public render() {
     if (this.state.hasError) {
+      const chunkLoadFailed = Boolean(this.state.error && isChunkLoadError(this.state.error));
       return (
         <div
           className="min-h-[60vh] flex items-center justify-center p-4 md:p-8 font-sans"
@@ -89,7 +91,9 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
               </div>
               <h2 className="text-lg md:text-xl font-bold">לא ניתן לטעון את העמוד</h2>
               <p className="text-white/80 text-xs">
-                אירעה שגיאה בעמוד זה. שאר המערכת ממשיכה לעבוד כרגיל.
+                {chunkLoadFailed
+                  ? "לא הצלחנו לטעון את העמוד. כדאי לרענן את הדף ולנסות שוב."
+                  : "אירעה שגיאה בעמוד זה. שאר המערכת ממשיכה לעבוד כרגיל."}
               </p>
             </div>
             <CardContent className="p-5 md:p-6 space-y-5">
@@ -109,7 +113,7 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <Button onClick={this.handleReset} className="gap-2 rounded-xl h-11 text-sm">
                   <RotateCcw className="w-4 h-4" />
-                  טען מחדש
+                  {chunkLoadFailed ? "רענון הדף" : "טען מחדש"}
                 </Button>
                 <Button
                   variant="outline"
