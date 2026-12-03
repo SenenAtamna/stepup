@@ -26,6 +26,7 @@ import {
   revokeOrganizationEcologicalDelivery,
 } from "../lib/organization-ecological-deliveries";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { callOpenAIWithRetry } from "./smart-content/engine";
 import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
@@ -365,6 +366,7 @@ router.post(path, async (req, res): Promise<void> => {
     const draft = buildEcologicalDraft(state, selected);
     if (body.action === "draft") {
       if (draft.candidates.length) {
+        if (!(await enforceAiUsageCap(auth.actor, res))) return;
         // AI sees approved knowledge only, with evidence eligibility already enforced.
         // No names, child narratives, PDF examples or markdown library are sent.
         const output = await callOpenAIWithRetry(

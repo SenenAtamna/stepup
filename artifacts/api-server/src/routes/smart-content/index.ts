@@ -42,6 +42,7 @@ import {
   collectKnownIdentifiers,
 } from "./redaction";
 import { checkSubscriptionAccess } from "../../lib/subscription";
+import { enforceAiUsageCap } from "../../lib/ai-usage-caps";
 import { respondWithInternalError } from "../../lib/http-errors";
 import { sendGenericAiJobCompletionEmail } from "../../lib/ai-job-email";
 import { normalizeAutismWording } from "../../lib/diagnosis";
@@ -2553,6 +2554,7 @@ router.post("/goal-recommendations", async (req, res) => {
       });
     }
 
+    if (!(await enforceAiUsageCap(user.id, res))) return;
     try {
       const modelResult = await callOpenAIWithRetry(
         buildSystemPrompt(),
@@ -2704,6 +2706,8 @@ router.post("/generate-smart-content", async (req, res) => {
         });
       }
 
+      // Existing jobs are returned above; enforce only before creating a new one.
+      if (!(await enforceAiUsageCap(user.id, res))) return;
       const jobId = newJobId();
       if (isBackgroundGenerationType(rawType)) {
         try {
@@ -2771,6 +2775,7 @@ router.post("/generate-smart-content", async (req, res) => {
     }
 
     // ── SYNC PATH (legacy) ──────────────────────────────────────────────────
+    if (!(await enforceAiUsageCap(user.id, res))) return;
     const outcome = await executeSmartContent(supabaseClient, user, body);
     return res.status(outcome.status).json(outcome.payload);
   } catch (error: any) {
@@ -2912,6 +2917,7 @@ router.post("/smart-content-jobs/:jobId/retry", async (req, res) => {
     if (durable.status !== "error") {
       return res.status(202).json({ jobId: durable.id, stage: durable.stage, reused: true });
     }
+    if (!(await enforceAiUsageCap(user.id, res))) return;
     await updateDurableJob(durable.id, {
       status: "queued",
       stage: "queued",

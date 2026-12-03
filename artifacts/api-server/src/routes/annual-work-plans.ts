@@ -9,6 +9,7 @@ import {
   resolveWorksheetProfession,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
@@ -1585,6 +1586,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       requireActivityBanks: false,
       ...(parsed.data.estimatedSessions ? { estimatedSessions: parsed.data.estimatedSessions } : {}),
     };
+    if (!(await enforceAiUsageCap(user.id, res))) return;
     stage = "ai_core";
     let rawCorePlan = await callOpenAIWithRetry(
       prompts.system,

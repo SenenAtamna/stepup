@@ -46,6 +46,7 @@ import {
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { checkSubscriptionAccess } from "../lib/subscription";
+import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { sanitizeAnnualPlanText } from "./annual-work-plans";
 import { createSessionPreparationDocx, type StandaloneWorksheetDocxData } from "../lib/visual-worksheet-docx";
 import { createAnnualWorkPlanDocx, type AnnualWorkPlan } from "../lib/annual-work-plan-docx";
@@ -1077,6 +1078,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
     promptData.worksheetRecommended = Boolean(step.worksheet_recommended);
     failureStage = "ai_generation";
     failureTargetTable = "none";
+    if (!(await enforceAiUsageCap(context.userId, res))) return;
     const preparationPrompts = buildAdaptiveSessionPreparationPrompts(promptData);
     const rawAiResult = await callOpenAIWithRetry(
       preparationPrompts.systemPrompt,

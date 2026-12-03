@@ -69,6 +69,9 @@ vi.mock("../src/lib/ai-usage", () => ({
     fixtures.usageEvents.push(event);
   },
 }));
+vi.mock("../src/lib/ai-usage-caps", () => ({
+  enforceAiUsageCap: async () => true,
+}));
 
 function makeSupabaseFixture() {
   return {

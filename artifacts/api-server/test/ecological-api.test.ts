@@ -1,6 +1,9 @@
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyEcoContext, emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
+vi.mock("../src/lib/ai-usage-caps", () => ({
+  enforceAiUsageCap: async () => true,
+}));
 const fixture = vi.hoisted(() => ({
   rpc: vi.fn(), from: vi.fn(), model: vi.fn(), subscription: vi.fn(), release: vi.fn(), claim: vi.fn(), manager: false,
   settingType: "special_ed_kindergarten" as string | null, enqueue: vi.fn(), revoke: vi.fn(),

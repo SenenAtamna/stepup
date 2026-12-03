@@ -1,8 +1,74 @@
 import { Router, type IRouter } from "express";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
+import {
+  calculateAiUsageCapStatus,
+  getAiUsageCapDefaults,
+  getAiUsageWindowBounds,
+  isMissingAiUsageCapOverrideSchema,
+  isValidAiUsageTokenCap,
+  saveAiUsageCapOverride,
+} from "../lib/ai-usage-caps";
 import { getAdminAuthenticatedContext, requireAdmin } from "../middleware/auth";
 
 const router: IRouter = Router();
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+router.post("/admin/ai-usage/cap", requireAdmin, async (req, res): Promise<void> => {
+  const { admin, user } = getAdminAuthenticatedContext(req);
+  const therapistId =
+    typeof req.body?.therapistId === "string" ? req.body.therapistId.trim() : "";
+  const dailyTokenCap = req.body?.dailyTokenCap;
+  const monthlyTokenCap = req.body?.monthlyTokenCap;
+  if (
+    !UUID_PATTERN.test(therapistId) ||
+    !Object.prototype.hasOwnProperty.call(req.body || {}, "dailyTokenCap") ||
+    !Object.prototype.hasOwnProperty.call(req.body || {}, "monthlyTokenCap") ||
+    !isValidAiUsageTokenCap(dailyTokenCap) ||
+    !isValidAiUsageTokenCap(monthlyTokenCap)
+  ) {
+    res.status(400).json({ error: "פרטי המכסה האישית אינם תקינים", code: "invalid_ai_usage_cap" });
+    return;
+  }
+
+  try {
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("id", therapistId)
+      .maybeSingle();
+    if (profileError) throw profileError;
+    if (!profile) {
+      res.status(404).json({ error: "המשתמש/ת לא נמצא/ה", code: "ai_usage_user_not_found" });
+      return;
+    }
+    await saveAiUsageCapOverride({
+      admin,
+      therapistId,
+      updatedBy: user.id,
+      dailyTokenCap,
+      monthlyTokenCap,
+    });
+    res.status(200).set("Cache-Control", "no-store").json({ success: true });
+  } catch (error: any) {
+    if (isMissingAiUsageCapOverrideSchema(error)) {
+      res.status(503).json({
+        error: "הגדרות המכסה האישית טרם הופעלו. המכסות הכלליות ימשיכו לחול.",
+        code: "ai_usage_cap_schema_unavailable",
+      });
+      return;
+    }
+    if (isDbConnectionError(error)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    req.log?.error(
+      { errorCode: typeof error?.code === "string" ? error.code : "ai_usage_cap_update_failed" },
+      "Admin AI usage cap update failed",
+    );
+    res.status(500).json({ error: "לא ניתן לעדכן כרגע את המכסה האישית", code: "ai_usage_cap_update_failed" });
+  }
+});
 
 router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => {
   try {
@@ -17,7 +83,7 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
       let aggregateQuery = admin
         .from("ai_usage_events")
         .select(
-          "therapist_id, job_id, task_type, model, input_tokens, output_tokens, total_tokens, estimated_cost_usd",
+          "therapist_id, job_id, task_type, model, input_tokens, output_tokens, total_tokens, estimated_cost_usd, created_at",
         )
         .order("created_at", { ascending: true })
         .range(offset, offset + 999);
@@ -42,14 +108,18 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
     const rows = recentEvents ?? [];
     const therapistIds = [
       ...new Set(
-        [...aggregateRows, ...rows].map((row: any) => row.therapist_id).filter(Boolean),
+        [
+          ...aggregateRows,
+          ...rows,
+          ...(therapistId ? [{ therapist_id: therapistId }] : []),
+        ].map((row: any) => row.therapist_id).filter(Boolean),
       ),
     ];
     const childIds = [...new Set(rows.map((row: any) => row.child_id).filter(Boolean))];
 
     const [profilesResult, childrenResult] = await Promise.all([
       therapistIds.length
-        ? admin.from("profiles").select("id, full_name, email").in("id", therapistIds)
+        ? admin.from("profiles").select("id, full_name, email, is_admin").in("id", therapistIds)
         : Promise.resolve({ data: [], error: null }),
       childIds.length
         ? admin.from("children").select("id, name").in("id", childIds)
@@ -60,6 +130,35 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
 
     const profiles = new Map((profilesResult.data ?? []).map((profile: any) => [profile.id, profile]));
     const children = new Map((childrenResult.data ?? []).map((child: any) => [child.id, child]));
+    const defaults = getAiUsageCapDefaults();
+    const now = new Date();
+    const windows = getAiUsageWindowBounds(now, defaults.timeZone);
+    let capOverrideStorageAvailable = true;
+    const overridesByTherapist = new Map<string, {
+      dailyTokenCap: number | null;
+      monthlyTokenCap: number | null;
+    }>();
+    const overridesQuery = admin
+      .from("ai_usage_cap_overrides")
+      .select("therapist_id, daily_token_cap, monthly_token_cap");
+    const { data: overrideRows, error: overrideError } = therapistIds.length > 0
+      ? await overridesQuery.in("therapist_id", therapistIds)
+      : await overridesQuery.limit(1);
+    if (overrideError) {
+      if (isMissingAiUsageCapOverrideSchema(overrideError)) {
+        capOverrideStorageAvailable = false;
+      } else {
+        throw overrideError;
+      }
+    } else {
+      for (const row of overrideRows ?? []) {
+        overridesByTherapist.set(row.therapist_id, {
+          dailyTokenCap: row.daily_token_cap == null ? null : Number(row.daily_token_cap),
+          monthlyTokenCap:
+            row.monthly_token_cap == null ? null : Number(row.monthly_token_cap),
+        });
+      }
+    }
     const normalizedEvents = rows.map((row: any) => ({
       ...row,
       estimated_cost_usd:
@@ -116,6 +215,17 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
       );
     };
     const therapistsById = new Map<string, any>();
+    if (therapistId) {
+      therapistsById.set(therapistId, {
+        calls: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        totalTokens: 0,
+        costUsd: 0,
+        unknownCostCount: 0,
+        jobIds: new Set<string>(),
+      });
+    }
     for (const row of aggregateRows) {
       const therapistId = row.therapist_id || "unknown";
       const bucket = therapistsById.get(therapistId) || {
@@ -138,9 +248,36 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
       }
       therapistsById.set(therapistId, bucket);
     }
+    const usageByTherapist = new Map<string, { daily: number; monthly: number }>();
+    for (const row of aggregateRows) {
+      const id = row.therapist_id;
+      if (!id || !row.created_at) continue;
+      const createdAt = new Date(row.created_at).getTime();
+      if (!Number.isFinite(createdAt) || createdAt < windows.monthStart.getTime() || createdAt >= now.getTime()) {
+        continue;
+      }
+      const usage = usageByTherapist.get(id) ?? { daily: 0, monthly: 0 };
+      const totalTokens = Number(row.total_tokens) || 0;
+      usage.monthly += totalTokens;
+      if (createdAt >= windows.dayStart.getTime()) usage.daily += totalTokens;
+      usageByTherapist.set(id, usage);
+    }
     const byTherapist = [...therapistsById.entries()]
       .map(([therapistId, bucket]) => {
         const profile = therapistId === "unknown" ? null : profiles.get(therapistId);
+        const usage = therapistId === "unknown"
+          ? { daily: 0, monthly: 0 }
+          : usageByTherapist.get(therapistId) ?? { daily: 0, monthly: 0 };
+        const capStatus = therapistId === "unknown"
+          ? null
+          : calculateAiUsageCapStatus({
+              isAdmin: profile?.is_admin === true,
+              usedDailyTokens: usage.daily,
+              usedMonthlyTokens: usage.monthly,
+              defaults,
+              override: overridesByTherapist.get(therapistId) ?? null,
+              now,
+            });
         return {
           therapistId: therapistId === "unknown" ? null : therapistId,
           therapistName: profile?.full_name || null,
@@ -152,9 +289,22 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
           totalTokens: bucket.totalTokens,
           costUsd: Number(bucket.costUsd.toFixed(8)),
           unknownCostCount: bucket.unknownCostCount,
+          capStatus,
         };
       })
-      .sort((a, b) => b.costUsd - a.costUsd);
+      .sort((a, b) => {
+        const aRank = a.capStatus?.daily.exceeded || a.capStatus?.monthly.exceeded
+          ? 2
+          : a.capStatus?.daily.nearLimit || a.capStatus?.monthly.nearLimit
+            ? 1
+            : 0;
+        const bRank = b.capStatus?.daily.exceeded || b.capStatus?.monthly.exceeded
+          ? 2
+          : b.capStatus?.daily.nearLimit || b.capStatus?.monthly.nearLimit
+            ? 1
+            : 0;
+        return bRank - aRank || b.costUsd - a.costUsd;
+      });
 
     res.status(200).set("Cache-Control", "no-store").json({
       summary: {
@@ -171,11 +321,20 @@ router.post("/admin/ai-usage", requireAdmin, async (req, res): Promise<void> => 
         byModel: aggregateBy("model"),
         byType: aggregateBy("task_type"),
         byTherapist,
+        capDefaults: {
+          dailyTokenCap: defaults.dailyTokenCap,
+          monthlyTokenCap: defaults.monthlyTokenCap,
+          timeZone: defaults.timeZone,
+        },
+        capOverrideStorageAvailable,
       },
       events: normalizedEvents,
     });
   } catch (error: any) {
-    console.error("[admin-ai-usage] failed:", error?.message || error);
+    req.log?.error(
+      { errorCode: typeof error?.code === "string" ? error.code : "admin_ai_usage_failed" },
+      "Admin AI usage summary failed",
+    );
     if (isDbConnectionError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;

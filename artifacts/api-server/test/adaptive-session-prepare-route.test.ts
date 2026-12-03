@@ -3,6 +3,10 @@ import JSZip from "jszip";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../src/lib/ai-usage-caps", () => ({
+  enforceAiUsageCap: async () => true,
+}));
+
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   checkSubscriptionAccess: vi.fn(),

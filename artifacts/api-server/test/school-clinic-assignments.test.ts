@@ -2,6 +2,10 @@ import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 
+vi.mock("../src/lib/ai-usage-caps", () => ({
+  enforceAiUsageCap: async () => true,
+}));
+
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   callOpenAIWithRetry: vi.fn(),

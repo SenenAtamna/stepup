@@ -88,6 +88,17 @@ export function createOrganizationIepDraftJob(input: {
   return { job, reused: false };
 }
 
+export function getActiveOrganizationIepDraftJob(input: {
+  userId: string;
+  organizationId: string;
+  childId: string;
+}): OrganizationIepDraftJob | null {
+  cleanup();
+  const id = activeByScope.get(scopeKey(input.userId, input.organizationId, input.childId));
+  const job = id ? jobs.get(id) : null;
+  return job && job.stage !== "done" && job.stage !== "error" ? job : null;
+}
+
 export function getOrganizationIepDraftJob(id: string) {
   cleanup();
   return jobs.get(id) ?? null;

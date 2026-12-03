@@ -20,6 +20,7 @@ import { useAdminStats } from "@/hooks/use-admin-stats";
 import {
   useAdminAIUsage,
   type AdminAIUsagePayload,
+  type AdminAIUsageTherapist,
 } from "@/hooks/use-admin-ai-usage";
 import { useJoinRequests } from "@/hooks/use-join-requests";
 import { useAllTherapists, TherapistRow } from "@/hooks/use-all-therapists";
@@ -31,6 +32,7 @@ import { ApproveJoinRequestDialog } from "@/components/ApproveJoinRequestDialog"
 import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDialog";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { AdminDataError } from "@/components/AdminDataError";
+import { AdminAIUsageCapEditor } from "@/components/admin/AdminAIUsageCapEditor";
 import { formatAppDate } from "@/lib/utils";
 import { whatsAppUrlForNumber } from "@/lib/admin-help";
 import {
@@ -40,6 +42,39 @@ import {
   paymentStatusLabel,
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
+
+const AI_USAGE_TYPE_LABELS: Record<string, string> = {
+  initial_iep: "יצירת תל״א",
+  annual_work_plan: "תוכנית עבודה שנתית",
+  adaptive_session_preparation: "הכנת מפגש",
+  goal_recommendations: "המלצות למטרות",
+  organization_iep_draft: "טיוטת תל״א ארגונית",
+  organization_parent_conversation_draft: "טיוטת שיחת הורים",
+  organization_parent_update: "עדכון להורים",
+  organization_treatment_summary: "סיכום טיפול",
+  session_note_improvement: "שיפור תיעוד מפגש",
+  parent_snapshot: "עדכון להורים",
+  progress_check: "בדיקת התקדמות",
+};
+
+function aiUsageTypeLabel(type: string): string {
+  return AI_USAGE_TYPE_LABELS[type] || "פעילות נוספת";
+}
+
+function capUsageLabel(
+  cap: AdminAIUsageTherapist["capStatus"],
+  period: "daily" | "monthly",
+) {
+  if (!cap) return "—";
+  if (cap.adminExempt) return "פטור מנהל/ת";
+  const window = cap[period];
+  const state = window.exceeded
+    ? "חריגה"
+    : window.nearLimit
+      ? "קרוב למכסה"
+      : "בתוך המכסה";
+  return `${window.utilizationPercent}% · ${state}`;
+}
 
 function WhatsAppButton({ phone, name }: { phone?: string; name: string }) {
   const href = phone
@@ -122,6 +157,7 @@ const AdminOverview = () => {
     error: aiUsageError,
     refetch: refetchAIUsage,
     fetchUsage: fetchAIUsage,
+    updateCaps: updateAIUsageCaps,
   } = useAdminAIUsage({ enabled: aiUsageExpanded });
   const navigate = useNavigate();
   const [rejectId, setRejectId] = useState<string | null>(null);
@@ -129,6 +165,9 @@ const AdminOverview = () => {
     useState<AdminAIUsagePayload | null>(null);
   const [therapistFolderId, setTherapistFolderId] = useState<string | null>(null);
   const [therapistFolderLoading, setTherapistFolderLoading] = useState<string | null>(null);
+  const [capEditorUserId, setCapEditorUserId] = useState("");
+  const [capEditorUser, setCapEditorUser] = useState<AdminAIUsageTherapist | null>(null);
+  const [capEditorLoading, setCapEditorLoading] = useState(false);
 
   const openTherapistFolder = async (therapistId: string) => {
     if (therapistFolderId === therapistId) {
@@ -145,6 +184,38 @@ const AdminOverview = () => {
     } finally {
       setTherapistFolderLoading(null);
     }
+  };
+
+  const loadCapEditorUser = async (therapistId: string) => {
+    setCapEditorUserId(therapistId);
+    setCapEditorUser(null);
+    if (!therapistId) return;
+    setCapEditorLoading(true);
+    try {
+      const payload = await fetchAIUsage(therapistId);
+      const selected = payload.summary.byTherapist.find(
+        (entry) => entry.therapistId === therapistId,
+      );
+      setCapEditorUser(selected ?? null);
+      if (!selected) showError("לא ניתן לטעון את נתוני המכסה של המשתמש/ת");
+    } catch (error: any) {
+      showError(error?.message || "לא ניתן לטעון את נתוני המכסה כרגע");
+    } finally {
+      setCapEditorLoading(false);
+    }
+  };
+
+  const saveCapEditorUser = async (input: {
+    therapistId: string;
+    dailyTokenCap: number | null;
+    monthlyTokenCap: number | null;
+  }) => {
+    await updateAIUsageCaps(input);
+    const payload = await fetchAIUsage(input.therapistId);
+    const selected = payload.summary.byTherapist.find(
+      (entry) => entry.therapistId === input.therapistId,
+    );
+    setCapEditorUser(selected ?? null);
   };
 
   const expired = therapists.filter((t) =>
@@ -336,10 +407,10 @@ const AdminOverview = () => {
           <div>
             <CardTitle className="text-base font-bold flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-violet-600" />
-              שימוש ועלות AI
+              שימוש ועלות בבינה מלאכותית
             </CardTitle>
             <p className="text-xs text-slate-500 mt-1">
-              עלות משוערת לפי טוקנים שנשלחו והתקבלו
+              עלות משוערת לפי נתוני השימוש שנרשמו
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -399,7 +470,7 @@ const AdminOverview = () => {
                         <div key={model} className="flex justify-between gap-3 text-xs">
                           <span className="font-mono text-slate-600" dir="ltr">{model}</span>
                           <span className="text-slate-500" dir="ltr">
-                            {bucket.calls} calls · ${bucket.costUsd.toFixed(4)}
+                            {bucket.calls} קריאות · ${bucket.costUsd.toFixed(4)}
                           </span>
                         </div>
                       ))}
@@ -410,9 +481,9 @@ const AdminOverview = () => {
                     <div className="space-y-1">
                       {Object.entries(aiUsage.byType).map(([type, bucket]) => (
                         <div key={type} className="flex justify-between gap-3 text-xs">
-                          <span className="text-slate-600">{type === "initial_iep" ? "תל״א" : type}</span>
+                          <span className="text-slate-600">{aiUsageTypeLabel(type)}</span>
                           <span className="text-slate-500" dir="ltr">
-                            {bucket.calls} calls · ${bucket.costUsd.toFixed(4)}
+                            {bucket.calls} קריאות · ${bucket.costUsd.toFixed(4)}
                           </span>
                         </div>
                       ))}
@@ -430,7 +501,10 @@ const AdminOverview = () => {
                           <th className="text-right p-2 font-semibold">מטפל/ת</th>
                           <th className="text-right p-2 font-semibold">יצירות</th>
                           <th className="text-right p-2 font-semibold">טוקנים</th>
+                          <th className="text-right p-2 font-semibold">ניצול יומי</th>
+                          <th className="text-right p-2 font-semibold">ניצול חודשי</th>
                           <th className="text-left p-2 font-semibold">עלות</th>
+                          <th className="text-left p-2 font-semibold">תיק</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -442,6 +516,12 @@ const AdminOverview = () => {
                             <td className="p-2 text-slate-500">{therapist.generationCount}</td>
                             <td className="p-2 text-slate-500" dir="ltr">
                               {therapist.totalTokens.toLocaleString()}
+                            </td>
+                            <td className="p-2 text-slate-600">
+                              {capUsageLabel(therapist.capStatus, "daily")}
+                            </td>
+                            <td className="p-2 text-slate-600">
+                              {capUsageLabel(therapist.capStatus, "monthly")}
                             </td>
                             <td className="p-2 text-left font-semibold text-slate-700" dir="ltr">
                               ${therapist.costUsd.toFixed(4)}
@@ -471,12 +551,57 @@ const AdminOverview = () => {
                   </div>
                 </div>
               ) : null}
+              <div className="mt-5 rounded-xl border border-slate-100 p-3">
+                <label className="block space-y-1 text-xs font-semibold text-slate-700">
+                  בחירת משתמש/ת לצפייה ולעדכון מכסה
+                  <select
+                    aria-label="בחירת משתמש/ת לעדכון מכסה"
+                    className="h-10 w-full rounded-md border border-slate-200 bg-white px-3 text-sm font-normal"
+                    value={capEditorUserId}
+                    onChange={(event) => void loadCapEditorUser(event.target.value)}
+                    disabled={therapistsLoading || therapists.length === 0}
+                  >
+                    <option value="">בחירת משתמש/ת</option>
+                    {therapists.map((therapist) => (
+                      <option key={therapist.id} value={therapist.id}>
+                        {therapist.full_name || therapist.email || "משתמש/ת"}
+                        {therapist.email ? ` · ${therapist.email}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {capEditorLoading ? (
+                  <Skeleton className="mt-3 h-24 w-full" />
+                ) : capEditorUser?.capStatus && capEditorUserId ? (
+                  <AdminAIUsageCapEditor
+                    key={capEditorUserId}
+                    therapistId={capEditorUserId}
+                    therapistName={
+                      therapists.find((therapist) => therapist.id === capEditorUserId)?.full_name ||
+                      capEditorUser.therapistName ||
+                      capEditorUser.therapistEmail ||
+                      "משתמש/ת"
+                    }
+                    capStatus={capEditorUser.capStatus}
+                    overrideStorageAvailable={aiUsage.capOverrideStorageAvailable}
+                    onSave={saveCapEditorUser}
+                  />
+                ) : capEditorUserId ? (
+                  <p className="mt-3 text-xs text-slate-500">
+                    אין נתוני מכסה זמינים למשתמש/ת שנבחר/ה.
+                  </p>
+                ) : (
+                  <p className="mt-3 text-xs text-slate-500">
+                    אפשר לבחור כל משתמש/ת כדי לראות את הניצול ואת המכסות האישיות.
+                  </p>
+                )}
+              </div>
               {therapistFolder ? (
                 <div className="mt-4 rounded-xl border border-violet-100 bg-violet-50/40 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <p className="text-sm font-bold text-violet-950">
-                        תיק שימוש AI —{" "}
+                        תיק שימוש בבינה מלאכותית —{" "}
                         {therapistFolder.summary.byTherapist[0]?.therapistName ||
                           therapistFolder.summary.byTherapist[0]?.therapistEmail ||
                           therapists.find((therapist) => therapist.id === therapistFolderId)?.full_name ||
@@ -529,7 +654,7 @@ const AdminOverview = () => {
                       <div key={event.id} className="py-2 flex items-center justify-between gap-3 text-xs">
                         <div>
                           <p className="font-semibold text-slate-700">
-                            {event.task_type === "initial_iep" ? "יצירת תל״א" : event.task_type}
+                            {aiUsageTypeLabel(event.task_type)}
                             {event.child?.name ? ` · ${event.child.name}` : ""}
                           </p>
                           <p className="text-slate-400">
@@ -544,13 +669,13 @@ const AdminOverview = () => {
                               : `$${event.estimated_cost_usd.toFixed(4)}`}
                           </p>
                           <p className="text-slate-400">
-                            {event.total_tokens.toLocaleString()} tokens
+                            {event.total_tokens.toLocaleString()} טוקנים
                           </p>
                         </div>
                       </div>
                     ))}
                     {therapistFolder.events.length === 0 ? (
-                      <p className="py-3 text-xs text-slate-500">אין עדיין קריאות AI שמורות למטפל/ת.</p>
+                      <p className="py-3 text-xs text-slate-500">אין עדיין קריאות שמורות למטפל/ת.</p>
                     ) : null}
                   </div>
                 </div>
@@ -561,7 +686,7 @@ const AdminOverview = () => {
                     <div key={event.id} className="py-2 flex items-center justify-between gap-3 text-xs">
                       <div className="min-w-0">
                         <p className="font-bold text-slate-800 truncate">
-                          {event.task_type === "initial_iep" ? "יצירת תל״א" : event.task_type}
+                          {aiUsageTypeLabel(event.task_type)}
                           {event.child?.name ? ` · ${event.child.name}` : ""}
                         </p>
                         <p className="text-slate-400">
@@ -575,14 +700,14 @@ const AdminOverview = () => {
                         <p className="font-semibold text-slate-700">
                           {event.estimated_cost_usd === null ? "לא ידוע" : `$${event.estimated_cost_usd.toFixed(4)}`}
                         </p>
-                        <p className="text-slate-400">{event.total_tokens.toLocaleString()} tokens</p>
+                        <p className="text-slate-400">{event.total_tokens.toLocaleString()} טוקנים</p>
                       </div>
                     </div>
                   ))}
                 </div>
               ) : (
                 <p className="text-sm text-slate-400 mt-4">
-                  עדיין לא נמדדו קריאות AI. מדידה תתחיל ביצירה הבאה.
+                  עדיין לא נרשמו קריאות למערכת. המדידה תתחיל ביצירה הבאה.
                 </p>
               )}
             </>

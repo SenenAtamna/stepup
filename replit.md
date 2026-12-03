@@ -83,6 +83,9 @@ Set secret values through Replit Secrets or the relevant CI secret store. This f
 | `AI_INTEGRATIONS_OPENAI_BASE_URL` | AI features | Replit-managed OpenAI integration endpoint. |
 | `AI_INTEGRATIONS_OPENAI_FAST_MODEL` | AI features | Optional fast-model override. |
 | `AI_INTEGRATIONS_OPENAI_QUALITY_MODEL` | AI features | Optional quality-model override. |
+| `AI_DAILY_TOKEN_CAP` | User AI usage limits | Default daily limit: 250,000 tokens per user. |
+| `AI_MONTHLY_TOKEN_CAP` | User AI usage limits | Default monthly limit: 2,000,000 tokens per user. |
+| `AI_USAGE_TIME_ZONE` | User AI usage limits | Calendar-window timezone; defaults to `Asia/Jerusalem`. |
 | `MAIL_FROM` | Application email delivery | Sender identity. |
 | `ADMIN_NOTIFICATION_EMAIL` | System-admin notifications | Notification destination. |
 | `VITE_GOOGLE_CLIENT_ID` | Google Drive features | Google sign-in client configuration. |

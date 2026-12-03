@@ -17,6 +17,7 @@ import { buildFeatureAnnouncementDraft } from "../lib/feature-announcement-email
 import { logger } from "../lib/logger";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { callOpenAIWithRetry } from "./smart-content/engine";
+import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 
 const router: IRouter = Router();
 const MAX_RECIPIENTS = 100;
@@ -1746,6 +1747,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         res.status(400).json({ error: "שפת או סגנון הטיוטה אינם נתמכים" });
         return;
       }
+      if (!(await enforceAiUsageCap(gate.userId, res))) return;
       try {
         const result = await callOpenAIWithRetry(
           EMAIL_DRAFT_SYSTEM_PROMPT,

@@ -12,6 +12,12 @@ export type AdminAIUsageSummary = {
   byModel: Record<string, AdminAIUsageBucket>;
   byType: Record<string, AdminAIUsageBucket>;
   byTherapist: AdminAIUsageTherapist[];
+  capDefaults: {
+    dailyTokenCap: number;
+    monthlyTokenCap: number;
+    timeZone: string;
+  };
+  capOverrideStorageAvailable: boolean;
 };
 
 export type AdminAIUsageBucket = {
@@ -28,6 +34,24 @@ export type AdminAIUsageTherapist = AdminAIUsageBucket & {
   therapistEmail: string | null;
   generationCount: number;
   unknownCostCount: number;
+  capStatus: AdminAIUsageCapStatus | null;
+};
+
+export type AdminAIUsageCapWindow = {
+  usedTokens: number;
+  limitTokens: number;
+  utilizationPercent: number;
+  nearLimit: boolean;
+  exceeded: boolean;
+  resetAt: string;
+  overrideTokenCap: number | null;
+};
+
+export type AdminAIUsageCapStatus = {
+  adminExempt: boolean;
+  allowed: boolean;
+  daily: AdminAIUsageCapWindow;
+  monthly: AdminAIUsageCapWindow;
 };
 
 export type AdminAIUsageEvent = {
@@ -63,6 +87,12 @@ const emptySummary: AdminAIUsageSummary = {
   byModel: {},
   byType: {},
   byTherapist: [],
+  capDefaults: {
+    dailyTokenCap: 250_000,
+    monthlyTokenCap: 2_000_000,
+    timeZone: "Asia/Jerusalem",
+  },
+  capOverrideStorageAvailable: false,
 };
 
 export function useAdminAIUsage({ enabled = true }: { enabled?: boolean } = {}) {
@@ -102,10 +132,20 @@ export function useAdminAIUsage({ enabled = true }: { enabled?: boolean } = {}) 
     }
   }, [fetchUsage]);
 
+  const updateCaps = useCallback(async (input: {
+    therapistId: string;
+    dailyTokenCap: number | null;
+    monthlyTokenCap: number | null;
+  }) => {
+    const { error: requestError } = await invokeApi("admin/ai-usage/cap", input);
+    if (requestError) throw requestError;
+    await refetch();
+  }, [refetch]);
+
   useEffect(() => {
     if (!enabled) return;
     void refetch();
   }, [enabled, refetch]);
 
-  return { summary, events, loading, error, refetch, fetchUsage };
+  return { summary, events, loading, error, refetch, fetchUsage, updateCaps };
 }

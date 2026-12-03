@@ -5,6 +5,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../src/lib/ai-usage-caps", () => ({
+  enforceAiUsageCap: async () => true,
+}));
+
 const fixtures = vi.hoisted(() => ({
   child: {
     id: "4a448e27-5e77-4dd3-a94a-1b2f28f0b111",

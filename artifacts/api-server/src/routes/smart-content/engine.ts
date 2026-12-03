@@ -3693,7 +3693,7 @@ export async function callOpenAIWithRetry(
         const usage = response.usage;
         const finishReason = response.choices?.[0]?.finish_reason ?? "unknown";
         if (usage) {
-          void recordAIUsage({
+          await recordAIUsage({
             therapistId: retry.usageContext?.therapistId,
             childId: retry.usageContext?.childId,
             jobId: retry.usageContext?.jobId,
