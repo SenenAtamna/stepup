@@ -147,7 +147,7 @@ describe("API route authentication audit", () => {
         .set("Origin", "https://stepupapp.co")
         .set("Accept", "application/json");
 
-      if (response.status !== 401 && response.status !== 403) {
+      if (response.status !== 401) {
         exposedRoutes.push(`${route.key} returned ${response.status}`);
       }
     }
@@ -166,6 +166,20 @@ describe("API route authentication audit", () => {
       .set("Origin", "https://stepupapp.co")
       .set("Accept", "application/json")
       .send({});
+
+    expect(response.status).toBe(401);
+  });
+
+  it("keeps metrics secret-protected and returns 401 when no bearer secret is configured", async () => {
+    const metricsRoute = "GET /metrics";
+    expect(secretRouteSet.has(metricsRoute)).toBe(true);
+    expect(publicRouteSet.has(metricsRoute)).toBe(false);
+    expect(registeredRoutes.some((route) => route.key === metricsRoute)).toBe(true);
+
+    const response = await request(app)
+      .get("/api/metrics")
+      .set("Origin", "https://stepupapp.co")
+      .set("Accept", "application/json");
 
     expect(response.status).toBe(401);
   });

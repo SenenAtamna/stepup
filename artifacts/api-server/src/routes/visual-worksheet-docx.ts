@@ -1,5 +1,4 @@
 import { Router, type IRouter, type Request, type Response } from "express";
-import { createClient } from "@supabase/supabase-js";
 import {
   DownloadStandaloneVisualWorksheetDocxBody,
   EmailStandaloneVisualWorksheetDocxBody,
@@ -13,6 +12,10 @@ import {
   createStandaloneWorksheetDocx,
 } from "../lib/visual-worksheet-docx";
 import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
+import {
+  getAuthenticatedContext,
+  requireAuth,
+} from "../middleware/auth";
 import {
   VISUAL_WORKSHEET_CATALOG,
   type SafeVisualWorksheet,
@@ -31,18 +34,9 @@ import {
 } from "../lib/worksheet-usage-quota";
 
 const router: IRouter = Router();
+router.use(requireAuth);
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-
-function callerClient(authHeader: string) {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-  if (!url || !anonKey) throw new Error("Missing authenticated database configuration");
-  return createClient(url, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
 
 function templateMatchesAge(templateId: string, age: number): boolean {
   const template =
@@ -198,12 +192,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       profession = String(childProfile.profession || "");
       userId = organizationAuth.user.id;
     } else {
-      const privateDb = callerClient(authHeader);
-      const { data: { user }, error: authError } = await privateDb.auth.getUser();
-      if (authError || !user) {
-        res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-        return;
-      }
+      const { caller: privateDb, user } = getAuthenticatedContext(req);
       userId = user.id;
       const subscription = await checkSubscriptionAccess(privateDb, user.id);
       if (!subscription.allowed) {
@@ -346,15 +335,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
   let userId = "";
   let reservation: WorksheetQuotaReservation | null = null;
   try {
-    const supabase = callerClient(authHeader);
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-    if (authError || !user) {
-      res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-      return;
-    }
+    const { caller: supabase, user } = getAuthenticatedContext(req);
     userId = user.id;
 
     if (!(user.email_confirmed_at || user.confirmed_at) || !user.email) {

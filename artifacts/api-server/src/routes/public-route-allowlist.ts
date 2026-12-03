@@ -33,5 +33,6 @@ export const PUBLIC_MOUNT_ALLOWLIST = ["GET /docs/**"] as const;
  * They stay outside the public allowlist and are checked separately.
  */
 export const SECRET_PROTECTED_ROUTE_ALLOWLIST = [
+  "GET /metrics",
   "POST /internal/run-scheduled-jobs",
 ] as const;

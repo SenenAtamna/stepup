@@ -27,7 +27,10 @@ const router = Router();
 router.get("/metrics", async (req, res) => {
   const expectedToken = process.env.METRICS_BEARER_TOKEN?.trim();
   if (!expectedToken) {
-    return res.status(404).json({ error: "Not found" });
+    return res
+      .status(401)
+      .set("WWW-Authenticate", "Bearer")
+      .json({ error: "נדרשת הרשאה לצפייה במדדים." });
   }
 
   const authorization = req.get("authorization") ?? "";
@@ -42,7 +45,7 @@ router.get("/metrics", async (req, res) => {
     return res
       .status(401)
       .set("WWW-Authenticate", "Bearer")
-      .json({ error: "Unauthorized" });
+      .json({ error: "נדרשת הרשאה לצפייה במדדים." });
   }
 
   try {

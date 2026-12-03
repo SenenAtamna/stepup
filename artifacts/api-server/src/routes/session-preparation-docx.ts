@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { createClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { RedeemSessionPreparationDocxBody } from "@workspace/api-zod";
 import {
   buildWorksheetImageSpec,
@@ -35,23 +35,15 @@ import {
   selectClinicalDecisionEngineKnowledge,
   selectGoalAlignedKnowledgeActivity,
 } from "./smart-content/engine";
+import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
+router.use(requireAuth);
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;
 const DELIVERY_KEY = "session_preparation_docx_delivery";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-function callerClient(authHeader: string) {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-  if (!url || !anonKey) throw new Error("Missing authenticated database configuration");
-  return createClient(url, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
 
 function safeObject(value: unknown): Record<string, any> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -84,16 +76,8 @@ function profileHeaders(req: Request, res: Response) {
   return authHeader;
 }
 
-async function authenticate(authHeader: string, res: Response) {
-  const supabase = callerClient(authHeader);
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user) {
-    res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-    return null;
-  }
+async function authenticate(req: Request, res: Response) {
+  const { caller: supabase, user } = getAuthenticatedContext(req);
   const subscription = await checkSubscriptionAccess(supabase, user.id);
   if (!subscription.allowed) {
     res.status(subscription.status).json(subscription.payload);
@@ -170,7 +154,7 @@ function buildEmail(token: string) {
 }
 
 async function buildPreparationDocx(
-  supabase: ReturnType<typeof callerClient>,
+  supabase: SupabaseClient,
   userId: string,
   preparation: Record<string, any>,
 ) {
@@ -365,7 +349,7 @@ async function buildPreparationDocx(
 }
 
 async function getPreparation(
-  supabase: ReturnType<typeof callerClient>,
+  supabase: SupabaseClient,
   userId: string,
   id: string,
 ): Promise<{ data: Record<string, any> | null; error: unknown }> {
@@ -397,7 +381,7 @@ router.post("/session-preparations/:id/docx", async (req, res): Promise<void> =>
   let childId = "";
   let reservation: WorksheetQuotaReservation | null = null;
   try {
-    const auth = await authenticate(authHeader, res);
+    const auth = await authenticate(req, res);
     if (!auth) return;
     userId = auth.user.id;
     const { data: preparation, error } = await getPreparation(auth.supabase, userId, id);
@@ -436,11 +420,11 @@ router.post("/session-preparations/:id/docx/email", async (req, res): Promise<vo
   let userId = "";
   let childId = "";
   let reservation: WorksheetQuotaReservation | null = null;
-  let supabase: ReturnType<typeof callerClient> | null = null;
+  let supabase: SupabaseClient | null = null;
   let preparation: Record<string, any> | null = null;
   let tokenHash = "";
   try {
-    const auth = await authenticate(authHeader, res);
+    const auth = await authenticate(req, res);
     if (!auth) return;
     supabase = auth.supabase;
     userId = auth.user.id;
@@ -536,7 +520,7 @@ router.post("/session-preparation-docx/redeem", async (req, res): Promise<void> 
   const authHeader = profileHeaders(req, res);
   if (!authHeader) return;
   try {
-    const auth = await authenticate(authHeader, res);
+    const auth = await authenticate(req, res);
     if (!auth) return;
     const tokenHash = hashDeliveryToken(parsed.data.token);
     const { data: preparation, error } = await auth.supabase

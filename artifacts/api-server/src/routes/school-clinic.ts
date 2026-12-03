@@ -3,6 +3,7 @@ import { organizationProfession } from "../lib/organization-profession";
 import { syncApprovedActiveGoalPool } from "../lib/active-goal-pool";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { requireAuth } from "../middleware/auth";
 import {
   AddOrganizationParentConversationBody,
   AddOrganizationParentConversationParams,
@@ -104,6 +105,7 @@ import {
 } from "./organization-iep-jobs";
 
 const router: IRouter = Router();
+router.use(requireAuth);
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE = "organization_schema_setup_required";
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW =
   "נדרשת השלמת הגדרת הנתונים עבור תיקי הארגון. יש לפנות למנהל/ת המערכת.";
@@ -885,13 +887,13 @@ type OrganizationMembership = {
   status: string;
 };
 
-function clients(authHeader: string): ClientPair {
+function clients(authHeader: string, authenticatedCaller?: SupabaseClient): ClientPair {
   const url = process.env.VITE_SUPABASE_URL ?? "";
   const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
   if (!url || !anonKey || !serviceRoleKey) throw new Error("missing supabase env");
   return {
-    caller: createClient(url, anonKey, {
+    caller: authenticatedCaller ?? createClient(url, anonKey, {
       global: { headers: { Authorization: authHeader } },
       auth: { persistSession: false, autoRefreshToken: false },
     }),
@@ -901,14 +903,21 @@ function clients(authHeader: string): ClientPair {
   };
 }
 
+async function resolveCallerUser(req: Request, caller: SupabaseClient) {
+  if (req.authContext) return { user: req.authContext.user, error: null };
+  const { data: { user }, error } = await caller.auth.getUser();
+  return { user, error };
+}
+
 export async function authenticate(req: Request, res: Response) {
   const authHeader = req.headers.authorization;
   if (!authHeader) {
     res.status(401).json({ error: "Unauthorized" });
     return null;
   }
-  const { caller, admin } = clients(authHeader);
-  const { data: { user }, error } = await caller.auth.getUser();
+  const authContext = req.authContext;
+  const { caller, admin } = clients(authHeader, authContext?.caller);
+  const { user, error } = await resolveCallerUser(req, caller);
   if (error || !user) {
     res.status(401).json({ error: "Invalid session" });
     return null;
@@ -1826,8 +1835,8 @@ router.get("/school-clinic/calendar-children", async (req, res): Promise<void> =
       res.status(401).json({ error: "יש להתחבר כדי לטעון ילדים מהארגון" });
       return;
     }
-    const { caller, admin } = clients(authHeader);
-    const { data: { user }, error: userError } = await caller.auth.getUser();
+    const { caller, admin } = clients(authHeader, req.authContext?.caller);
+    const { user, error: userError } = await resolveCallerUser(req, caller);
     if (userError || !user) {
       res.status(401).json({ error: "ההתחברות אינה תקפה" });
       return;
@@ -1960,8 +1969,8 @@ router.post("/school-clinic/calendar-child-access", async (req, res): Promise<vo
       res.status(401).json({ error: "יש להתחבר כדי לשמור אירוע" });
       return;
     }
-    const { caller, admin } = clients(authHeader);
-    const { data: { user }, error: userError } = await caller.auth.getUser();
+    const { caller, admin } = clients(authHeader, req.authContext?.caller);
+    const { user, error: userError } = await resolveCallerUser(req, caller);
     if (userError || !user) {
       res.status(401).json({ error: "ההתחברות אינה תקפה" });
       return;
@@ -5354,8 +5363,8 @@ router.post("/school-clinic/organization-document-download/redeem", async (req, 
   const authHeader = req.headers.authorization;
   if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
   try {
-    const { caller, admin } = clients(authHeader);
-    const { data: { user }, error: userError } = await caller.auth.getUser();
+    const { caller, admin } = clients(authHeader, req.authContext?.caller);
+    const { user, error: userError } = await resolveCallerUser(req, caller);
     if (userError || !user) return res.status(401).json({ error: "Invalid session" });
     if (!user.email) return res.status(404).json({ error: "Document not available" });
 

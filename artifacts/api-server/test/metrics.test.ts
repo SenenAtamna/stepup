@@ -19,8 +19,11 @@ describe("Prometheus metrics access", () => {
     }
   });
 
-  it("does not expose the endpoint when no token is configured", async () => {
-    await request(app).get("/metrics").expect(404, { error: "Not found" });
+  it("rejects access when no token is configured", async () => {
+    await request(app)
+      .get("/metrics")
+      .expect("WWW-Authenticate", "Bearer")
+      .expect(401, { error: "נדרשת הרשאה לצפייה במדדים." });
   });
 
   it("rejects a missing or incorrect bearer token", async () => {
@@ -29,12 +32,12 @@ describe("Prometheus metrics access", () => {
     await request(app)
       .get("/metrics")
       .expect("WWW-Authenticate", "Bearer")
-      .expect(401, { error: "Unauthorized" });
+      .expect(401, { error: "נדרשת הרשאה לצפייה במדדים." });
 
     await request(app)
       .get("/metrics")
       .set("Authorization", "Bearer incorrect-token")
-      .expect(401, { error: "Unauthorized" });
+      .expect(401, { error: "נדרשת הרשאה לצפייה במדדים." });
   });
 
   it("returns Prometheus metrics only with the configured bearer token", async () => {

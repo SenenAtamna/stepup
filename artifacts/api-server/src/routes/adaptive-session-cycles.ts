@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 import {
   CreateAdaptiveSessionCycleBody,
@@ -63,8 +63,10 @@ import {
   type WorksheetQuotaReservation,
 } from "../lib/worksheet-usage-quota";
 import { emitSafeRequestEvent, safeErrorCodeFrom } from "../lib/safe-structured-logging";
+import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
+router.use(requireAuth);
 
 type AdaptiveScope = "private" | "organization";
 type ScopeContext = {
@@ -77,15 +79,6 @@ type ScopeContext = {
   child: Record<string, any>;
   db: SupabaseClient;
 };
-
-function callerClient(authHeader: string): SupabaseClient {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-  return createClient(url, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-}
 
 function errorCode(error: any): string {
   return String(error?.code || "").toUpperCase();
@@ -238,12 +231,7 @@ async function authorizeScope(
     };
   }
 
-  const db = callerClient(authHeader);
-  const { data: { user }, error: authError } = await db.auth.getUser();
-  if (authError || !user) {
-    res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-    return null;
-  }
+  const { caller: db, user } = getAuthenticatedContext(req);
   const subscription = await checkSubscriptionAccess(db, user.id);
   if (!subscription.allowed) {
     res.status(subscription.status).json(subscription.payload);
@@ -1247,12 +1235,7 @@ async function resolveCycleAuthorization(req: Request, res: Response, cycleId: s
     res.status(401).json({ error: "יש להתחבר כדי לפתוח את יומן המפגשים." });
     return null;
   }
-  const caller = callerClient(authHeader);
-  const { data: { user }, error: authError } = await caller.auth.getUser();
-  if (authError || !user) {
-    res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-    return null;
-  }
+  const { caller, user } = getAuthenticatedContext(req);
   const { data: row, error } = await caller
     .from("adaptive_session_cycles")
     .select("id, scope, organization_id, child_id, current_step, profession, annual_work_plan_id")

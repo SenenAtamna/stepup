@@ -1,5 +1,4 @@
 import { Router, type IRouter } from "express";
-import { createClient } from "@supabase/supabase-js";
 import {
   GenerateAnnualWorkPlanBody,
   GenerateAnnualWorkPlanResponse,
@@ -33,6 +32,7 @@ import {
 } from "../lib/annual-work-plan-docx";
 import { callOpenAIWithRetry, normalizeProfession } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
+import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 import {
   emitSafeRequestEvent,
   safeErrorCodeFrom,
@@ -46,22 +46,13 @@ import {
 } from "./school-clinic";
 
 const router: IRouter = Router();
+router.use(requireAuth);
 const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-5";
 const ORGANIZATION_BASIC_DRAFT_OVERVIEW =
   "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.";
 
 export function getAnnualWorkPlanModel(): string {
   return process.env.ANNUAL_WORK_PLAN_MODEL?.trim() || DEFAULT_ANNUAL_WORK_PLAN_MODEL;
-}
-
-function callerClient(authHeader: string) {
-  const url = process.env.VITE_SUPABASE_URL ?? "";
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
-  if (!url || !anonKey) throw new Error("Missing authenticated database configuration");
-  return createClient(url, anonKey, {
-    global: { headers: { Authorization: authHeader } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 }
 
 export function sanitizeAnnualPlanText(
@@ -1410,12 +1401,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         .slice(0, 30);
     } else {
       stage = "authentication";
-      const privateClient = callerClient(authHeader);
-      const { data: { user: privateUser }, error: authError } = await privateClient.auth.getUser();
-      if (authError || !privateUser) {
-        res.status(401).json({ error: "ההתחברות אינה תקפה. יש להתחבר מחדש." });
-        return;
-      }
+      const { caller: privateClient, user: privateUser } = getAuthenticatedContext(req);
       user = privateUser;
       supabase = privateClient;
       stage = "subscription_access";
