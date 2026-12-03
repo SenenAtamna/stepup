@@ -26,6 +26,7 @@ import {
   Share2,
   Building2,
   FileText,
+  Bell,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/components/AuthProvider';
@@ -46,6 +47,7 @@ import { useSupportMessages } from '@/hooks/use-support-messages';
 import { useChildren } from '@/hooks/use-children';
 import TherapistContactReminder from './TherapistContactReminder';
 import { WhatsNewEmailOptInPrompt } from '@/components/WhatsNewEmailOptInPrompt';
+import { SystemMessageBell } from '@/components/SystemMessageBell';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -199,6 +201,7 @@ const DashboardLayout = ({
   const navItems = isOrganizationManager
     ? [
         { id: 'sharing', label: 'שיתופים', icon: Share2, path: '/sharing', match: (path: string) => path.startsWith('/sharing') || path.startsWith('/private-shared-plans') },
+        { id: 'messages', label: 'הודעות מערכת', icon: Bell, path: '/messages', match: (path: string) => path === '/messages' },
       ]
     : [
         { id: 'dashboard', label: 'מטופלים', icon: Users, path: '/dashboard', match: (path: string) => path === '/dashboard' || path.startsWith('/child/') },
@@ -206,6 +209,7 @@ const DashboardLayout = ({
         { id: 'calendar', label: 'יומן פגישות', icon: Calendar, path: '/calendar', match: (path: string) => path === '/calendar' },
         { id: 'helpers', label: 'דפי עזר', icon: BookOpen, path: '/helpers', match: (path: string) => path === '/helpers' },
         { id: 'sharing', label: 'שיתופים', icon: Share2, path: '/sharing', match: (path: string) => path.startsWith('/sharing') || path.startsWith('/shared-with-me') || path.startsWith('/private-shared-plans') },
+        { id: 'messages', label: 'הודעות מערכת', icon: Bell, path: '/messages', match: (path: string) => path === '/messages' },
       ];
   const sidebarNavItems = navItems.filter(
     (item, index, items) => items.findIndex((candidate) => candidate.path === item.path) === index,
@@ -299,6 +303,7 @@ const DashboardLayout = ({
         </div>
         <div className="flex items-center gap-1">
           <GenerationNotifier compact />
+          <SystemMessageBell compact />
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
           <SheetTrigger asChild>
@@ -322,6 +327,7 @@ const DashboardLayout = ({
       <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-6">
         <div className="hidden xl:flex items-center justify-start gap-1 mb-2" dir="rtl">
           <GenerationNotifier compact />
+          <SystemMessageBell compact />
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
         <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">

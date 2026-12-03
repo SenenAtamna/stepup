@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { withTimeout } from "@/lib/async-timeout";
 import TrialWelcomeDialog from "@/components/TrialWelcomeDialog";
 import { needsProfessionalProfileCompletion } from "@/lib/profile-completion";
+import { TherapistSystemMessagesRealtimeSync } from "@/hooks/use-therapist-system-messages";
 
 /**
  * Persistent therapist chrome. Child routes render through <Outlet /> so
@@ -78,6 +79,7 @@ export default function TherapistShell() {
 
   return (
     <>
+      <TherapistSystemMessagesRealtimeSync userId={therapist.id} />
       <DashboardLayout therapist={therapist} onProfileUpdate={refetch}>
         <RouteErrorBoundary>
           <Suspense fallback={<ContentLoader />}>

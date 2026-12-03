@@ -7,8 +7,8 @@ export function useSystemMessages() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchMessages = useCallback(async () => {
-    setLoading(true);
+  const fetchMessages = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const { data: messagesData, error: messagesError } = await supabase
@@ -64,12 +64,36 @@ export function useSystemMessages() {
     } catch {
       setError("לא ניתן לטעון את הודעות המערכת כרגע. נסו שוב.");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     fetchMessages();
+  }, [fetchMessages]);
+
+  useEffect(() => {
+    const channel = supabase
+      .channel("admin-system-message-counts")
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "message_reads" },
+        () => {
+          void fetchMessages(true);
+        },
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "system_messages" },
+        () => {
+          void fetchMessages(true);
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }, [fetchMessages]);
 
   return { messages, loading, error, refetch: fetchMessages };

@@ -38,6 +38,7 @@ const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-s
 const SharedWorkspace = lazyWithRetry(() => import("./pages/SharedWorkspace"), "shared-workspace");
 const ProfileSettings = lazyWithRetry(() => import("./pages/ProfileSettings"), "profile-settings");
 const PreparationWorksheet = lazyWithRetry(() => import("./pages/PreparationWorksheet"), "preparation-worksheet");
+const SystemMessagesPage = lazyWithRetry(() => import("./pages/SystemMessagesPage"), "system-messages");
 
 // Lazy load admin pages
 const AdminOverview = lazyWithRetry(() => import("./pages/admin/AdminOverview"), "admin-overview");
@@ -175,6 +176,7 @@ function AppRoutes() {
                 >
                   <Route path="/dashboard" element={<Dashboard />} />
                   <Route path="/settings/profile" element={<ProfileSettings />} />
+                  <Route path="/messages" element={<SystemMessagesPage />} />
                   <Route path="/documents" element={<Documents />} />
                   <Route path="/child/:id" element={<ChildProfile />} />
                   <Route path="/child/:id/preparation/:preparationId/worksheet" element={<PreparationWorksheet />} />
