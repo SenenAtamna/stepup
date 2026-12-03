@@ -10,6 +10,7 @@ import {
   sanitizeParentExercise,
 } from "../src/routes/home-practice";
 import router from "../src/routes/home-practice";
+import apiRouter from "../src/routes";
 
 describe("home-practice link safety", () => {
   it("accepts only versioned strong-token shapes", () => {
@@ -73,14 +74,38 @@ describe("home-practice link safety", () => {
     expect(safe).not.toHaveProperty("id");
   });
 
+  it("routes public parent links before router-wide therapist authentication", async () => {
+    const app = express();
+    app.set("trust proxy", 1);
+    app.use(express.json());
+    app.use("/api", apiRouter);
+
+    const response = await request(app)
+      .get("/api/home-practice/not-a-valid-token")
+      .set("X-Forwarded-For", "198.51.100.1");
+    expect(response.status).toBe(404);
+    expect(response.body.error).toContain("הקישור אינו זמין");
+    expect(response.body.error).not.toContain("להתחבר");
+
+    const completionResponse = await request(app)
+      .post("/api/home-practice/not-a-valid-token/exercises/0/complete")
+      .send({ emoji: null, note: "" })
+      .set("X-Forwarded-For", "198.51.100.1");
+    expect(completionResponse.status).toBe(400);
+    expect(completionResponse.body.error).not.toContain("להתחבר");
+  });
+
   it("keeps malformed, expired, and revoked parent links indistinguishable and rate limited", async () => {
     const app = express();
+    app.set("trust proxy", 1);
     app.use(express.json());
     app.use("/api", router);
 
     const responses = [];
     for (let index = 0; index < 13; index += 1) {
-      responses.push(await request(app).get("/api/home-practice/not-a-valid-token"));
+      responses.push(await request(app)
+        .get("/api/home-practice/not-a-valid-token")
+        .set("X-Forwarded-For", "198.51.100.2"));
     }
     expect(responses.slice(0, 12).every((response) => response.status === 404)).toBe(true);
     expect(responses[0].body.error).toContain("הקישור אינו זמין");

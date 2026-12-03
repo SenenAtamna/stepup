@@ -75,10 +75,15 @@ function makeDatabase(options: { email?: string } = {}) {
           filters[column] = value;
           return query;
         },
+        is: (column: string, value: unknown) => {
+          filters[column] = value;
+          return query;
+        },
         limit: () => query,
         range: () => query,
         gte: () => query,
         lt: () => query,
+        gt: () => query,
         insert: (insertValues: Record<string, unknown>) => {
           operation = "insert";
           values = insertValues;
