@@ -110,6 +110,8 @@ ADMIN_NOTIFICATION_EMAIL = "senenatamnii@gmail.com"
 
 [userenv.production]
 APP_PUBLIC_URL = "https://stepupapp.co"
+ALLOWED_ORIGINS = "https://stepupapp.co,https://www.stepupapp.co"
+TRUST_PROXY_HOPS = "1"
 
 [userenv.development]
 APP_PUBLIC_URL = "https://stepupapp.co"
