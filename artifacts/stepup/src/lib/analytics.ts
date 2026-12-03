@@ -1,4 +1,5 @@
 type AnalyticsData = Record<string, string | number | boolean>;
+export type ActivationStepKey = "patient" | "goal" | "session" | "reminder";
 type CampaignParameter =
   | "utm_source"
   | "utm_medium"
@@ -149,4 +150,26 @@ export function trackEvent(name: string, data?: AnalyticsData): void {
   } catch {
     // Analytics failures must never break navigation or authentication.
   }
+}
+
+/**
+ * Activation analytics deliberately accept only a fixed step key and numbers;
+ * child/user identifiers and clinical content cannot be passed through.
+ */
+export function trackActivationStepCompleted(
+  stepKey: ActivationStepKey,
+  stepNumber: number,
+): void {
+  if (!Number.isInteger(stepNumber) || stepNumber < 1 || stepNumber > 4) return;
+  trackEvent("activation_core_step_completed", {
+    step_key: stepKey,
+    step_number: stepNumber,
+  });
+}
+
+export function trackActivationTimeToFirstSession(elapsedMinutes: number): void {
+  if (!Number.isFinite(elapsedMinutes) || elapsedMinutes < 0) return;
+  trackEvent("activation_time_to_first_session", {
+    elapsed_minutes: Math.floor(elapsedMinutes),
+  });
 }

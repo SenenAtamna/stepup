@@ -35,6 +35,9 @@ vi.mock("@/hooks/use-sessions", () => ({
 vi.mock("@/hooks/use-ai-reports", () => ({
   useTherapistIeps: () => ({ data: [] }),
 }));
+vi.mock("@/hooks/use-calendar-events", () => ({
+  useCalendarEvents: () => ({ data: [], isLoading: false }),
+}));
 vi.mock("@/components/AuthProvider", () => ({
   useAuth: () => ({ user: { id: "user-1" }, loading: false }),
 }));
@@ -49,7 +52,11 @@ vi.mock("@/hooks/use-system-settings", () => ({
   useSystemSettings: () => ({ getNumeric: () => 5 }),
 }));
 vi.mock("@/lib/supabase", () => ({ supabase: {} }));
-vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({
+  trackEvent: vi.fn(),
+  trackActivationStepCompleted: vi.fn(),
+  trackActivationTimeToFirstSession: vi.fn(),
+}));
 vi.mock("@/utils/toast", () => ({ showError: vi.fn(), showSuccess: vi.fn() }));
 vi.mock("@/lib/apiClient", () => ({
   invokeApi: vi.fn(async () => ({ data: null, error: null })),

@@ -79,6 +79,7 @@ const CalendarPage = () => {
     organizationId?: string;
     date?: string;
     mode: "meeting" | "date";
+    dateType?: "follow_up" | "committee" | "reminder";
   } | null>(null);
   const calendarEventLaunchHandled = useRef(false);
   const [viewMode, setViewMode] = useState<CalendarViewMode>(() =>
@@ -165,6 +166,9 @@ const CalendarPage = () => {
         organizationId: childType === "organization" ? child.organizationId : undefined,
         date,
         mode: searchParams.get("calendarMode") === "date" ? "date" : "meeting",
+        dateType: ["follow_up", "committee", "reminder"].includes(searchParams.get("calendarEventType") || "")
+          ? searchParams.get("calendarEventType") as "follow_up" | "committee" | "reminder"
+          : undefined,
       });
       setSelectedDate(parseCalendarDate(date || null) || new Date());
       setSelectedChildId(childCalendarKey(child));
@@ -173,7 +177,7 @@ const CalendarPage = () => {
       showError("לא ניתן לאמת הרשאת גישה ליומן עבור הילד/ה. לא נפתח טופס שיוך.");
     }
     const cleanedParams = new URLSearchParams(searchParams);
-    ["calendarAction", "calendarMode", "childId", "childType", "organizationId", "calendarDate"]
+    ["calendarAction", "calendarMode", "calendarEventType", "childId", "childType", "organizationId", "calendarDate"]
       .forEach((key) => cleanedParams.delete(key));
     setSearchParams(cleanedParams, { replace: true });
   }, [authLoading, children, childrenLoading, requestedOrganizationId, searchParams, setSearchParams, user]);
@@ -585,6 +589,7 @@ const CalendarPage = () => {
                 initialOrganizationId={calendarEventPrefill?.organizationId}
                 initialDate={calendarEventPrefill?.date}
                 initialMode={calendarEventPrefill?.mode}
+                initialDateType={calendarEventPrefill?.dateType}
               />
             </div>
             <div className="flex items-center justify-between gap-1 rounded-xl border border-slate-100 bg-white p-1 shadow-sm sm:col-span-2 md:min-w-[330px]">

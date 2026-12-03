@@ -3,14 +3,22 @@ import { ArrowLeft, Check, Circle, ClipboardCheck, Sparkles } from "lucide-react
 import { Button } from "@/components/ui/button";
 import AddChildDialog from "@/components/AddChildDialog";
 import type { Child } from "@/lib/models";
-import { getGettingStartedSteps } from "@/lib/getting-started";
+import {
+  getGettingStartedSteps,
+  type GettingStartedCalendarEvent,
+  type GettingStartedSession,
+} from "@/lib/getting-started";
 
 type Props = {
   children: Child[];
+  sessions: GettingStartedSession[];
+  calendarEvents: GettingStartedCalendarEvent[];
   loading?: boolean;
   addChildDisabled?: boolean;
   onChildAdded: (childId: string) => void | Promise<void>;
   onOpenChild: (childId: string) => void;
+  onOpenFirstSession: (childId: string) => void;
+  onScheduleReminder: (childId: string) => void;
 };
 
 const COPY = {
@@ -19,29 +27,38 @@ const COPY = {
     detail: "פותחים כרטיס בסיסי — אפשר להשלים את הפרטים בהמשך.",
     action: "הוספת מטופל/ת",
   },
-  profile: {
-    title: "הוספת מידע ראשוני לפרופיל",
-    detail: "מספיק להתחיל; אין צורך לענות על כל השאלות.",
-    action: "פתיחת פרופיל",
-  },
   goal: {
     title: "בחירת מטרה טיפולית",
-    detail: "אפשר לעיין בהצעות המותאמות לפרופיל, לערוך או לבחור אחרת.",
-    action: "בחירת מטרות",
+    detail: "פותחים את תיק המטופל/ת ובוחרים מטרה מתאימה.",
+    action: "פתיחת התיק לבחירת מטרה",
+  },
+  session: {
+    title: "תיעוד הטיפול הראשון",
+    detail: "מתעדים מפגש קצר ומקשרים אותו למטרה שנבחרה.",
+    action: "תיעוד טיפול ראשון",
+  },
+  reminder: {
+    title: "קביעת תזכורת ביומן",
+    detail: "מוסיפים מועד או תזכורת לקראת הטיפול הבא.",
+    action: "קביעת תזכורת",
   },
 } as const;
 
 export default function GettingStartedChecklist({
   children,
+  sessions,
+  calendarEvents,
   loading = false,
   addChildDisabled = false,
   onChildAdded,
   onOpenChild,
+  onOpenFirstSession,
+  onScheduleReminder,
 }: Props) {
   // Avoid briefly showing an empty checklist before the saved child records load.
   if (loading) return null;
 
-  const steps = getGettingStartedSteps(children);
+  const steps = getGettingStartedSteps(children, sessions, calendarEvents);
   const completed = steps.filter((step) => step.complete).length;
   const nextStep = steps.find((step) => !step.complete);
   if (!nextStep) return null;
@@ -62,7 +79,7 @@ export default function GettingStartedChecklist({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="getting-started-title" className="text-base font-bold text-[#173f49]">
-              מתחילים עם StepUp
+              מתחילים לעבוד
             </h2>
             <span className="text-xs font-semibold text-[#527477]" data-testid="getting-started-progress">
               {completed} מתוך {steps.length} הושלמו
@@ -74,7 +91,7 @@ export default function GettingStartedChecklist({
           <div
             className="mt-3 h-2 overflow-hidden rounded-full bg-white"
             role="progressbar"
-            aria-label="התקדמות בהגדרת StepUp"
+            aria-label="התקדמות בצעדי ההתחלה"
             aria-valuemin={0}
             aria-valuemax={steps.length}
             aria-valuenow={completed}
@@ -94,8 +111,9 @@ export default function GettingStartedChecklist({
           return (
             <li
               key={step.id}
-              className="flex items-start gap-3 py-3"
+              className={`flex items-start gap-3 rounded-xl py-3 ${active ? "bg-[#f3faf9] px-2" : ""}`}
               data-testid={`getting-started-step-${step.id}`}
+              aria-current={active ? "step" : undefined}
             >
               <span className="mt-0.5 text-slate-300" aria-hidden="true">
                 {step.complete
@@ -106,7 +124,9 @@ export default function GettingStartedChecklist({
                 <p className={`text-sm font-semibold ${step.complete ? "text-slate-500 line-through" : "text-slate-800"}`}>
                   {index + 1}. {copy.title}
                 </p>
-                <p className="mt-0.5 text-xs leading-5 text-slate-500">{copy.detail}</p>
+                {active ? (
+                  <p className="mt-0.5 text-xs leading-5 text-slate-500">{copy.detail}</p>
+                ) : null}
               </div>
               {active && step.id === "patient" && (
                 <AddChildDialog
@@ -127,14 +147,40 @@ export default function GettingStartedChecklist({
                   }
                 />
               )}
-              {active && step.id !== "patient" && step.childId && (
+              {active && step.id === "goal" && step.childId && (
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
                   onClick={() => onOpenChild(step.childId!)}
                   className="h-9 shrink-0 gap-1 rounded-xl border-[#b9dcd8] px-3 text-xs text-[#176b68]"
-                  data-testid={`getting-started-open-${step.id}`}
+                  data-testid="getting-started-open-goal"
+                >
+                  {copy.action}
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
+              {active && step.id === "session" && step.childId && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onOpenFirstSession(step.childId!)}
+                  className="h-9 shrink-0 gap-1 rounded-xl border-[#b9dcd8] px-3 text-xs text-[#176b68]"
+                  data-testid="getting-started-open-session"
+                >
+                  {copy.action}
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              )}
+              {active && step.id === "reminder" && step.childId && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onScheduleReminder(step.childId!)}
+                  className="h-9 shrink-0 gap-1 rounded-xl border-[#b9dcd8] px-3 text-xs text-[#176b68]"
+                  data-testid="getting-started-open-reminder"
                 >
                   {copy.action}
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -146,7 +192,7 @@ export default function GettingStartedChecklist({
       </ol>
       <p className="flex items-center gap-1.5 px-4 pb-4 text-[11px] text-slate-500 sm:px-5">
         <Sparkles className="h-3.5 w-3.5 text-[#176b68]" aria-hidden="true" />
-        ההצעות והמטרות נשארות לבחירתך — שום מטרה לא נשמרת בלי אישורך.
+        רשימת ההתחלה היא המלצה בלבד ואינה מגבילה שימוש באזורים אחרים.
       </p>
     </section>
   );

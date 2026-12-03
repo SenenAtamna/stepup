@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   captureCampaignAttribution,
   getCampaignQueryString,
+  trackActivationStepCompleted,
+  trackActivationTimeToFirstSession,
   trackCampaignEvent,
   trackEvent,
 } from "../lib/analytics";
@@ -121,5 +123,40 @@ describe("trackEvent", () => {
       utm_source: "newsletter",
       utm_campaign: "clinic-intro",
     });
+  });
+});
+
+describe("privacy-safe activation events", () => {
+  it("sends only a fixed step key and number for checklist completion", () => {
+    const track = vi.fn();
+    window.umami = { track };
+
+    trackActivationStepCompleted("session", 3);
+
+    expect(track).toHaveBeenCalledWith("activation_core_step_completed", {
+      step_key: "session",
+      step_number: 3,
+    });
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/child|therapist|email|diagnos|observation|patient/i);
+  });
+
+  it("sends only elapsed minutes for time to first session", () => {
+    const track = vi.fn();
+    window.umami = { track };
+
+    trackActivationTimeToFirstSession(61.8);
+
+    expect(track).toHaveBeenCalledWith("activation_time_to_first_session", {
+      elapsed_minutes: 61,
+    });
+    expect(JSON.stringify(track.mock.calls)).not.toMatch(/child|therapist|email|diagnos|observation|patient/i);
+  });
+
+  it("ignores invalid step indexes and durations", () => {
+    const track = vi.fn();
+    window.umami = { track };
+    trackActivationStepCompleted("patient", 5);
+    trackActivationTimeToFirstSession(-1);
+    expect(track).not.toHaveBeenCalled();
   });
 });

@@ -155,6 +155,19 @@ describe("API route authentication audit", () => {
     expect(exposedRoutes).toEqual([]);
   });
 
+  it("keeps the activation funnel private and rejects unauthenticated requests", async () => {
+    const routeKey = "GET /admin/activation-funnel";
+    expect(publicRouteSet.has(routeKey)).toBe(false);
+    expect(registeredRoutes.some((route) => route.key === routeKey)).toBe(true);
+
+    const response = await request(app)
+      .get("/api/admin/activation-funnel")
+      .set("Origin", "https://stepupapp.co")
+      .set("Accept", "application/json");
+
+    expect(response.status).toBe(401);
+  });
+
   it("keeps the scheduler endpoint out of the public list and rejects requests without its secret", async () => {
     const schedulerRoute = "POST /internal/run-scheduled-jobs";
     expect(secretRouteSet.has(schedulerRoute)).toBe(true);

@@ -33,6 +33,7 @@ import { EditUserSubscriptionDialog } from "@/components/EditUserSubscriptionDia
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { AdminDataError } from "@/components/AdminDataError";
 import { AdminAIUsageCapEditor } from "@/components/admin/AdminAIUsageCapEditor";
+import { AdminActivationFunnel } from "@/components/admin/AdminActivationFunnel";
 import { formatAppDate } from "@/lib/utils";
 import { whatsAppUrlForNumber } from "@/lib/admin-help";
 import {
@@ -382,6 +383,8 @@ const AdminOverview = () => {
           מוסדות · {stats?.totalOrganizations ?? organizations.length}
         </Badge>
       </div>
+
+      <AdminActivationFunnel />
 
       {therapistsError ? (
         <Card className="border-none">

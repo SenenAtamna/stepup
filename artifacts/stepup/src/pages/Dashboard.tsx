@@ -35,6 +35,7 @@ import MorningBriefing from '@/components/MorningBriefing';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
 import { useRecentSessions, useTherapistSessions } from '@/hooks/use-sessions';
+import { useCalendarEvents } from '@/hooks/use-calendar-events';
 import { useTherapistIeps } from '@/hooks/use-ai-reports';
 import { useAuth } from '@/components/AuthProvider';
 import { useQueryClient } from '@tanstack/react-query';
@@ -65,9 +66,17 @@ import {
 } from '@/lib/therapist-work';
 import type { BriefingFilter } from '@/components/MorningBriefing';
 import { scopeToPrivateChildren } from '@/lib/private-scope';
-import { trackEvent } from '@/lib/analytics';
+import {
+  trackActivationStepCompleted,
+  trackActivationTimeToFirstSession,
+  trackEvent,
+} from '@/lib/analytics';
 import { invokeApi } from '@/lib/apiClient';
 import { normalizeAgreedGoals } from '@/lib/agreed-goals';
+import {
+  getGettingStartedSteps,
+  getMinutesToFirstSession,
+} from '@/lib/getting-started';
 
 const Dashboard = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -82,6 +91,7 @@ const Dashboard = () => {
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
   const dashboardTracked = useRef(false);
+  const activationTracked = useRef(new Set<string>());
   const { therapist, refetch: refetchTherapist } = useTherapist();
   const { getNumeric } = useSystemSettings();
   const freeChildLimit = getNumeric(
@@ -104,6 +114,10 @@ const Dashboard = () => {
   } = useChildren();
   const { data: rawRecentSessions = [], isLoading: recentLoading } = useRecentSessions(5);
   const { data: rawAllSessions = [], isLoading: sessionsLoading } = useTherapistSessions();
+  const {
+    data: activationCalendarEvents = [],
+    isLoading: activationCalendarLoading,
+  } = useCalendarEvents();
   const { data: rawIepReports = [], isLoading: iepLoading } = useTherapistIeps();
   // Private-only isolation: useChildren already excludes organization rows, but
   // session/report hooks do not. Scope them to the loaded private child IDs.
@@ -121,6 +135,10 @@ const Dashboard = () => {
     [rawIepReports, privateChildIds],
   );
   const activityLoading = sessionsLoading || iepLoading || recentLoading;
+  const activationSteps = useMemo(
+    () => getGettingStartedSteps(children, allSessions, activationCalendarEvents),
+    [children, allSessions, activationCalendarEvents],
+  );
 
   const loading = authLoading || childrenLoading;
   const isDatabaseMissing = isMissingDatabaseError(childrenError);
@@ -136,6 +154,68 @@ const Dashboard = () => {
       trackEvent("dashboard_reached", { destination: "dashboard" });
     }
   }, [authLoading, user, navigate]);
+
+  useEffect(() => {
+    if (
+      authLoading ||
+      !user ||
+      childrenLoading ||
+      sessionsLoading ||
+      activationCalendarLoading
+    ) return;
+
+    const trackOnce = (key: string, fire: () => void) => {
+      if (activationTracked.current.has(key)) return;
+      try {
+        if (window.sessionStorage.getItem(key)) {
+          activationTracked.current.add(key);
+          return;
+        }
+      } catch {
+        // Session storage is optional; the in-memory set still deduplicates renders.
+      }
+      activationTracked.current.add(key);
+      fire();
+      try {
+        window.sessionStorage.setItem(key, "1");
+      } catch {
+        // Analytics must not affect the user's work if storage is unavailable.
+      }
+    };
+
+    activationSteps.forEach((step, index) => {
+      if (!step.complete) return;
+      trackOnce(
+        `stepup:activation:v1:step:${step.id}`,
+        () => trackActivationStepCompleted(step.id, index + 1),
+      );
+    });
+
+    const firstSessionCreatedAt = allSessions
+      .map((session) => session.created_at)
+      .filter((value): value is string =>
+        typeof value === "string" && Number.isFinite(new Date(value).getTime()),
+      )
+      .sort((left, right) => new Date(left).getTime() - new Date(right).getTime())[0];
+    const elapsedMinutes = getMinutesToFirstSession(
+      user.created_at,
+      firstSessionCreatedAt,
+    );
+    if (elapsedMinutes !== null) {
+      trackOnce(
+        "stepup:activation:v1:first-session-time",
+        () => trackActivationTimeToFirstSession(elapsedMinutes),
+      );
+    }
+  }, [
+    activationCalendarLoading,
+    activationSteps,
+    allSessions,
+    authLoading,
+    childrenLoading,
+    sessionsLoading,
+    user,
+  ]);
 
   useEffect(() => {
     if (childrenError && !isMissingDatabaseError(childrenError)) {
@@ -167,6 +247,21 @@ const Dashboard = () => {
   const refreshAfterSession = () => {
     queryClient.invalidateQueries({ queryKey: ["sessions"] });
     queryClient.invalidateQueries({ queryKey: ["reports"] });
+  };
+
+  const openChecklistFirstSession = (childId: string) => {
+    const child = children.find((item) => item.id === childId);
+    if (!child) return;
+    setQuickLogChild({ id: child.id, name: child.name });
+    setQuickLogOpen(true);
+  };
+
+  const openChecklistReminder = (childId: string) => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    navigate(
+      `/calendar?calendarAction=add&calendarMode=date&calendarEventType=reminder&childId=${encodeURIComponent(childId)}&childType=private&calendarDate=${localDateInput(tomorrow)}`,
+    );
   };
 
   const handleCopySql = () => {
@@ -529,10 +624,14 @@ const Dashboard = () => {
         {therapist && therapist.organizationRole !== "manager" ? (
           <GettingStartedChecklist
             children={children}
-            loading={childrenLoading}
+            sessions={allSessions}
+            calendarEvents={activationCalendarEvents}
+            loading={childrenLoading || sessionsLoading || activationCalendarLoading}
             addChildDisabled={isLimitReached}
             onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
-            onOpenChild={(childId) => navigate(`/child/${childId}`)}
+            onOpenChild={(childId) => navigate(`/child/${childId}?section=annual_plan`)}
+            onOpenFirstSession={openChecklistFirstSession}
+            onScheduleReminder={openChecklistReminder}
           />
         ) : null}
 

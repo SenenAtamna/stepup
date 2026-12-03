@@ -39,6 +39,7 @@ const dateTypes = [
   { value: "reminder", label: "תזכורת" },
 ];
 type CalendarEventMode = "meeting" | "date";
+type CalendarDateCategory = "follow_up" | "committee" | "reminder";
 
 type EventForm = {
   mode: CalendarEventMode;
@@ -66,6 +67,7 @@ type Props = {
   initialOrganizationId?: string;
   initialDate?: string;
   initialMode?: CalendarEventMode;
+  initialDateType?: CalendarDateCategory;
   onOrganizationAccessDenied?: () => void;
 };
 
@@ -130,6 +132,7 @@ const AddEventDialog = ({
   initialOrganizationId,
   initialDate,
   initialMode = "meeting",
+  initialDateType = "follow_up",
   onOrganizationAccessDenied,
 }: Props) => {
   const { user } = useAuth();
@@ -179,7 +182,7 @@ const AddEventDialog = ({
       setFormData({
         ...initial,
         mode: initialMode,
-        type: initialMode === "date" ? "follow_up" : "general",
+        type: initialMode === "date" ? initialDateType : "general",
         date: initialDate || initial.date,
         childKey: initialChildKey,
       });
@@ -206,7 +209,7 @@ const AddEventDialog = ({
     });
     setPendingConflict(null);
     setPendingPayload(null);
-  }, [dialogOpen, event, initialChildId, initialChildType, initialOrganizationId, initialDate, initialMode]);
+  }, [dialogOpen, event, initialChildId, initialChildType, initialOrganizationId, initialDate, initialMode, initialDateType]);
 
   const completeMutation = () => {
     setPendingConflict(null);
