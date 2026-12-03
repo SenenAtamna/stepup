@@ -1256,6 +1256,21 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
       parsed = normalizeAdaptiveSessionPreparationResponse(parsed);
       if (!validateAdaptiveSessionPreparationResponse(parsed)) return null;
     }
+    if (expectedType === 'home_practice') {
+      if (
+        !Array.isArray(parsed.exercises) ||
+        parsed.exercises.length < 1 ||
+        parsed.exercises.length > 3 ||
+        parsed.exercises.some((exercise: any) =>
+          typeof exercise?.title !== "string" ||
+          !exercise.title.trim() ||
+          exercise.title.length > 80 ||
+          typeof exercise?.instructions !== "string" ||
+          !exercise.instructions.trim() ||
+          exercise.instructions.length > 300
+        )
+      ) return null;
+    }
 
     return parsed;
   } catch {

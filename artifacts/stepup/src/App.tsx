@@ -32,6 +32,7 @@ const Auth = lazyWithRetry(() => import("./pages/Auth"), "auth");
 const PricingPage = lazyWithRetry(() => import("./pages/Pricing"), "pricing");
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"), "not-found");
 const DocumentDownload = lazyWithRetry(() => import("./pages/DocumentDownload"), "document-download");
+const HomePracticeParent = lazyWithRetry(() => import("./pages/HomePracticeParent"), "home-practice-parent");
 const EmailUnsubscribe = lazyWithRetry(() => import("./pages/EmailUnsubscribe"), "email-unsubscribe");
 const ChildShare = lazyWithRetry(() => import("./pages/ChildShare"), "child-share");
 const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-share");
@@ -159,6 +160,7 @@ function AppRoutes() {
                 <Route path="/privacy" element={<PrivacyCenter />} />
                 <Route path="/email-unsubscribe" element={<EmailUnsubscribe />} />
                 <Route path="/document-download" element={<DocumentDownload />} />
+                <Route path="/home-practice/:token" element={<HomePracticeParent />} />
                 <Route path="/organization-document-download" element={<DocumentDownload organization />} />
                 <Route path="/organization-ecological-download" element={<DocumentDownload ecological />} />
                 <Route path="/session-preparation-docx-download" element={<DocumentDownload preparation />} />

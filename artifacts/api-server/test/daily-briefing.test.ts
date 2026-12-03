@@ -69,6 +69,7 @@ describe("daily therapist briefings", () => {
         todayMeetings: 2,
         pendingDocumentation: 1,
         serviceUpdatesThisWeek: 1,
+        homePracticePendingParents: 2,
       },
       unsubscribeUrl: "https://stepupapp.co/api/daily-briefing-unsubscribe?token=fake-token",
       appUrl: "https://stepupapp.co/",
@@ -80,6 +81,7 @@ describe("daily therapist briefings", () => {
     expect(mail.html).toContain("סטטוס הפרופיל");
     expect(mail.html).toContain("2 מפגשים");
     expect(mail.html).toContain("1 תיעוד פתוח");
+    expect(mail.html).toContain("2 משפחות עם קישור תרגול פעיל");
     expect(mail.html).toContain("עדכוני שירות כלליים");
     expect(mail.html).toContain("daily-briefing-unsubscribe");
     expect(mail.html).toContain("כניסה מאובטחת ל-StepUp");

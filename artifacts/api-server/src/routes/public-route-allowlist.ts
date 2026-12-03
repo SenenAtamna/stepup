@@ -19,6 +19,8 @@ export const PUBLIC_ROUTE_ALLOWLIST = [
   "GET /daily-briefing-unsubscribe",
   "POST /daily-briefing-unsubscribe",
   "GET /public/document-examples/:kind",
+  "GET /home-practice/:token",
+  "POST /home-practice/:token/exercises/:position/complete",
   "GET /pricing-plans",
 ] as const;
 

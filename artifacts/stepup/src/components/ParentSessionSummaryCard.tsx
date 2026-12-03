@@ -3,6 +3,7 @@ import { Copy, MessageCircle, Save } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { HomePracticeComposer } from "@/components/HomePracticeComposer";
 
 type Props = {
   value: string;
@@ -12,6 +13,8 @@ type Props = {
   onSave?: () => void;
   saving?: boolean;
   canSave?: boolean;
+  childId?: string;
+  sessionId?: string | null;
 };
 
 export function ParentSessionSummaryCard({
@@ -22,6 +25,8 @@ export function ParentSessionSummaryCard({
   onSave,
   saving = false,
   canSave = true,
+  childId,
+  sessionId,
 }: Props) {
   return (
     <div className="space-y-2 rounded-xl border border-emerald-100 bg-white p-3" data-testid="parent-session-summary">
@@ -58,6 +63,7 @@ export function ParentSessionSummaryCard({
           פתח לשליחה ב־WhatsApp
         </Button>
       </div>
+      {childId && sessionId && <HomePracticeComposer childId={childId} sessionId={sessionId} />}
     </div>
   );
 }

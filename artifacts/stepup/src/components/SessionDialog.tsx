@@ -2374,6 +2374,8 @@ const SessionDialog = ({
                   onSave={() => void handleSaveParentSummary()}
                   saving={savingParentSummary}
                   canSave={!session?.is_locked && parentSummary.trim() !== readStoredParentSummary(persistedObservations)}
+                  childId={childId}
+                  sessionId={savedSessionId}
                 />
                 <p className="text-xs leading-relaxed text-emerald-800">פתיחת WhatsApp מציגה את ההודעה בלבד; היא לא נשלחת בלי פעולה שלך.</p>
               </div>

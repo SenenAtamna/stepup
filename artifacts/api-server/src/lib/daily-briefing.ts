@@ -32,6 +32,7 @@ export type DailyBriefingSnapshot = {
   todayMeetings: number;
   pendingDocumentation: number;
   serviceUpdatesThisWeek: number;
+  homePracticePendingParents: number;
 };
 
 export type DailyBriefingDelivery = {
@@ -119,7 +120,45 @@ function isDailyBriefingSnapshot(value: unknown): value is DailyBriefingSnapshot
   return typeof snapshot.profileComplete === "boolean" &&
     Number.isInteger(snapshot.todayMeetings) && Number(snapshot.todayMeetings) >= 0 &&
     Number.isInteger(snapshot.pendingDocumentation) && Number(snapshot.pendingDocumentation) >= 0 &&
-    Number.isInteger(snapshot.serviceUpdatesThisWeek) && Number(snapshot.serviceUpdatesThisWeek) >= 0;
+    Number.isInteger(snapshot.serviceUpdatesThisWeek) && Number(snapshot.serviceUpdatesThisWeek) >= 0 &&
+    Number.isInteger(snapshot.homePracticePendingParents) &&
+    Number(snapshot.homePracticePendingParents) >= 0;
+}
+
+function isMissingHomePracticeSchema(error: unknown): boolean {
+  const code = error && typeof error === "object" && "code" in error
+    ? String((error as { code?: unknown }).code ?? "")
+    : "";
+  return ["42P01", "PGRST204", "PGRST205"].includes(code);
+}
+
+async function countHomePracticePendingParents(
+  admin: SupabaseClient,
+  therapistId: string,
+  now: Date,
+): Promise<number> {
+  const { data: assignments, error: assignmentError } = await admin
+    .from("home_practice_assignments")
+    .select("id")
+    .eq("therapist_id", therapistId)
+    .is("revoked_at", null)
+    .gt("expires_at", now.toISOString());
+  if (assignmentError) {
+    if (isMissingHomePracticeSchema(assignmentError)) return 0;
+    throw assignmentError;
+  }
+  const ids = (assignments ?? []).map((row) => row.id);
+  if (!ids.length) return 0;
+  const { data: exercises, error: exercisesError } = await admin
+    .from("home_practice_exercises")
+    .select("assignment_id")
+    .in("assignment_id", ids)
+    .eq("is_completed", false);
+  if (exercisesError) {
+    if (isMissingHomePracticeSchema(exercisesError)) return 0;
+    throw exercisesError;
+  }
+  return new Set((exercises ?? []).map((row) => row.assignment_id)).size;
 }
 
 function hebrewCount(count: number, singular: string, plural: string): string {
@@ -146,6 +185,9 @@ export function buildDailyBriefingEmail(input: {
   const serviceUpdatesText = input.snapshot.serviceUpdatesThisWeek > 0
     ? `יש ${input.snapshot.serviceUpdatesThisWeek} עדכוני שירות כלליים מהשבוע באזור ההודעות.`
     : "אין עדכוני שירות כלליים חדשים מהשבוע.";
+  const homePracticeText = input.snapshot.homePracticePendingParents > 0
+    ? `יש ${input.snapshot.homePracticePendingParents} משפחות עם קישור תרגול פעיל שטרם סומן בו תרגול.`
+    : "אין קישורי תרגול פעילים שממתינים לעדכון הורים.";
   const subject = "תקציר הבוקר שלך ב-StepUp";
   const text = [
     "שלום,",
@@ -154,6 +196,7 @@ export function buildDailyBriefingEmail(input: {
     `פרופיל: ${profileText}`,
     `היומן להיום: ${meetingText}.`,
     `תיעודים שממתינים להשלמה: ${pendingText}.`,
+    homePracticeText,
     "",
     serviceUpdatesText,
     "מידע שימושי: פרטים אישיים וקליניים זמינים רק לאחר כניסה מאובטחת ל-StepUp.",
@@ -176,6 +219,9 @@ export function buildDailyBriefingEmail(input: {
       </td></tr>
       <tr><td style="padding:14px;border:1px solid #dbe7ed;border-top:0;background:#f8fbfc;">
         <strong>תיעודים שממתינים להשלמה</strong><br>${escapeHtml(pendingText)}
+      </td></tr>
+      <tr><td style="padding:14px;border:1px solid #dbe7ed;border-top:0;background:#ffffff;">
+        <strong>תרגול בבית</strong><br>${escapeHtml(homePracticeText)}
       </td></tr>
     </table>
     <p style="margin:0 0 20px;color:#475569;font-size:14px;"><strong>עדכוני שירות כלליים</strong><br>${escapeHtml(serviceUpdatesText)}</p>
@@ -324,7 +370,7 @@ export async function buildTherapistBriefingSnapshot(
   ];
   const accessibleChildIds = [...new Set(scheduleRows.map((child) => child.id))];
 
-  const [occurrencesResult, eventsResult, pendingResult, updatesResult] = await Promise.all([
+  const [occurrencesResult, eventsResult, pendingResult, updatesResult, homePracticePendingParents] = await Promise.all([
     admin.from("calendar_treatment_occurrences")
       .select("child_id, schedule_slot_id, attendance_status")
       .eq("therapist_id", therapistId)
@@ -344,6 +390,7 @@ export async function buildTherapistBriefingSnapshot(
       .select("id", { count: "exact", head: true })
       .eq("target_type", "all")
       .gte("created_at", new Date(now.getTime() - 7 * 24 * 60 * 60_000).toISOString()),
+    countHomePracticePendingParents(admin, therapistId, now),
   ]);
   const error = [occurrencesResult, eventsResult, pendingResult, updatesResult]
     .find((result) => result.error)?.error;
@@ -360,6 +407,7 @@ export async function buildTherapistBriefingSnapshot(
     todayMeetings,
     pendingDocumentation: pendingResult.count ?? 0,
     serviceUpdatesThisWeek: updatesResult.count ?? 0,
+    homePracticePendingParents,
   };
 }
 

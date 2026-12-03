@@ -91,6 +91,7 @@ import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
 import { ChildSmartAreaTab } from "@/components/ChildSmartAreaTab";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ChildProfileTabSwitcher } from "@/components/child-profile/ChildProfileTabSwitcher";
+import { HomePracticeWeeklySummary } from "@/components/HomePracticeWeeklySummary";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -675,6 +676,8 @@ const ChildProfile = () => {
             />
           </div>
         </details>
+
+        {user?.id === child.therapistId && <HomePracticeWeeklySummary childId={child.id} />}
 
         <Tabs
           value={activeTab}

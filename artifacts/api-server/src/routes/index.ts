@@ -37,6 +37,7 @@ import annualWorkPlansRouter from "./annual-work-plans";
 import adaptiveSessionCyclesRouter from "./adaptive-session-cycles";
 import aiJobsRouter from "./ai-jobs";
 import internalScheduledJobsRouter from "./internal-scheduled-jobs";
+import homePracticeRouter from "./home-practice";
 
 const router: IRouter = Router();
 
@@ -76,6 +77,7 @@ router.use(annualWorkPlansRouter);
 router.use(adaptiveSessionCyclesRouter);
 router.use(aiJobsRouter);
 router.use(internalScheduledJobsRouter);
+router.use(homePracticeRouter);
 router.use(dailyBriefingRouter);
 router.use(privateSharedPlansRouter);
 export default router;
