@@ -44,8 +44,9 @@ const router: IRouter = Router();
 router.use(healthRouter);
 router.use(metricsRouter);
 router.use(apiDocsRouter);
-// Public parent links must be reached before routers that install router-wide
-// authentication middleware. Their therapist routes authenticate individually.
+// Token-based parent links are mounted explicitly; routers mounted at this
+// level must scope authentication middleware to their own route prefixes so
+// they cannot intercept unrelated public routes below.
 router.use(homePracticeRouter);
 router.use(metaEventsRouter);
 router.use(smartContentRouter);

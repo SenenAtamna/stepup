@@ -107,7 +107,7 @@ import {
 } from "./organization-iep-jobs";
 
 const router: IRouter = Router();
-router.use(requireAuth);
+router.use("/school-clinic", requireAuth);
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE = "organization_schema_setup_required";
 const ORGANIZATION_SCHEMA_SETUP_REQUIRED_HEBREW =
   "נדרשת השלמת הגדרת הנתונים עבור תיקי הארגון. יש לפנות למנהל/ת המערכת.";

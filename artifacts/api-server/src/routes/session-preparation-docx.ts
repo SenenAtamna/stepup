@@ -38,7 +38,8 @@ import {
 import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
-router.use(requireAuth);
+router.use("/session-preparations", requireAuth);
+router.use("/session-preparation-docx", requireAuth);
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const DELIVERY_TTL_MS = 24 * 60 * 60 * 1000;

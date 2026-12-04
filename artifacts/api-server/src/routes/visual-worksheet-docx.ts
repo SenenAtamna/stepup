@@ -34,7 +34,7 @@ import {
 } from "../lib/worksheet-usage-quota";
 
 const router: IRouter = Router();
-router.use(requireAuth);
+router.use("/visual-worksheets", requireAuth);
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 

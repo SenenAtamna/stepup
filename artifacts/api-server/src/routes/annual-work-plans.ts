@@ -47,7 +47,7 @@ import {
 } from "./school-clinic";
 
 const router: IRouter = Router();
-router.use(requireAuth);
+router.use("/annual-work-plans", requireAuth);
 const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-5";
 const ORGANIZATION_BASIC_DRAFT_OVERVIEW =
   "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.";

@@ -1,12 +1,42 @@
 import type { Express } from "express";
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import router from "../src/routes";
+import { generateUnsubscribeToken, hashUnsubscribeToken } from "../src/lib/daily-briefing";
 import {
   PUBLIC_MOUNT_ALLOWLIST,
   PUBLIC_ROUTE_ALLOWLIST,
   SECRET_PROTECTED_ROUTE_ALLOWLIST,
 } from "../src/routes/public-route-allowlist";
+
+const routeAuditMocks = vi.hoisted(() => ({
+  createClient: vi.fn(),
+  unsubscribeTokens: new Map<string, string>(),
+  preferences: new Map<string, boolean>(),
+  runDailyBriefings: vi.fn(async () => ({ considered: 0, processed: 0 })),
+  runEmailCampaigns: vi.fn(async () => 0),
+}));
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: routeAuditMocks.createClient,
+}));
+
+vi.mock("../src/lib/daily-briefing", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/daily-briefing")>();
+  return {
+    ...actual,
+    runDailyTherapistBriefings: routeAuditMocks.runDailyBriefings,
+  };
+});
+
+vi.mock("../src/routes/admin-email-messages", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/routes/admin-email-messages")>();
+  return {
+    ...actual,
+    runDueAdminEmailCampaigns: routeAuditMocks.runEmailCampaigns,
+  };
+});
 
 type RuntimeRoute = {
   path: string | string[];
@@ -27,6 +57,45 @@ type RegisteredRoute = {
   path: string;
   key: string;
 };
+
+type RouteAuditQuery = Promise<{ error: null }> & {
+  select: () => RouteAuditQuery;
+  eq: (column: string, value: unknown) => RouteAuditQuery;
+  update: (values: Record<string, unknown>) => RouteAuditQuery;
+  maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: null }>;
+};
+
+function createRouteAuditAdminClient(): SupabaseClient {
+  return {
+    from(table: string) {
+      const filters = new Map<string, unknown>();
+      let updateValues: Record<string, unknown> = {};
+      const query = Promise.resolve({ error: null }) as unknown as RouteAuditQuery;
+      query.select = () => query;
+      query.eq = (column, value) => {
+        filters.set(column, value);
+        if (table === "daily_briefing_preferences" && updateValues.enabled === false) {
+          routeAuditMocks.preferences.set(String(filters.get("user_id")), false);
+        }
+        return query;
+      };
+      query.update = (values) => {
+        updateValues = values;
+        return query;
+      };
+      query.maybeSingle = async () => {
+        if (table === "daily_briefing_unsubscribe_tokens") {
+          const userId = routeAuditMocks.unsubscribeTokens.get(
+            String(filters.get("token_hash")),
+          );
+          return { data: userId ? { user_id: userId } : null, error: null };
+        }
+        return { data: null, error: null };
+      };
+      return query;
+    },
+  } as unknown as SupabaseClient;
+}
 
 function collectRegisteredRoutes(root: RuntimeRouter): RegisteredRoute[] {
   const routes: RegisteredRoute[] = [];
@@ -107,6 +176,19 @@ describe("API route authentication audit", () => {
     process.env.META_CAPI_ACCESS_TOKEN = "";
     process.env.AI_INTEGRATIONS_OPENAI_API_KEY = "";
     process.env.AI_INTEGRATIONS_OPENAI_BASE_URL = "";
+    process.env.SESSION_SECRET = "route-auth-audit-test-session-secret";
+    routeAuditMocks.createClient.mockImplementation((_url: string, key: string) =>
+      key === "route-audit-service-only"
+        ? createRouteAuditAdminClient()
+        : {
+            auth: {
+              getUser: async () => ({
+                data: { user: null },
+                error: new Error("invalid test session"),
+              }),
+            },
+          },
+    );
 
     originalFetch = globalThis.fetch;
     globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -155,6 +237,49 @@ describe("API route authentication audit", () => {
     expect(exposedRoutes).toEqual([]);
   });
 
+  it("reaches every allowlisted public route without user authentication", async () => {
+    const interceptedRoutes: string[] = [];
+
+    for (const routeKey of PUBLIC_ROUTE_ALLOWLIST) {
+      const route = registeredRoutes.find((candidate) => candidate.key === routeKey);
+      if (!route) {
+        interceptedRoutes.push(`${routeKey} is not registered`);
+        continue;
+      }
+
+      const response = await sendUnauthenticatedRequest(app, route)
+        .set("Origin", "https://stepupapp.co")
+        .set("Accept", "application/json");
+      if (response.status === 401 && response.body?.error === "יש להתחבר כדי להמשיך.") {
+        interceptedRoutes.push(routeKey);
+      }
+    }
+
+    expect(interceptedRoutes).toEqual([]);
+  });
+
+  it("completes the daily-briefing unsubscribe flow through the full app without user auth", async () => {
+    const userId = "route-audit-user";
+    const token = generateUnsubscribeToken(userId);
+    routeAuditMocks.unsubscribeTokens.set(hashUnsubscribeToken(token), userId);
+    routeAuditMocks.preferences.set(userId, true);
+
+    const page = await request(app)
+      .get("/api/daily-briefing-unsubscribe")
+      .query({ token });
+    expect(page.status).toBe(200);
+    expect(page.type).toContain("html");
+    expect(page.text).toContain("אישור ביטול התקציר");
+
+    const result = await request(app)
+      .post("/api/daily-briefing-unsubscribe")
+      .type("form")
+      .send({ token });
+    expect(result.status).toBe(200);
+    expect(result.text).toContain("התקציר היומי בוטל");
+    expect(routeAuditMocks.preferences.get(userId)).toBe(false);
+  });
+
   it("keeps the activation funnel private and rejects unauthenticated requests", async () => {
     const routeKey = "GET /admin/activation-funnel";
     expect(publicRouteSet.has(routeKey)).toBe(false);
@@ -181,6 +306,28 @@ describe("API route authentication audit", () => {
       .send({});
 
     expect(response.status).toBe(401);
+    expect(response.body.error).not.toBe("יש להתחבר כדי להמשיך.");
+  });
+
+  it("runs the full-app scheduler route with its service secret and without user authentication", async () => {
+    const response = await request(app)
+      .post("/api/internal/run-scheduled-jobs")
+      .set("x-scheduler-secret", "route-audit-test-secret")
+      .send({});
+
+    expect(response.status).toBe(200);
+    expect(response.body.status).toBe("completed");
+    expect(response.body.jobs.daily_briefing.status).toBe("completed");
+    expect(response.body.jobs.scheduled_email_campaigns.status).toBe("completed");
+  });
+
+  it("keeps protected school-clinic routes behind user authentication", async () => {
+    const response = await request(app)
+      .get("/api/school-clinic/workspace")
+      .set("Accept", "application/json");
+
+    expect(response.status).toBe(401);
+    expect(response.body.error).toBe("יש להתחבר כדי להמשיך.");
   });
 
   it("keeps metrics secret-protected and returns 401 when no bearer secret is configured", async () => {

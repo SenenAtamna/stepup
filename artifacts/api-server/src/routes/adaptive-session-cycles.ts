@@ -67,7 +67,8 @@ import { emitSafeRequestEvent, safeErrorCodeFrom } from "../lib/safe-structured-
 import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
 
 const router: IRouter = Router();
-router.use(requireAuth);
+router.use("/annual-work-plans", requireAuth);
+router.use("/adaptive-session-cycles", requireAuth);
 
 type AdaptiveScope = "private" | "organization";
 type ScopeContext = {
