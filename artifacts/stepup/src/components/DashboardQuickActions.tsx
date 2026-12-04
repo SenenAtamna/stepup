@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   FileText,
   Heart,
+  LockKeyhole,
   Search,
   Target,
   UserRoundPlus,
@@ -34,10 +35,12 @@ interface DashboardQuickActionsProps {
   onParentSummary: (childId: string) => void;
   onDocumentationSuccess: () => void;
   onOpenChild: (childId: string, query?: string) => void;
+  onOpenPrivacy?: () => void;
+  showAddChildAction?: boolean;
 }
 
 const actionCardClass =
-  "group relative flex min-h-[106px] flex-col items-start justify-between overflow-hidden rounded-2xl border bg-white p-3 text-right shadow-[0_8px_24px_-18px_rgba(25,63,75,0.38)] transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-[0_14px_30px_-18px_rgba(25,63,75,0.42)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+  "group relative flex min-h-[76px] flex-col items-start justify-between overflow-hidden rounded-xl border bg-white p-2.5 text-right shadow-sm transition-colors hover:border-[#5fb4a8] hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:min-h-[82px]";
 
 const DashboardQuickActions = ({
   children,
@@ -51,6 +54,8 @@ const DashboardQuickActions = ({
   onParentSummary,
   onDocumentationSuccess,
   onOpenChild,
+  onOpenPrivacy,
+  showAddChildAction = true,
 }: DashboardQuickActionsProps) => {
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
   const [pickerSearch, setPickerSearch] = useState("");
@@ -125,48 +130,39 @@ const DashboardQuickActions = ({
       dir="rtl"
       aria-labelledby="dashboard-quick-actions-title"
       data-testid="dashboard-quick-actions"
-      className="relative overflow-hidden rounded-3xl border border-[#d7e6e8] bg-[#eef7f6] p-3 shadow-[0_18px_45px_-30px_rgba(25,63,75,0.5)] sm:p-4"
+      className="relative overflow-hidden rounded-2xl border border-[#d7e6e8] bg-[#eef7f6] p-3 sm:p-4"
     >
       <div className="pointer-events-none absolute -left-14 -top-16 h-36 w-36 rounded-full bg-[#d5ece9] opacity-70" />
-      <div className="relative mb-3 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-[11px] font-bold tracking-[0.12em] text-[#527477]">הקיצורים שעושים סדר</p>
-          <h2 id="dashboard-quick-actions-title" className="mt-1 text-xl font-bold text-[#173f49]">
-            מה תרצו לעשות עכשיו?
-          </h2>
-        </div>
-        <p className="max-w-xs text-xs leading-5 text-[#527477]">
-          ארבע פעולות מרכזיות לגישה מהירה.
-        </p>
+      <div className="relative mb-2">
+        <h2 id="dashboard-quick-actions-title" className="text-base font-bold text-[#173f49]">
+          מה תרצו לעשות עכשיו?
+        </h2>
       </div>
 
-      <div className="relative grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="relative grid grid-cols-2 gap-2 sm:grid-cols-2 xl:grid-cols-2">
+        {showAddChildAction ? (
         <div className={`${actionCardClass} border-[#b9dcd8]`} data-testid="quick-action-new-patient">
-          <div className="flex items-start gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#d8efeb] text-[#176b68]">
-              <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h3 className="font-bold text-[#173f49]">פתיחת כרטיס מטופל/ת</h3>
-              <p className="mt-1 text-xs leading-5 text-slate-500">הוסיפו מטופל/ת חדש/ה למערכת.</p>
-            </div>
-          </div>
-            <AddChildDialog
+          <span className="flex items-center gap-2 text-sm font-bold text-[#173f49]">
+            <UserRoundPlus className="h-4 w-4 text-[#176b68]" aria-hidden="true" />
+            הוספת מטופל/ת
+          </span>
+          <AddChildDialog
             onSuccess={onChildAdded}
             disabled={addChildDisabled}
             trigger={
               <Button
                 type="button"
                 disabled={addChildDisabled}
-                 className="h-9 w-full gap-2 rounded-xl bg-[#176b68] px-3 text-xs shadow-sm hover:bg-[#125b59]"
+                className="h-8 w-full gap-1.5 rounded-lg bg-[#176b68] px-2 text-xs shadow-sm hover:bg-[#125b59]"
                 data-testid="button-quick-action-add-patient"
               >
-                 <UserRoundPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                <UserRoundPlus className="h-3.5 w-3.5" aria-hidden="true" />
                 פתיחת כרטיס חדש
               </Button>
             }
           />
         </div>
+        ) : null}
 
         <button
           type="button"
@@ -175,15 +171,13 @@ const DashboardQuickActions = ({
           data-testid="button-quick-action-iep"
           aria-haspopup="dialog"
         >
-          <div className="flex w-full items-start justify-between gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#eceafa] text-[#625c98]">
-              <Target className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <ArrowLeft className="mt-1 h-4 w-4 text-[#8c88b4] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
-          </div>
-          <span>
-            <span className="block font-bold text-[#173f49]">בניית תל״א</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">יצירת תוכנית חדשה או המשך תוכנית קיימת.</span>
+          <span className="flex items-center gap-2 text-sm font-bold text-[#173f49]">
+            <Target className="h-4 w-4 text-[#625c98]" aria-hidden="true" />
+            בניית תל״א
+          </span>
+          <span className="flex w-full items-center justify-between text-[11px] text-slate-500">
+            יצירת תוכנית או המשך תוכנית קיימת
+            <ArrowLeft className="h-3.5 w-3.5 text-[#8c88b4] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </span>
         </button>
 
@@ -194,15 +188,13 @@ const DashboardQuickActions = ({
           data-testid="button-quick-action-parent-summary"
           aria-haspopup="dialog"
         >
-          <div className="flex w-full items-start justify-between gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#f9e9e1] text-[#a9654f]">
-              <Heart className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <ArrowLeft className="mt-1 h-4 w-4 text-[#c49382] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
-          </div>
-          <span>
-            <span className="block font-bold text-[#173f49]">עדכון הורים · סיכום להורים</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">יצירת סיכום ברור ומותאם לשיתוף.</span>
+          <span className="flex items-center gap-2 text-sm font-bold text-[#173f49]">
+            <Heart className="h-4 w-4 text-[#a9654f]" aria-hidden="true" />
+            עדכון הורים
+          </span>
+          <span className="flex w-full items-center justify-between text-[11px] text-slate-500">
+            יצירת סיכום לשיתוף
+            <ArrowLeft className="h-3.5 w-3.5 text-[#c49382] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </span>
         </button>
 
@@ -213,17 +205,33 @@ const DashboardQuickActions = ({
           data-testid="button-quick-action-documentation"
           aria-haspopup="dialog"
         >
-          <div className="flex w-full items-start justify-between gap-3">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#e6eff6] text-[#3f6f89]">
-              <FileText className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <ArrowLeft className="mt-1 h-4 w-4 text-[#7e9caf] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
-          </div>
-          <span>
-            <span className="block font-bold text-[#173f49]">תיעוד מקצועי</span>
-            <span className="mt-1 block text-xs leading-5 text-slate-500">מפגש, תצפית או שיחת הורים — הכול במקום.</span>
+          <span className="flex items-center gap-2 text-sm font-bold text-[#173f49]">
+            <FileText className="h-4 w-4 text-[#3f6f89]" aria-hidden="true" />
+            תיעוד מקצועי
+          </span>
+          <span className="flex w-full items-center justify-between text-[11px] text-slate-500">
+            מפגש, תצפית או שיחת הורים
+            <ArrowLeft className="h-3.5 w-3.5 text-[#7e9caf] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
           </span>
         </button>
+
+        {onOpenPrivacy ? (
+          <button
+            type="button"
+            className={`${actionCardClass} border-[#d4e5db]`}
+            onClick={onOpenPrivacy}
+            data-testid="button-quick-action-privacy"
+          >
+            <span className="flex items-center gap-2 text-sm font-bold text-[#173f49]">
+              <LockKeyhole className="h-4 w-4 text-[#176b68]" aria-hidden="true" />
+              מרכז הפרטיות
+            </span>
+            <span className="flex w-full items-center justify-between text-[11px] text-slate-500">
+              הגדרות ונתוני חשבון
+              <ArrowLeft className="h-3.5 w-3.5 text-[#176b68] transition-transform group-hover:-translate-x-1" aria-hidden="true" />
+            </span>
+          </button>
+        ) : null}
       </div>
 
       {selectedIepChild ? (

@@ -14,6 +14,8 @@ import {
   Clock,
   Activity,
   ChevronLeft,
+  CalendarDays,
+  ChevronDown,
   Loader2,
   Lock,
   Heart,
@@ -21,6 +23,7 @@ import {
   Sparkles,
   Building2,
   Zap,
+  UserRoundPlus,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
@@ -32,6 +35,9 @@ import SessionDialog from '@/components/SessionDialog';
 import QuickSessionLog from '@/components/QuickSessionLog';
 import PrivateWorkspaceHeader from '@/components/PrivateWorkspaceHeader';
 import MorningBriefing from '@/components/MorningBriefing';
+import PrivateDashboardSectionCards, {
+  type PrivateDashboardSection,
+} from '@/components/PrivateDashboardSectionCards';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
 import { useRecentSessions, useTherapistSessions } from '@/hooks/use-sessions';
@@ -87,6 +93,7 @@ const Dashboard = () => {
   const [quickLogOpen, setQuickLogOpen] = useState(false);
   const [quickLogChildPickerOpen, setQuickLogChildPickerOpen] = useState(false);
   const [quickLogChild, setQuickLogChild] = useState<{ id: string; name: string } | null>(null);
+  const [activeSection, setActiveSection] = useState<PrivateDashboardSection | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
@@ -292,11 +299,21 @@ const Dashboard = () => {
         return;
       }
       setFilter("all");
-      document.getElementById("today-queue")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      setActiveSection("attention");
+      window.requestAnimationFrame(() => {
+        document.getElementById("today-queue")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
       return;
     }
     setFilter(next);
-    document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setActiveSection("patients");
+    window.requestAnimationFrame(() => {
+      document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const togglePrivateSection = (section: PrivateDashboardSection) => {
+    setActiveSection((current) => current === section ? null : section);
   };
 
   const lockSession = async (sessionId: string) => {
@@ -508,49 +525,59 @@ const Dashboard = () => {
   ];
 
   return (
-      <div className="min-w-0 space-y-5" data-testid="private-dashboard">
-        <PrivateWorkspaceHeader
-          hasOrganization={Boolean(therapist?.organizationId)}
-          patientCount={loading ? null : children.length}
-          todayCount={loading || activityLoading ? null : todayQueue.length}
-          unlockedCount={loading || activityLoading ? null : unlockedCount}
-          pendingIepCount={loading || activityLoading ? null : pendingIepCount}
-        />
+      <div className="mx-auto min-w-0 w-full max-w-screen-2xl space-y-3" data-testid="private-dashboard">
+        <PrivateWorkspaceHeader hasOrganization={Boolean(therapist?.organizationId)} />
 
-        {/* Quick Actions - PROMINENT */}
-        {!loading && children.length > 0 && (
-          <Card className="border-2 border-blue-500 bg-gradient-to-br from-blue-50 to-white shadow-lg">
-            <CardContent className="p-4">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <Button 
-                  size="lg" 
-                  className="h-16 text-lg font-bold gap-2 bg-blue-600 hover:bg-blue-700"
-                  onClick={() => {
-                    if (children.length === 1) {
-                      setQuickLogChild({ id: children[0].id, name: children[0].name });
-                      setQuickLogOpen(true);
-                    } else {
-                      setQuickLogChildPickerOpen(true);
-                    }
-                  }}
-                  data-testid="button-quick-session-log"
-                >
-                  <Zap className="h-6 w-6" />
-                  ⚡ רישום מפגש מהיר
-                </Button>
-                <Button 
-                  size="lg" 
-                  variant="outline"
-                  className="h-16 text-lg font-bold gap-2"
-                  onClick={() => navigate("/calendar")}
-                >
-                  <Clock className="h-6 w-6" />
-                  📅 לוח זמנים
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <Button
+            type="button"
+            className="h-10 gap-1.5 rounded-xl bg-[#176b68] px-2.5 text-xs font-bold text-white hover:bg-[#125b59] sm:h-11 sm:px-4 sm:text-sm"
+            disabled={loading || children.length === 0}
+            onClick={() => {
+              if (children.length === 1) {
+                setQuickLogChild({ id: children[0].id, name: children[0].name });
+                setQuickLogOpen(true);
+              } else if (children.length > 1) {
+                setQuickLogChildPickerOpen(true);
+              }
+            }}
+            data-testid="button-quick-session-log"
+          >
+            <Zap className="h-4 w-4" aria-hidden="true" />
+            רישום מפגש מהיר
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 gap-1.5 rounded-xl border-[#14324a]/20 px-2.5 text-xs font-bold text-[#14324a] sm:h-11 sm:px-4 sm:text-sm"
+            onClick={() => navigate("/calendar")}
+            data-testid="button-dashboard-calendar"
+          >
+            <CalendarDays className="h-4 w-4" aria-hidden="true" />
+            לוח זמנים
+          </Button>
+          <AddChildDialog
+            onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+            disabled={isLimitReached}
+            trigger={
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isLimitReached}
+                className="col-span-2 h-10 w-full gap-1.5 rounded-xl border-[#176b68]/30 px-3 text-xs font-bold text-[#176b68] sm:col-span-1 sm:h-11 sm:w-auto sm:text-sm"
+                data-testid="button-dashboard-add-child"
+              >
+                <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
+                + מטופל חדש
+              </Button>
+            }
+          />
+          {isFreeLimitReached ? (
+            <p className="col-span-2 text-[11px] text-amber-700 sm:basis-full">
+              החשבון החינמי כולל עד {freeChildLimit} מטופלים פעילים.
+            </p>
+          ) : null}
+        </div>
 
         <Dialog open={quickLogChildPickerOpen} onOpenChange={setQuickLogChildPickerOpen}>
           <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
@@ -604,64 +631,53 @@ const Dashboard = () => {
           />
         )}
 
-        <div className="flex w-full flex-col items-stretch gap-1 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-1 sm:flex-row sm:items-center">
-            <AddChildDialog
-              onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
-              disabled={isLimitReached}
-            />
-            {isFreeLimitReached ? (
-              <p className="text-xs text-amber-700">
-                החשבון החינמי כולל עד {freeChildLimit} מטופלים פעילים.
-              </p>
-            ) : null}
-          </div>
-          <Button variant="ghost" size="sm" className="h-8 text-xs text-[#14324a]" onClick={() => navigate("/privacy")}>
-            מרכז הפרטיות
-          </Button>
-        </div>
-
-        {therapist && therapist.organizationRole !== "manager" ? (
-          <GettingStartedChecklist
-            children={children}
-            sessions={allSessions}
-            calendarEvents={activationCalendarEvents}
-            loading={childrenLoading || sessionsLoading || activationCalendarLoading}
-            addChildDisabled={isLimitReached}
-            onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
-            onOpenChild={(childId) => navigate(`/child/${childId}?section=annual_plan`)}
-            onOpenFirstSession={openChecklistFirstSession}
-            onScheduleReminder={openChecklistReminder}
-          />
-        ) : null}
-
-        <MorningBriefing
-          todayPatients={todayQueue.map((item) => item.childName)}
-          unlockedSessionsCount={unlockedCount}
-          pendingIepReviewsCount={pendingIepCount}
-          activeFilter={filter === "all" ? undefined : filter}
-          onFilter={handleBriefingFilter}
+        <PrivateDashboardSectionCards
+          activeSection={activeSection}
+          attentionCount={loading || activityLoading ? null : todayQueue.length + unlockedCount + pendingIepCount}
+          patientCount={children.length}
+          activityCount={recentSessions.length}
+          onSelect={togglePrivateSection}
         />
 
-        <DashboardQuickActions
-          children={children}
-          childrenLoading={childrenLoading}
-          childrenRefreshing={childrenRefreshing}
-          childrenError={childrenError}
-          onRetryChildren={refetchChildren}
-          profession={therapist?.profession}
-          addChildDisabled={isLimitReached}
-          onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
-          onParentSummary={(childId) => void startReport(childId, "parent_snapshot")}
-          onDocumentationSuccess={() => {
-            refreshAfterSession();
-            queryClient.invalidateQueries({ queryKey: ["children"] });
-          }}
-          onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
-        />
+        {activeSection ? (
+          <section
+            id="private-dashboard-active-panel"
+            aria-labelledby="private-dashboard-active-title"
+            data-testid="private-dashboard-active-panel"
+            className="space-y-3 rounded-2xl border border-[#14324a]/10 bg-white p-3 shadow-sm sm:p-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="private-dashboard-active-title" className="text-base font-bold text-[#14324a]">
+                {{
+                  attention: "דורש טיפול",
+                  patients: "רשימת מטופלים",
+                  tools: "קיצורים וכלים",
+                  activity: "פעילות אחרונה",
+                }[activeSection]}
+              </h2>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-8 gap-1 rounded-lg px-2 text-xs text-slate-600"
+                onClick={() => setActiveSection(null)}
+                data-testid="button-close-private-dashboard-panel"
+              >
+                סגור
+                <ChevronDown className="h-3.5 w-3.5 rotate-180" aria-hidden="true" />
+              </Button>
+            </div>
 
-        <div className="space-y-4">
-          <div className="flex flex-col gap-4">
+            {activeSection === "attention" ? (
+              <>
+                <MorningBriefing
+                  todayPatients={todayQueue.map((item) => item.childName)}
+                  unlockedSessionsCount={unlockedCount}
+                  pendingIepReviewsCount={pendingIepCount}
+                  activeFilter={filter === "all" ? undefined : filter}
+                  onFilter={handleBriefingFilter}
+                />
+
             {todayQueue.length > 0 && <section id="today-queue" aria-labelledby="today-queue-title" className="space-y-3 scroll-mt-4 rounded-3xl border border-[#5fb4a8]/30 bg-[#eef6f4] p-4 sm:p-5">
               <div className="flex items-center justify-between">
                 <h2 id="today-queue-title" className="text-lg font-bold flex items-center gap-2 text-[#14324a]">
@@ -787,6 +803,10 @@ const Dashboard = () => {
                 ) : null}
               </div>
             </section>}
+              </>
+            ) : null}
+
+            {activeSection === "patients" ? (
             <section id="patient-list" aria-labelledby="private-patients-title" className="space-y-3 scroll-mt-4 rounded-3xl border border-[#14324a]/10 bg-[#fbf8f2] p-4 sm:p-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -936,9 +956,45 @@ const Dashboard = () => {
                 </div>
               )}
             </section>
-          </div>
+            ) : null}
 
-          <div className="space-y-6">
+            {activeSection === "tools" ? (
+              <div className="space-y-3">
+                {therapist && therapist.organizationRole !== "manager" ? (
+                  <GettingStartedChecklist
+                    children={children}
+                    sessions={allSessions}
+                    calendarEvents={activationCalendarEvents}
+                    loading={childrenLoading || sessionsLoading || activationCalendarLoading}
+                    addChildDisabled={isLimitReached}
+                    onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+                    onOpenChild={(childId) => navigate(`/child/${childId}?section=annual_plan`)}
+                    onOpenFirstSession={openChecklistFirstSession}
+                    onScheduleReminder={openChecklistReminder}
+                  />
+                ) : null}
+                <DashboardQuickActions
+                  children={children}
+                  childrenLoading={childrenLoading}
+                  childrenRefreshing={childrenRefreshing}
+                  childrenError={childrenError}
+                  onRetryChildren={refetchChildren}
+                  profession={therapist?.profession}
+                  addChildDisabled={isLimitReached}
+                  showAddChildAction={false}
+                  onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+                  onParentSummary={(childId) => void startReport(childId, "parent_snapshot")}
+                  onDocumentationSuccess={() => {
+                    refreshAfterSession();
+                    queryClient.invalidateQueries({ queryKey: ["children"] });
+                  }}
+                  onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
+                  onOpenPrivacy={() => navigate("/privacy")}
+                />
+              </div>
+            ) : null}
+
+            {activeSection === "activity" ? (
             <Card className="border-none shadow-sm bg-white">
               <CardHeader className="pb-2">
                 <CardTitle className="text-lg flex items-center gap-2">
@@ -972,9 +1028,9 @@ const Dashboard = () => {
                 </div>
               </CardContent>
             </Card>
-
-          </div>
-        </div>
+            ) : null}
+          </section>
+        ) : null}
       </div>
   );
 };
