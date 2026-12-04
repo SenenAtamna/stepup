@@ -9,6 +9,7 @@ import type { PrivateDocument } from "@/hooks/use-ai-reports";
 const mocks = vi.hoisted(() => ({
   usePrivateDocuments: vi.fn(),
   openReportDocx: vi.fn(),
+  convertToHtml: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-ai-reports", () => ({
@@ -17,6 +18,10 @@ vi.mock("@/hooks/use-ai-reports", () => ({
 
 vi.mock("@/utils/iepDocx", () => ({
   openReportDocx: mocks.openReportDocx,
+}));
+
+vi.mock("mammoth", () => ({
+  default: { convertToHtml: mocks.convertToHtml },
 }));
 
 const fixtures: PrivateDocument[] = [
@@ -74,7 +79,12 @@ describe("private documents page", () => {
       isFetchNextPageError: false,
       fetchNextPage: vi.fn(),
     });
-    mocks.openReportDocx.mockResolvedValue(true);
+    mocks.openReportDocx.mockResolvedValue({
+      blob: new Blob(["docx"]),
+      fileName: "תל״א.docx",
+      title: "תל״א",
+    });
+    mocks.convertToHtml.mockResolvedValue({ value: "<p>תצוגה</p>", messages: [] });
   });
 
   afterEach(() => {
@@ -124,6 +134,7 @@ describe("private documents page", () => {
       "נועה לוי",
       "תל\"א",
     ));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
   });
 
   it("loads another page when more documents are available", () => {

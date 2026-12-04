@@ -4,6 +4,7 @@ import type { PlanDocumentContent } from "@workspace/stepup-catalog/plan-documen
 import { getEducationalSetting, isEducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 import { buildPrivateSharedPlanDocx } from "../lib/private-shared-plan-docx";
 import { validatePrivateSharedPlanContent } from "../lib/private-shared-plan-validation";
+import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
 type AuthContext = {
@@ -148,7 +149,17 @@ router.get("/private-plans/access", async (req, res) => {
       ...row,
       collaborator: profileMap.get(row.collaborator_id) ?? null,
     })) });
-  } catch {
+  } catch (error) {
+    const rawCode = typeof error === "object" && error !== null && "code" in error
+      ? error.code
+      : null;
+    const errorCode = typeof rawCode === "string" && /^[A-Z0-9_-]{1,20}$/.test(rawCode)
+      ? rawCode
+      : "unknown";
+    logger.error(
+      { code: errorCode, operationStep: "load_private_plan_access" },
+      "Private plan access lookup failed",
+    );
     return res.status(503).json({ error: "לא ניתן לטעון את הרשאות התוכנית כרגע." });
   }
 });

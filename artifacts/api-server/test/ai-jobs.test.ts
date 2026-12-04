@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   checkSubscriptionAccess: vi.fn(),
   authenticateOrganization: vi.fn(),
   hasDocumentingChildAssignment: vi.fn(),
+  sendGenericAiJobCompletionEmail: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
@@ -17,6 +18,13 @@ vi.mock("../src/routes/school-clinic", () => ({
   authenticate: mocks.authenticateOrganization,
   hasDocumentingChildAssignment: mocks.hasDocumentingChildAssignment,
 }));
+vi.mock("../src/lib/ai-job-email", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/ai-job-email")>();
+  return {
+    ...actual,
+    sendGenericAiJobCompletionEmail: mocks.sendGenericAiJobCompletionEmail,
+  };
+});
 
 import aiJobsRouter, { buildCompletionEmail, notificationCopy } from "../src/routes/ai-jobs";
 
@@ -94,6 +102,7 @@ beforeEach(() => {
   vi.stubEnv("EMAIL_DELIVERY_DISABLED", "1");
   vi.stubEnv("PORT", "8080");
   mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
+  mocks.sendGenericAiJobCompletionEmail.mockResolvedValue(true);
   mocks.authenticateOrganization.mockResolvedValue({
     organizationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
@@ -298,5 +307,65 @@ describe("shared background AI jobs", () => {
     expect(email.subject).toBe("התוכן שביקשת ב-StepUp מוכן לצפייה");
     expect(serialized).toContain("/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc");
     expect(serialized).not.toMatch(/שם הילד|גיל|אבחנ|מטרת טיפול|clinical text/i);
+  });
+
+  it("sends only the secure document email when the smart-content route queued delivery", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("MAIL_FROM", "test@example.invalid");
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ secureDocumentDeliveryQueued: true }),
+    } as Response)) as unknown as typeof fetch;
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .send({
+        operation: "smart_content",
+        childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        input: { type: "progress_check" },
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(tables.ai_generation_jobs[0]).toMatchObject({
+      status: "done",
+      result: { secureDocumentDeliveryQueued: true },
+    }));
+    await vi.runAllTimersAsync();
+    expect(mocks.sendGenericAiJobCompletionEmail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the generic completion email when no secure document delivery was queued", async () => {
+    vi.useFakeTimers();
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("MAIL_FROM", "test@example.invalid");
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ secureDocumentDeliveryQueued: false }),
+    } as Response)) as unknown as typeof fetch;
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .send({
+        operation: "smart_content",
+        childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        input: { type: "progress_check" },
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(tables.ai_generation_jobs[0]).toMatchObject({
+      status: "done",
+      result: { secureDocumentDeliveryQueued: false },
+    }));
+    await vi.runAllTimersAsync();
+    expect(mocks.sendGenericAiJobCompletionEmail).toHaveBeenCalledOnce();
   });
 });

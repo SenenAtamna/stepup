@@ -360,7 +360,9 @@ async function scheduleCompletionEmail(input: {
   childId: string;
   targetRoute: string;
   elapsedMs: number;
+  secureDocumentDeliveryQueued: boolean;
 }) {
+  if (input.secureDocumentDeliveryQueued) return;
   if (input.elapsedMs >= LONG_JOB_EMAIL_THRESHOLD_MS) {
     await sendCompletionEmail(input);
     return;
@@ -401,6 +403,7 @@ async function runDetached(input: {
 
   let status = "completed";
   let errorCode: string | undefined;
+  let secureDocumentDeliveryQueued = false;
   try {
     const response = await fetch(`${apiOrigin()}${input.route.route}`, {
       method: "POST",
@@ -424,6 +427,14 @@ async function runDetached(input: {
         // Avoid reading or logging provider / clinical response content.
       }
       errorCode ||= `http_${response.status}`;
+    } else if (input.route.route === "/generate-smart-content") {
+      try {
+        const payload = await response.json() as { secureDocumentDeliveryQueued?: unknown };
+        secureDocumentDeliveryQueued = payload.secureDocumentDeliveryQueued === true;
+      } catch {
+        // If no explicit delivery confirmation is returned, keep the generic
+        // completion email as a fallback.
+      }
     }
   } catch {
     status = "failed";
@@ -436,7 +447,12 @@ async function runDetached(input: {
     stage: status === "completed" ? "done" : "error",
     error_code: status === "failed" ? errorCode : null,
     error_message: null,
-    result: { status, targetRoute, errorCode: errorCode ?? null },
+    result: {
+      status,
+      targetRoute,
+      errorCode: errorCode ?? null,
+      secureDocumentDeliveryQueued,
+    },
     finished_at: finishedAt,
   }).eq("id", input.jobId);
   await makeNotification({
@@ -457,6 +473,7 @@ async function runDetached(input: {
       childId: input.childId,
       targetRoute,
       elapsedMs: Date.now() - startedAt,
+      secureDocumentDeliveryQueued,
     });
   }
 }

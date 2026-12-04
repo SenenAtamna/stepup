@@ -14,9 +14,11 @@ import {
 } from "@/components/ui/select";
 import { usePrivateDocuments } from "@/hooks/use-ai-reports";
 import type { AIReport } from "@/hooks/use-ai-reports";
+import type { DocxPreviewDocument } from "@/lib/docx-preview";
 import { formatAppDate } from "@/lib/utils";
 import { hebrewReportKind, isArchivedIepReport } from "@/lib/status-labels";
 import { openReportDocx } from "@/utils/iepDocx";
+import { DocxPreviewDialog } from "@/components/DocxPreviewDialog";
 
 type ReportTypeFilter = "all" | AIReport["type"];
 
@@ -53,6 +55,7 @@ export default function Documents() {
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [previewDocument, setPreviewDocument] = useState<DocxPreviewDocument | null>(null);
 
   const filteredDocuments = useMemo(() => {
     const normalizedSearch = search.trim().toLocaleLowerCase("he");
@@ -77,7 +80,8 @@ export default function Documents() {
     if (downloadingId) return;
     setDownloadingId(reportId);
     try {
-      await openReportDocx(reportId, childName, label);
+      const preview = await openReportDocx(reportId, childName, label);
+      if (preview) setPreviewDocument(preview);
     } finally {
       setDownloadingId(null);
     }
@@ -264,6 +268,10 @@ export default function Documents() {
           </Button>
         </div>
       )}
+      <DocxPreviewDialog
+        document={previewDocument}
+        onClose={() => setPreviewDocument(null)}
+      />
     </div>
   );
 }

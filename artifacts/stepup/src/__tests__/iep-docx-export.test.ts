@@ -20,24 +20,33 @@ describe("stored patient DOCX export filename", () => {
     document.body.innerHTML = "";
   });
 
-  it("ignores server filenames and sends no patient name in the request", async () => {
+  it("loads the protected DOCX for in-app preview without sending a child name", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-27T22:30:00.000Z"));
     getSession.mockResolvedValue({ data: { session: { access_token: "test-token" } } });
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+    const docxBlob = new Blob(["docx-content"], {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    });
+    const fetchMock = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce({
       ok: true,
       status: 200,
       json: async () => ({ signedUrl: "https://files.example.test/docx", fileName: "server-name.docx" }),
-    } as Response);
-    let clickedDownloadName = "";
-    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () {
-      clickedDownloadName = this.download;
-    });
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        blob: async () => docxBlob,
+      } as Response);
 
-    expect(await openReportDocx("report-id", "נועה כהן", "תל״א")).toBe(true);
+    const preview = await openReportDocx("report-id", "שם בדיקה", "תל״א");
 
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ reportId: "report-id" });
-    expect(click).toHaveBeenCalledOnce();
-    expect(clickedDownloadName).toBe("תל״א - נועה כהן - 28-11-2026.docx");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(preview).toMatchObject({
+      blob: docxBlob,
+      fileName: "תל״א - שם בדיקה - 28-11-2026.docx",
+      title: "תל״א",
+    });
   });
 });

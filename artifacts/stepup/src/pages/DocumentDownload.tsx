@@ -282,32 +282,4 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
   );
 };
 
-function sanitizePreviewHtml(html: string): string {
-  const document = new DOMParser().parseFromString(html, "text/html");
-  document.querySelectorAll("script,style,iframe,object,embed,form,link,meta").forEach((node) => {
-    node.remove();
-  });
-  document.querySelectorAll("*").forEach((element) => {
-    for (const attribute of Array.from(element.attributes)) {
-      const name = attribute.name.toLowerCase();
-      if (name.startsWith("on")) {
-        element.removeAttribute(attribute.name);
-        continue;
-      }
-      if (name === "href") {
-        if (!/^(https?:|mailto:)/i.test(attribute.value)) element.removeAttribute(attribute.name);
-        continue;
-      }
-      if (name === "src") {
-        if (!/^data:image\//i.test(attribute.value)) element.removeAttribute(attribute.name);
-        continue;
-      }
-      if (!["class", "dir", "lang", "colspan", "rowspan"].includes(name)) {
-        element.removeAttribute(attribute.name);
-      }
-    }
-  });
-  return document.body.innerHTML;
-}
-
 export default DocumentDownload;

@@ -50,10 +50,11 @@ export async function openReportDocx(
   }
 }
 
-/**
- * Opens (downloads) the stored Word (.docx) file of a תל"א report.
- */
-export async function openIepDocx(reportId: string, childName?: string | null): Promise<boolean> {
+/** Loads the stored Word file of a תל״א report for in-app preview. */
+export async function openIepDocx(
+  reportId: string,
+  childName?: string | null,
+): Promise<DocxPreviewDocument | null> {
   return openReportDocx(reportId, childName, "תל״א");
 }
 

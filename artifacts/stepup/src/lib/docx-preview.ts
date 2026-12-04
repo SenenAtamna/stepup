@@ -41,7 +41,7 @@ const ALLOWED_ELEMENTS = new Set([
 
 export function sanitizeDocxPreviewHtml(html: string): string {
   const parsed = new DOMParser().parseFromString(html, "text/html");
-  parsed.querySelectorAll("*").forEach((element) => {
+  parsed.body.querySelectorAll("*").forEach((element) => {
     if (!ALLOWED_ELEMENTS.has(element.tagName)) {
       element.remove();
       return;

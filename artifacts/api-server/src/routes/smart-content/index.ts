@@ -399,6 +399,7 @@ export async function executeSmartContent(
     usageContext?: Partial<AIUsageContext>;
   } = {},
 ): Promise<{ status: number; payload: any }> {
+  let secureDocumentDeliveryQueued = false;
   try {
     const {
       type,
@@ -2182,14 +2183,13 @@ export async function executeSmartContent(
         console.log(
           `[generate-smart-content] Created IEP docx for report ${savedReportId}`,
         );
-        enqueueDocumentDelivery({
+        await enqueueDocumentDelivery({
           reportId: savedReportId, childId, therapistId: user.id,
           storagePath: docx.storage_path, fileName: docx.file_name,
-        }).catch((err) => logger.warn({ err }, "document delivery enqueue failed"));
-      } catch (docxErr: any) {
-        console.error(
-          `[generate-smart-content] IEP docx creation failed (will backfill on first view): ${docxErr?.message}`,
-        );
+        });
+        secureDocumentDeliveryQueued = true;
+      } catch {
+        logger.warn({ code: "iep_docx_delivery_enqueue_failed" }, "IEP DOCX delivery was not queued");
       }
     }
 
@@ -2216,14 +2216,13 @@ export async function executeSmartContent(
         console.log(
           `[generate-smart-content] Created report docx for ${normalizedType} ${savedReportId}`,
         );
-        enqueueDocumentDelivery({
+        await enqueueDocumentDelivery({
           reportId: savedReportId, childId, therapistId: user.id,
           storagePath: docx.storage_path, fileName: docx.file_name,
-        }).catch((err) => logger.warn({ err }, "document delivery enqueue failed"));
-      } catch (docxErr: any) {
-        console.error(
-          `[generate-smart-content] Report docx creation failed (will backfill on first view): ${docxErr?.message}`,
-        );
+        });
+        secureDocumentDeliveryQueued = true;
+      } catch {
+        logger.warn({ code: "report_docx_delivery_enqueue_failed" }, "Report DOCX delivery was not queued");
       }
     }
 
@@ -2246,6 +2245,7 @@ export async function executeSmartContent(
       childName: childData?.name || null,
       usedFallback,
       reportId: savedReportId,
+      secureDocumentDeliveryQueued,
     } };
   } catch (error: any) {
     console.error(`[generate-smart-content] Fatal error: ${error.message}`);
@@ -2364,7 +2364,7 @@ async function runGenerationJob(
       error: ok ? null : "generation_failed",
       reportId,
     });
-    if (ok && resultChildId) {
+    if (ok && resultChildId && result.payload?.secureDocumentDeliveryQueued !== true) {
       scheduleLegacyJobCompletionEmail({
         jobId,
         therapistId: user.id,
