@@ -87,7 +87,7 @@ describe("dashboard quick actions", () => {
     );
     expect(screen.getByTestId("button-quick-action-iep").textContent).toContain("תל״א");
     expect(screen.getByTestId("button-quick-action-parent-summary").textContent).toContain(
-      "סיכום להורים",
+      "עדכון הורים",
     );
     expect(screen.getByTestId("button-quick-action-documentation").textContent).toContain(
       "תיעוד",

@@ -94,7 +94,7 @@ describe("background AI notification bell", () => {
     act(() => window.dispatchEvent(new CustomEvent("stepup:ai-job-started")));
     await waitFor(() => expect(mocks.toastSuccess).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByText("1")).toBeTruthy());
-    fireEvent.click(screen.getByRole("button", { name: "יצירות AI" }));
+    fireEvent.click(screen.getByRole("button", { name: "תהליכי יצירה" }));
     expect(await screen.findByText("סיכום הטיפול מוכן לצפייה.")).toBeTruthy();
 
     const toastOptions = mocks.toastSuccess.mock.calls[0][1];
@@ -125,7 +125,7 @@ describe("background AI notification bell", () => {
     renderNotifier();
 
     await waitFor(() => expect(mocks.fetchAIGenerationOverview).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "יצירות AI" }));
+    fireEvent.click(screen.getByRole("button", { name: "תהליכי יצירה" }));
     act(() => window.dispatchEvent(new CustomEvent("stepup:ai-job-started")));
 
     expect(await screen.findByText("תוכנית העבודה השנתית מוכנה לצפייה.")).toBeTruthy();

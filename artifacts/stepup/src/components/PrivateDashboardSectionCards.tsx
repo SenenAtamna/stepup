@@ -61,7 +61,7 @@ export default function PrivateDashboardSectionCards({
             key={id}
             type="button"
             aria-expanded={expanded}
-            aria-controls="private-dashboard-active-panel"
+            aria-controls={expanded ? "private-dashboard-active-panel" : undefined}
             aria-label={badge === null ? title : `${title}, ${badge}`}
             data-testid={`private-dashboard-card-${id}`}
             onClick={() => onSelect(id)}

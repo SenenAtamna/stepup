@@ -295,10 +295,6 @@ vi.mock("@/hooks/use-join-requests", () => ({
   }),
 }));
 
-vi.mock("@/components/MorningBriefing", () => ({
-  default: () => null,
-}));
-
 vi.mock("@/components/TrialWelcomeDialog", () => ({
   default: () => null,
 }));
@@ -1070,18 +1066,52 @@ describe("authenticated therapist routes at responsive viewports", () => {
       renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
       expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
+      expectUsableControl(/רישום מפגש מהיר/);
+      expectUsableControl("לוח זמנים");
+      expectUsableControl("+ מטופל חדש");
+      for (const section of ["attention", "patients", "tools", "activity"]) {
+        const card = screen.getByTestId(`private-dashboard-card-${section}`);
+        expect(card.getAttribute("aria-expanded")).toBe("false");
+      }
+      expect(screen.queryByPlaceholderText("חיפוש לפי שם...")).toBeNull();
+      fireEvent.click(screen.getByTestId("private-dashboard-card-tools"));
       expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
-      expectUsableControl(/הוספת מטופל/);
-      expectUsableControl("פתיחת כרטיס חדש");
+      expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /בניית תל״א/);
+      expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /עדכון הורים/);
+      expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /מרכז הפרטיות/);
+      fireEvent.click(screen.getByTestId("private-dashboard-card-patients"));
       expect(screen.getByPlaceholderText("חיפוש לפי שם...")).toBeTruthy();
       expectNoDocumentOverflow(width);
     },
   );
 
+  it("opens one dashboard panel at a time and switches attention filters to patients", () => {
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    fireEvent.click(screen.getByTestId("private-dashboard-card-attention"));
+    expect(screen.getByTestId("private-dashboard-card-attention").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("button-briefing-unlocked")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("button-briefing-unlocked"));
+    expect(screen.getByTestId("private-dashboard-card-attention").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByPlaceholderText("חיפוש לפי שם...")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "תיעודים פתוחים" }).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(screen.getByTestId("private-dashboard-card-tools"));
+    expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded")).toBe("false");
+    expect(screen.getByTestId("private-dashboard-card-tools").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(screen.getByTestId("button-close-private-dashboard-panel"));
+    for (const section of ["attention", "patients", "tools", "activity"]) {
+      expect(screen.getByTestId(`private-dashboard-card-${section}`).getAttribute("aria-expanded")).toBe("false");
+    }
+  });
+
   it("keeps organization controls out of the regular therapist dashboard", () => {
     const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
-    expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
+    expect(screen.getByTestId("private-dashboard-card-tools").getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByTestId("card-role-summary")).toBeNull();
     expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
@@ -1095,7 +1125,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
     fixture.user = { id: adminTherapist.id, email: adminTherapist.email };
     const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
-    expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
+    expect(screen.getByTestId("private-dashboard-card-tools").getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByTestId("card-role-summary")).toBeNull();
     expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
     expect(screen.queryByRole("button", { name: "הצטרפות לארגון" })).toBeNull();
@@ -1114,8 +1145,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
-    expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "רשימת מטופלים" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
+    expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded")).toBe("false");
     expect(screen.queryByTestId("button-open-organization-workspace")).toBeNull();
     expect(screen.queryByText("הטיפול הפרטי")).toBeNull();
     expect(screen.queryByRole("button", { name: "חיבור לארגון" })).toBeNull();
@@ -1583,7 +1614,7 @@ describe("therapist responsive dialogs and navigation sheet", () => {
         <Dashboard />,
       );
 
-      fireEvent.click(screen.getByRole("button", { name: /הוספת מטופל/ }));
+      fireEvent.click(screen.getByTestId("button-dashboard-add-child"));
       const dialog = screen.getByRole("dialog");
 
       expectNoOverlayOverflow(dialog, width);
