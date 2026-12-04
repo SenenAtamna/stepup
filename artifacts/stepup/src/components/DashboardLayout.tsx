@@ -294,7 +294,7 @@ const DashboardLayout = ({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col xl:flex-row font-sans overflow-x-hidden max-w-full" dir="rtl">
+      <div className="min-h-[100dvh] bg-slate-50 flex flex-col xl:flex-row font-sans overflow-x-hidden max-w-full" dir="rtl">
       {/* Compact header for phones and tablets */}
       <header className="xl:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
         <div className="flex items-center gap-2 text-primary font-bold text-lg cursor-pointer" onClick={() => navigate('/dashboard')}>
@@ -324,13 +324,13 @@ const DashboardLayout = ({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-6">
+      <main className="min-w-0 max-w-full flex-1 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-4 xl:p-6">
         <div className="hidden xl:flex items-center justify-start gap-1 mb-2" dir="rtl">
           <GenerationNotifier compact />
           <SystemMessageBell compact />
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
-        <div className="max-w-full overflow-x-hidden space-y-4 md:space-y-5">
+        <div className="max-w-full overflow-x-hidden space-y-3 md:space-y-5">
           <TherapistContactReminder
             therapist={therapist}
             userId={user?.id}

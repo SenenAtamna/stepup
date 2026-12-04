@@ -12,7 +12,6 @@ import SubscriptionGate from "./components/SubscriptionGate";
 import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
 import { lazyWithRetry } from "./lib/lazyWithRetry";
-import { AdminWhatsAppHelp } from "./components/AdminWhatsAppHelp";
 import { GoogleAdsRouteTracker } from "./components/GoogleAdsRouteTracker";
 import { GoogleAdsTrackingConsentBanner } from "./components/MetaTrackingConsent";
 import Index from "./pages/Index";
@@ -127,7 +126,7 @@ const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <TooltipProvider>
-        <div dir="rtl" className="min-h-screen font-sans">
+        <div dir="rtl" className="min-h-[100dvh] font-sans">
       <Sonner
         dir="rtl"
         position="top-center"
@@ -222,8 +221,7 @@ function AppRoutes() {
                 </Route>
 
                 <Route path="*" element={<NotFound />} />
-              </Routes>
-              <FloatingSupportHelp />
+                </Routes>
             </Suspense>
   </>;
 }
@@ -231,11 +229,5 @@ function AppRoutes() {
 // A data router supplies supported transition blocking; descendant routes stay
 // unchanged, including the basename and existing auth/subscription boundaries.
 const appRouter = createBrowserRouter([{ path: "*", element: <AppRoutes /> }], { basename: getRouterBasename() });
-
-function FloatingSupportHelp() {
-  const { pathname } = useLocation();
-  if (pathname.replace(/\/+$/, "") === "/join") return null;
-  return <AdminWhatsAppHelp variant="floating" preset="support" />;
-}
 
 export default App;

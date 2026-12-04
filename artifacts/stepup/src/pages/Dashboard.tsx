@@ -365,7 +365,7 @@ const Dashboard = () => {
 
   if (isDatabaseMissing) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans" dir="rtl">
+      <div className="flex items-center justify-center p-4 font-sans" dir="rtl">
         <Card className="max-w-2xl w-full border-none shadow-2xl overflow-hidden">
           <div className="bg-primary p-6 text-white flex items-center gap-4">
             <Database className="w-10 h-10" />

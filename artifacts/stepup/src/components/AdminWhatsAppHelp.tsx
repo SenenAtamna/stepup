@@ -3,7 +3,7 @@ import { MessageCircle } from "lucide-react";
 import { ADMIN_WHATSAPP_DISPLAY, ADMIN_WHATSAPP_PRESETS, adminWhatsAppUrl } from "@/lib/admin-help";
 
 interface AdminWhatsAppHelpProps {
-  variant?: "button" | "sidebar" | "link" | "nav" | "floating";
+  variant?: "button" | "sidebar" | "link" | "nav";
   preset?: keyof typeof ADMIN_WHATSAPP_PRESETS;
   label?: string;
 }
@@ -59,22 +59,6 @@ export function AdminWhatsAppHelp({
       >
         <MessageCircle className="w-4 h-4" />
         וואטסאפ
-      </a>
-    );
-  }
-
-  if (variant === "floating") {
-    return (
-      <a
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        data-testid="link-whatsapp-support-floating"
-        aria-label="תמיכה 24/7 בוואטסאפ"
-        className="relative m-4 sm:m-0 sm:fixed sm:left-4 sm:bottom-[max(1rem,env(safe-area-inset-bottom))] z-50 inline-flex items-center gap-2 rounded-full border border-emerald-300 bg-white px-4 py-3 text-sm font-bold text-emerald-700 shadow-lg shadow-slate-900/10 transition hover:-translate-y-0.5 hover:bg-emerald-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-      >
-        <MessageCircle className="w-5 h-5 text-[#25D366]" />
-        <span>תמיכה 24/7</span>
       </a>
     );
   }

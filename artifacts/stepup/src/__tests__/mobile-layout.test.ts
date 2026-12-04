@@ -5,6 +5,21 @@ import { describe, expect, it } from "vitest";
 const source = (path: string) => readFileSync(resolve(__dirname, path), "utf8");
 
 describe("session and child-profile mobile layout contracts", () => {
+  it("removes the in-flow support banner and uses the dynamic mobile viewport", () => {
+    const app = source("../App.tsx");
+    const layout = source("../components/DashboardLayout.tsx");
+    const support = source("../components/AdminWhatsAppHelp.tsx");
+
+    expect(app).not.toContain("FloatingSupportHelp");
+    expect(app).not.toContain("AdminWhatsAppHelp");
+    expect(app).toContain("min-h-[100dvh]");
+    expect(layout).toContain("min-h-[100dvh]");
+    expect(layout).not.toContain("overflow-y-auto p-3");
+    expect(layout).toContain("pb-[calc(1rem+env(safe-area-inset-bottom))]");
+    expect(support).not.toContain("תמיכה 24/7");
+    expect(support).not.toContain("variant === \"floating\"");
+  });
+
   it("shares a presentation-only child-profile tab switcher across both profile routes", () => {
     const privateProfile = source("../pages/ChildProfile.tsx");
     const organizationProfile = source("../pages/OrganizationChildProfile.tsx");
