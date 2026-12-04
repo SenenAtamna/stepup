@@ -24,7 +24,7 @@ type Props = {
 const sections = [
   { id: "attention", title: "דורש טיפול", icon: ClipboardList },
   { id: "patients", title: "רשימת מטופלים", icon: Users },
-  { id: "tools", title: "קיצורים וכלים", icon: LayoutGrid },
+  { id: "tools", title: "פעולות מהירות", icon: LayoutGrid },
   { id: "activity", title: "פעילות אחרונה", icon: Activity },
 ] as const satisfies ReadonlyArray<{
   id: PrivateDashboardSection;
@@ -65,19 +65,19 @@ export default function PrivateDashboardSectionCards({
             aria-label={badge === null ? title : `${title}, ${badge}`}
             data-testid={`private-dashboard-card-${id}`}
             onClick={() => onSelect(id)}
-            className={`flex min-h-[66px] min-w-0 items-center justify-between gap-2 rounded-xl border bg-white px-2.5 py-2 text-right shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176b68] focus-visible:ring-offset-2 sm:min-h-[74px] sm:px-3 ${
+            className={`flex min-h-[58px] min-w-0 items-center justify-between gap-1.5 rounded-xl border bg-white px-2 py-1.5 text-right shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176b68] focus-visible:ring-offset-2 sm:min-h-[68px] sm:px-3 ${
               expanded
                 ? "border-[#176b68] ring-2 ring-[#176b68]/20"
                 : "border-[#14324a]/10 hover:border-[#5fb4a8]"
             }`}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${
                 expanded ? "bg-[#176b68] text-white" : "bg-[#eef7f6] text-[#176b68]"
               }`}>
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
-              <span className="truncate text-xs font-bold text-[#14324a] sm:text-sm">{title}</span>
+              <span className="truncate text-[11px] font-bold text-[#14324a] sm:text-sm">{title}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
               {badge !== null ? (

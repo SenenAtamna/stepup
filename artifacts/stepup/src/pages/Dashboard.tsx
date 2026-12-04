@@ -38,6 +38,7 @@ import MorningBriefing from '@/components/MorningBriefing';
 import PrivateDashboardSectionCards, {
   type PrivateDashboardSection,
 } from '@/components/PrivateDashboardSectionCards';
+import PrivateDashboardQuickSummary from '@/components/PrivateDashboardQuickSummary';
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
 import { useRecentSessions, useTherapistSessions } from '@/hooks/use-sessions';
@@ -291,6 +292,18 @@ const Dashboard = () => {
     () => filterChildrenForDashboard(children, allSessions, iepReports, filter, searchTerm),
     [children, allSessions, iepReports, filter, searchTerm],
   );
+  const welcomeName = therapist?.getFirstName() ||
+    (typeof user?.user_metadata?.full_name === "string"
+      ? user.user_metadata.full_name.trim().split(/\s+/)[0]
+      : "");
+
+  const openSummarySection = (
+    section: PrivateDashboardSection,
+    nextFilter?: DashboardFilter,
+  ) => {
+    if (nextFilter) setFilter(nextFilter);
+    setActiveSection(section);
+  };
 
   const handleBriefingFilter = (next: BriefingFilter) => {
     if (next === "today") {
@@ -525,13 +538,16 @@ const Dashboard = () => {
   ];
 
   return (
-      <div className="mx-auto min-w-0 w-full max-w-screen-2xl space-y-3" data-testid="private-dashboard">
-        <PrivateWorkspaceHeader hasOrganization={Boolean(therapist?.organizationId)} />
+      <div className="mx-auto min-w-0 w-full max-w-screen-2xl space-y-2 sm:space-y-3" data-testid="private-dashboard">
+        <PrivateWorkspaceHeader
+          hasOrganization={Boolean(therapist?.organizationId)}
+          userName={welcomeName}
+        />
 
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           <Button
             type="button"
-            className="h-10 gap-1.5 rounded-xl bg-[#176b68] px-2.5 text-xs font-bold text-white hover:bg-[#125b59] sm:h-11 sm:px-4 sm:text-sm"
+            className="h-9 gap-1 rounded-xl bg-[#176b68] px-2 text-[11px] font-bold text-white hover:bg-[#125b59] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
             disabled={loading || children.length === 0}
             onClick={() => {
               if (children.length === 1) {
@@ -549,7 +565,7 @@ const Dashboard = () => {
           <Button
             type="button"
             variant="outline"
-            className="h-10 gap-1.5 rounded-xl border-[#14324a]/20 px-2.5 text-xs font-bold text-[#14324a] sm:h-11 sm:px-4 sm:text-sm"
+            className="h-9 gap-1 rounded-xl border-[#14324a]/20 px-2 text-[11px] font-bold text-[#14324a] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
             onClick={() => navigate("/calendar")}
             data-testid="button-dashboard-calendar"
           >
@@ -564,7 +580,7 @@ const Dashboard = () => {
                 type="button"
                 variant="outline"
                 disabled={isLimitReached}
-                className="col-span-2 h-10 w-full gap-1.5 rounded-xl border-[#176b68]/30 px-3 text-xs font-bold text-[#176b68] sm:col-span-1 sm:h-11 sm:w-auto sm:text-sm"
+                className="col-span-2 h-9 w-full gap-1 rounded-xl border-[#176b68]/30 px-3 text-[11px] font-bold text-[#176b68] sm:col-span-1 sm:h-11 sm:w-auto sm:gap-1.5 sm:text-sm"
                 data-testid="button-dashboard-add-child"
               >
                 <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
@@ -639,21 +655,38 @@ const Dashboard = () => {
           onSelect={togglePrivateSection}
         />
 
+        {activeSection === null ? (
+          <PrivateDashboardQuickSummary
+            treatmentsToday={todayQueue.length}
+            openDocumentation={unlockedCount}
+            plansDue={pendingIepCount}
+            loading={loading || activityLoading}
+            onTreatmentsClick={() => openSummarySection("attention")}
+            onDocumentationClick={() => openSummarySection("patients", "unlocked")}
+            onPlansClick={() => openSummarySection("patients", "iep_due")}
+          />
+        ) : null}
+
         {activeSection ? (
           <section
             id="private-dashboard-active-panel"
             aria-labelledby="private-dashboard-active-title"
             data-testid="private-dashboard-active-panel"
-            className="space-y-3 rounded-2xl border border-[#14324a]/10 bg-white p-3 shadow-sm sm:p-4"
+            className="min-w-0 space-y-3 rounded-2xl border border-[#14324a]/10 bg-white p-2.5 shadow-sm sm:p-4"
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 id="private-dashboard-active-title" className="text-base font-bold text-[#14324a]">
+              <h2 id="private-dashboard-active-title" className="flex min-w-0 items-center gap-2 text-base font-bold text-[#14324a]">
                 {{
                   attention: "דורש טיפול",
                   patients: "רשימת מטופלים",
-                  tools: "קיצורים וכלים",
+                  tools: "פעולות מהירות",
                   activity: "פעילות אחרונה",
                 }[activeSection]}
+                {activeSection === "patients" ? (
+                  <span className="shrink-0 rounded-full bg-[#5fb4a8]/20 px-2 py-0.5 text-[10px] font-semibold text-[#14324a]" data-testid="text-private-list-scope">
+                    פרטיים בלבד
+                  </span>
+                ) : null}
               </h2>
               <Button
                 type="button"
@@ -807,15 +840,8 @@ const Dashboard = () => {
             ) : null}
 
             {activeSection === "patients" ? (
-            <section id="patient-list" aria-labelledby="private-patients-title" className="space-y-3 scroll-mt-4 rounded-3xl border border-[#14324a]/10 bg-[#fbf8f2] p-4 sm:p-5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                <h2 id="private-patients-title" className="text-lg font-bold flex items-center gap-2 text-[#14324a]">
-                  <Users className="text-[#5fb4a8] w-4 h-4" aria-hidden="true" />
-                  <span>רשימת מטופלים</span>
-                </h2>
-                <span className="rounded-full bg-[#5fb4a8]/20 px-2.5 py-1 text-xs font-semibold text-[#14324a]" data-testid="text-private-list-scope">פרטיים בלבד</span>
-                </div>
+            <section id="patient-list" aria-label="רשימת מטופלים פרטיים" className="space-y-2 scroll-mt-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <div className="relative w-full sm:w-64">
                   <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
                   <input
@@ -823,21 +849,21 @@ const Dashboard = () => {
                     aria-label="חיפוש מטופל פרטי לפי שם"
                     data-testid="input-search-private-patients"
                     type="search"
-                    className="w-full pr-9 h-10 bg-white border border-[#14324a]/15 rounded-xl px-3 text-sm outline-none transition-colors focus:border-[#f2a65a] focus:ring-2 focus:ring-[#f2a65a]/30"
+                    className="h-9 w-full rounded-lg border border-[#14324a]/15 bg-white px-3 pr-9 text-sm outline-none transition-colors focus:border-[#f2a65a] focus:ring-2 focus:ring-[#f2a65a]/30"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                   />
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="סינון מטופלים">
+              <div className="flex flex-wrap gap-1" role="group" aria-label="סינון מטופלים">
                 {filterChips.map((chip) => (
                   <Button
                     key={chip.id}
                     size="sm"
                     variant="ghost"
                     aria-pressed={filter === chip.id}
-                    className={`h-8 rounded-full px-3 text-xs font-semibold ${filter === chip.id ? "bg-[#14324a] text-[#f4efe6] hover:bg-[#14324a] hover:text-[#f4efe6]" : "bg-white text-[#14324a] ring-1 ring-[#14324a]/15 hover:ring-[#f2a65a]"}`}
+                    className={`h-7 rounded-full px-2.5 text-[11px] font-semibold ${filter === chip.id ? "bg-[#14324a] text-[#f4efe6] hover:bg-[#14324a] hover:text-[#f4efe6]" : "bg-white text-[#14324a] ring-1 ring-[#14324a]/15 hover:ring-[#f2a65a]"}`}
                     onClick={() => setFilter(chip.id)}
                   >
                     {chip.label}
@@ -881,7 +907,7 @@ const Dashboard = () => {
                   </Button>
                 </div>
               ) : (
-                <div className="space-y-2" data-testid="patient-list-items">
+                <div className="divide-y divide-slate-100" data-testid="patient-list-items">
                   {filteredChildren.length > 0 ? (
                     filteredChildren.map((child) => {
                       const last = latestSession(allSessions, child.id);
@@ -891,15 +917,15 @@ const Dashboard = () => {
                         ? last.is_locked ? "locked" : "draft"
                         : null;
                       return (
-                        <Card key={child.id} className="min-w-0 rounded-2xl border-[#14324a]/10 bg-white shadow-none transition-colors hover:border-[#f2a65a]/60">
-                          <CardContent className="flex min-w-0 flex-col gap-2 p-2.5 sm:flex-row sm:items-center sm:justify-between">
+                        <div key={child.id} className="flex min-h-[60px] min-w-0 items-center gap-2 py-1.5">
                             <button
                               type="button"
-                              className="flex min-w-0 flex-1 items-center gap-2 text-right"
+                              className="flex min-h-[48px] min-w-0 flex-1 items-center gap-2 rounded-lg px-1 text-right hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#176b68]"
                               onClick={() => navigate(`/child/${child.id}`)}
                               aria-label={`פתיחת תיק מטופל: ${child.name}`}
+                              data-testid={`private-patient-row-${child.id}`}
                             >
-                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5fb4a8]/20 text-sm font-bold text-[#14324a]" aria-hidden="true">
+                              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#5fb4a8]/20 text-sm font-bold text-[#14324a]" aria-hidden="true">
                                 {child.name.trim().charAt(0) || "?"}
                               </span>
                               <span className="min-w-0 flex-1">
@@ -917,28 +943,18 @@ const Dashboard = () => {
                                     : "אין תיעוד"}
                                 </span>
                               </span>
+                              <ChevronLeft className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
                             </button>
-                            <div className="grid grid-cols-2 gap-1.5 sm:w-56 sm:shrink-0">
-                              <Button variant="outline" size="sm" className="h-9 w-full whitespace-nowrap rounded-xl border-[#14324a]/15 px-2 text-xs text-[#14324a]" onClick={() => navigate(`/child/${child.id}`)}>
-                                תיק מטופל
-                              </Button>
-                              {iepBadge === "none" || iepBadge === "due" ? (
-                                <Button size="sm" className="h-9 w-full whitespace-nowrap rounded-xl bg-[#14324a] px-2 text-xs text-[#f4efe6] hover:bg-[#1d4462]" onClick={() => navigate(`/child/${child.id}?report=1`)}>
-                                  {iepBadge === "none" ? 'השלם תל"א' : 'עדכן תל"א'}
-                                </Button>
-                              ) : (
-                                <SessionDialog
-                                  childId={child.id}
-                                  childName={child.name}
-                                  profession={therapist?.profession}
-                                  defaultDate={localDateInput()}
-                                  onSuccess={refreshAfterSession}
-                                  trigger={<Button size="sm" className="h-9 w-full whitespace-nowrap rounded-xl bg-[#14324a] px-2 text-xs text-[#f4efe6] hover:bg-[#1d4462]">מפגש</Button>}
-                                />
-                              )}
-                            </div>
-                          </CardContent>
-                        </Card>
+                            <Button
+                              type="button"
+                              size="sm"
+                              className="h-8 shrink-0 rounded-lg bg-[#14324a] px-2 text-[10px] text-[#f4efe6] hover:bg-[#1d4462] sm:px-2.5 sm:text-xs"
+                              onClick={() => navigate(`/child/${child.id}?report=1`)}
+                              aria-label={`עדכן תל״א: ${child.name}`}
+                            >
+                              עדכן תל״א
+                            </Button>
+                        </div>
                       );
                     })
                   ) : (

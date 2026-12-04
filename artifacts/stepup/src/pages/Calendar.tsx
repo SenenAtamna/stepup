@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Clock, Users, ChevronRight, ChevronLeft, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy } from 'lucide-react';
+import { Clock, Users, ChevronRight, ChevronLeft, ArrowRight, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy } from 'lucide-react';
 import { useCalendarChildren } from '@/hooks/use-calendar-children';
 import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents, useCalendarTreatmentOccurrences } from '@/hooks/use-calendar-events';
@@ -99,6 +99,14 @@ const CalendarPage = () => {
   const [busyOccurrenceId, setBusyOccurrenceId] = useState<string | null>(null);
   const [selectedSessionIds, setSelectedSessionIds] = useState<Record<string, string>>({});
   const navigate = useNavigate();
+  const handleBackToDashboard = () => {
+    const historyIndex: unknown = window.history.state?.idx;
+    if (typeof historyIndex === "number" && historyIndex > 0) {
+      navigate(-1);
+      return;
+    }
+    navigate("/dashboard", { replace: true });
+  };
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
@@ -562,7 +570,19 @@ const CalendarPage = () => {
       <div className="min-w-0 space-y-6 md:space-y-8">
         <header className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
           <div className="min-w-0">
-            <h1 className="text-xl md:text-2xl lg:text-3xl font-bold text-slate-900">יומן פגישות</h1>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 shrink-0 gap-1 rounded-lg px-2.5 text-xs"
+                onClick={handleBackToDashboard}
+                data-testid="button-calendar-back"
+              >
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                חזרה
+              </Button>
+              <h1 className="text-xl font-bold text-slate-900 md:text-2xl lg:text-3xl">יומן פגישות</h1>
+            </div>
             <p className="text-slate-500 text-sm">ניהול טיפולים, תיעוד ופגישות כלליות.</p>
           </div>
           <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:w-auto">

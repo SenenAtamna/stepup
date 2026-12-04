@@ -131,7 +131,7 @@ describe("manager organization entry", () => {
     expect(screen.getByTestId("private-dashboard-active-panel")).toBeTruthy();
     const patientRows = screen.getByTestId("patient-list-items");
     expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded")).toBe("true");
-    expect(patientRows.className).toContain("space-y-2");
+    expect(patientRows.className).toContain("divide-y");
     expect(screen.getByRole("button", { name: "פתיחת תיק מטופל: ילד פרטי" })).toBeTruthy();
     expect(screen.queryByText("הטיפול הפרטי")).toBeNull();
     expect(screen.queryByTestId("button-open-organization-org-1")).toBeNull();

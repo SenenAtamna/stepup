@@ -443,6 +443,7 @@ import AdminOrganizations from "@/pages/admin/AdminOrganizations";
 import AdminPricingCalculator from "@/pages/admin/AdminPricingCalculator";
 import AdminSettings from "@/pages/admin/AdminSettings";
 import DashboardLayout from "@/components/DashboardLayout";
+import PrivateWorkspaceHeader from "@/components/PrivateWorkspaceHeader";
 import AdminLayout from "@/components/AdminLayout";
 import SessionDialog from "@/components/SessionDialog";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
@@ -1066,6 +1067,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
       expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
+      expect(screen.getByTestId("text-private-welcome").textContent).toBe("ברוכים הבאים, מטפלת");
       expectUsableControl(/רישום מפגש מהיר/);
       expectUsableControl("לוח זמנים");
       expectUsableControl("+ מטופל חדש");
@@ -1074,8 +1076,11 @@ describe("authenticated therapist routes at responsive viewports", () => {
         expect(card.getAttribute("aria-expanded")).toBe("false");
       }
       expect(screen.queryByPlaceholderText("חיפוש לפי שם...")).toBeNull();
+      expect(screen.getByTestId("private-dashboard-quick-summary")).toBeTruthy();
+      expect(screen.getByTestId("summary-today-date").textContent).toBeTruthy();
       fireEvent.click(screen.getByTestId("private-dashboard-card-tools"));
       expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
+      expect(screen.queryByTestId("private-dashboard-quick-summary")).toBeNull();
       expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /בניית תל״א/);
       expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /עדכון הורים/);
       expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /מרכז הפרטיות/);
@@ -1084,6 +1089,78 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("opens the matching dashboard panel and filter from each quick-summary metric", () => {
+    renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    fireEvent.click(screen.getByTestId("summary-treatments-today"));
+    expect(screen.getByTestId("private-dashboard-card-attention").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.queryByTestId("private-dashboard-quick-summary")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("button-close-private-dashboard-panel"));
+    fireEvent.click(screen.getByTestId("summary-open-documentation"));
+    expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: "תיעודים פתוחים" }).getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(screen.getByTestId("button-close-private-dashboard-panel"));
+    fireEvent.click(screen.getByTestId("summary-plans-due"));
+    expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("button", { name: 'תל"א לבדיקה' }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("uses a clean welcome fallback when the user's name is unavailable", () => {
+    render(
+      <MemoryRouter>
+        <PrivateWorkspaceHeader hasOrganization={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId("text-private-welcome").textContent).toBe("ברוכים הבאים");
+  });
+
+  it("keeps patient rows compact and separates row navigation from plan updates", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Routes>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/child/:id" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("private-dashboard-card-patients"));
+    expect(screen.getAllByText("רשימת מטופלים")).toHaveLength(2);
+    expect(screen.getByTestId("text-private-list-scope").textContent).toBe("פרטיים בלבד");
+    const patientRow = screen.getByTestId(`private-patient-row-${child.id}`);
+    expect(patientRow.className).toContain("min-h-[48px]");
+    expect(screen.getByTestId("patient-list-items").className).toContain("divide-y");
+
+    fireEvent.click(screen.getByRole("button", { name: `עדכן תל״א: ${child.name}` }));
+    expect(screen.getByTestId("current-location").textContent).toBe(`/child/${child.id}?report=1`);
+  });
+
+  it("opens the child record when the patient row is activated", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Routes>
+            <Route path="/dashboard" element={<Dashboard />} />
+            <Route path="/child/:id" element={<LocationProbe />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId("private-dashboard-card-patients"));
+    fireEvent.click(screen.getByTestId(`private-patient-row-${child.id}`));
+    expect(screen.getByTestId("current-location").textContent).toBe(`/child/${child.id}`);
+  });
 
   it("opens one dashboard panel at a time and switches attention filters to patients", () => {
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
@@ -1476,6 +1553,44 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("returns to the previous calendar route and falls back to the dashboard", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    window.history.replaceState({ idx: 1 }, "", "/");
+    const renderedWithHistory = render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/dashboard", "/calendar"]}>
+          <Routes>
+            <Route path="/dashboard" element={<div data-testid="calendar-back-target">לוח העבודה</div>} />
+            <Route path="/calendar" element={<CalendarPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId("button-calendar-back"));
+    expect(screen.getByTestId("calendar-back-target")).toBeTruthy();
+    renderedWithHistory.unmount();
+
+    window.history.replaceState({ idx: 0 }, "", "/");
+    const fallbackClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={fallbackClient}>
+        <MemoryRouter initialEntries={["/calendar"]}>
+          <Routes>
+            <Route path="/dashboard" element={<div data-testid="calendar-back-fallback">לוח העבודה</div>} />
+            <Route path="/calendar" element={<CalendarPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    fireEvent.click(screen.getByTestId("button-calendar-back"));
+    expect(screen.getByTestId("calendar-back-fallback")).toBeTruthy();
+    window.history.replaceState(null, "", "/");
+  });
 });
 
 describe("authenticated administrator routes at responsive viewports", () => {
