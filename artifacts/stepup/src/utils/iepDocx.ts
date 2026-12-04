@@ -1,18 +1,19 @@
 import { supabase } from "@/integrations/supabase/client";
-import { showError, showSuccess } from "@/utils/toast";
+import { showError } from "@/utils/toast";
 import { buildExportFilename } from "@/lib/export-filename";
+import type { DocxPreviewDocument } from "@/lib/docx-preview";
 
 export async function openReportDocx(
   reportId: string,
   childName?: string | null,
   documentTypeLabel = "מסמך",
-): Promise<boolean> {
+): Promise<DocxPreviewDocument | null> {
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
     if (!token) {
       showError("חיבור פג תוקף, אנא התחבר מחדש");
-      return false;
+      return null;
     }
 
     const response = await fetch(`${import.meta.env.BASE_URL}api/iep-docx`, {
@@ -24,31 +25,28 @@ export async function openReportDocx(
       body: JSON.stringify({ reportId }),
     });
 
-    let json: any = null;
+    let json: { signedUrl?: unknown; error?: unknown } | null = null;
     try {
-      json = await response.json();
+      json = await response.json() as { signedUrl?: unknown; error?: unknown };
     } catch {
       // non-JSON response (e.g. proxy error page)
     }
 
-    if (!response.ok || !json?.signedUrl) {
-      throw new Error(json?.error || `HTTP ${response.status}`);
+    if (!response.ok || typeof json?.signedUrl !== "string") {
+      throw new Error("docx_request_failed");
     }
-
-    const anchor = document.createElement("a");
-    anchor.href = json.signedUrl;
-    anchor.download = buildExportFilename(documentTypeLabel, childName, "docx");
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-
-    showSuccess("קובץ ה-Word ירד למכשיר");
-    return true;
-  } catch (err: any) {
-    console.error("[iepDocx] Failed to open report docx:", err);
-    showError(err?.message ? `שגיאה בפתיחת הקובץ: ${err.message}` : "שגיאה בפתיחת הקובץ");
-    return false;
+    const fileResponse = await fetch(json.signedUrl);
+    if (!fileResponse.ok) throw new Error("docx_download_failed");
+    const blob = await fileResponse.blob();
+    if (!blob.size) throw new Error("docx_empty");
+    return {
+      blob,
+      fileName: buildExportFilename(documentTypeLabel, childName, "docx"),
+      title: documentTypeLabel,
+    };
+  } catch {
+    showError("לא ניתן לפתוח את קובץ Word כרגע. אפשר לנסות שוב.");
+    return null;
   }
 }
 
@@ -59,13 +57,16 @@ export async function openIepDocx(reportId: string, childName?: string | null): 
   return openReportDocx(reportId, childName, "תל״א");
 }
 
-export async function downloadChildDossier(childId: string, childName: string): Promise<boolean> {
+export async function downloadChildDossier(
+  childId: string,
+  childName: string,
+): Promise<DocxPreviewDocument | null> {
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const token = sessionData.session?.access_token;
     if (!token) {
       showError("חיבור פג תוקף, אנא התחבר מחדש");
-      return false;
+      return null;
     }
 
     const response = await fetch(`${import.meta.env.BASE_URL}api/child-dossier-docx`, {
@@ -88,21 +89,14 @@ export async function downloadChildDossier(childId: string, childName: string): 
     }
 
     const blob = await response.blob();
-    if (!blob.size) throw new Error("המסמך שהתקבל ריק");
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = buildExportFilename("תיק מטופל", childName, "docx");
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-    showSuccess("תיק המטופל/ת ירד כקובץ Word");
-    return true;
-  } catch (error: any) {
-    console.error("[childDossierDocx] Failed to download dossier:", error);
-    showError(error?.message ? `שגיאה בהורדת התיק: ${error.message}` : "שגיאה בהורדת התיק");
-    return false;
+    if (!blob.size) throw new Error("docx_empty");
+    return {
+      blob,
+      fileName: buildExportFilename("תיק מטופל", childName, "docx"),
+      title: "תיק מטופל",
+    };
+  } catch {
+    showError("לא ניתן להכין את תיק המטופל/ת כרגע. אפשר לנסות שוב.");
+    return null;
   }
 }

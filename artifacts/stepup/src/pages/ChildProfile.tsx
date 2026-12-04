@@ -43,6 +43,8 @@ import {
   startOneClickReport,
 } from '@/lib/smartContent';
 import { downloadChildDossier, openReportDocx } from '@/utils/iepDocx';
+import { DocxPreviewDialog } from '@/components/DocxPreviewDialog';
+import type { DocxPreviewDocument } from '@/lib/docx-preview';
 import { showError, showSuccess } from '@/utils/toast';
 import { formatAppDate } from '@/lib/utils';
 import { isArchivedIepReport } from '@/lib/status-labels';
@@ -185,6 +187,7 @@ const ChildProfile = () => {
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [openingIepDocx, setOpeningIepDocx] = useState(false);
   const [exportingDossier, setExportingDossier] = useState(false);
+  const [docxPreviewDocument, setDocxPreviewDocument] = useState<DocxPreviewDocument | null>(null);
   const invalidateDeliveries = () =>
     queryClient.invalidateQueries({ queryKey: ["document-deliveries", id] });
 
@@ -583,7 +586,8 @@ const ChildProfile = () => {
                   if (exportingDossier) return;
                   setExportingDossier(true);
                   try {
-                    await downloadChildDossier(child.id, child.name);
+                    const preview = await downloadChildDossier(child.id, child.name);
+                    if (preview) setDocxPreviewDocument(preview);
                   } finally {
                     setExportingDossier(false);
                   }
@@ -968,7 +972,8 @@ const ChildProfile = () => {
                       if (!existingIep || openingIepDocx) return;
                       setOpeningIepDocx(true);
                       try {
-                        await openReportDocx(existingIep.id, child.name, "תל״א");
+                        const preview = await openReportDocx(existingIep.id, child.name, "תל״א");
+                        if (preview) setDocxPreviewDocument(preview);
                       } finally {
                         setOpeningIepDocx(false);
                       }
@@ -1168,6 +1173,10 @@ const ChildProfile = () => {
             תיעוד מפגש מהיר
           </Button>
         </div>
+        <DocxPreviewDialog
+          document={docxPreviewDocument}
+          onClose={() => setDocxPreviewDocument(null)}
+        />
       </div>
   );
 };

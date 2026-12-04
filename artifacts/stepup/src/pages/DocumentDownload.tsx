@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { AlertCircle, CheckCircle2, Download, FileText, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, FileText, Loader2, RefreshCw, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthProvider";
 import {
@@ -20,6 +20,7 @@ import {
   redeemSessionPreparationDocx,
 } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
+import { sanitizeDocxPreviewHtml } from "@/lib/docx-preview";
 
 type DocumentDownloadProps = { organization?: boolean; ecological?: boolean; preparation?: boolean };
 
@@ -54,6 +55,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
   const [fileName, setFileName] = useState(() => buildExportFilename(documentLabel, undefined, "docx"));
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewWarning, setPreviewWarning] = useState("");
+  const [shareWarning, setShareWarning] = useState("");
   const redeemingTokenRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -126,7 +128,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
           { arrayBuffer: await previewBlob.arrayBuffer() },
           { externalFileAccess: false },
         );
-        setPreviewHtml(sanitizePreviewHtml(converted.value));
+        setPreviewHtml(sanitizeDocxPreviewHtml(converted.value));
         if (converted.messages.length > 0) {
           setPreviewWarning("חלק מהעיצוב של מסמך Word עשוי להיראות מעט שונה בתצוגה המקדימה.");
         }
@@ -170,7 +172,32 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
-    if (documentBlob) window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    if (documentBlob) window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
+  };
+
+  const share = async () => {
+    if (!documentBlob) {
+      setShareWarning("השיתוף אינו זמין כרגע. אפשר להוריד את קובץ Word.");
+      return;
+    }
+    setShareWarning("");
+    try {
+      const file = new File([documentBlob], fileName, {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      });
+      if (
+        typeof navigator.share !== "function"
+        || typeof navigator.canShare !== "function"
+        || !navigator.canShare({ files: [file] })
+      ) {
+        setShareWarning("השיתוף בקבצים אינו נתמך במכשיר הזה. אפשר להוריד את קובץ Word.");
+        return;
+      }
+      await navigator.share({ files: [file], title: documentLabel });
+    } catch (shareError) {
+      if (shareError instanceof DOMException && shareError.name === "AbortError") return;
+      setShareWarning("לא ניתן לפתוח את אפשרויות השיתוף. אפשר להוריד את קובץ Word.");
+    }
   };
 
   return (
@@ -204,10 +231,16 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
                   <h1 className="text-lg font-bold text-slate-900 break-words">{fileName}</h1>
                 </div>
               </div>
-              <Button onClick={download} className="shrink-0 gap-2">
-                <Download className="h-4 w-4" />
-                הורדת המסמך
-              </Button>
+              <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+                <Button onClick={() => void share()} variant="outline" className="gap-2">
+                  <Share2 className="h-4 w-4" />
+                  שיתוף / שמירה בקבצים
+                </Button>
+                <Button onClick={download} className="gap-2">
+                  <Download className="h-4 w-4" />
+                  הורדת קובץ Word
+                </Button>
+              </div>
             </header>
             <div className="bg-slate-100 p-3 sm:p-6">
               <div className="mx-auto max-w-3xl bg-white min-h-[30rem] rounded-lg border shadow-sm p-5 sm:p-10">
@@ -233,6 +266,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
               <div>
                 <p>{documentLabel} נפתח באזור המאובטח של StepUp.</p>
                 {previewWarning && <p className="mt-1">{previewWarning}</p>}
+                {shareWarning && <p role="status" className="mt-1 text-amber-700">{shareWarning}</p>}
               </div>
             </footer>
           </>

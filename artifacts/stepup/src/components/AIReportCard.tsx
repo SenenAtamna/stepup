@@ -29,6 +29,8 @@ import { canRetryDocumentDelivery, deliveryStatusLabel } from "@/lib/document-de
 import { ReportShareDialog } from "@/components/ReportShareDialog";
 import { normalizeAutismWording } from "@/utils/diagnosis";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import { DocxPreviewDialog } from "@/components/DocxPreviewDialog";
+import type { DocxPreviewDocument } from "@/lib/docx-preview";
 
 interface AIReportCardProps {
   report: AIReport;
@@ -88,6 +90,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
+  const [docxPreviewDocument, setDocxPreviewDocument] = useState<DocxPreviewDocument | null>(null);
   const [printingPdf, setPrintingPdf] = useState(false);
   const [retryingDelivery, setRetryingDelivery] = useState(false);
   const config = (isArchivedIepReport(report) ? typeConfig.iep_archive : typeConfig[report.type]) ?? typeConfig.summary;
@@ -109,7 +112,8 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     if (downloadingDocx) return;
     setDownloadingDocx(true);
     try {
-      await openReportDocx(report.id, child?.name, kindLabel);
+      const preview = await openReportDocx(report.id, child?.name, kindLabel);
+      if (preview) setDocxPreviewDocument(preview);
     } finally {
       setDownloadingDocx(false);
     }
@@ -552,6 +556,10 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
             {renderContent()}
           </div>
         )}
+        <DocxPreviewDialog
+          document={docxPreviewDocument}
+          onClose={() => setDocxPreviewDocument(null)}
+        />
       </div>
     );
   }
@@ -619,6 +627,10 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
           )}
         </CardContent>
       )}
+      <DocxPreviewDialog
+        document={docxPreviewDocument}
+        onClose={() => setDocxPreviewDocument(null)}
+      />
     </Card>
   );
 };
