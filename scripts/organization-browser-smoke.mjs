@@ -39,6 +39,8 @@ let activeFixture;
 const activeBrowserStops = new Set();
 const BROWSER_SMOKE_SCOPE = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE ?? "";
 const DASHBOARD_ONLY = BROWSER_SMOKE_SCOPE === "dashboard";
+const PRIVATE_DASHBOARD_VIEWPORT_ONLY =
+  BROWSER_SMOKE_SCOPE === "private-dashboard-viewport";
 const PRIVATE_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-private";
 const ORGANIZATION_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-organization";
 const ECOLOGICAL_AGE_THREE_ONLY = BROWSER_SMOKE_SCOPE === "ecological-age-three";
@@ -2677,6 +2679,140 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   }
 }
 
+async function runPrivateDashboardViewportSmoke(baseUrl, browser) {
+  const setMobileViewport = (height) => browser.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+
+  await setMobileViewport(844);
+  await browser.send("Page.navigate", { url: `${baseUrl}/dashboard` });
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/dashboard"'
+      + ' && Boolean(document.querySelector(\'[data-testid="private-dashboard-section-cards"]\'))'
+      + ' && Boolean(document.querySelector(\'[data-testid="private-dashboard-quick-summary"]\'))',
+    "the signed-in private dashboard on a 390×844 phone viewport",
+  );
+  await dismissWhatsNewEmailPrompt(browser);
+  await waitForStableExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="private-dashboard-quick-summary"]\'))'
+      + ' && [...document.querySelectorAll(\'[data-testid^="private-dashboard-card-"]\')]'
+        + '.length === 4',
+    "the collapsed private dashboard and quick summary",
+    300,
+  );
+
+  const collapsedLayout = await browser.evaluate(`(() => {
+    const root = document.documentElement;
+    const summary = document.querySelector('[data-testid="private-dashboard-quick-summary"]');
+    const header = document.querySelector('header.safe-top');
+    const main = document.querySelector('main');
+    const summaryRect = summary?.getBoundingClientRect();
+    const headerStyle = header ? getComputedStyle(header) : null;
+    const mainStyle = main ? getComputedStyle(main) : null;
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      visualViewportHeight: window.visualViewport?.height ?? null,
+      documentHeight: Math.max(root.scrollHeight, document.body.scrollHeight),
+      documentClientHeight: root.clientHeight,
+      scrollY: window.scrollY,
+      summaryVisible: Boolean(summaryRect && summaryRect.top >= 0 && summaryRect.bottom <= window.innerHeight),
+      allCollapsed: [...document.querySelectorAll('[data-testid^="private-dashboard-card-"]')]
+        .every((card) => card.getAttribute('aria-expanded') === 'false'),
+      viewportFitCover: document.querySelector('meta[name="viewport"]')?.content.includes('viewport-fit=cover') ?? false,
+      safeTopPadding: headerStyle ? parseFloat(headerStyle.paddingTop) : 0,
+      safeBottomPadding: mainStyle ? parseFloat(mainStyle.paddingBottom) : 0,
+    };
+  })()`);
+  if (
+    collapsedLayout.width !== 390
+    || collapsedLayout.height !== 844
+    || collapsedLayout.documentHeight > collapsedLayout.documentClientHeight + 1
+    || !collapsedLayout.summaryVisible
+    || !collapsedLayout.allCollapsed
+  ) {
+    throw new Error(`Private dashboard does not fit the 390×844 phone viewport: ${JSON.stringify(collapsedLayout)}`);
+  }
+  if (
+    !collapsedLayout.viewportFitCover
+    || collapsedLayout.safeTopPadding < 8
+    || collapsedLayout.safeBottomPadding < 16
+  ) {
+    throw new Error(`Private dashboard is missing its PWA safe-area spacing: ${JSON.stringify(collapsedLayout)}`);
+  }
+
+  // iOS browser chrome reduces the visible area without changing the CSS
+  // viewport width. Chromium cannot render iOS chrome, so repeat the layout
+  // with the same reduced viewport height and verify native page scrolling.
+  await setMobileViewport(744);
+  const shortenedViewport = await browser.evaluate(`(() => ({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    visualViewportHeight: window.visualViewport?.height ?? null,
+    scrollHeight: document.documentElement.scrollHeight,
+    clientHeight: document.documentElement.clientHeight,
+  }))()`);
+  if (
+    shortenedViewport.width !== 390
+    || shortenedViewport.height !== 744
+    || shortenedViewport.visualViewportHeight !== 744
+  ) {
+    throw new Error(`The reduced PWA viewport was not applied: ${JSON.stringify(shortenedViewport)}`);
+  }
+
+  await setMobileViewport(580);
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="private-dashboard-card-tools"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'document.querySelector(\'[data-testid="private-dashboard-card-tools"]\')?.getAttribute("aria-expanded") === "true"'
+      + ' && Boolean(document.querySelector(\'[data-testid="private-dashboard-active-panel"]\'))',
+    "the open dashboard area on a short mobile viewport",
+  );
+  const expandedLayout = await browser.evaluate(`(() => {
+    const root = document.documentElement;
+    const panel = document.querySelector('[data-testid="private-dashboard-active-panel"]');
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      scrollHeight: Math.max(root.scrollHeight, document.body.scrollHeight),
+      clientHeight: root.clientHeight,
+      rootOverflowY: getComputedStyle(root).overflowY,
+      bodyOverflowY: getComputedStyle(document.body).overflowY,
+      panelBottom: panel?.getBoundingClientRect().bottom ?? 0,
+    };
+  })()`);
+  if (
+    expandedLayout.width !== 390
+    || expandedLayout.height !== 580
+    || expandedLayout.scrollHeight <= expandedLayout.clientHeight
+    || expandedLayout.rootOverflowY === "hidden"
+    || expandedLayout.bodyOverflowY === "hidden"
+  ) {
+    throw new Error(`The open dashboard area did not provide normal page scrolling: ${JSON.stringify(expandedLayout)}`);
+  }
+  await browser.evaluate("window.scrollTo(0, document.documentElement.scrollHeight)");
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  const scrolledToPanel = await browser.evaluate(`(() => {
+    const panel = document.querySelector('[data-testid="private-dashboard-active-panel"]');
+    const rect = panel?.getBoundingClientRect();
+    return {
+      scrollY: window.scrollY,
+      panelVisible: Boolean(rect && rect.top < window.innerHeight && rect.bottom > 0),
+    };
+  })()`);
+  if (scrolledToPanel.scrollY <= 0 || !scrolledToPanel.panelVisible) {
+    throw new Error(`The opened dashboard area could not be reached by page scrolling: ${JSON.stringify(scrolledToPanel)}`);
+  }
+  console.log("[organization-browser-smoke] PASS signed-in private dashboard fits 390×844 with all four areas closed and summary visible; safe-area spacing and reduced PWA viewport checked; opened area remains reachable by normal scrolling");
+}
+
 async function createEcologicalDraftMock(fixture) {
   const bundlePath = join(tmpdir(), `stepup-eco-candidates-${process.pid}-${Date.now()}.mjs`);
   execFileSync("pnpm", [
@@ -2887,6 +3023,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       return browser.client;
     };
     await login(browser.client, baseUrl, browserUser, "therapist");
+    if (PRIVATE_DASHBOARD_VIEWPORT_ONLY) {
+      await runPrivateDashboardViewportSmoke(baseUrl, browser.client);
+      return;
+    }
     if (!ORGANIZATION_PROFILE_RESUME_ONLY) {
       await runDashboardQuickActionsSmoke(
         baseUrl,
