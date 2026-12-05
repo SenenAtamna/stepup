@@ -107,7 +107,7 @@ describe("worksheet selection and editing", () => {
 
     fireEvent.click(screen.getByTestId("button-download-preparation-docx"));
     await waitFor(() => expect(mocks.downloadDocx).toHaveBeenCalledWith("prep-1", "Synthetic child"));
-    expect(screen.getByTestId("preparation-docx-status").textContent).toContain("מוכן להורדה");
+    expect(screen.getByTestId("preparation-docx-status").textContent).toContain("מוכן לפתיחה או לשמירה");
 
     fireEvent.click(screen.getByTestId("button-email-preparation-docx"));
     await waitFor(() => expect(mocks.emailDocx).toHaveBeenCalledWith("prep-1"));
