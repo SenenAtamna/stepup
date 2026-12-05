@@ -31,10 +31,13 @@ const fixtures = vi.hoisted(() => ({
   queryCounts: {} as Record<string, number>,
   queryFilters: [] as Array<{ table: string; column: string; value: unknown }>,
   lastPrompt: "",
+  lastSystemPrompt: "",
   insertError: null as { message: string } | null,
   providerFailure: false,
   usageEvents: [] as Array<Record<string, unknown>>,
   apiClient: null as any,
+  serviceRoleContext: null as string | null,
+  serviceSettingsQueryCount: 0,
 }));
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
@@ -48,6 +51,7 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
         create: async (request: any) => {
           if (fixtures.providerFailure) throw new Error("simulated provider outage");
           fixtures.lastPrompt = String(request?.messages?.[1]?.content || "");
+          fixtures.lastSystemPrompt = String(request?.messages?.[0]?.content || "");
           return {
             choices: [{ message: { content: fixtures.aiContent } }],
             usage: { prompt_tokens: 123, completion_tokens: 45, total_tokens: 168 },
@@ -59,7 +63,24 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
-  createClient: () => fixtures.apiClient ?? ({}),
+  createClient: () => fixtures.apiClient ?? {
+    from(table: string) {
+      const query = {
+        select: () => query,
+        eq: () => query,
+        maybeSingle: async () => {
+          if (table === "system_settings") fixtures.serviceSettingsQueryCount += 1;
+          return {
+            data: table === "system_settings" && fixtures.serviceRoleContext
+              ? { value: fixtures.serviceRoleContext }
+              : null,
+            error: null,
+          };
+        },
+      };
+      return query;
+    },
+  },
 }));
 vi.mock("../src/lib/subscription", () => ({
   checkSubscriptionAccess: async () => ({ allowed: true }),
@@ -177,14 +198,18 @@ describe("session preparation generation route", () => {
     fixtures.queryCounts = {};
     fixtures.queryFilters = [];
     fixtures.lastPrompt = "";
+    fixtures.lastSystemPrompt = "";
     fixtures.insertError = null;
     fixtures.providerFailure = false;
     fixtures.usageEvents = [];
     fixtures.apiClient = null;
+    fixtures.serviceRoleContext = null;
+    fixtures.serviceSettingsQueryCount = 0;
   });
 
   it("saves an approved-goal preparation with blank options and no scheduled session", async () => {
     fixtures.child.age = "8";
+    fixtures.serviceRoleContext = "Keep the report concise.";
     const knowledge = selectClinicalDecisionEngineKnowledge(
       fixtures.child as any,
       "occupational_therapy",
@@ -237,6 +262,8 @@ describe("session preparation generation route", () => {
       childId: "child-1",
       taskType: "session_preparation",
     });
+    expect(fixtures.lastSystemPrompt).toContain("ADMIN CONTEXT");
+    expect(fixtures.lastSystemPrompt).toContain("Keep the report concise.");
   });
 
   it("records session-note AI usage with technical IDs and no patient text", async () => {
@@ -820,7 +847,7 @@ describe("session preparation generation route", () => {
 
     expect(result.status).toBe(422);
     expect(result.payload.code).toBe("session_preparation_goal_invalid");
-    expect(fixtures.queryCounts.system_settings).toBe(1);
+    expect(fixtures.serviceSettingsQueryCount).toBe(1);
     expect(fixtures.insertedRows).toEqual([]);
   });
 });

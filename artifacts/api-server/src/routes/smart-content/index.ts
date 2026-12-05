@@ -138,9 +138,9 @@ const TYPE_NORMALIZATION: Record<string, string> = {
   health_check: "health_check",
 };
 
-// Lazy service-role client, used ONLY as a fallback for the IEP archive
-// rename after the row's ownership was already verified through the user's
-// RLS-scoped client (same "privileged island" pattern as iep-docx.ts).
+// Lazy service-role client for narrowly scoped server-only operations after
+// the caller's identity and data access have been verified via the user's
+// RLS-scoped client. Never return privileged-only rows to the browser.
 let serviceRoleClient: any = null;
 function getServiceRoleClient() {
   if (serviceRoleClient) return serviceRoleClient;
@@ -515,7 +515,7 @@ export async function executeSmartContent(
     // ── Read admin-configured AI system context ──────────────────────────────
     let adminSystemContext = "";
     try {
-      const { data: ctxData } = await supabaseClient
+      const { data: ctxData } = await getServiceRoleClient()
         .from("system_settings")
         .select("value")
         .eq("key", "ai_system_context")
