@@ -34,6 +34,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { showError, showSuccess } from "@/utils/toast";
+import { formatAdminDate, formatAdminDateTime } from "@/utils/admin-date-format";
 
 type LegacyTrialProfile = {
   id: string;
@@ -107,26 +108,6 @@ const expirationFilterLabels: Record<ExpirationFilter, string> = {
 const paymentStatusOptions = ["paid", "pending", "unpaid", "failed", "__none__"];
 const paymentMethodOptions = ["bit", "bank_transfer", "__none__"];
 
-function formatDate(value: string | null) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("he-IL", {
-    dateStyle: "medium",
-    timeZone: "Asia/Jerusalem",
-  }).format(date);
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat("he-IL", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "Asia/Jerusalem",
-  }).format(date);
-}
-
 function labelFor(values: Record<string, string>, value: string | null) {
   if (!value) return "—";
   return values[value] ?? value;
@@ -142,7 +123,7 @@ const entitlementFieldDefinitions: Array<{ key: EntitlementFieldKey; label: stri
 
 function formatEntitlementValue(key: EntitlementFieldKey, value: string | null) {
   if (key === "subscription_status") return labelFor(subscriptionStatusLabels, value);
-  if (key === "subscription_expires_at") return formatDate(value);
+  if (key === "subscription_expires_at") return formatAdminDate(value);
   if (key === "payment_status") return labelFor(paymentStatusLabels, value);
   return value || "—";
 }
@@ -616,7 +597,7 @@ const AdminLegacyTrialCleanup = () => {
                     <div>
                       <p className="font-semibold text-slate-900">ריצה {history.length - index}</p>
                       <p dir="ltr" className="mt-0.5 text-xs text-slate-500">
-                        {formatDateTime(run.executedAt)}
+                        {formatAdminDateTime(run.executedAt)}
                       </p>
                     </div>
                     <Badge variant="secondary">
@@ -676,7 +657,7 @@ const AdminLegacyTrialCleanup = () => {
             <div className="rounded-md border border-emerald-200 bg-white/70 px-3 py-2">
               <p className="font-semibold">זמן ביצוע</p>
               <p dir="ltr" className="mt-0.5 text-emerald-800">
-                {formatDateTime(result.executedAt)}
+                {formatAdminDateTime(result.executedAt)}
               </p>
             </div>
             <div>
@@ -876,7 +857,7 @@ const AdminLegacyTrialCleanup = () => {
                       <TableCell>
                         <Badge variant="outline">{labelFor(subscriptionStatusLabels, profile.subscription_status)}</Badge>
                       </TableCell>
-                      <TableCell>{formatDate(profile.subscription_expires_at)}</TableCell>
+                      <TableCell>{formatAdminDate(profile.subscription_expires_at)}</TableCell>
                       <TableCell>{profile.payment_method || "—"}</TableCell>
                       <TableCell>{labelFor(paymentStatusLabels, profile.payment_status)}</TableCell>
                       <TableCell className="max-w-xs whitespace-normal text-sm">{profile.payment_notes || "—"}</TableCell>

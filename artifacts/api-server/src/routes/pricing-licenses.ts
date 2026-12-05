@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAdminCaller } from "../middleware/auth";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 
 const router: IRouter = Router();
@@ -52,24 +53,6 @@ function makeCallerClient(authHeader: string): SupabaseClient {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
-}
-
-async function getUser(req: import("express").Request) {
-  const header = req.headers.authorization;
-  if (!header) return null;
-  const caller = makeCallerClient(header);
-  const { data, error } = await caller.auth.getUser();
-  return error ? null : data.user ?? null;
-}
-
-async function isAdmin(admin: SupabaseClient, userId: string): Promise<boolean> {
-  const { data, error } = await admin
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", userId)
-    .maybeSingle();
-  if (error) throw error;
-  return data?.is_admin === true;
 }
 
 function validNullableLimit(value: unknown): value is number | null {
@@ -282,16 +265,18 @@ async function loadConsoleState(admin: SupabaseClient) {
 async function requireAdmin(req: any, res: any) {
   try {
     const admin = makeAdminClient();
-    const user = await getUser(req);
-    if (!user) {
-      res.status(401).json({ error: "נדרשת התחברות לחשבון" });
+    const authorization = req.headers.authorization;
+    const caller = authorization ? makeCallerClient(authorization) : null;
+    const gate = await authorizeAdminCaller(admin, caller, {
+      unauthorized: "נדרשת התחברות לחשבון",
+      invalidSession: "נדרשת התחברות לחשבון",
+      forbidden: "הפעולה מותרת למנהל/ת המערכת בלבד",
+    });
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
       return null;
     }
-    if (!(await isAdmin(admin, user.id))) {
-      res.status(403).json({ error: "הפעולה מותרת למנהל/ת המערכת בלבד" });
-      return null;
-    }
-    return { admin, user };
+    return { admin, user: gate.user };
   } catch (error) {
     req.log?.error({ err: error }, "Pricing-license admin authorization failed");
     res.status(isDbConnectionError(error) ? 503 : 500).json({

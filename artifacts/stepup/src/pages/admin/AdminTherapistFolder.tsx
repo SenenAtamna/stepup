@@ -35,12 +35,7 @@ import { showError, showSuccess } from "@/utils/toast";
 import { whatsAppUrlForNumber, sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
 import { AddBillingHistoryDialog } from "@/components/AddBillingHistoryDialog";
 import { normalizeDiagnosisForDisplay } from "@/utils/diagnosis";
-
-const formatDate = (value?: string | null) =>
-  value ? new Date(value).toLocaleDateString("he-IL") : "—";
-
-const formatDateTime = (value?: string | null) =>
-  value ? new Date(value).toLocaleString("he-IL") : "—";
+import { formatAdminDate, formatAdminDateTime } from "@/utils/admin-date-format";
 
 const labelTask = (value: string) => (value === "initial_iep" ? "יצירת תל״א" : value);
 
@@ -309,11 +304,11 @@ const AdminTherapistFolder = () => {
             <Info label="אימייל" value={therapist.email} icon={<Mail className="w-4 h-4" />} dir="ltr" />
             <Info label="טלפון" value={therapist.phone} icon={<Phone className="w-4 h-4" />} dir="ltr" />
             <Info label="מספר זהות" value={therapist.id_number} />
-            <Info label="תאריך לידה" value={formatDate(therapist.birth_date)} />
+            <Info label="תאריך לידה" value={formatAdminDate(therapist.birth_date)} />
             <Info label="מקצוע" value={therapist.profession} icon={<Stethoscope className="w-4 h-4" />} />
             <Info label="מספר רישיון" value={therapist.license_number} />
             <Info label="מוסד / מקום עבודה" value={therapist.institution} icon={<Building2 className="w-4 h-4" />} />
-            <Info label="נוצר בתאריך" value={formatDate(therapist.created_at)} icon={<CalendarDays className="w-4 h-4" />} />
+            <Info label="נוצר בתאריך" value={formatAdminDate(therapist.created_at)} icon={<CalendarDays className="w-4 h-4" />} />
           </CardContent>
         </Card>
 
@@ -321,11 +316,11 @@ const AdminTherapistFolder = () => {
           <CardHeader><CardTitle className="text-lg flex items-center gap-2"><CreditCard className="w-5 h-5 text-violet-600" />מנוי ותשלומים</CardTitle></CardHeader>
           <CardContent className="grid sm:grid-cols-2 gap-4 text-sm">
             <Info label="סטטוס מנוי" value={subscriptionStatusLabel(therapist.subscription_status || "free")} />
-            <Info label="תוקף מנוי" value={formatDate(therapist.subscription_expires_at)} />
+            <Info label="תוקף מנוי" value={formatAdminDate(therapist.subscription_expires_at)} />
             <Info label="סטטוס תשלום" value={paymentStatusLabel(therapist.payment_status || "unpaid")} />
             <Info label="אמצעי תשלום" value={therapist.payment_method} />
             <Info label="פטור מתשלום" value={therapist.payment_exempt ? "כן" : "לא"} />
-            <Info label="תוקף פטור" value={formatDate(therapist.payment_exempt_until)} />
+            <Info label="תוקף פטור" value={formatAdminDate(therapist.payment_exempt_until)} />
             <div className="sm:col-span-2"><Info label="הערות תשלום" value={therapist.payment_notes || therapist.payment_exempt_reason} /></div>
           </CardContent>
         </Card>
@@ -351,7 +346,7 @@ const AdminTherapistFolder = () => {
                     <td className="p-3 text-slate-500">{child.age ?? "—"}</td>
                     <td className="p-3 text-slate-500">{child.gender || "—"}</td>
                     <td className="p-3 text-slate-500">{normalizeDiagnosisForDisplay(child.diagnosis) || "—"}</td>
-                    <td className="p-3 text-slate-500">{formatDate(child.created_at)}</td>
+                    <td className="p-3 text-slate-500">{formatAdminDate(child.created_at)}</td>
                     <td className="p-3"><Badge variant="outline">{child.is_locked ? "נעול" : "פעיל"}</Badge></td>
                   </tr>
                 ))}</tbody>
@@ -374,7 +369,7 @@ const AdminTherapistFolder = () => {
             <div className="divide-y divide-slate-100">{aiUsage.events.map((event) => (
               <div key={event.id} className="py-3 flex items-center justify-between gap-3 text-sm">
                 <div><p className="font-semibold text-slate-800">{labelTask(event.task_type)}{event.child?.name ? ` · ${event.child.name}` : ""}</p>
-                  <p className="text-xs text-slate-400">{event.model} · {formatDateTime(event.created_at)}{event.attempt > 1 ? ` · ניסיון ${event.attempt}` : ""}</p></div>
+                <p className="text-xs text-slate-400">{event.model} · {formatAdminDateTime(event.created_at)}{event.attempt > 1 ? ` · ניסיון ${event.attempt}` : ""}</p></div>
                 <div className="text-left shrink-0" dir="ltr"><p className="font-semibold text-slate-700">{event.estimated_cost_usd === null ? "לא ידוע" : `$${event.estimated_cost_usd.toFixed(4)}`}</p><p className="text-xs text-slate-400">{event.total_tokens.toLocaleString()} tokens</p></div>
               </div>
             ))}</div>
@@ -397,7 +392,7 @@ const AdminTherapistFolder = () => {
               <div key={String(entry.id || index)} className="rounded-lg bg-slate-50 p-3 text-sm flex flex-wrap justify-between gap-2">
                 <span className="font-medium">{String(entry.action_type || "פעולת מנוי")}</span>
                 <span className="text-slate-500">{String(entry.old_value || "—")} → {String(entry.new_value || "—")}</span>
-                <span className="text-slate-400">{formatDateTime(String(entry.created_at || ""))}</span>
+                <span className="text-slate-400">{formatAdminDateTime(String(entry.created_at || ""))}</span>
                 {entry.notes ? <span className="w-full text-xs text-slate-500">{String(entry.notes)}</span> : null}
               </div>
             ))}</div>

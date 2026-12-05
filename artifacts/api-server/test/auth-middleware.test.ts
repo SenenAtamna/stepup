@@ -7,6 +7,7 @@ import {
   createRequireAuth,
   getAdminAuthenticatedContext,
   getAuthenticatedContext,
+  isAdminProfile,
   type AuthMiddlewareDependencies,
 } from "../src/middleware/auth";
 
@@ -72,6 +73,31 @@ function createTestApp(
 }
 
 describe("shared API authentication middleware", () => {
+  it("checks the admin flag through the shared profile lookup", async () => {
+    const admin = createAdmin(true);
+
+    await expect(isAdminProfile(admin, authenticatedUser.id)).resolves.toBe(true);
+    expect(admin.from).toHaveBeenCalledWith("profiles");
+  });
+
+  it("rejects a profile lookup error instead of treating it as an admin decision", async () => {
+    const query = {
+      select: vi.fn(() => query),
+      eq: vi.fn(() => query),
+      maybeSingle: vi.fn(async () => ({
+        data: null,
+        error: new Error("profile lookup failed"),
+      })),
+    };
+    const admin = {
+      from: vi.fn(() => query),
+    } as unknown as SupabaseClient;
+
+    await expect(isAdminProfile(admin, authenticatedUser.id)).rejects.toThrow(
+      "profile lookup failed",
+    );
+  });
+
   it("returns a Hebrew 401 without creating a Supabase client when no token is supplied", async () => {
     const setup = createDependencies();
     const app = createTestApp(createRequireAuth(setup.dependencies), (req, res) => {

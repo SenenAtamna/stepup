@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Router, type IRouter, type Request } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAdminCaller } from "../middleware/auth";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { parseJoinRequestBody, parseOptionalString } from "../lib/admin-catalog";
 import {
@@ -121,26 +122,6 @@ function envClients(authHeader?: string) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   return { admin, caller, publicAuth };
-}
-
-async function requireAdmin(
-  admin: SupabaseClient,
-  caller: SupabaseClient | null,
-): Promise<{ ok: true; userId: string } | { ok: false; status: number; error: string }> {
-  if (!caller) return { ok: false, status: 401, error: "Unauthorized" };
-  const {
-    data: { user },
-  } = await caller.auth.getUser();
-  if (!user) return { ok: false, status: 401, error: "Invalid session" };
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (!profile?.is_admin) {
-    return { ok: false, status: 403, error: "הפעולה מותרת למנהלים בלבד" };
-  }
-  return { ok: true, userId: user.id };
 }
 
 router.post("/join-request", async (req, res) => {
@@ -398,7 +379,9 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
     }
 
     const { admin, caller } = envClients(authHeader);
-    const gate = await requireAdmin(admin, caller);
+    const gate = await authorizeAdminCaller(admin, caller, {
+      invalidSession: "Invalid session",
+    });
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return;
@@ -584,7 +567,9 @@ router.post("/admin/signup-alerts/verification-whatsapp", async (req, res): Prom
     }
 
     const { admin, caller, publicAuth } = envClients(authHeader);
-    const gate = await requireAdmin(admin, caller);
+    const gate = await authorizeAdminCaller(admin, caller, {
+      invalidSession: "Invalid session",
+    });
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return;
@@ -696,7 +681,9 @@ router.post("/admin/signup-alerts", async (req, res): Promise<void> => {
     }
 
     const { admin, caller } = envClients(authHeader);
-    const gate = await requireAdmin(admin, caller);
+    const gate = await authorizeAdminCaller(admin, caller, {
+      invalidSession: "Invalid session",
+    });
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return;
@@ -755,7 +742,9 @@ router.post("/admin/join-requests", async (req, res) => {
     if (!authHeader) return res.status(401).json({ error: "Unauthorized" });
 
     const { admin, caller } = envClients(authHeader);
-    const gate = await requireAdmin(admin, caller);
+    const gate = await authorizeAdminCaller(admin, caller, {
+      invalidSession: "Invalid session",
+    });
     if (!gate.ok) return res.status(gate.status).json({ error: gate.error });
 
     const action = parseOptionalString(req.body?.action) || "list";

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAdminCaller } from "../middleware/auth";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import {
   isValidEmail,
@@ -64,38 +65,6 @@ function authClients(authHeader?: string) {
       })
     : null;
   return { admin, caller };
-}
-
-async function getCaller(
-  caller: SupabaseClient | null,
-): Promise<{ id: string; email?: string } | null> {
-  if (!caller) return null;
-  const {
-    data: { user },
-  } = await caller.auth.getUser();
-  return user ? { id: user.id, email: user.email } : null;
-}
-
-async function requireAdmin(
-  admin: SupabaseClient,
-  caller: SupabaseClient | null,
-): Promise<
-  | { ok: true; userId: string }
-  | { ok: false; status: number; error: string }
-> {
-  const user = await getCaller(caller);
-  if (!user) return { ok: false, status: 401, error: "Unauthorized" };
-
-  const { data: profile, error } = await admin
-    .from("profiles")
-    .select("is_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-  if (error) throw error;
-  if (!profile?.is_admin) {
-    return { ok: false, status: 403, error: "הפעולה מותרת למנהלים בלבד" };
-  }
-  return { ok: true, userId: user.id };
 }
 
 function parseText(value: unknown, maxLength: number): string {
@@ -1010,7 +979,7 @@ export async function runDueAdminEmailCampaigns(
 router.post("/admin/email-messages", async (req, res): Promise<void> => {
   try {
     const { admin, caller } = authClients(req.headers.authorization);
-    const gate = await requireAdmin(admin, caller);
+    const gate = await authorizeAdminCaller(admin, caller);
     if (!gate.ok) {
       res.status(gate.status).json({ error: gate.error });
       return;
