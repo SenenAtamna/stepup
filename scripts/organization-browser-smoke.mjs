@@ -1847,6 +1847,129 @@ async function runOrganizationProfileResumeSmoke(
   console.log("[organization-browser-smoke] PASS organization profile answers survived reload, resumed at the skipped unfinished domain, and remained editable");
 }
 
+async function verifyPrivateDashboardMobileViewport(baseUrl, browser) {
+  await browser.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await browser.send("Page.navigate", { url: `${baseUrl}/dashboard` });
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="private-dashboard"]\'))',
+    "the authenticated private dashboard at 390x844",
+  );
+  await dismissWhatsNewEmailPrompt(browser);
+
+  const viewport = await browser.evaluate(`(() => {
+    const root = document.scrollingElement;
+    const header = document.querySelector("header.safe-top");
+    const main = document.querySelector("main");
+    const summary = document.querySelector('[data-testid="private-dashboard-quick-summary"]');
+    const cards = [...document.querySelectorAll('[data-testid^="private-dashboard-card-"]')];
+    return {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      visualViewportHeight: Math.round(window.visualViewport?.height ?? 0),
+      scrollHeight: root?.scrollHeight ?? 0,
+      clientHeight: root?.clientHeight ?? 0,
+      allSectionsCollapsed: cards.length === 4 && cards.every((card) => card.getAttribute("aria-expanded") === "false"),
+      summaryVisible: Boolean(summary?.getClientRects().length)
+        && getComputedStyle(summary).visibility !== "hidden"
+        && Boolean(summary.textContent?.includes("סיכום מהיר")),
+      viewportMeta: document.querySelector('meta[name="viewport"]')?.getAttribute("content") ?? "",
+      safeTop: Boolean(header?.classList.contains("safe-top"))
+        && Number.parseFloat(getComputedStyle(header).paddingTop) >= 8,
+      safeBottom: Boolean(main?.className.includes("safe-area-inset-bottom"))
+        && Number.parseFloat(getComputedStyle(main).paddingBottom) >= 16,
+    };
+  })()`);
+
+  if (
+    viewport.width !== 390
+    || viewport.height !== 844
+    || Math.abs(viewport.visualViewportHeight - 844) > 1
+    || viewport.scrollHeight > viewport.clientHeight + 1
+    || !viewport.allSectionsCollapsed
+    || !viewport.summaryVisible
+    || !viewport.viewportMeta.includes("viewport-fit=cover")
+    || !viewport.safeTop
+    || !viewport.safeBottom
+  ) {
+    throw new Error(`Private dashboard did not fit the authenticated 390x844 viewport: ${JSON.stringify(viewport)}`);
+  }
+
+  console.log("[organization-browser-smoke] PASS authenticated private dashboard fit 390x844 with four closed sections, visible summary, and safe-area spacing");
+}
+
+async function verifyPrivateDashboardPatientListScroll(baseUrl, browser, fixture, account) {
+  for (let index = 1; index <= 10; index += 1) {
+    const child = await insertRow("children", {
+      therapist_id: account.id,
+      organization_id: null,
+      name: `מטופל גלילה בדיקת דפדפן ${RUN_TAG} ${String(index).padStart(2, "0")}`,
+      gender: "זכר",
+      age: 7,
+      diagnosis: "בדיקת גלילה",
+    });
+    await recordFixtureId("privateChildren", child.id);
+  }
+
+  await browser.send("Page.navigate", {
+    url: `${baseUrl}/dashboard?browser_smoke_scroll=${encodeURIComponent(RUN_TAG)}`,
+  });
+  await waitForExpression(
+    browser,
+    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="private-dashboard-card-patients"]\'))',
+    "the private dashboard before opening its patient list",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="private-dashboard-card-patients"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'document.querySelectorAll(\'[data-testid^="private-patient-row-"]\').length >= 10',
+    "the private patient list with enough rows to exercise page scrolling",
+  );
+
+  const scroll = await browser.evaluate(`(() => new Promise((resolve) => {
+    requestAnimationFrame(() => {
+      const rows = [...document.querySelectorAll('[data-testid^="private-patient-row-"]')];
+      const lastRow = rows.at(-1);
+      const root = document.scrollingElement;
+      lastRow?.scrollIntoView({ block: "end", behavior: "instant" });
+      requestAnimationFrame(() => resolve({
+        rowCount: rows.length,
+        scrollHeight: root?.scrollHeight ?? 0,
+        clientHeight: root?.clientHeight ?? 0,
+        scrollY: window.scrollY,
+        lastRowBottom: lastRow?.getBoundingClientRect().bottom ?? 0,
+        viewportHeight: window.innerHeight,
+      }));
+    });
+  }))()`);
+
+  if (
+    scroll.rowCount < 10
+    || scroll.scrollHeight <= scroll.clientHeight
+    || scroll.scrollY <= 0
+    || scroll.lastRowBottom > scroll.viewportHeight + 1
+  ) {
+    throw new Error(`Private patient panel did not scroll normally to its final row: ${JSON.stringify(scroll)}`);
+  }
+
+  console.log("[organization-browser-smoke] PASS opened private patient panel scrolled normally to its final row");
+  await browser.evaluate('window.scrollTo({ top: 0, behavior: "instant" })');
+  await browser.send("Emulation.clearDeviceMetricsOverride");
+  await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="child-profile-actions"]'))`,
+    "the private child profile after the dashboard scroll check",
+  );
+}
+
 async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests, account, restartBrowser) {
   const dashboardUrl = `${baseUrl}/dashboard`;
   const privateChildName = `מטופל חדש בדיקת דפדפן ${RUN_TAG}`;
@@ -1871,7 +1994,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     );
   };
 
-  await browser.send("Page.navigate", { url: dashboardUrl });
+  await verifyPrivateDashboardMobileViewport(baseUrl, browser);
   await openDashboardQuickActions("the dashboard quick actions");
   await dismissWhatsNewEmailPrompt(browser);
 
@@ -1908,6 +2031,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   const privateChildren = cleanupIds(fixture).privateChildren;
   if (!privateChildren.includes(privateChildId)) privateChildren.push(privateChildId);
   await writeFixtureJournal(fixture);
+  await verifyPrivateDashboardPatientListScroll(baseUrl, browser, fixture, account);
 
   await browser.evaluate(
     '([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("עריכת פרטי מטופל")))?.click()',
