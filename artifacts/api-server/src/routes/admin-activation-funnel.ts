@@ -17,6 +17,15 @@ type ActivityRow = {
   created_at: string | null;
 };
 
+type ChildActivityRow = ActivityRow & {
+  id: string;
+};
+
+type SessionActivityRow = {
+  child_id: string | null;
+  created_at: string | null;
+};
+
 export type ActivationFunnelCounts = {
   registeredUsers: number;
   addedChildUsers: number;
@@ -37,8 +46,8 @@ function validTime(value: string | null | undefined): number | null {
  */
 export function calculateActivationFunnelCounts(
   profiles: readonly ProfileRow[],
-  children: readonly ActivityRow[],
-  sessions: readonly ActivityRow[],
+  children: readonly ChildActivityRow[],
+  sessions: readonly SessionActivityRow[],
   calendarEvents: readonly ActivityRow[],
   now = new Date(),
 ): ActivationFunnelCounts {
@@ -52,8 +61,19 @@ export function calculateActivationFunnelCounts(
       .map((row) => row.therapist_id)
       .filter((userId): userId is string => Boolean(userId && users.has(userId))),
   );
+  const therapistByChildId = new Map(
+    children.map((child) => [child.id, child.therapist_id]),
+  );
+  const sessionActivities = sessions.flatMap((session) => {
+    const therapistId = session.child_id
+      ? therapistByChildId.get(session.child_id)
+      : null;
+    return therapistId
+      ? [{ therapist_id: therapistId, created_at: session.created_at }]
+      : [];
+  });
   const sessionUsers = new Set(
-    sessions
+    sessionActivities
       .map((row) => row.therapist_id)
       .filter((userId): userId is string => Boolean(userId && childUsers.has(userId))),
   );
@@ -66,7 +86,7 @@ export function calculateActivationFunnelCounts(
         : [];
     }),
   );
-  const activityRows = [...children, ...sessions, ...calendarEvents];
+  const activityRows = [...children, ...sessionActivities, ...calendarEvents];
   const activityTimesByUser = new Map<string, number[]>();
   for (const row of activityRows) {
     const userId = row.therapist_id;
@@ -120,11 +140,11 @@ router.get("/admin/activation-funnel", requireAdmin, async (req, res) => {
       readAllRows<ProfileRow>((from, to) =>
         admin.from("profiles").select("id, created_at, is_admin").range(from, to),
       ),
-      readAllRows<ActivityRow>((from, to) =>
-        admin.from("children").select("therapist_id, created_at").range(from, to),
+      readAllRows<ChildActivityRow>((from, to) =>
+        admin.from("children").select("id, therapist_id, created_at").range(from, to),
       ),
-      readAllRows<ActivityRow>((from, to) =>
-        admin.from("sessions").select("therapist_id, created_at").range(from, to),
+      readAllRows<SessionActivityRow>((from, to) =>
+        admin.from("sessions").select("child_id, created_at").range(from, to),
       ),
       readAllRows<ActivityRow>((from, to) =>
         admin.from("calendar_events").select("therapist_id, created_at").range(from, to),
