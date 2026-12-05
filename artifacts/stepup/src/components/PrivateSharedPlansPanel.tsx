@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { invokeApi, downloadApiBlob } from "@/lib/apiClient";
 import { buildExportFilename } from "@/lib/export-filename";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { formatAppDate } from "@/lib/utils";
 import { showError, showSuccess } from "@/utils/toast";
 import {
@@ -505,16 +506,12 @@ export function PrivateSharedPlansPanel({
       setError(errorMessage(downloadError, "לא ניתן להפיק קובץ Word."));
       return;
     }
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = buildExportFilename(
-      plan.plan_type === "shared_tahi" ? "תח״י" : "תל״א משותפת",
-      childName,
-      "docx",
-    );
-    anchor.click();
-    URL.revokeObjectURL(url);
+    const title = plan.plan_type === "shared_tahi" ? "תח״י" : "תל״א משותפת";
+    deliverDocxDocument({
+      blob,
+      fileName: buildExportFilename(title, childName, "docx"),
+      title,
+    });
   };
 
   const createShare = async () => {

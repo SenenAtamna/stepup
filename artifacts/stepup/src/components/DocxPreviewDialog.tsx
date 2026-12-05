@@ -11,9 +11,9 @@ import {
 } from "@/components/ui/dialog";
 import type { DocxPreviewDocument } from "@/lib/docx-preview";
 import { sanitizeDocxPreviewHtml } from "@/lib/docx-preview";
+import { downloadDocxBlob, getDocxPlatformInfo } from "@/lib/docx-delivery";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
-const DOWNLOAD_URL_REVOKE_DELAY_MS = 60_000;
 
 type DocxPreviewDialogProps = {
   document: DocxPreviewDocument | null;
@@ -25,6 +25,7 @@ export function DocxPreviewDialog({ document, onClose }: DocxPreviewDialogProps)
   const [loading, setLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
   const [shareMessage, setShareMessage] = useState("");
+  const isIOS = getDocxPlatformInfo().isIOS;
 
   useEffect(() => {
     if (!document) {
@@ -60,15 +61,8 @@ export function DocxPreviewDialog({ document, onClose }: DocxPreviewDialogProps)
 
   const download = () => {
     if (!document) return;
-    const url = URL.createObjectURL(document.blob);
-    const anchor = window.document.createElement("a");
-    anchor.href = url;
-    anchor.download = document.fileName;
-    anchor.rel = "noopener";
-    window.document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_URL_REVOKE_DELAY_MS);
+    if (isIOS) return;
+    downloadDocxBlob(document.blob, document.fileName);
   };
 
   const share = async () => {
@@ -76,19 +70,23 @@ export function DocxPreviewDialog({ document, onClose }: DocxPreviewDialogProps)
     setShareMessage("");
     try {
       const file = new File([document.blob], document.fileName, { type: DOCX_MIME });
-      const shareData: ShareData = { files: [file], title: document.title };
+      const shareData: ShareData = { files: [file], title: document.fileName };
       if (
         typeof navigator.share !== "function"
         || typeof navigator.canShare !== "function"
         || !navigator.canShare({ files: [file] })
       ) {
-        setShareMessage("השיתוף בקבצים אינו נתמך במכשיר הזה. אפשר להוריד את קובץ Word.");
+        setShareMessage(isIOS
+          ? "השיתוף בקבצים אינו נתמך בגרסה הזו. נסו לפתוח את StepUp ב-Safari עדכני."
+          : "השיתוף בקבצים אינו נתמך במכשיר הזה. אפשר להוריד את קובץ Word.");
         return;
       }
       await navigator.share(shareData);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
-      setShareMessage("לא ניתן לפתוח את אפשרויות השיתוף. אפשר להוריד את קובץ Word.");
+      setShareMessage(isIOS
+        ? "לא ניתן לפתוח את אפשרויות השיתוף. נסו לפתוח את StepUp ב-Safari עדכני."
+        : "לא ניתן לפתוח את אפשרויות השיתוף. אפשר להוריד את קובץ Word.");
     }
   };
 
@@ -143,14 +141,16 @@ export function DocxPreviewDialog({ document, onClose }: DocxPreviewDialogProps)
                   סגירה
                 </Button>
                 <div className="flex flex-col gap-2 sm:flex-row">
-                  <Button type="button" variant="outline" className="gap-2" onClick={() => void share()}>
+                  <Button type="button" variant="outline" className="gap-2" onClick={() => void share()} data-testid="button-docx-share">
                     <Share2 className="h-4 w-4" />
                     שיתוף / שמירה בקבצים
                   </Button>
-                  <Button type="button" className="gap-2" onClick={download}>
-                    <Download className="h-4 w-4" />
-                    הורדת קובץ Word
-                  </Button>
+                  {!isIOS && (
+                    <Button type="button" className="gap-2" onClick={download} data-testid="button-docx-download">
+                      <Download className="h-4 w-4" />
+                      הורדת קובץ Word
+                    </Button>
+                  )}
                 </div>
               </div>
             </footer>

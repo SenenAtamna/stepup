@@ -18,6 +18,7 @@ import { ECO_QUESTIONNAIRES } from "@workspace/stepup-catalog/ecological-questio
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 import { StudentDataPrivacyNotice } from "@/components/StudentDataPrivacyNotice";
 import { startAIGenerationJob } from "@/lib/smartContent";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 
 export type OrganizationIepGoal = {
   description: string;
@@ -557,14 +558,11 @@ export function OrganizationIepPanel({
       setDownloading(null);
       return;
     }
-    const url = URL.createObjectURL(result.blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = buildExportFilename("תל״א ארגונית", childName, "docx");
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    deliverDocxDocument({
+      blob: result.blob,
+      fileName: buildExportFilename("תל״א ארגונית", childName, "docx"),
+      title: "תל״א ארגונית",
+    });
     setDownloading(null);
   };
 

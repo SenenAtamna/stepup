@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase";
 import { startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 import type {
   SessionPreparationTemplateFallbackInput,
   SessionPreparationTemplateFallbackResponse,
@@ -186,15 +187,12 @@ export async function downloadSessionPreparationDocx(
   const blob = await authenticatedDocxRequest(
     `/session-preparations/${encodeURIComponent(preparationId)}/docx`,
   );
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = buildExportFilename("הכנת מפגש", childName, "docx");
-  anchor.rel = "noopener";
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const title = "הכנת מפגש";
+  deliverDocxDocument({
+    blob,
+    fileName: buildExportFilename(title, childName, "docx"),
+    title,
+  });
 }
 
 export async function emailSessionPreparationDocx(preparationId: string): Promise<void> {

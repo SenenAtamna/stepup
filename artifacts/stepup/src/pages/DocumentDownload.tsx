@@ -21,6 +21,7 @@ import {
 } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
 import { sanitizeDocxPreviewHtml } from "@/lib/docx-preview";
+import { deliverDocxDocument, getDocxPlatformInfo } from "@/lib/docx-delivery";
 
 type DocumentDownloadProps = { organization?: boolean; ecological?: boolean; preparation?: boolean };
 
@@ -57,6 +58,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
   const [previewWarning, setPreviewWarning] = useState("");
   const [shareWarning, setShareWarning] = useState("");
   const redeemingTokenRef = useRef<string | null>(null);
+  const isIOS = getDocxPlatformInfo().isIOS;
 
   useEffect(() => {
     const tokenFromUrl = new URLSearchParams(window.location.search).get("token");
@@ -162,17 +164,22 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
     return <Navigate to={`/auth?returnTo=${encodeURIComponent(authReturnPath)}`} replace />;
   }
 
-  const download = () => {
+  const download = async () => {
     if (!signedUrl && !documentBlob) return;
-    const downloadUrl = documentBlob ? URL.createObjectURL(documentBlob) : signedUrl!;
-    const anchor = document.createElement("a");
-    anchor.href = downloadUrl;
-    anchor.download = fileName;
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    if (documentBlob) window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 60_000);
+    try {
+      let blob = documentBlob;
+      if (!blob && signedUrl) {
+        const response = await fetch(signedUrl);
+        if (!response.ok) throw new Error("הורדת המסמך נכשלה");
+        blob = await response.blob();
+        if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
+        setDocumentBlob(blob);
+      }
+      if (!blob) return;
+      deliverDocxDocument({ blob, fileName, title: documentLabel });
+    } catch {
+      setShareWarning("לא ניתן להכין את קובץ Word לשמירה. אפשר לנסות שוב.");
+    }
   };
 
   const share = async () => {
@@ -190,13 +197,17 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
         || typeof navigator.canShare !== "function"
         || !navigator.canShare({ files: [file] })
       ) {
-        setShareWarning("השיתוף בקבצים אינו נתמך במכשיר הזה. אפשר להוריד את קובץ Word.");
+        setShareWarning(isIOS
+          ? "השיתוף בקבצים אינו נתמך בגרסה הזו. נסו לפתוח את StepUp ב-Safari עדכני."
+          : "השיתוף בקבצים אינו נתמך במכשיר הזה. אפשר להוריד את קובץ Word.");
         return;
       }
-      await navigator.share({ files: [file], title: documentLabel });
+      await navigator.share({ files: [file], title: fileName });
     } catch (shareError) {
       if (shareError instanceof DOMException && shareError.name === "AbortError") return;
-      setShareWarning("לא ניתן לפתוח את אפשרויות השיתוף. אפשר להוריד את קובץ Word.");
+      setShareWarning(isIOS
+        ? "לא ניתן לפתוח את אפשרויות השיתוף. נסו לפתוח את StepUp ב-Safari עדכני."
+        : "לא ניתן לפתוח את אפשרויות השיתוף. אפשר להוריד את קובץ Word.");
     }
   };
 
@@ -236,9 +247,9 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
                   <Share2 className="h-4 w-4" />
                   שיתוף / שמירה בקבצים
                 </Button>
-                <Button onClick={download} className="gap-2">
+                <Button onClick={() => void download()} className="gap-2">
                   <Download className="h-4 w-4" />
-                  הורדת קובץ Word
+                  {isIOS ? "פתיחה ושיתוף" : "הורדת קובץ Word"}
                 </Button>
               </div>
             </header>
@@ -253,9 +264,9 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
                   <div className="flex min-h-[24rem] flex-col items-center justify-center gap-3 text-center text-slate-500">
                     <FileText className="h-10 w-10 text-slate-300" />
                     <p>התצוגה המקדימה אינה זמינה כרגע.</p>
-                    <Button variant="outline" onClick={download} className="gap-2">
+                    <Button variant="outline" onClick={() => void download()} className="gap-2">
                       <Download className="h-4 w-4" />
-                      הורדת המסמך
+                      {isIOS ? "פתיחה ושיתוף" : "הורדת המסמך"}
                     </Button>
                   </div>
                 )}

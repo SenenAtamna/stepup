@@ -19,6 +19,7 @@ import { formatAppDate } from '@/lib/utils';
 import { authenticateAndSelectFile, downloadGoogleDriveFile } from '@/utils/google-drive';
 import { extractTextFromDocumentFile } from '@/utils/doc-extractor';
 import ConfirmDeleteDialog from '@/components/ConfirmDeleteDialog';
+import { deliverDocxDocument, getDocxPlatformInfo, isDocxFile } from '@/lib/docx-delivery';
 
 const GoogleDriveIcon = (props: React.SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" width="1em" height="1em" {...props}>
@@ -40,6 +41,11 @@ interface ChildFile {
   storage_path: string;
   created_at: string;
 }
+
+type ChildFileUrlResponse = {
+  signedUrl?: unknown;
+  error?: unknown;
+};
 
 const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
   const [files, setFiles] = useState<ChildFile[]>([]);
@@ -229,20 +235,36 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
         body: JSON.stringify({ fileId: file.id }),
       });
 
-      let json: any = null;
+      let json: ChildFileUrlResponse | null = null;
       try {
-        json = await response.json();
+        json = await response.json() as ChildFileUrlResponse;
       } catch {
         // non-JSON response (e.g. proxy error page)
       }
 
-      if (!response.ok || !json?.signedUrl) {
-        throw new Error(json?.error || `HTTP ${response.status}`);
+      if (!response.ok || typeof json?.signedUrl !== "string") {
+        throw new Error(typeof json?.error === "string" ? json.error : `HTTP ${response.status}`);
+      }
+
+      if (isDocxFile(file.file_name, file.file_type) && getDocxPlatformInfo().isIOS) {
+        const fileResponse = await fetch(json.signedUrl);
+        if (!fileResponse.ok) throw new Error("הורדת קובץ Word נכשלה");
+        const blob = await fileResponse.blob();
+        if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
+        deliverDocxDocument({
+          blob,
+          fileName: file.file_name.toLowerCase().endsWith(".docx")
+            ? file.file_name
+            : `${file.file_name}.docx`,
+          title: file.file_name,
+        });
+        return;
       }
 
       window.open(json.signedUrl, '_blank');
-    } catch (error: any) {
-      showError(`שגיאה בהורדת קובץ: ${error.message}`);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : "לא ניתן להוריד את הקובץ";
+      showError(`שגיאה בהורדת קובץ: ${message}`);
     }
   };
 
@@ -386,6 +408,8 @@ const ChildFiles: React.FC<ChildFilesProps> = ({ childId }) => {
                     className="h-7 w-7 md:h-8 md:w-8 text-slate-400 hover:text-primary"
                     onClick={() => handleDownload(file)}
                     title="הורדה"
+                    aria-label={`הורדת ${file.file_name}`}
+                    data-testid={`button-download-child-file-${file.id}`}
                   >
                     <Download className="w-3.5 h-3.5 md:w-4 md:h-4" />
                   </Button>

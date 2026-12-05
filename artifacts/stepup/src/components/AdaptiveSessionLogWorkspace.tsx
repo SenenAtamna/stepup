@@ -36,6 +36,7 @@ import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
 import { AdaptiveSessionPrintView } from "@/components/AdaptiveSessionPrintView";
 import { buildExportFilename } from "@/lib/export-filename";
 import { downloadAdaptiveSessionBundle } from "@/lib/session-preparations";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { startAIGenerationJob } from "@/lib/smartContent";
 
@@ -336,18 +337,14 @@ export default function AdaptiveSessionLogWorkspace({
       });
       const blob = bundle.blob;
       if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
       const fileLabel = bundle.worksheetIncluded
         ? `מפגש ${currentStep.stepNumber} ודף עבודה`
         : `מפגש ${currentStep.stepNumber}`;
-      anchor.download = buildExportFilename(fileLabel, childName, "docx");
-      anchor.rel = "noopener";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+      deliverDocxDocument({
+        blob,
+        fileName: buildExportFilename(fileLabel, childName, "docx"),
+        title: fileLabel,
+      });
     } catch (error) {
       setPrepareError(errorMessage(error));
     } finally {

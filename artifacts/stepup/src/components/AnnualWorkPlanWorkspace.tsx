@@ -22,6 +22,7 @@ import { downloadApiBlob } from "@/lib/apiClient";
 import { startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
 import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 
 type AnnualPlanPeriod = {
   label: string;
@@ -110,15 +111,6 @@ type AnnualWorkPlanWorkspaceProps = {
   onCompleteProfile: () => void;
   onOpenOrgClinicalProfile?: () => void;
 };
-
-function downloadBlob(blob: Blob, fileName: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = fileName;
-  anchor.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function asRecord(value: unknown): Record<string, any> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -457,7 +449,11 @@ export function AnnualWorkPlanWorkspace({
         { organizationId: scope === "organization" ? organizationId : undefined },
       );
       if (result.error || !result.blob) throw result.error || new Error("לא ניתן להוריד את התוכנית כרגע.");
-      downloadBlob(result.blob, fileName);
+      deliverDocxDocument({
+        blob: result.blob,
+        fileName,
+        title: "תוכנית עבודה שנתית",
+      });
     } catch (downloadError: any) {
       setError(downloadError?.message || "לא ניתן להוריד את התוכנית כרגע.");
     } finally {

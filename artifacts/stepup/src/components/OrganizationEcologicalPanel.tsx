@@ -3,6 +3,7 @@ import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import type { EcoDraft, EcoTransport, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
 import { buildExportFilename } from "@/lib/export-filename";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { useAuth } from "./AuthProvider";
 import { EcologicalLeaveGuard } from "./EcologicalLeaveGuard";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
@@ -33,14 +34,11 @@ export function createStepUpEcoTransport(
     async download(planId, schoolYear, period) {
       const { blob, error } = await downloadApiBlob(`${route}/${encodeURIComponent(planId)}/docx`, { query: { schoolYear, period }, organizationId });
       if (error || !blob) fail(error, null);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = buildExportFilename("תל״א אקולוגית", childName, "docx");
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      deliverDocxDocument({
+        blob,
+        fileName: buildExportFilename("תל״א אקולוגית", childName, "docx"),
+        title: "תל״א אקולוגית",
+      });
     },
     async sendDelivery(planId, schoolYear, period) {
       const { data, error } = await invokeApi(`${route}/${encodeURIComponent(planId)}/delivery`, {}, {

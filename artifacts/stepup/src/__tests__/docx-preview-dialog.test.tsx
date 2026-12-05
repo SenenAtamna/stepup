@@ -66,7 +66,7 @@ describe("DOCX preview handoff", () => {
 
     await waitFor(() => expect(share).toHaveBeenCalledOnce());
     const shareData = share.mock.calls[0][0] as ShareData;
-    expect(shareData.title).toBe("סיכום טיפול");
+    expect(shareData.title).toBe("מסמך.docx");
     expect(shareData.files?.[0].name).toBe("מסמך.docx");
   });
 

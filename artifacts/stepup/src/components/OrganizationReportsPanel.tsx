@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { invokeApi } from "@/lib/apiClient";
 import { buildExportFilename } from "@/lib/export-filename";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { showError, showSuccess } from "@/utils/toast";
 import { startAIGenerationJob } from "@/lib/smartContent";
 
@@ -178,18 +179,12 @@ export function OrganizationReportsPanel({
       const response = await fetch(result.data.signedUrl);
       if (!response.ok) throw new Error("הורדת הדוח נכשלה");
       const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = objectUrl;
-      anchor.download = buildExportFilename(
-        report.type === "progress" ? "דוח התקדמות" : "סיכום טיפול",
-        childName,
-        "docx",
-      );
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      const title = report.type === "progress" ? "דוח התקדמות" : "סיכום טיפול";
+      deliverDocxDocument({
+        blob,
+        fileName: buildExportFilename(title, childName, "docx"),
+        title,
+      });
     } catch (downloadError) {
       const message = downloadError instanceof Error ? downloadError.message : "לא ניתן להוריד את הדוח";
       setError(message);

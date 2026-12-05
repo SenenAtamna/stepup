@@ -195,7 +195,7 @@ export function VisualWorksheetDocxPanel({
         difficulty,
         ...(interestId ? { themeInterest: interestId } : {}),
       }, child.name);
-      showSuccess("קובץ ה-Word ירד למכשיר");
+      showSuccess("קובץ Word מוכן לפתיחה או לשמירה");
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : "לא ניתן להוריד את הקובץ כרגע.");
     } finally {

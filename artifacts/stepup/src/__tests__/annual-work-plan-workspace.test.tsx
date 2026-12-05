@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
+import { DocxPreviewProvider } from "@/components/DocxPreviewProvider";
 import { buildExportFilename } from "@/lib/export-filename";
 
 const api = vi.hoisted(() => ({
@@ -17,6 +18,15 @@ const api = vi.hoisted(() => ({
     refetch: vi.fn().mockResolvedValue(undefined),
   },
   queryCalls: [] as any[],
+}));
+const convertToHtml = vi.hoisted(() => vi.fn());
+const navigatorPropertyNames = ["userAgent", "platform", "maxTouchPoints", "standalone"] as const;
+const originalNavigatorProperties = new Map(
+  navigatorPropertyNames.map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)]),
+);
+
+vi.mock("mammoth", () => ({
+  default: { convertToHtml },
 }));
 
 vi.mock("@/lib/apiClient", () => ({
@@ -50,6 +60,12 @@ afterEach(() => {
   api.query.isSuccess = true;
   api.query.refetch.mockReset().mockResolvedValue(undefined);
   api.queryCalls.length = 0;
+  convertToHtml.mockReset();
+  for (const name of navigatorPropertyNames) {
+    const descriptor = originalNavigatorProperties.get(name);
+    if (descriptor) Object.defineProperty(navigator, name, descriptor);
+    else Reflect.deleteProperty(navigator, name);
+  }
 });
 
 const generatedPlan = {
@@ -308,6 +324,50 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByTestId("annual-plan-existing-notice").textContent).toContain("התאמות אמצע שנה מתבצעות דרך רצף המפגשים המסתגל");
     expect(screen.queryByTestId("button-generate-annual-work-plan")).toBeNull();
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
+  });
+
+  it("opens the annual-plan DOCX in the in-app preview on iOS PWA", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-plan",
+        scope: "private",
+        organizationId: null,
+        childId: "synthetic-child-id",
+        planJson: generatedPlan,
+        updatedAt: "2026-11-27T10:00:00.000Z",
+      },
+    };
+    api.downloadApiBlob.mockResolvedValue({ blob: new Blob(["docx-content"]), error: null });
+    convertToHtml.mockResolvedValue({ value: "<p>תצוגת תוכנית</p>", messages: [] });
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    });
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "iPhone" });
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+    Object.defineProperty(navigator, "standalone", { configurable: true, value: true });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click");
+
+    render(
+      <DocxPreviewProvider>
+        <AnnualWorkPlanWorkspace
+          childId="synthetic-child-id"
+          childName="שם מטופל סינתטי"
+          profession="קלינאות תקשורת"
+          onCompleteProfile={vi.fn()}
+        />
+      </DocxPreviewProvider>,
+    );
+    await screen.findByTestId("annual-plan-result");
+    fireEvent.click(screen.getByTestId("button-download-annual-work-plan"));
+
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    expect(await screen.findByText("תצוגת תוכנית")).toBeTruthy();
+    expect(anchorClick).not.toHaveBeenCalled();
+    expect(api.downloadApiBlob).toHaveBeenCalledWith(
+      "annual-work-plans/private/synthetic-child-id/docx",
+      { organizationId: undefined },
+    );
   });
 
   it("keeps annual-plan sections collapsed by default and supports individual and bulk toggling", async () => {

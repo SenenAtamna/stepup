@@ -6,6 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import { supabase } from "@/integrations/supabase/client";
 import { buildExportFilename } from "@/lib/export-filename";
+import { deliverDocxDocument } from "@/lib/docx-delivery";
 
 export async function downloadVisualWorksheetDocx(
   input: StandaloneVisualWorksheetDocxInput,
@@ -22,15 +23,11 @@ export async function downloadVisualWorksheetDocx(
       headers: { Authorization: `Bearer ${token}`, ...extraHeaders },
     });
     if (!blob.size) throw new Error("הקובץ שהתקבל ריק");
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = buildExportFilename(documentTypeLabel, childName, "docx");
-    anchor.rel = "noopener";
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    deliverDocxDocument({
+      blob,
+      fileName: buildExportFilename(documentTypeLabel, childName, "docx"),
+      title: documentTypeLabel,
+    });
   } catch (error) {
     const apiError = error as { data?: { error?: unknown }; message?: string };
     const message = typeof apiError.data?.error === "string"
