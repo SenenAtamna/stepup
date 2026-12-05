@@ -1850,12 +1850,29 @@ async function runOrganizationProfileResumeSmoke(
 async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiRequests, account, restartBrowser) {
   const dashboardUrl = `${baseUrl}/dashboard`;
   const privateChildName = `מטופל חדש בדיקת דפדפן ${RUN_TAG}`;
+  const openDashboardQuickActions = async (label) => {
+    await waitForExpression(
+      browser,
+      'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="private-dashboard-card-tools"]\'))',
+      `the private dashboard tools card before ${label}`,
+    );
+    const actionsAlreadyOpen = await browser.evaluate(
+      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+    );
+    if (!actionsAlreadyOpen) {
+      await browser.evaluate(
+        'document.querySelector(\'[data-testid="private-dashboard-card-tools"]\')?.click()',
+      );
+    }
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
+      label,
+    );
+  };
+
   await browser.send("Page.navigate", { url: dashboardUrl });
-  await waitForExpression(
-    browser,
-    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-    "the dashboard quick actions",
-  );
+  await openDashboardQuickActions("the dashboard quick actions");
   await dismissWhatsNewEmailPrompt(browser);
 
   await browser.evaluate(
@@ -1970,11 +1987,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await login(browser, baseUrl, account, "therapist after creating the private patient");
 
   await browser.send("Page.navigate", { url: `${dashboardUrl}?browser_smoke_reload=${encodeURIComponent(RUN_TAG)}` });
-  await waitForExpression(
-    browser,
-    'window.location.pathname === "/dashboard" && Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-    "the dashboard after creating the private patient",
-  );
+  await openDashboardQuickActions("the dashboard after creating the private patient");
 
   await browser.evaluate(
     'document.querySelector(\'[data-testid="button-quick-action-iep"]\')?.click()',
@@ -2008,11 +2021,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await closeIepWizardDialog(browser, "new תל״א");
 
   await browser.send("Page.navigate", { url: dashboardUrl });
-  await waitForExpression(
-    browser,
-    'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-    "the dashboard after the new תל״א flow",
-  );
+  await openDashboardQuickActions("the dashboard after the new תל״א flow");
   await browser.evaluate(
     'document.querySelector(\'[data-testid="button-quick-action-iep"]\')?.click()',
   );
@@ -2039,11 +2048,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
 
   await browser.send("Page.navigate", { url: dashboardUrl });
-  await waitForExpression(
-    browser,
-    'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-    "the dashboard before the parent summary flow",
-  );
+  await openDashboardQuickActions("the dashboard before the parent summary flow");
   const parentSummaryRequestCount = apiRequests.length;
   await browser.evaluate(
     'document.querySelector(\'[data-testid="button-quick-action-parent-summary"]\')?.click()',
@@ -2091,11 +2096,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       `therapist with the ${profession} profession`,
     );
     await browser.send("Page.navigate", { url: dashboardUrl });
-    await waitForExpression(
-      browser,
-      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-      `the dashboard before the ${profession} session shortcut`,
-    );
+    await openDashboardQuickActions(`the dashboard before the ${profession} session shortcut`);
     await browser.evaluate(
       'document.querySelector(\'[data-testid="button-quick-action-documentation"]\')?.click()',
     );
@@ -2388,11 +2389,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   };
   for (const [type, title] of documentationTypes) {
     await browser.send("Page.navigate", { url: dashboardUrl });
-    await waitForExpression(
-      browser,
-      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-      `the dashboard before ${type} documentation`,
-    );
+    await openDashboardQuickActions(`the dashboard before ${type} documentation`);
     await browser.evaluate(
       'document.querySelector(\'[data-testid="button-quick-action-documentation"]\')?.click()',
     );
@@ -2479,7 +2476,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   }
 
   const dashboardAfterDocumentationReload =
-    `window.location.pathname === "/dashboard" && Boolean(document.querySelector('[data-testid="dashboard-quick-actions"]'))`;
+    `window.location.pathname === "/dashboard" && Boolean(document.querySelector('[data-testid="private-dashboard-card-tools"]'))`;
   await reloadAndWaitForExpression(
     browser,
     dashboardAfterDocumentationReload,
@@ -2510,11 +2507,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
 
   for (const [type, title] of documentationTypes) {
     await browser.send("Page.navigate", { url: dashboardUrl });
-    await waitForExpression(
-      browser,
-      'Boolean(document.querySelector(\'[data-testid="dashboard-quick-actions"]\'))',
-      `the dashboard before reloading ${type} documentation`,
-    );
+    await openDashboardQuickActions(`the dashboard before reloading ${type} documentation`);
     await browser.evaluate(
       'document.querySelector(\'[data-testid="button-quick-action-documentation"]\')?.click()',
     );

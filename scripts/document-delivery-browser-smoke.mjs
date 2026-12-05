@@ -619,11 +619,11 @@ async function runSmoke() {
       "the rendered Word preview",
     );
     const downloadButton = await browser.client.evaluate(
-      'Boolean([...document.querySelectorAll("button")].find((button) => button.innerText.includes("הורדת המסמך")))',
+      'Boolean([...document.querySelectorAll("button")].find((button) => button.innerText.includes("הורדת קובץ Word")))',
     );
     if (!downloadButton) throw new Error("The authenticated document page did not show an explicit download button");
     await browser.client.evaluate(
-      '([...document.querySelectorAll("button")].find((button) => button.innerText.includes("הורדת המסמך")))?.click()',
+      '([...document.querySelectorAll("button")].find((button) => button.innerText.includes("הורדת קובץ Word")))?.click()',
     );
     const downloadedFile = await waitForDownload(downloadPath);
     const downloadedBytes = await readFile(downloadedFile);
