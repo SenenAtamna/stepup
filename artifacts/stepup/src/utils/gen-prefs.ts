@@ -1,6 +1,6 @@
 // Per-child smart defaults (last used template + instructions), kept locally.
-// Shared between SmartGeneratorDialog and OnboardingWizard so the "last used"
-// template resolution stays consistent across every generation entry point.
+// Shared preference storage keeps the "last used" template resolution
+// consistent in the onboarding wizard's generation flow.
 
 export interface GenPrefs {
   templateId?: string;

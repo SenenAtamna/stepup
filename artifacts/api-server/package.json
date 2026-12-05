@@ -26,10 +26,8 @@
     "@workspace/db": "workspace:*",
     "@workspace/integrations-openai-ai-server": "workspace:*",
     "@workspace/stepup-catalog": "workspace:*",
-    "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "docx": "^9.7.1",
-    "drizzle-orm": "catalog:",
     "express": "^5.2.1",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
@@ -41,7 +39,6 @@
     "swagger-ui-express": "^5.0.1"
   },
   "devDependencies": {
-    "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "catalog:",

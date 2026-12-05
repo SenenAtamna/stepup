@@ -13,7 +13,6 @@
     "orval": "^8.22.0"
   },
   "dependencies": {
-    "@asteasolutions/zod-to-openapi": "^9.1.0",
     "openapi3-ts": "^4.6.2"
   }
 }
