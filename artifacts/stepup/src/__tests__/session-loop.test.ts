@@ -4,6 +4,7 @@ import {
   buildGoalProgressHistory,
   buildParentSessionMessage,
   buildWhatsAppShareUrl,
+  getPrivateLastSessionGoalContext,
   getLastSessionGoalContext,
   getSmartMetricDefaults,
   latestGoalPracticeDates,
@@ -87,6 +88,23 @@ describe("60-second session loop helpers", () => {
       goalDescription: "יבקש עזרה",
       status: "achieved",
       date: "2026-11-15",
+    });
+  });
+
+  it("uses private session context when the database row has no therapist_id", () => {
+    const context = getPrivateLastSessionGoalContext(
+      [goals[0]],
+      [{
+        id: "private-session-without-therapist-id",
+        date: "2026-11-16",
+        observations: "**מטרות שנעבדו:** goal-1\n**התקדמות מטרות:** goal-1=in_progress",
+      }],
+    );
+
+    expect(context).toEqual({
+      goalDescription: "ישתתף במשחק קבוצתי",
+      status: "in_progress",
+      date: "2026-11-16",
     });
   });
 

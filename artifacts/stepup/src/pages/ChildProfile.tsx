@@ -59,7 +59,7 @@ import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
 import { ChildIdentityBar } from '@/components/ChildIdentityBar';
 import { GoalSessionProgress } from '@/components/GoalSessionProgress';
-import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
+import { getPrivateLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
 import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
 import { resolveWorksheetProfession } from '@workspace/stepup-catalog/worksheet-professions';
 import { isWorksheetProfileComplete } from '@/lib/worksheet-recommendation';
@@ -168,12 +168,8 @@ const ChildProfile = () => {
         });
   }, [existingIep?.content, existingIep?.id, existingIep?.therapist_profession, child?.id, child?.yearlyGoals, therapist?.profession, id]);
   const lastSessionContext = React.useMemo(
-    () => getLastSessionGoalContext(
-      agreedGoals,
-      user?.id ? sessions.filter((session) => session.therapist_id === user.id) : [],
-      "private",
-    ),
-    [agreedGoals, sessions, user?.id],
+    () => getPrivateLastSessionGoalContext(agreedGoals, sessions),
+    [agreedGoals, sessions],
   );
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');

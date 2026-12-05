@@ -193,6 +193,13 @@ export function getLastSessionGoalContext(
     : null;
 }
 
+export function getPrivateLastSessionGoalContext(
+  goals: readonly AgreedGoal[],
+  sessions: readonly SessionLike[],
+): LastSessionGoalContext | null {
+  return getLastSessionGoalContext(goals, sessions, "private");
+}
+
 export const CLINICAL_QUICK_TAGS = [
   "שיתוף פעולה מלא",
   "היענות טובה לתיווך חזותי",
