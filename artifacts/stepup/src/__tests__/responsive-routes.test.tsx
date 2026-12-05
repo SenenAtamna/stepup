@@ -23,6 +23,7 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
   fixture: {
     role: "therapist" as "therapist" | "admin",
     organizationState: "unconnected" as "unconnected" | "pending" | "connected" | "manager",
+    childName: null as string | null,
     user: {
       id: "responsive-fixture-user",
       email: "responsive-fixture@example.test",
@@ -163,7 +164,7 @@ vi.mock("@/lib/apiClient", () => ({
 
 vi.mock("@/hooks/use-children", () => ({
   useChildren: () => ({
-    data: [child],
+    data: [fixture.childName ? { ...child, name: fixture.childName } : child],
     isLoading: false,
     error: null,
   }),
@@ -559,6 +560,7 @@ function expectOverlayCloseControl(overlay: HTMLElement) {
 beforeEach(() => {
   fixture.role = "therapist";
   fixture.organizationState = "unconnected";
+  fixture.childName = null;
   fixture.user = {
     id: therapist.id,
     email: therapist.email,
@@ -1141,6 +1143,58 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     fireEvent.click(screen.getByRole("button", { name: `עדכן תל״א: ${child.name}` }));
     expect(screen.getByTestId("current-location").textContent).toBe(`/child/${child.id}?report=1`);
+  });
+
+  it("keeps long patient names accessible and the plan action usable on narrow screens", () => {
+    const longName = "אביגיל-שרה לוי כהן-ברק עם שם משפחה ארוך במיוחד";
+    fixture.childName = longName;
+    const previousFontSize = document.documentElement.style.fontSize;
+    document.documentElement.style.fontSize = "20px";
+
+    try {
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false } },
+      });
+      render(
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={["/dashboard"]}>
+            <Routes>
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/child/:id" element={<LocationProbe />} />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      );
+
+      fireEvent.click(screen.getByTestId("private-dashboard-card-patients"));
+      const patientRow = screen.getByTestId(`private-patient-row-${child.id}`);
+      const patientName = screen.getByTestId(`private-patient-name-${child.id}`);
+      const updateButton = screen.getByRole("button", { name: `עדכן תל״א: ${longName}` });
+
+      expect(patientName.textContent).toBe(longName);
+      expect(patientName.getAttribute("title")).toBe(longName);
+      expect(patientName.getAttribute("dir")).toBe("auto");
+      expect(patientName.className).toContain("min-w-0");
+      expect(patientName.className).toContain("truncate");
+      expect(patientRow.getAttribute("aria-label")).toBe(`פתיחת תיק מטופל: ${longName}`);
+      expect(updateButton.className).toContain("min-h-11");
+      expect(updateButton.className).toContain("whitespace-normal");
+      expect(updateButton.parentElement).toBe(patientRow.parentElement);
+      expect(patientRow.contains(updateButton)).toBe(false);
+
+      for (const width of [320, 360]) {
+        setViewport(width);
+        expectNoDocumentOverflow(width);
+        expectUsableControl(`עדכן תל״א: ${longName}`);
+        expectUsableControl(`פתיחת תיק מטופל: ${longName}`);
+      }
+
+      fireEvent.click(updateButton);
+      expect(screen.getByTestId("current-location").textContent).toBe(`/child/${child.id}?report=1`);
+    } finally {
+      document.documentElement.style.fontSize = previousFontSize;
+      fixture.childName = null;
+    }
   });
 
   it("opens the child record when the patient row is activated", () => {

@@ -930,8 +930,18 @@ const Dashboard = () => {
                               </span>
                               <span className="min-w-0 flex-1">
                                 <span className="flex min-w-0 items-center gap-2">
-                                  <span className="truncate text-sm font-semibold text-[#14324a]">{child.name}</span>
-                                  <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${iepClass(iepBadge)}`}>
+                                  <span
+                                    className="min-w-0 truncate text-sm font-semibold text-[#14324a]"
+                                    dir="auto"
+                                    title={child.name}
+                                    data-testid={`private-patient-name-${child.id}`}
+                                  >
+                                    {child.name}
+                                  </span>
+                                  <span
+                                    className={`min-w-0 max-w-[7rem] truncate rounded-full px-1.5 py-0.5 text-[0.625rem] font-bold sm:text-xs ${iepClass(iepBadge)}`}
+                                    title={IEP_BADGE_LABEL[iepBadge]}
+                                  >
                                     {IEP_BADGE_LABEL[iepBadge]}
                                   </span>
                                 </span>
@@ -948,9 +958,10 @@ const Dashboard = () => {
                             <Button
                               type="button"
                               size="sm"
-                              className="h-8 shrink-0 rounded-lg bg-[#14324a] px-2 text-[10px] text-[#f4efe6] hover:bg-[#1d4462] sm:px-2.5 sm:text-xs"
+                              className="h-auto min-h-11 w-[5.75rem] shrink-0 whitespace-normal rounded-lg bg-[#14324a] px-1.5 py-1 text-center text-xs leading-tight text-[#f4efe6] hover:bg-[#1d4462] sm:w-auto sm:px-2.5"
                               onClick={() => navigate(`/child/${child.id}?report=1`)}
                               aria-label={`עדכן תל״א: ${child.name}`}
+                              data-testid={`button-update-private-patient-iep-${child.id}`}
                             >
                               עדכן תל״א
                             </Button>
