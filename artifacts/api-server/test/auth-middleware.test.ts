@@ -3,6 +3,7 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import {
+  authorizeAdminCaller,
   createRequireAdmin,
   createRequireAuth,
   getAdminAuthenticatedContext,
@@ -73,6 +74,44 @@ function createTestApp(
 }
 
 describe("shared API authentication middleware", () => {
+  it("returns 401 without an authenticated caller", async () => {
+    await expect(authorizeAdminCaller(createAdmin(true), null)).resolves.toMatchObject({
+      ok: false,
+      status: 401,
+      error: "Unauthorized",
+    });
+  });
+
+  it("returns 401 for an invalid caller session", async () => {
+    await expect(
+      authorizeAdminCaller(createAdmin(true), createCaller(null)),
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 401,
+      error: "Unauthorized",
+    });
+  });
+
+  it("returns 403 for a valid caller without the admin flag", async () => {
+    await expect(
+      authorizeAdminCaller(createAdmin(false), createCaller(authenticatedUser)),
+    ).resolves.toMatchObject({
+      ok: false,
+      status: 403,
+      error: "הפעולה מותרת למנהלים בלבד",
+    });
+  });
+
+  it("returns the authenticated administrator for an authorized caller", async () => {
+    await expect(
+      authorizeAdminCaller(createAdmin(true), createCaller(authenticatedUser)),
+    ).resolves.toMatchObject({
+      ok: true,
+      user: { id: authenticatedUser.id },
+      userId: authenticatedUser.id,
+    });
+  });
+
   it("checks the admin flag through the shared profile lookup", async () => {
     const admin = createAdmin(true);
 

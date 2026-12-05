@@ -33,6 +33,16 @@ function authClients(authHeader?: string) {
   return { admin, caller };
 }
 
+async function getCaller(
+  caller: SupabaseClient | null,
+): Promise<{ id: string; email?: string } | null> {
+  if (!caller) return null;
+  const {
+    data: { user },
+  } = await caller.auth.getUser();
+  return user ? { id: user.id, email: user.email } : null;
+}
+
 async function includeReplies(
   admin: SupabaseClient,
   messages: any[],

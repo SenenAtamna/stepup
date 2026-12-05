@@ -55,6 +55,14 @@ function makeCallerClient(authHeader: string): SupabaseClient {
   });
 }
 
+async function getUser(req: import("express").Request) {
+  const header = req.headers.authorization;
+  if (!header) return null;
+  const caller = makeCallerClient(header);
+  const { data, error } = await caller.auth.getUser();
+  return error ? null : data.user ?? null;
+}
+
 function validNullableLimit(value: unknown): value is number | null {
   return value === null || (Number.isInteger(value) && Number(value) > 0);
 }

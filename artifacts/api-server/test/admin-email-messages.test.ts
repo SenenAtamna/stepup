@@ -946,6 +946,19 @@ describe("POST /admin/email-messages", () => {
     process.env.EMAIL_DELIVERY_DISABLED = "1";
   });
 
+  it("rejects unauthenticated callers before reading marketing recipients", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "marketing_recipients" }),
+    });
+
+    expect(response.status).toBe(401);
+  });
+
   it("rejects non-admin callers before returning recipients", async () => {
     mocks.callerId = PROFILE_IDS.therapistA;
     const route = await startRoute();

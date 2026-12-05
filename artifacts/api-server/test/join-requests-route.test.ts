@@ -864,6 +864,15 @@ describe("GET /admin/signup-alerts", () => {
     server = undefined;
   });
 
+  it("rejects unauthenticated callers from the admin signup-alert list", async () => {
+    const started = await startRoute(request);
+    server = started.server;
+
+    const response = await fetch(started.url.replace("/admin/join-requests", "/admin/signup-alerts"));
+
+    expect(response.status).toBe(401);
+  });
+
   it.each([
     ["verified", "2026-10-19T12:00:00.000Z", "verified"],
     ["awaiting verification", null, "awaiting_verification"],

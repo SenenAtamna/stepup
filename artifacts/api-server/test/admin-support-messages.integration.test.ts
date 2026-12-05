@@ -184,6 +184,16 @@ describeIf("admin support messages end-to-end", () => {
     }
   });
 
+  it("rejects an unauthenticated caller from the admin support inbox", async () => {
+    const response = await fetch(`${apiBase}/api/admin/support-messages`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "list" }),
+    });
+
+    expect(response.status).toBe(401);
+  });
+
   it("delivers a therapist message, an admin reply, and the complete history back to the therapist", async () => {
     const admin = await createAdminSession();
     const subject = `בדיקת מרכז הודעות ${RUN_TAG}`;
