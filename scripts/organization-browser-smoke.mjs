@@ -1875,8 +1875,10 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await openDashboardQuickActions("the dashboard quick actions");
   await dismissWhatsNewEmailPrompt(browser);
 
-  await browser.evaluate(
-    'document.querySelector(\'[data-testid="button-quick-action-add-patient"]\')?.click()',
+  await clickBrowserSelector(
+    browser,
+    '[data-testid="button-dashboard-add-child"]',
+    "the dashboard add-patient action",
   );
   await waitForExpression(
     browser,
@@ -3354,11 +3356,11 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `Boolean(document.querySelector('button[aria-label="יצירות AI"]'))`,
+      `Boolean(document.querySelector('button[aria-label="תהליכי יצירה"]'))`,
       "the AI job notification control after submitting the organization IEP draft",
     );
     await browser.client.evaluate(`(() => {
-      const bell = document.querySelector('button[aria-label="יצירות AI"]');
+      const bell = document.querySelector('button[aria-label="תהליכי יצירה"]');
       if (bell?.getAttribute("aria-expanded") !== "true") bell?.click();
     })()`);
     await waitForExpression(
@@ -4240,6 +4242,7 @@ async function main() {
         SUPABASE_PRODUCTION_URL: APPLICATION_SUPABASE_URL,
         PORT: String(apiPort),
         NODE_ENV: "development",
+        STEPUP_ORGANIZATION_BROWSER_SMOKE: "1",
         EMAIL_DELIVERY_DISABLED: "1",
         // This temporary API server shares the isolated test project with
         // integration tests. Do not let its startup/periodic account sweep ban

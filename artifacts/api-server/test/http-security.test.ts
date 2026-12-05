@@ -4,6 +4,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import {
   allowedOriginsFromEnvironment,
+  browserSmokeRateLimitOverrides,
   createApiRateLimiters,
   installHttpSecurity,
   trustProxyHopsFromEnvironment,
@@ -67,6 +68,22 @@ describe("HTTP security middleware", () => {
     const storeFactory = vi.fn(() => new MemoryStore());
     createApiRateLimiters({}, storeFactory);
     expect(storeFactory).toHaveBeenCalledTimes(3);
+  });
+
+  it("raises only the development browser-smoke general limit", () => {
+    expect(browserSmokeRateLimitOverrides({
+      NODE_ENV: "development",
+      STEPUP_ORGANIZATION_BROWSER_SMOKE: "1",
+    })).toEqual({
+      general: { windowMs: 15 * 60_000, max: 2_000 },
+    });
+    expect(browserSmokeRateLimitOverrides({
+      NODE_ENV: "production",
+      STEPUP_ORGANIZATION_BROWSER_SMOKE: "1",
+    })).toEqual({});
+    expect(browserSmokeRateLimitOverrides({
+      NODE_ENV: "development",
+    })).toEqual({});
   });
 
   it("allows configured browser origins and rejects unlisted origins", async () => {

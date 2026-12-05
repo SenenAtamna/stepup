@@ -10,7 +10,10 @@ import {
   safeHttpLogRecord,
 } from "./lib/safe-structured-logging";
 import { apiErrorHandler } from "./lib/http-errors";
-import { installHttpSecurity } from "./lib/http-security";
+import {
+  browserSmokeRateLimitOverrides,
+  installHttpSecurity,
+} from "./lib/http-security";
 import { randomUUID } from "node:crypto";
 
 const app: Express = express();
@@ -67,7 +70,7 @@ app.use(
         : "info",
   }),
 );
-installHttpSecurity(app);
+installHttpSecurity(app, process.env, browserSmokeRateLimitOverrides());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 

@@ -24,6 +24,23 @@ const DEFAULT_RATE_LIMITS: HttpRateLimitOptions = {
   delivery: { windowMs: 15 * 60_000, max: 30 },
 };
 
+export function browserSmokeRateLimitOverrides(
+  env: Environment = process.env,
+): Partial<HttpRateLimitOptions> {
+  if (
+    env.NODE_ENV !== "development" ||
+    env.STEPUP_ORGANIZATION_BROWSER_SMOKE !== "1"
+  ) {
+    return {};
+  }
+
+  // The browser smoke funnels requests from multiple synthetic users through
+  // one local proxy IP. Keep production and normal development limits intact.
+  return {
+    general: { windowMs: 15 * 60_000, max: 2_000 },
+  };
+}
+
 const LOCAL_DEVELOPMENT_ORIGINS = [
   "http://localhost:5173",
   "http://localhost:5000",
