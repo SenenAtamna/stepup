@@ -1,9 +1,12 @@
 // @vitest-environment jsdom
 import React from "react";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import PwaHomeRoute from "@/components/PwaHomeRoute";
+
+const appHtml = readFileSync("index.html", "utf8");
 
 vi.mock("@/pages/Index", () => ({
   default: () => <div data-testid="public-landing-page">דף הבית הציבורי</div>,
@@ -53,8 +56,9 @@ describe("PWA standalone entry", () => {
   it("replaces the root route with the dashboard in standalone display mode", async () => {
     setStandaloneMode(true);
 
-    renderRootRoute();
+    const view = renderRootRoute();
 
+    expect(view.queryByTestId("public-landing-page")).toBeNull();
     expect(await screen.findByTestId("dashboard")).toBeTruthy();
     expect(screen.queryByTestId("public-landing-page")).toBeNull();
   });
@@ -76,5 +80,19 @@ describe("PWA standalone entry", () => {
 
     expect(screen.getByTestId("public-landing-page")).toBeTruthy();
     expect(screen.queryByTestId("dashboard")).toBeNull();
+  });
+
+  it("redirects standalone launches before the public HTML body can render", () => {
+    const redirectIndex = appHtml.indexOf('window.location.replace("/dashboard")');
+    const bodyIndex = appHtml.indexOf("<body>");
+
+    expect(redirectIndex).toBeGreaterThan(-1);
+    expect(redirectIndex).toBeLessThan(bodyIndex);
+    expect(appHtml).toContain('window.location.pathname === "/"');
+    expect(appHtml).toContain('window.matchMedia("(display-mode: standalone)").matches');
+    expect(appHtml).toContain("window.navigator.standalone === true");
+    expect(
+      appHtml.indexOf("document.documentElement.style.visibility = \"hidden\""),
+    ).toBeLessThan(redirectIndex);
   });
 });
