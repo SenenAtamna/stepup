@@ -35,6 +35,7 @@ const draft = {
   helpfulSupport: 'לוח חזותי קצר',
   nextStep: 'להרחיב את משך הכתיבה העצמאית',
   observationLocation: 'קליניקה',
+  sessionSetting: 'טיפול פרטני בקליניקה או בחדר טיפול',
 };
 
 describe('short report model routing', () => {
@@ -73,6 +74,9 @@ describe('session note prompt (deterministic)', () => {
     expect(prompt).toContain('בחרה בעצמה את צבע העיפרון');
     expect(prompt).toContain('לוח חזותי קצר');
     expect(prompt).toContain('להרחיב את משך הכתיבה העצמאית');
+    expect(prompt).toContain('"selectedGoalContext":["שיפור אחיזת עיפרון בכתיבה"]');
+    expect(prompt).toContain('"sessionSetting":"טיפול פרטני בקליניקה או בחדר טיפול"');
+    expect(prompt).toContain('not proof that a goal was worked on or achieved');
     expect(prompt).toContain('"observationLocation":"קליניקה"');
     expect(prompt).toContain('treat it as ecological context');
     expect(prompt).toContain('"profileContext"');
@@ -89,7 +93,7 @@ describe('session note prompt (deterministic)', () => {
 
   it('handles an empty draft gracefully (no goals, no notes)', () => {
     const prompt = buildSessionNotePrompt(child, 'קלינאית תקשורת', { metrics: { 'שיתוף פעולה': 'חלקי' } });
-    expect(prompt).toContain('"goalsWorkedOn":[]');
+    expect(prompt).toContain('"selectedGoalContext":[]');
     expect(prompt).toContain('"freeTextNote":null');
     expect(prompt).toContain('"documentedSuccess":null');
   });

@@ -1852,7 +1852,7 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expect(dialog.querySelector('input[type="date"]')).toBeTruthy();
       expect(dialog.querySelector('input[type="time"]')).toBeTruthy();
       expect(within(dialog).getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...")).toBeTruthy();
-      expect(within(dialog).getByText(/אין צורך למלא שאלון; אפשר לבחור מטרות ומדדים מהירים/)).toBeTruthy();
+      expect(within(dialog).getByText(/כל מדד הוא רשות/)).toBeTruthy();
       expect(within(dialog).getByTestId("session-chart-metrics")).toBeTruthy();
       expect(within(dialog).queryByRole("checkbox")).toBeNull();
       expect(within(dialog).queryByRole("button", { name: "פרטים נוספים" })).toBeNull();

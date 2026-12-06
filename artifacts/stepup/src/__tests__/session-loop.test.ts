@@ -7,6 +7,9 @@ import {
   getPrivateLastSessionGoalContext,
   getLastSessionGoalContext,
   getSmartMetricDefaults,
+  buildSessionNoteDraftContext,
+  CLINICAL_QUICK_TAGS,
+  appendClinicalTag,
   latestGoalPracticeDates,
   latestGoalStatuses,
 } from "@/lib/session-loop";
@@ -17,6 +20,29 @@ const goals: AgreedGoal[] = [
 ];
 
 describe("60-second session loop helpers", () => {
+  it("provides neutral shared tags that remain editable note text", () => {
+    expect(CLINICAL_QUICK_TAGS).toEqual([
+      "השתתפות פעילה במשימה",
+      "נדרש תיווך להשלמת המשימה",
+      "יוזמה עצמאית במהלך המפגש",
+      "נדרשה הפסקה להתארגנות",
+      "תורגלה מיומנות חדשה",
+    ]);
+    expect(appendClinicalTag("", CLINICAL_QUICK_TAGS[0])).toBe(CLINICAL_QUICK_TAGS[0]);
+  });
+
+  it("passes only the selected goals and session setting into the note draft", () => {
+    expect(buildSessionNoteDraftContext("תיאור", [" מטרה ", ""], " מפגש קבוצתי ")).toEqual({
+      notes: "תיאור",
+      goals: ["מטרה"],
+      sessionSetting: "מפגש קבוצתי",
+    });
+    expect(buildSessionNoteDraftContext("תיאור", [], "")).toEqual({
+      notes: "תיאור",
+      goals: [],
+    });
+  });
+
   it("derives quick chart metric defaults from selected goal statuses", () => {
     expect(getSmartMetricDefaults(["achieved"])).toEqual({
       cooperation: "מצוין",

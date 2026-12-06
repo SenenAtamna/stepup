@@ -3046,6 +3046,7 @@ export function buildSessionNotePrompt(
     sessionFields?: Record<string, string | string[]>;
     engagement?: number;
     goals?: string[];
+    sessionSetting?: string;
     worksheet?: string;
     notes?: string;
     success?: string;
@@ -3096,9 +3097,10 @@ export function buildSessionNotePrompt(
       ),
       engagementLevel: engagementLabel || null,
       worksheetOrActivity: draft.worksheet?.trim() || null,
-      goalsWorkedOn: (draft.goals || [])
+      selectedGoalContext: (draft.goals || [])
         .filter((goal) => typeof goal === 'string' && goal.trim())
         .map((goal) => goal.trim()),
+      sessionSetting: draft.sessionSetting?.trim() || null,
       freeTextNote: draft.notes?.trim() || null,
       documentedSuccess: draft.success?.trim() || null,
       documentedInitiativeOrIndependence: draft.initiative?.trim() || null,
@@ -3128,6 +3130,7 @@ ABSOLUTE SESSION-EVIDENCE RULES (HIGHEST PRIORITY — override the profession te
 - In particular, do not invent a success, initiative, independent action, or helpful support. Include positive session content only when the therapist explicitly reported it.
 - If the input is sparse, write a shorter report — do NOT pad it with plausible-sounding invented details.
 - Do not add clinical conclusions or diagnoses; you may only organize and phrase what was reported.
+- The selectedGoalContext list and sessionSetting are context selected by the therapist, not proof that a goal was worked on or achieved. Do not state progress or an outcome from these fields unless the free-text note explicitly reports it.
 - If an observation location is provided, treat it as ecological context for the documented session. Connect the setting to the child's participation only when the therapist explicitly documented that effect; never infer a difficulty or success from the location alone.
 - The location is context, not a diagnosis or clinical finding. Do not invent environmental factors, people, noise, demands, or adaptations that were not reported.
 - The child's profile strengths below are background context for respectful phrasing only. Do NOT state that a profile strength appeared in this session unless the session data explicitly documents it.

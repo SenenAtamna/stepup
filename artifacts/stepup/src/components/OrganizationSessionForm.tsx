@@ -280,7 +280,9 @@ export function OrganizationSessionForm({
             selectedGoals={selectedGoals}
             goalStatuses={goalStatuses}
             onToggleGoal={toggleGoal}
-            onGoalStatusChange={(goalId, status) => setGoalStatuses((current) => ({ ...current, [goalId]: status }))}
+             onGoalStatusChange={(goalId, status) =>
+               setGoalStatuses((current) => ({ ...current, [goalId]: status }))
+             }
             disabled={!canRecord || saving}
           />
         </>
@@ -293,8 +295,13 @@ export function OrganizationSessionForm({
           disabled={!canRecord || saving}
           label="מטרות מוסכמות שתורגלו"
           showStatusControl
+           allowNotAssessed={false}
           goalStatuses={goalStatuses}
-          onGoalStatusChange={(goalId, status) => setGoalStatuses((current) => ({ ...current, [goalId]: status }))}
+           onGoalStatusChange={(goalId, status) => {
+             if (status !== "not_assessed") {
+               setGoalStatuses((current) => ({ ...current, [goalId]: status }));
+             }
+           }}
         />
       )}
       <div className="space-y-2">

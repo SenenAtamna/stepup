@@ -106,4 +106,17 @@ describe("quick-session optional note", () => {
     expect(mockShowError).not.toHaveBeenCalled();
     expect(mockOnSuccess).toHaveBeenCalledTimes(1);
   });
+
+  it("saves a quick session without a selected goal or an assessed rating", async () => {
+    renderQuickSession();
+    fireEvent.change(screen.getByTestId("textarea-quick-session-note"), {
+      target: { value: "תיעוד קצר בלי בחירת מטרה." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /שמור מפגש/ }));
+
+    await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+    expect(mockSessionInsert.mock.calls[0][0].observations).toBe("תיעוד קצר בלי בחירת מטרה.");
+    expect(mockChildrenUpdate).not.toHaveBeenCalled();
+    expect(mockShowError).not.toHaveBeenCalled();
+  });
 });

@@ -2,7 +2,7 @@ import React from "react";
 import { Check } from "lucide-react";
 import { type AgreedGoal } from "@/lib/agreed-goals";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { GoalStatus } from "@/lib/goal-progress";
+import type { GoalSessionStatus, GoalStatus } from "@/lib/goal-progress";
 import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
 
 type Props = {
@@ -12,8 +12,9 @@ type Props = {
   disabled?: boolean;
   label?: string;
   showStatusControl?: boolean;
-  goalStatuses?: Record<string, GoalStatus>;
-  onGoalStatusChange?: (goalId: string, status: GoalStatus) => void;
+  allowNotAssessed?: boolean;
+  goalStatuses?: Record<string, GoalSessionStatus>;
+  onGoalStatusChange?: (goalId: string, status: GoalSessionStatus) => void;
 };
 
 export function AgreedGoalPicker({
@@ -23,6 +24,7 @@ export function AgreedGoalPicker({
   disabled = false,
   label = "מטרות מוסכמות שתורגלו",
   showStatusControl = false,
+  allowNotAssessed = false,
   goalStatuses = {},
   onGoalStatusChange,
 }: Props) {
@@ -86,7 +88,7 @@ export function AgreedGoalPicker({
               <span className="min-w-0 flex-1 text-xs leading-5 text-slate-700">{goal.description}</span>
               <Select
                 value={goalStatuses[goal.id] || "in_progress"}
-                onValueChange={(value) => onGoalStatusChange?.(goal.id, value as GoalStatus)}
+                onValueChange={(value) => onGoalStatusChange?.(goal.id, value as GoalSessionStatus)}
                 disabled={disabled}
               >
                 <SelectTrigger className="h-9 w-[142px] rounded-lg bg-white text-xs" data-testid={`select-goal-status-${goal.id}`}>
@@ -96,6 +98,9 @@ export function AgreedGoalPicker({
                   {(Object.entries(GOAL_STATUS_LABELS) as [GoalStatus, string][]).map(([status, statusLabel]) => (
                     <SelectItem key={status} value={status} className="text-xs">{statusLabel}</SelectItem>
                   ))}
+                  {allowNotAssessed && (
+                    <SelectItem value="not_assessed" className="text-xs">לא הוערך במפגש</SelectItem>
+                  )}
                 </SelectContent>
               </Select>
             </div>

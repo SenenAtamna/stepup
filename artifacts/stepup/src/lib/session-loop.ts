@@ -1,5 +1,6 @@
 import {
   parseGoalProgress,
+  parseNotAssessedGoalIds,
   parseWorkedGoalIds,
   type GoalStatus,
 } from "@/lib/goal-progress";
@@ -43,6 +44,28 @@ export const SESSION_CHART_METRICS = [
     ],
   },
 ] as const;
+
+export const SESSION_SETTING_OPTIONS = [
+  "טיפול פרטני בקליניקה או בחדר טיפול",
+  "מסגרת חינוכית: גן או בית ספר",
+  "מפגש קבוצתי",
+  "הדרכת הורים או צוות",
+  "טיפול מרחוק",
+  "אחר",
+] as const;
+
+export function buildSessionNoteDraftContext(
+  notes: string,
+  goals: readonly string[],
+  sessionSetting: string,
+): { notes: string; goals: string[]; sessionSetting?: string } {
+  const cleanSetting = sessionSetting.trim();
+  return {
+    notes,
+    goals: goals.map((goal) => goal.trim()).filter(Boolean),
+    ...(cleanSetting ? { sessionSetting: cleanSetting } : {}),
+  };
+}
 
 export type SessionChartMetricId = (typeof SESSION_CHART_METRICS)[number]["id"];
 
@@ -116,8 +139,9 @@ export function buildGoalProgressHistory(
       const observations = session.observations || "";
       const selectedIds = parseWorkedGoalIds(observations);
       const statuses = parseGoalProgress(observations);
+      const notAssessedIds = new Set(parseNotAssessedGoalIds(observations));
       for (const goalId of selectedIds) {
-        if (!allowedIds.has(goalId)) continue;
+        if (!allowedIds.has(goalId) || notAssessedIds.has(goalId)) continue;
         (events[goalId] ||= []).push({
           sessionId,
           date,
@@ -201,11 +225,11 @@ export function getPrivateLastSessionGoalContext(
 }
 
 export const CLINICAL_QUICK_TAGS = [
-  "שיתוף פעולה מלא",
-  "היענות טובה לתיווך חזותי",
-  "התקדמות בעצמאות במשימה",
-  "נדרש תיווך במעברים",
-  "שימוש מותאם באמצעי תקשורת",
+  "השתתפות פעילה במשימה",
+  "נדרש תיווך להשלמת המשימה",
+  "יוזמה עצמאית במהלך המפגש",
+  "נדרשה הפסקה להתארגנות",
+  "תורגלה מיומנות חדשה",
 ] as const;
 
 export function appendClinicalTag(current: string, tag: string): string {

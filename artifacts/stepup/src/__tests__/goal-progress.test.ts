@@ -5,6 +5,7 @@ import {
   formatGoalProgressLines,
   mergeGoalProgressIntoTrackingGoals,
   normalizeApprovedGoals,
+  parseNotAssessedGoalIds,
   parseGoalProgress,
   parseWorkedGoalIds,
   readStoredParentSummary,
@@ -44,6 +45,14 @@ describe("goal progress contract", () => {
     ]);
     expect(parseWorkedGoalIds(line)).toEqual(["g1", "g2"]);
     expect(parseGoalProgress(line)).toEqual({ g1: "achieved", g2: "in_progress" });
+  });
+
+  it("keeps an unassessed selected goal out of goal progress updates and history", () => {
+    const validation = validateGoalProgressUpdates(goals, ["g1"], { g1: "not_assessed" });
+    expect(validation).toEqual({ ok: true, updates: [] });
+    const marker = "**מטרות שנעבדו:** g1\n**מטרות שלא הוערכו:** g1";
+    expect(parseNotAssessedGoalIds(marker)).toEqual(["g1"]);
+    expect(parseGoalProgress(marker)).toEqual({});
   });
 
   it("stores a parent summary in the existing session note and restores it without exposing metadata", () => {

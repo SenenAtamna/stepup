@@ -33,7 +33,10 @@ import {
   stripWorkedGoalMarker,
   withStoredParentSummary,
   mergeGoalProgressIntoTrackingGoals,
+  formatNotAssessedGoalIds,
+  parseNotAssessedGoalIds,
   validateGoalProgressUpdates,
+  type GoalSessionStatus,
   type GoalStatus,
 } from '@/lib/goal-progress';
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
@@ -47,9 +50,10 @@ import {
   buildWhatsAppShareUrl,
   buildParentSessionMessage,
   copySessionMessage,
+  buildSessionNoteDraftContext,
   type LastSessionGoalContext,
-  getSmartMetricDefaults,
   SESSION_CHART_METRICS,
+  SESSION_SETTING_OPTIONS,
 } from "@/lib/session-loop";
 import {
   getProfessionSessionForm,
@@ -90,6 +94,14 @@ function stripGeneratedMetricLines(value: string): string {
       const match = line.match(/^\*\*([^*]+):\*\*/);
       return !match || !chartMetricLabels.has(match[1] as (typeof SESSION_CHART_METRICS)[number]["label"]);
     })
+    .join("\n")
+    .trim();
+}
+
+function stripSessionSettingLine(value: string): string {
+  return value
+    .split("\n")
+    .filter((line) => !line.startsWith("**מסגרת / סוג מפגש:**"))
     .join("\n")
     .trim();
 }
@@ -164,6 +176,7 @@ const SessionDialog = ({
   const [sessionDate, setSessionDate] = useState('');
   const [sessionTime, setSessionTime] = useState('');
   const [sessionSetting, setSessionSetting] = useState('');
+  const [sessionType, setSessionType] = useState('');
   const [observationLocation, setObservationLocation] = useState('');
   const [focusDomains, setFocusDomains] = useState<string[]>([]);
   const [sensoryRegulation, setSensoryRegulation] = useState('');
@@ -212,7 +225,7 @@ const SessionDialog = ({
   const [engagement, setEngagement] = useState<number>(3);
   const [childGoals, setChildGoals] = useState<AgreedGoal[]>([]);
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
-  const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
+  const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalSessionStatus>>({});
 
   const [aiLoading, setAiLoading] = useState(false);
   const [originalNotes, setOriginalNotes] = useState<string | null>(null);
@@ -244,6 +257,7 @@ const SessionDialog = ({
       setHelpfulSupport('');
       setNextStep('');
       setSessionSetting('');
+       setSessionType('');
       setObservationLocation('');
       setFocusDomains([]);
       setSensoryRegulation('');
@@ -289,6 +303,7 @@ const SessionDialog = ({
       setWorksheet(session?.worksheet_name || '');
 
       const obs = session?.observations || "";
+       setSessionType(readObservationField(obs, "מסגרת / סוג מפגש"));
       setPersistedObservations(obs);
       setParentSummary(readStoredParentSummary(obs));
       setObservationLocation(readObservationField(obs, "מיקום התצפית"));
@@ -522,7 +537,12 @@ const SessionDialog = ({
             ? session.goal_areas.filter((id: unknown): id is string => typeof id === 'string')
             : [],
       );
-      setGoalStatuses(storedGoalProgress);
+       setGoalStatuses({
+         ...storedGoalProgress,
+         ...Object.fromEntries(
+           parseNotAssessedGoalIds(obs).map((goalId) => [goalId, "not_assessed" as const]),
+         ),
+       });
       const newSelections: Record<string, string> = {};
       metrics.forEach(m => {
         const match = obs.match(new RegExp(`\\*\\*${m.label}:\\*\\*\\s*([^\\n]+)`));
@@ -542,12 +562,13 @@ const SessionDialog = ({
       );
 
         if (!isOccupationalTherapy && !isSpeechLanguagePathology && !isPhysicalTherapy && !isEmotionalTherapy && !isBehaviorAnalysis && !isClassTeacher) {
-        const notesMatch = obs.split('**מהלך המפגש והערות נוספות:**');
+        const editableObservations = stripSessionSettingLine(obs);
+        const notesMatch = editableObservations.split('**מהלך המפגש והערות נוספות:**');
         if (notesMatch.length > 1) {
           setNotes(notesMatch[1].trim());
         } else {
           const lastMetric = metrics[metrics.length - 1].label;
-          const parts = obs.split(`**${lastMetric}:**`);
+          const parts = editableObservations.split(`**${lastMetric}:**`);
           if (parts.length > 1) {
             setNotes(
               parts[1]
@@ -568,13 +589,13 @@ const SessionDialog = ({
                 .trim(),
             );
           } else {
-            setNotes(obs && !obs.includes('**') ? obs : '');
+            setNotes(editableObservations && !editableObservations.includes('**') ? editableObservations : '');
           }
         }
       }
       // Keep older structured notes intact when they are opened in the new
       // free-text editor. The therapist can then edit the complete original.
-      setNotes(stripGeneratedMetricLines(stripWorkedGoalMarker(obs)));
+      setNotes(stripSessionSettingLine(stripGeneratedMetricLines(stripWorkedGoalMarker(obs))));
 
       const fetchGoals = async () => {
         try {
@@ -815,11 +836,13 @@ const SessionDialog = ({
               ? hasClassTeacherInput
               : hasAnyInput;
   const quickMetricValues = {
-    ...getSmartMetricDefaults(
-      selectedGoals.map((goalId) => goalStatuses[goalId] || "in_progress"),
-    ),
     ...selections,
   };
+  const professionGoalStatuses = Object.fromEntries(
+    Object.entries(goalStatuses).filter(
+      (entry): entry is [string, GoalStatus] => entry[1] !== "not_assessed",
+    ),
+  );
 
   const getProfessionSessionFields = (
     form: NonNullable<typeof professionSessionForm>,
@@ -859,9 +882,13 @@ const SessionDialog = ({
       const { data, error } = await invokeSmartContent({
         type: "session_note_improvement",
         childId,
-        sessionDraft: {
-          notes: sourceNotes,
-        },
+        sessionDraft: buildSessionNoteDraftContext(
+          sourceNotes,
+          childGoals
+            .filter((goal) => selectedGoals.includes(goal.id))
+            .map((goal) => goal.description),
+          sessionType,
+        ),
       });
 
       if (error || !data?.data?.note) {
@@ -928,7 +955,12 @@ const SessionDialog = ({
   };
 
   const buildObservations = () => {
-    if (isFreeTextSessionMode) return notes.trim();
+    if (isFreeTextSessionMode) {
+      return [
+        sessionType ? `**מסגרת / סוג מפגש:** ${sessionType}` : "",
+        notes.trim(),
+      ].filter(Boolean).join("\n");
+    }
     if (professionSessionForm) {
       const lines = Object.entries(getProfessionSessionFields(professionSessionForm)).map(
         ([label, value]) =>
@@ -1163,16 +1195,9 @@ const SessionDialog = ({
       showError(goalValidation.error);
       return;
     }
-    if (selectedGoals.length > 0 && !goalTrackingRecordsLoaded) {
+    if (goalValidation.updates.length > 0 && !goalTrackingRecordsLoaded) {
       showError("לא ניתן לטעון את מעקב המטרות כרגע. המפגש לא נשמר כדי למנוע דריסת נתונים.");
       return;
-    }
-    if (isFreeTextSessionMode) {
-      const missingChartMetrics = SESSION_CHART_METRICS.filter((metric) => !quickMetricValues[metric.id]);
-      if (missingChartMetrics.length) {
-        showError("בחרו ערך לכל שלושת מדדי המפגש, או סמנו מטרות כדי לקבל ערכי פתיחה אוטומטיים.");
-        return;
-      }
     }
 
     setLoading(true);
@@ -1192,7 +1217,7 @@ const SessionDialog = ({
     const nextParentSummary = buildParentSessionMessage({
       childName,
       goals: childGoals
-        .filter((goal) => selectedGoals.includes(goal.id))
+        .filter((goal) => selectedGoals.includes(goal.id) && goalStatuses[goal.id] !== "not_assessed")
         .map((goal) => ({
           description: goal.description,
           status: goalUpdates.find((update) => update.goalId === goal.id)?.status || "in_progress",
@@ -1205,6 +1230,9 @@ const SessionDialog = ({
       buildObservations(),
       ...metricLines,
       formatWorkedGoalIds(selectedGoals),
+      formatNotAssessedGoalIds(
+        selectedGoals.filter((goalId) => goalStatuses[goalId] === "not_assessed"),
+      ),
       isFreeTextSessionMode && selectedGoalDescriptions.length
         ? `**מטרות מוסכמות:** ${selectedGoalDescriptions.join(" · ")}`
         : "",
@@ -1376,7 +1404,7 @@ const SessionDialog = ({
                      תיאור חופשי של המפגש
                    </Label>
                    <p className="text-xs leading-relaxed text-slate-500">
-                     כתבו במילים שלכם מה היה. אין צורך למלא שאלון; אפשר לבחור מטרות ומדדים מהירים, והמערכת תציע סטטוס פתיחה לפי המטרות.
+                      כתבו במילים שלכם מה היה. אין צורך למלא שאלון; אפשר לבחור מטרות ומדדים, וכולם נשארים לבחירתכם.
                    </p>
                  </div>
                   <ClinicalQuickTags onSelect={addClinicalTag} disabled={loading || aiLoading} />
@@ -1387,13 +1415,38 @@ const SessionDialog = ({
                    onChange={(event) => setNotes(event.target.value)}
                    className="min-h-[180px] text-right bg-slate-50 border-slate-200 rounded-2xl text-sm"
                  />
+                  <details className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+                    <summary className="cursor-pointer text-xs font-semibold text-slate-700">
+                      פרטי מפגש נוספים (אופציונלי)
+                    </summary>
+                    <div className="mt-3 space-y-2">
+                      <Label htmlFor="session-setting" className="text-xs text-slate-600">
+                        מסגרת או סוג מפגש
+                      </Label>
+                      <Select
+                        value={sessionType || "unspecified"}
+                        onValueChange={(value) => setSessionType(value === "unspecified" ? "" : value)}
+                      >
+                        <SelectTrigger id="session-setting" className="h-10 rounded-xl text-sm" data-testid="select-session-setting">
+                          <SelectValue placeholder="אפשר להשאיר ללא בחירה" />
+                        </SelectTrigger>
+                        <SelectContent dir="rtl">
+                          <SelectItem value="unspecified">לא צוין</SelectItem>
+                          {SESSION_SETTING_OPTIONS.map((option) => (
+                            <SelectItem key={option} value={option}>{option}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </details>
                  <AgreedGoalPicker
                    goals={childGoals}
                    selectedIds={selectedGoals}
                    onToggle={toggleProfessionGoal}
                    disabled={loading || aiLoading}
                    showStatusControl
-                   goalStatuses={goalStatuses}
+                    allowNotAssessed
+                    goalStatuses={goalStatuses}
                    onGoalStatusChange={(goalId, status) =>
                      setGoalStatuses((current) => ({ ...current, [goalId]: status }))
                    }
@@ -1407,13 +1460,13 @@ const SessionDialog = ({
                    <div>
                      <h3 className="text-sm font-semibold text-slate-800">מדדי המפגש לגרף ההתקדמות</h3>
                      <p className="mt-1 text-xs leading-5 text-slate-500">
-                       כשמסמנים מטרות, ערכי הפתיחה מחושבים מהסטטוסים שלהן. בלי מטרות מסומנות יש לבחור ערך לכל מדד.
+                        כל מדד הוא רשות. אפשר להשאיר ריק או לסמן שלא נצפה / לא רלוונטי.
                      </p>
                    </div>
                    {SESSION_CHART_METRICS.map((metric) => (
                      <div key={metric.id} className="space-y-2">
                        <p className="text-xs font-semibold text-slate-700">{metric.label}</p>
-                       <div role="group" aria-label={metric.label} className="grid grid-cols-4 gap-1.5">
+                        <div role="group" aria-label={metric.label} className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                          {metric.options.map((option) => {
                            const selected = quickMetricValues[metric.id] === option.label;
                            return (
@@ -1436,6 +1489,22 @@ const SessionDialog = ({
                            );
                          })}
                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          aria-pressed={!quickMetricValues[metric.id]}
+                          onClick={() => setSelections((current) => {
+                            return Object.fromEntries(
+                              Object.entries(current).filter(([key]) => key !== metric.id),
+                            );
+                          })}
+                          disabled={loading || aiLoading}
+                          data-testid={`button-session-metric-${metric.id}-not-assessed`}
+                          className="h-8 text-[11px] text-slate-500"
+                        >
+                          לא נצפה / לא רלוונטי
+                        </Button>
                      </div>
                    ))}
                  </section>
@@ -1472,7 +1541,7 @@ const SessionDialog = ({
                    onChange={handleProfessionAnswerChange}
                    childGoals={childGoals}
                    selectedGoals={selectedGoals}
-                   goalStatuses={goalStatuses}
+                    goalStatuses={professionGoalStatuses}
                    onToggleGoal={toggleProfessionGoal}
                    onGoalStatusChange={(goalId, status) =>
                      setGoalStatuses((current) => ({

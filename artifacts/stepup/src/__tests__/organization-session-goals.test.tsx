@@ -161,7 +161,7 @@ describe("organization session agreed goals", () => {
     expect(screen.getByTestId("last-session-context-hint").textContent).toContain("הושג");
     fireEvent.click(screen.getByTestId("button-clinical-quick-tag-1"));
     expect((screen.getByTestId("textarea-organization-session-note") as HTMLTextAreaElement).value)
-      .toBe("שיתוף פעולה מלא");
+      .toBe("השתתפות פעילה במשימה");
   });
 
   it("links a TACHI short objective to its annual goal in a saved session", async () => {

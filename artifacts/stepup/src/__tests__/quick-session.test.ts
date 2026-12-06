@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   parseGoalProgress,
+  parseNotAssessedGoalIds,
   parseWorkedGoalIds,
   mergeGoalProgressIntoTrackingGoals,
 } from "@/lib/goal-progress";
@@ -55,5 +56,37 @@ describe("quick session persistence", () => {
       { id: "goal-1", description: "המתנה לתור", status: "in_progress" },
       { id: "goal-2", description: "בקשת עזרה", status: "achieved" },
     ]);
+  });
+
+  it("keeps the general rating separate from clinical chart metrics", () => {
+    const observations = buildQuickSessionObservations(
+      "השתתף בפעילות",
+      "great",
+      [],
+      [],
+    );
+    expect(observations).toContain("התרשמות כללית חיובית");
+    expect(observations).not.toContain("שיתוף פעולה:");
+    expect(observations).not.toContain("התקדמות במפגש:");
+  });
+
+  it("supports an unassessed goal without recording progress", () => {
+    const observations = buildQuickSessionObservations(
+      "",
+      "not_assessed",
+      [],
+      ["goal-1"],
+      ["goal-1"],
+    );
+    expect(parseWorkedGoalIds(observations)).toEqual(["goal-1"]);
+    expect(parseNotAssessedGoalIds(observations)).toEqual(["goal-1"]);
+    expect(parseGoalProgress(observations)).toEqual({});
+    expect(
+      buildGoalProgressHistory(
+        [{ id: "goal-1", description: "מטרה" }],
+        [{ observations }],
+        "private",
+      ),
+    ).toEqual({});
   });
 });

@@ -42,6 +42,7 @@ vi.mock("@/utils/toast", () => ({
 }));
 
 import SessionDialog from "@/components/SessionDialog";
+import type { AgreedGoal } from "@/lib/agreed-goals";
 import { saveTemplateRow } from "@/utils/template-save";
 
 const CHILD_ID = "save-regression-child";
@@ -70,7 +71,7 @@ function makeChildrenTable() {
   };
 }
 
-function renderSession() {
+function renderSession(agreedGoals?: readonly AgreedGoal[]) {
   return render(
     <SessionDialog
       childId={CHILD_ID}
@@ -79,6 +80,7 @@ function renderSession() {
       defaultTime="10:30"
       onSuccess={mockOnSuccess}
       trigger={<button type="button">פתח תיעוד בדיקה</button>}
+      agreedGoals={agreedGoals}
     />,
   );
 }
@@ -231,7 +233,45 @@ describe("session and template save error boundaries", () => {
 
     fireEvent.click(screen.getByTestId("button-clinical-quick-tag-2"));
 
-    expect((notes as HTMLTextAreaElement).value).toBe("היענות טובה לתיווך חזותי");
+    expect((notes as HTMLTextAreaElement).value).toBe("נדרש תיווך להשלמת המשימה");
+  });
+
+  it("saves a private free-text session without chart metrics or selected goals", async () => {
+    renderSession();
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    const notes = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(notes, { target: { value: "תועד תיאור חופשי של המפגש." } });
+    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
+
+    await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+    const inserted = mockSessionInsert.mock.calls[0][0][0];
+    expect(inserted.observations).toContain("תיעוד מקצועי מסודר");
+    expect(inserted.observations).not.toContain("שיתוף פעולה:");
+    expect(inserted.observations).not.toContain("מיקוד וריכוז:");
+    expect(inserted.observations).not.toContain("התקדמות במפגש:");
+    expect(mockChildrenUpdate).not.toHaveBeenCalled();
+  });
+
+  it("sends a selected goal as context for note improvement", async () => {
+    renderSession([GOAL]);
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    const notes = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(notes, { target: { value: "הערה קצרה לשיפור." } });
+    await screen.findByRole("button", { name: /סמן: להשתתף בפעילות משותפת/ });
+    fireEvent.click(screen.getByRole("button", { name: /סמן: להשתתף בפעילות משותפת/ }));
+    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+
+    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+    expect(mockInvokeSmartContent.mock.calls[0][0].sessionDraft).toMatchObject({
+      notes: "הערה קצרה לשיפור.",
+      goals: [GOAL.description],
+    });
   });
 
   it("accepts a successful minimal session insert with null data and null error", async () => {
@@ -316,7 +356,10 @@ describe("session and template save error boundaries", () => {
       expect(mockInvokeSmartContent).toHaveBeenCalledWith({
         type: "session_note_improvement",
         childId: CHILD_ID,
-        sessionDraft: { notes: "שיחקנו במשחק התאמה והיא ביקשה עוד סיבוב" },
+        sessionDraft: {
+          notes: "שיחקנו במשחק התאמה והיא ביקשה עוד סיבוב",
+          goals: [],
+        },
       });
     });
     await waitFor(() => {

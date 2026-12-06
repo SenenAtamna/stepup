@@ -1201,7 +1201,8 @@ export async function executeSmartContent(
                 : typeof value === "string" && value.trim(),
             )) ||
           (draft.metrics && Object.values(draft.metrics).some((v: any) => typeof v === "string" && v.trim())) ||
-          (Array.isArray(draft.goals) && draft.goals.length > 0);
+          (Array.isArray(draft.goals) && draft.goals.length > 0) ||
+          (typeof draft.sessionSetting === "string" && draft.sessionSetting.trim());
         if (!hasInput) {
           return { status: 400, payload: {
             error: "יש למלא לפחות שדה אחד במפגש לפני ניסוח הדיווח",
@@ -1215,7 +1216,16 @@ export async function executeSmartContent(
             metrics: draft.metrics || {},
             sessionFields: draft.sessionFields || {},
             engagement: typeof draft.engagement === "number" ? draft.engagement : undefined,
-            goals: Array.isArray(draft.goals) ? draft.goals : [],
+            goals: Array.isArray(draft.goals)
+              ? draft.goals.filter(
+                  (goal: unknown): goal is string =>
+                    typeof goal === "string" && goal.trim().length > 0,
+                ).slice(0, 20)
+              : [],
+            sessionSetting:
+              typeof draft.sessionSetting === "string"
+                ? draft.sessionSetting.trim().slice(0, 160)
+                : undefined,
             worksheet: typeof draft.worksheet === "string" ? draft.worksheet : undefined,
             notes: typeof draft.notes === "string" ? draft.notes : undefined,
             success: typeof draft.success === "string" ? draft.success : undefined,

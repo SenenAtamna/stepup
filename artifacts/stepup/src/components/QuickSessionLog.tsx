@@ -5,10 +5,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { 
   Smile, 
   Meh, 
   Frown, 
+  CircleHelp,
   Check, 
   Loader2,
   Clock,
@@ -21,7 +23,7 @@ import {
   mergeGoalProgressIntoTrackingGoals,
   validateGoalProgressUpdates,
   type ApprovedGoal,
-  type GoalStatus,
+  type GoalSessionStatus,
 } from '@/lib/goal-progress';
 import type { AgreedGoal } from "@/lib/agreed-goals";
 import {
@@ -52,8 +54,8 @@ export function QuickSessionLog({
   defaultTime,
 }: QuickSessionLogProps) {
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
-  const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
-  const [mood, setMood] = useState<QuickSessionMood>('ok');
+  const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalSessionStatus>>({});
+  const [mood, setMood] = useState<QuickSessionMood>('not_assessed');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [sessionDate, setSessionDate] = useState('');
@@ -67,7 +69,7 @@ export function QuickSessionLog({
       setSessionTime(defaultTime || localTimeInput(new Date()));
       setSelectedGoals([]);
       setGoalStatuses({});
-      setMood('ok');
+      setMood('not_assessed');
       setNotes('');
       pendingSessionIdRef.current = null;
     }
@@ -90,8 +92,8 @@ export function QuickSessionLog({
   };
 
   const saveSession = async () => {
-    if (selectedGoals.length === 0) {
-      showError('בחר לפחות מטרה אחת שעבדת עליה');
+    if (selectedGoals.length === 0 && !notes.trim() && mood === "not_assessed") {
+      showError("אפשר להוסיף הערה קצרה או לבחור התרשמות כללית לפני השמירה");
       return;
     }
 
@@ -138,6 +140,8 @@ export function QuickSessionLog({
         notes,
         mood,
         goalValidation.updates,
+        selectedGoals,
+        selectedGoals.filter((goalId) => goalStatuses[goalId] === "not_assessed"),
       );
       const sessionId = pendingSessionIdRef.current || crypto.randomUUID();
       pendingSessionIdRef.current = sessionId;
@@ -231,10 +235,10 @@ export function QuickSessionLog({
           {/* Step 1: Select Goals */}
           <div>
             <h3 className="text-lg font-semibold mb-3">
-              1️⃣ על אילו מטרות עבדתם?
+              1️⃣ מטרות שנכללו במפגש (אפשר לדלג)
             </h3>
             <p className="mb-2 text-sm text-slate-600">
-              בחירת מטרה מתעדת אותה כ״בתהליך״; בחרו רק מטרות שתורגלו במפגש.
+              סמנו רק מטרות שנכללו במפגש, ובחרו אם הוערכו.
             </p>
             <div className="grid gap-2">
               {agreedGoals.length === 0 ? (
@@ -242,33 +246,55 @@ export function QuickSessionLog({
                   אין מטרות מוגדרות לילד זה
                 </p>
               ) : (
-                agreedGoals.map(goal => (
-                  <Button
-                    key={goal.id}
-                    variant={selectedGoals.includes(goal.id) ? "default" : "outline"}
-                    onClick={() => toggleGoal(goal.id)}
-                    className="justify-start text-right h-auto py-4 px-4"
-                    aria-pressed={selectedGoals.includes(goal.id)}
-                  >
-                    <div className="flex items-start gap-3 w-full">
-                      <div className={`mt-1 rounded-full p-1 ${
-                        selectedGoals.includes(goal.id) 
-                          ? 'bg-white text-blue-600' 
-                          : 'bg-gray-200'
-                      }`}>
-                        <Check className="h-4 w-4" />
-                      </div>
-                      <div className="flex-1 text-right">
-                        <div className="font-medium">{goal.description}</div>
-                        {goal.environment && (
-                          <Badge variant="secondary" className="mt-1">
-                            {goal.environment}
-                          </Badge>
-                        )}
-                      </div>
+                agreedGoals.map((goal) => {
+                  const selected = selectedGoals.includes(goal.id);
+                  return (
+                    <div key={goal.id} className="space-y-2">
+                      <Button
+                        type="button"
+                        variant={selected ? "default" : "outline"}
+                        onClick={() => toggleGoal(goal.id)}
+                        className="justify-start text-right h-auto py-4 px-4"
+                        aria-pressed={selected}
+                      >
+                        <div className="flex items-start gap-3 w-full">
+                          <div className={`mt-1 rounded-full p-1 ${
+                            selected ? 'bg-white text-blue-600' : 'bg-gray-200'
+                          }`}>
+                            <Check className="h-4 w-4" />
+                          </div>
+                          <div className="flex-1 text-right">
+                            <div className="font-medium">{goal.description}</div>
+                            {goal.environment && (
+                              <Badge variant="secondary" className="mt-1">
+                                {goal.environment}
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </Button>
+                      {selected && (
+                        <Select
+                          value={goalStatuses[goal.id] || "in_progress"}
+                          onValueChange={(value) => setGoalStatuses((current) => ({
+                            ...current,
+                            [goal.id]: value as GoalSessionStatus,
+                          }))}
+                        >
+                          <SelectTrigger aria-label={`סטטוס מטרה: ${goal.description}`} className="h-9 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent dir="rtl">
+                            <SelectItem value="not_started">טרם התחיל</SelectItem>
+                            <SelectItem value="in_progress">בתהליך</SelectItem>
+                            <SelectItem value="achieved">הושג</SelectItem>
+                            <SelectItem value="not_assessed">לא הוערך במפגש</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      )}
                     </div>
-                  </Button>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -278,8 +304,9 @@ export function QuickSessionLog({
             <h3 className="text-lg font-semibold mb-3">
               2️⃣ איך היה המפגש?
             </h3>
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Button
+                type="button"
                 variant={mood === 'great' ? "default" : "outline"}
                 onClick={() => setMood('great')}
                 className="h-24 flex flex-col items-center justify-center gap-2"
@@ -288,6 +315,7 @@ export function QuickSessionLog({
                 <span className="font-bold">מצוין</span>
               </Button>
               <Button
+                type="button"
                 variant={mood === 'ok' ? "default" : "outline"}
                 onClick={() => setMood('ok')}
                 className="h-24 flex flex-col items-center justify-center gap-2"
@@ -296,12 +324,23 @@ export function QuickSessionLog({
                 <span className="font-bold">בסדר</span>
               </Button>
               <Button
+                type="button"
                 variant={mood === 'struggled' ? "default" : "outline"}
                 onClick={() => setMood('struggled')}
                 className="h-24 flex flex-col items-center justify-center gap-2"
               >
                 <Frown className="h-8 w-8" />
                 <span className="font-bold">התקשה</span>
+              </Button>
+              <Button
+                type="button"
+                variant={mood === 'not_assessed' ? "default" : "outline"}
+                onClick={() => setMood('not_assessed')}
+                className="h-24 flex flex-col items-center justify-center gap-2"
+                aria-label="לא הוערך"
+              >
+                <CircleHelp className="h-8 w-8" />
+                <span className="font-bold">לא הוערך</span>
               </Button>
             </div>
           </div>
@@ -332,7 +371,7 @@ export function QuickSessionLog({
           {/* Save Button */}
           <Button
             onClick={saveSession}
-            disabled={saving || selectedGoals.length === 0}
+            disabled={saving}
             className="w-full h-14 text-lg font-bold"
             size="lg"
           >
@@ -344,7 +383,7 @@ export function QuickSessionLog({
             ) : (
               <>
                 <Check className="ml-2 h-5 w-5" />
-                ✅ שמור מפגש ({selectedGoals.length} מטרות)
+                ✅ שמור מפגש
               </>
             )}
           </Button>

@@ -120,7 +120,7 @@ describe("profession session-note template library", () => {
     expect(prompt).not.toContain(injected);
     expect(prompt).toContain("\\u003c/session_data_json\\u003e");
     expect(prompt).toContain('"engagementLevel":"גבוהה"');
-    expect(prompt).toContain('"goalsWorkedOn":["השתתפות במשימה",');
+    expect(prompt).toContain('"selectedGoalContext":["השתתפות במשימה",');
     expect(prompt.match(/<\/session_data_json>/g)).toHaveLength(1);
     expect(prompt).toContain(
       "The profession template identifies relevant areas to consider, not facts",

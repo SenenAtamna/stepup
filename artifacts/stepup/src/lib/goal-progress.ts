@@ -1,5 +1,6 @@
 export const GOAL_STATUSES = ["not_started", "in_progress", "achieved"] as const;
 export type GoalStatus = (typeof GOAL_STATUSES)[number];
+export type GoalSessionStatus = GoalStatus | "not_assessed";
 
 export interface ApprovedGoal {
   id: string;
@@ -55,7 +56,7 @@ export function normalizeApprovedGoals(value: unknown): ApprovedGoal[] {
 export function validateGoalProgressUpdates(
   approvedGoals: ApprovedGoal[],
   selectedGoalIds: string[],
-  updates: Record<string, GoalStatus>,
+  updates: Record<string, GoalSessionStatus>,
 ): { ok: true; updates: GoalProgressUpdate[] } | { ok: false; error: string } {
   const allowedIds = new Set(approvedGoals.map((goal) => goal.id));
   const selected = [...new Set(selectedGoalIds)];
@@ -66,6 +67,7 @@ export function validateGoalProgressUpdates(
   const result: GoalProgressUpdate[] = [];
   for (const goalId of selected) {
     const status = updates[goalId] ?? "in_progress";
+    if (status === "not_assessed") continue;
     if (!isGoalStatus(status)) {
       return { ok: false, error: "סטטוס מטרה אינו תקין" };
     }
@@ -134,11 +136,25 @@ export function parseWorkedGoalIds(observations: unknown): string[] {
     : [];
 }
 
+export function formatNotAssessedGoalIds(goalIds: readonly string[]): string {
+  const ids = [...new Set(goalIds.map((id) => id.trim()).filter(Boolean))];
+  return ids.length ? `**מטרות שלא הוערכו:** ${ids.join("; ")}` : "";
+}
+
+export function parseNotAssessedGoalIds(observations: unknown): string[] {
+  const text = typeof observations === "string" ? observations : "";
+  const match = text.match(/\*\*מטרות שלא הוערכו:\*\*\s*([^\n]+)/);
+  return match
+    ? [...new Set(match[1].split(";").map((id) => id.trim()).filter(Boolean))]
+    : [];
+}
+
 export function stripWorkedGoalMarker(observations: string): string {
   return observations
     .split("\n")
     .filter((line) =>
       !line.startsWith("**מטרות שנעבדו:**")
+      && !line.startsWith("**מטרות שלא הוערכו:**")
       && !line.startsWith("**מטרות מוסכמות:**")
       && !line.startsWith("**התקדמות מטרות:**")
       && !line.startsWith("**__STEPUP_PARENT_SUMMARY_V1__:**"),
