@@ -5,6 +5,7 @@
   "scripts": {
     "preinstall": "sh -c 'rm -f package-lock.json yarn.lock; case \"$npm_config_user_agent\" in pnpm/*) ;; *) echo \"Use pnpm instead\" >&2; exit 1 ;; esac'",
     "build": "pnpm run typecheck && pnpm -r --workspace-concurrency=1 --if-present run build",
+    "build:deploy": "pnpm --filter \"@workspace/stepup...\" --filter \"@workspace/stepup-school-clinic...\" --filter \"@workspace/api-server...\" --workspace-concurrency=1 --if-present run build",
     "lint": "eslint . && node scripts/check-any-baseline.mjs",
     "lint:any-baseline": "node scripts/check-any-baseline.mjs",
     "typecheck:libs": "tsc --build",
