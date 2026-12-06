@@ -11,7 +11,7 @@ const serviceWorker = readFileSync(
 
 describe("PWA navigation and API cache boundaries", () => {
   it("keeps every same-origin application route in the installed app scope", () => {
-    expect(manifest.start_url).toBe("/");
+    expect(manifest.start_url).toBe("/dashboard");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
   });

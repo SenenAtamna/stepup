@@ -15,6 +15,7 @@ import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { GoogleAdsRouteTracker } from "./components/GoogleAdsRouteTracker";
 import { GoogleAdsTrackingConsentBanner } from "./components/MetaTrackingConsent";
 import Index from "./pages/Index";
+import PwaHomeRoute from "./components/PwaHomeRoute";
 import { publicRoutes } from "./public-routes";
 
 // Keep the public homepage eager so visitors see the hero instead of a
@@ -156,7 +157,7 @@ function AppRoutes() {
             <GoogleAdsTrackingConsentBanner />
             <Suspense fallback={<PageLoader />}>
               <Routes>
-                <Route path="/" element={<Index />} />
+                <Route path="/" element={<PwaHomeRoute />} />
                 <Route path="/join" element={<Join />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/privacy" element={<PrivacyCenter />} />
