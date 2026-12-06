@@ -31,6 +31,22 @@ export interface VisualWorksheetTemplate extends VisualWorksheetData {
   license: string;
 }
 
+export type WorksheetAgeFilter = "child" | "all";
+
+export function filterWorksheetTemplatesByAge<T extends { ageRange: string }>(
+  templates: readonly T[],
+  age: number | null | undefined,
+  filter: WorksheetAgeFilter,
+): T[] {
+  if (filter === "all" || age === null || age === undefined || !Number.isFinite(age)) {
+    return [...templates];
+  }
+  return templates.filter((template) => {
+    const range = template.ageRange.match(/^(\d+)[–-](\d+)$/);
+    return Boolean(range && age >= Number(range[1]) && age <= Number(range[2]));
+  });
+}
+
 export const VISUAL_WORKSHEET_TEMPLATES: VisualWorksheetTemplate[] = [
   {
     templateId: "coloring-garden",

@@ -4,6 +4,7 @@ import type { Child, Session } from "@/lib/models";
 import {
   ACTIVITY_TYPE_LABELS,
   DIFFICULTY_LABELS,
+  filterWorksheetTemplatesByAge,
   VISUAL_WORKSHEET_TEMPLATES,
   type WorksheetInterestId,
   type WorksheetDifficulty,
@@ -35,11 +36,6 @@ import {
 } from "@/lib/worksheet-recommendation";
 
 const EMPTY_SESSIONS: readonly Session[] = [];
-
-function templateFitsAge(age: number, ageRange: string): boolean {
-  const match = ageRange.match(/^(\d+)[–-](\d+)$/);
-  return Boolean(match && age >= Number(match[1]) && age <= Number(match[2]));
-}
 
 interface VisualWorksheetDocxPanelProps {
   child: Child;
@@ -74,14 +70,18 @@ export function VisualWorksheetDocxPanel({
     template
       ? professionModule?.templateInstructions?.[template.templateId] || template.instructions
       : "";
+  const [ageFilter, setAgeFilter] = useState<"child" | "all">("child");
   const templates = useMemo(
     () => professionModule?.implementation === "implemented"
-      ? VISUAL_WORKSHEET_TEMPLATES.filter((template) =>
-        professionModule.templateIds.includes(template.templateId) &&
-        templateFitsAge(child.age, template.ageRange),
+      ? filterWorksheetTemplatesByAge(
+        VISUAL_WORKSHEET_TEMPLATES.filter((template) =>
+          professionModule.templateIds.includes(template.templateId),
+        ),
+        child.age,
+        ageFilter,
       )
       : [],
-    [child.age, professionModule],
+    [ageFilter, child.age, professionModule],
   );
   const recommendation = useMemo(
     () => recommendWorksheetFromProfile({
@@ -313,6 +313,24 @@ export function VisualWorksheetDocxPanel({
           className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2"
           data-testid="visual-worksheet-options"
         >
+          <label className="text-sm font-medium text-slate-700">
+            התאמה לגיל
+            <select
+              value={ageFilter}
+              onChange={(event) => {
+                setAgeFilter(event.target.value as "child" | "all");
+                setEmailError("");
+                setEmailSent(false);
+              }}
+              className="mt-1 min-h-11 w-full rounded-md border bg-white px-3 text-sm"
+              data-testid="select-visual-worksheet-age-filter"
+              disabled={!profileComplete}
+            >
+              <option value="child">תבניות המתאימות לגיל הילד/ה ({child.age})</option>
+              <option value="all">כל הגילים · בחירה לפי התאמה תפקודית</option>
+            </select>
+          </label>
+
           <label className="text-sm font-medium text-slate-700">
             סוג פעילות
             <select

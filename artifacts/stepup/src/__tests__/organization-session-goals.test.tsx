@@ -68,6 +68,34 @@ describe("organization session agreed goals", () => {
     expect(screen.getByTestId("button-copy-organization-team-summary")).toBeTruthy();
   });
 
+  it("keeps profession as the API type while saving an optional organization session context", async () => {
+    render(
+      <OrganizationSessionForm
+        childId="child-1"
+        childName="נועה"
+        organizationId="organization-1"
+        defaultProfession="ריפוי בעיסוק"
+        iepGoals={[]}
+        canRecord
+        onSaved={vi.fn()}
+      />,
+    );
+
+    const sessionType = screen.getByTestId("select-organization-session-type") as HTMLSelectElement;
+    expect(sessionType.value).toBe("profession");
+    fireEvent.change(sessionType, { target: { value: "team_meeting" } });
+    fireEvent.change(screen.getByTestId("textarea-organization-session-note"), {
+      target: { value: "תיאום פעולות להמשך." },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-session"));
+
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledTimes(1));
+    const payload = invokeApi.mock.calls[0][1];
+    expect(payload.type).toBe("ריפוי בעיסוק");
+    expect(payload.formData.answers.session_context).toBe("team_meeting");
+    expect(payload.formData.fieldLabels.session_context).toBe("סוג המפגש");
+  });
+
   it("sends the originating calendar meeting ID only with the saved session", async () => {
     const onSaved = vi.fn();
     render(

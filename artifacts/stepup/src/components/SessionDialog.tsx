@@ -838,12 +838,6 @@ const SessionDialog = ({
   const quickMetricValues = {
     ...selections,
   };
-  const professionGoalStatuses = Object.fromEntries(
-    Object.entries(goalStatuses).filter(
-      (entry): entry is [string, GoalStatus] => entry[1] !== "not_assessed",
-    ),
-  );
-
   const getProfessionSessionFields = (
     form: NonNullable<typeof professionSessionForm>,
   ): Record<string, string | string[]> => {
@@ -1541,7 +1535,7 @@ const SessionDialog = ({
                    onChange={handleProfessionAnswerChange}
                    childGoals={childGoals}
                    selectedGoals={selectedGoals}
-                    goalStatuses={professionGoalStatuses}
+                    goalStatuses={goalStatuses}
                    onToggleGoal={toggleProfessionGoal}
                    onGoalStatusChange={(goalId, status) =>
                      setGoalStatuses((current) => ({

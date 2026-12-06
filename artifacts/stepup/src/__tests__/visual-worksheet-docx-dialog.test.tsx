@@ -103,6 +103,25 @@ describe("standalone worksheet DOCX inline flow", () => {
     }));
   });
 
+  it("allows choosing profession-matched worksheet templates outside the child's age band", async () => {
+    render(
+      <VisualWorksheetDocxDialog
+        child={makeChild({ age: 12 })}
+        profession="ריפוי בעיסוק"
+      />,
+    );
+    fireEvent.click(screen.getByTestId("button-open-visual-worksheet-docx"));
+
+    const ageFilter = screen.getByTestId("select-visual-worksheet-age-filter") as HTMLSelectElement;
+    expect(ageFilter.value).toBe("child");
+    fireEvent.change(ageFilter, { target: { value: "all" } });
+
+    const templates = screen.getByTestId("select-visual-worksheet-template") as HTMLSelectElement;
+    await waitFor(() => {
+      expect([...templates.options].some((option) => option.value === "cut-paste-shapes")).toBe(true);
+    });
+  });
+
   it("uses the current ILA goal to tune the recommendation without exporting goal text", async () => {
     const ilaGoalText = "ישלים רצף חזותי בתכנון הפעילות";
     render(

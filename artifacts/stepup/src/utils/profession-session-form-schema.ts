@@ -20,6 +20,7 @@ export interface ProfessionSessionField {
   readonly type: ProfessionSessionFieldType;
   readonly required: boolean;
   readonly options?: readonly string[];
+  readonly neutral_option?: string;
   readonly dynamic_options?: string;
   readonly placeholder?: string;
   readonly goal_progress_status?: {
@@ -41,6 +42,12 @@ export interface ProfessionSessionFormDefinition {
   readonly aliases: readonly string[];
   readonly title: string;
   readonly framework: string;
+  readonly quickTags?: readonly string[];
+  readonly choice_options?: {
+    readonly neutral: string;
+    readonly other: string;
+    readonly nonEducationalSettings: readonly string[];
+  };
   readonly sections: readonly ProfessionSessionSection[];
   readonly ai_generation_contract: {
     readonly trigger_id: "ai_report";
@@ -80,5 +87,25 @@ export function getProfessionSessionForm(
 export function getSessionFormFields(
   form: ProfessionSessionFormDefinition,
 ): readonly ProfessionSessionField[] {
-  return form.sections.flatMap((section) => section.fields);
+  const settings = form.choice_options?.nonEducationalSettings || [];
+  return form.sections.flatMap((section) =>
+    section.fields.map((field) => {
+      if (!field.options) return field;
+      const options = [...field.options];
+      const isSetting = /setting|environment|space|location/i.test(field.id);
+      const extendedOptions = [
+        ...options,
+        ...(isSetting ? settings : []),
+        ...(form.choice_options?.other ? [form.choice_options.other] : []),
+        ...(form.choice_options?.neutral ? [form.choice_options.neutral] : []),
+      ];
+      return {
+        ...field,
+        options: [...new Set(extendedOptions)],
+        ...(form.choice_options?.neutral
+          ? { neutral_option: form.choice_options.neutral }
+          : {}),
+      };
+    }),
+  );
 }

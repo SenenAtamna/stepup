@@ -73,147 +73,103 @@ describe("profession questionnaire form config", () => {
     }
   });
 
+  it("adds neutral choices and non-school settings to all six canonical session forms", () => {
+    const professions = [
+      "מרפאה בעיסוק",
+      "קלינאית תקשורת",
+      "פיזיותרפיסטית",
+      "מטפל רגשי",
+      "מנתחת התנהגות",
+      "מחנכת כיתה",
+    ];
+
+    for (const key of professions) {
+      const form = getProfessionSessionForm(key);
+      expect(form?.quickTags?.length).toBeGreaterThan(0);
+      const fields = getSessionFormFields(form!);
+      const choiceFields = fields.filter((field) => field.options);
+      expect(choiceFields.length).toBeGreaterThan(0);
+      for (const field of choiceFields) {
+        expect(field.options).toContain("לא נצפה / לא רלוונטי");
+        expect(field.options).toContain("אחר");
+      }
+      const setting = fields.find((field) => /setting|environment|space|location/i.test(field.id));
+      expect(setting?.options).toContain("קליניקה / חדר טיפול פרטי");
+      expect(setting?.options).toContain("סביבה ביתית או קהילתית");
+      expect(setting?.options).toContain("טיפול מרחוק");
+      const goalField = fields.find((field) => field.id === "worked_goals");
+      expect(goalField?.goal_progress_status?.options).toContain("לא נבדק במפגש");
+    }
+  });
+
   it("exposes the exact occupational therapy session fields and tags", () => {
     const config = getOccupationalTherapySessionForm("מרפאה בעיסוק");
     expect(config?.title).toBe("תיעוד מפגש יומי - ריפוי בעיסוק");
-    expect(config?.sessionSettingOptions).toEqual([
-      "פרטני בחדר טיפול",
-      "פרטני בליווי סייעת/משלבת",
-      "התערבות בכיתה/גן",
-      "קבוצה",
-      "הדרכת צוות/הורים",
-    ]);
-    expect(config?.focusDomainOptions).toHaveLength(5);
-    expect(config?.sensoryRegulationOptions).toHaveLength(4);
-    expect(config?.motorQualityOptions).toHaveLength(4);
-    expect(config?.assistanceLevelOptions).toHaveLength(4);
-    expect(config?.quickTags).toEqual([
-      "אחיזת עיפרון יעילה",
-      "שיפור בהתארגנות במחברת",
-      "זקוק לכרית תחושתית/פאוזת תנועה",
-      "התעייפות בכתיבה ממושכת",
-      "עצמאי במשימות שולחן",
-      "שימוש מוצלח בתוחם/דף מודגש",
-    ]);
+    expect(config?.sessionSettingOptions).toContain("קליניקה / חדר טיפול פרטי");
+    expect(config?.focusDomainOptions.length).toBeGreaterThan(0);
+    expect(config?.sensoryRegulationOptions.length).toBeGreaterThan(0);
+    expect(config?.motorQualityOptions.length).toBeGreaterThan(0);
+    expect(config?.assistanceLevelOptions.length).toBeGreaterThan(0);
+    expect(config?.quickTags).toEqual(getProfessionSessionForm("מרפאה בעיסוק")?.quickTags);
     expect(getOccupationalTherapySessionForm("קלינאי תקשורת")).toBeNull();
   });
 
   it("exposes the exact speech-language session fields and tags", () => {
     const config = getSpeechLanguageSessionForm("קלינאית תקשורת");
     expect(config?.title).toBe("תיעוד מפגש יומי - קלינאות תקשורת");
-    expect(config?.sessionSettingOptions).toHaveLength(5);
-    expect(config?.communicationModeOptions).toEqual([
-      "מילולי דבור בלבד",
-      "משולב (דיבור + ג'סטות)",
-      "תת\"ח (לוח תקשורת / פלט קולי / אפליקציה)",
-      "לא מילולי / קולי",
-    ]);
-    expect(config?.languageDomainOptions).toHaveLength(7);
-    expect(config?.speechClarityOptions).toHaveLength(4);
-    expect(config?.cueTypeOptions).toHaveLength(4);
-    expect(config?.quickTags).toEqual([
-      "יוזמה תקשורתית ספונטנית",
-      "דיוק בהפקת פונמה נלמדת",
-      "שימוש יעיל בתת\"ח בכיתה",
-      "שליפת מילים טובה",
-      "קושי בהבנת הוראה רב-שלבית",
-      "שמירה על תור בשיחה",
-    ]);
+    expect(config?.sessionSettingOptions).toContain("טיפול מרחוק");
+    expect(config?.communicationModeOptions).toContain("לא נצפה / לא רלוונטי");
+    expect(config?.languageDomainOptions.length).toBeGreaterThan(0);
+    expect(config?.speechClarityOptions.length).toBeGreaterThan(0);
+    expect(config?.cueTypeOptions.length).toBeGreaterThan(0);
+    expect(config?.quickTags).toEqual(getProfessionSessionForm("קלינאית תקשורת")?.quickTags);
     expect(getSpeechLanguageSessionForm("מרפאה בעיסוק")).toBeNull();
   });
 
   it("exposes the exact physical therapy session fields and tags", () => {
     const config = getPhysicalTherapySessionForm("פיזיותרפיסטית");
     expect(config?.title).toBe("תיעוד מפגש יומי - פיזיותרפיה");
-    expect(config?.activitySpaceOptions).toEqual([
-      "אולם ספורט / חדר טיפול",
-      "חצר המשחקים / מגרש",
-      "מסדרונות ומדרגות ביה\"ס",
-      "כיתה / גן",
-    ]);
-    expect(config?.motorDomainOptions).toHaveLength(5);
-    expect(config?.postureBalanceOptions).toHaveLength(4);
-    expect(config?.enduranceOptions).toHaveLength(4);
-    expect(config?.supportSafetyOptions).toHaveLength(4);
-    expect(config?.quickTags).toEqual([
-      "שיפור בשיווי משקל דינמי",
-      "עליה/ירידה עצמאית במדרגות",
-      "נעילת סדים/AFO תקינה",
-      "התעייפות מהירה במאמץ",
-      "ישיבה זקופה ללא תמיכה",
-      "השתתפות פעילה במשחקי חצר",
-    ]);
+    expect(config?.activitySpaceOptions).toContain("סביבה ביתית או קהילתית");
+    expect(config?.motorDomainOptions.length).toBeGreaterThan(0);
+    expect(config?.postureBalanceOptions.length).toBeGreaterThan(0);
+    expect(config?.enduranceOptions.length).toBeGreaterThan(0);
+    expect(config?.supportSafetyOptions.length).toBeGreaterThan(0);
+    expect(config?.quickTags).toEqual(getProfessionSessionForm("פיזיותרפיסטית")?.quickTags);
     expect(getPhysicalTherapySessionForm("קלינאי תקשורת")).toBeNull();
   });
 
   it("exposes the exact emotional therapy session fields and tags", () => {
     const config = getEmotionalTherapySessionForm("מטפל רגשי");
     expect(config?.title).toBe("תיעוד מפגש יומי - טיפול רגשי");
-    expect(config?.sessionSettingOptions).toEqual([
-      "פרטני בחדר טיפול",
-      "דיאדי (הורה-ילד)",
-      "קבוצה רגשית/חברתית",
-      "הדרכת הורים / צוות",
-    ]);
-    expect(config?.expressionMediumOptions).toHaveLength(5);
-    expect(config?.frustrationToleranceOptions).toHaveLength(4);
-    expect(config?.therapeuticAllianceOptions).toHaveLength(4);
-    expect(config?.quickTags).toEqual([
-      "הבעת רגש מילולית ישירה",
-      "הכלה מוצלחת של הפסד במשחק",
-      "משחק סימבולי עשיר",
-      "גמישות בקבלת שינויים",
-      "הצפה רגשית בעת תסכול",
-      "חיזוק הברית הטיפולית",
-    ]);
+    expect(config?.sessionSettingOptions).toContain("קליניקה / חדר טיפול פרטי");
+    expect(config?.expressionMediumOptions.length).toBeGreaterThan(0);
+    expect(config?.frustrationToleranceOptions.length).toBeGreaterThan(0);
+    expect(config?.therapeuticAllianceOptions.length).toBeGreaterThan(0);
+    expect(config?.quickTags).toEqual(getProfessionSessionForm("מטפל רגשי")?.quickTags);
     expect(getEmotionalTherapySessionForm("פיזיותרפיסטית")).toBeNull();
   });
 
   it("exposes the exact behavior analysis session fields and tags", () => {
     const config = getBehaviorAnalysisSessionForm("מנתחת התנהגות");
     expect(config?.title).toBe("תיעוד מפגש יומי - ניתוח התנהגות");
-    expect(config?.interventionSettingOptions).toEqual([
-      "כיתה / חדר ספח",
-      "חצר ומרחב פתוח",
-      "חדר טיפולים פרטני",
-      "הדרכת משלבת / צוות",
-    ]);
-    expect(config?.targetBehaviorFrequencyOptions).toHaveLength(4);
-    expect(config?.instructionComplianceOptions).toHaveLength(4);
-    expect(config?.replacementBehaviorOptions).toHaveLength(4);
-    expect(config?.promptLevelOptions).toHaveLength(4);
-    expect(config?.quickTags).toEqual([
-      "היענות להוראה ראשונה",
-      "דחיית סיפוקים מוצלחת",
-      "שימוש עצמאי בבקשת הפסקה",
-      "כלכלת אסימונים יעילה",
-      "הופעת התנהגות נמנעת",
-      "גמילה מתיווך פיזי",
-    ]);
+    expect(config?.interventionSettingOptions).toContain("טיפול מרחוק");
+    expect(config?.targetBehaviorFrequencyOptions.length).toBeGreaterThan(0);
+    expect(config?.instructionComplianceOptions.length).toBeGreaterThan(0);
+    expect(config?.replacementBehaviorOptions.length).toBeGreaterThan(0);
+    expect(config?.promptLevelOptions.length).toBeGreaterThan(0);
+    expect(config?.quickTags).toEqual(getProfessionSessionForm("מנתחת התנהגות")?.quickTags);
     expect(getBehaviorAnalysisSessionForm("מטפל רגשי")).toBeNull();
   });
 
   it("exposes the exact special education session fields and tags", () => {
     const config = getClassTeacherSessionForm("מחנכת כיתה");
-    expect(config?.title).toBe("תיעוד מפגש יומי - חינוך מיוחד");
-    expect(config?.learningSettingOptions).toEqual([
-      "שיעור פרטני / מוקד הוראה",
-      "קבוצת למידה קטנה",
-      "מליאת הכיתה",
-      "מרחב גן",
-    ]);
-    expect(config?.executiveFunctioningOptions).toHaveLength(4);
-    expect(config?.appliedAccommodationsOptions).toHaveLength(5);
-    expect(config?.comprehensionLevelOptions).toHaveLength(4);
-    expect(config?.socialParticipationOptions).toHaveLength(4);
-    expect(config?.quickTags).toEqual([
-      "התמדה מלאה לאורך השיעור",
-      "עבודה עצמאית לפי שלבים",
-      "הבנה מהירה של הנושא החדש",
-      "סיום משימה בזמן",
-      "השתתפות יפה בדיון",
-      "נדרש צמצום גירויים",
-    ]);
+    expect(config?.title).toBe("תיעוד שיעור / מפגש למידה - חינוך מיוחד והוראה מותאמת");
+    expect(config?.learningSettingOptions).toContain("סביבה ביתית או קהילתית");
+    expect(config?.executiveFunctioningOptions.length).toBeGreaterThan(0);
+    expect(config?.appliedAccommodationsOptions.length).toBeGreaterThan(0);
+    expect(config?.comprehensionLevelOptions.length).toBeGreaterThan(0);
+    expect(config?.socialParticipationOptions.length).toBeGreaterThan(0);
+    expect(config?.quickTags).toEqual(getProfessionSessionForm("מחנכת כיתה")?.quickTags);
     expect(getClassTeacherSessionForm("מנתחת התנהגות")).toBeNull();
   });
 

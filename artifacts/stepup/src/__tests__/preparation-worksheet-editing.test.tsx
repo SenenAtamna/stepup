@@ -727,6 +727,15 @@ describe("worksheet selection and editing", () => {
     expect(screen.queryByTestId("button-worksheet-template-maze-home")).toBeNull();
   });
 
+  it("shows all profession-compatible ages when the all-ages filter is selected", () => {
+    render(<PreparationWorkspace child={{ id: "child-1", name: "ילד", age: 12, yearlyGoals: [], schedule: null }} profession="ריפוי בעיסוק" />);
+    fireEvent.click(screen.getByTestId("summary-worksheet-library"));
+
+    expect(screen.queryByTestId("button-worksheet-template-coloring-garden")).toBeNull();
+    fireEvent.change(screen.getByTestId("select-worksheet-age-filter"), { target: { value: "all" } });
+    expect(screen.getByTestId("button-worksheet-template-coloring-garden")).toBeTruthy();
+  });
+
   it("shows only SLP templates in the session-preparation library for an SLP therapist", () => {
     render(
       <PreparationWorkspace

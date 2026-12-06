@@ -26,6 +26,7 @@ import {
 import {
   ACTIVITY_TYPE_LABELS,
   DIFFICULTY_LABELS,
+  filterWorksheetTemplatesByAge,
   isVisualWorksheetData,
   VISUAL_WORKSHEET_TEMPLATES,
   worksheetFromTemplate,
@@ -115,9 +116,7 @@ const PREPARATION_ACTIVITY_OPTIONS = Object.entries(ACTIVITY_TYPE_LABELS)
   );
 
 function templateFitsAge(age: number, ageRange: string) {
-  const range = ageRange.match(/^(\d+)[–-](\d+)$/);
-  if (!Number.isFinite(age)) return true;
-  return Boolean(range && age >= Number(range[1]) && age <= Number(range[2]));
+  return filterWorksheetTemplatesByAge([{ ageRange }], age, "child").length > 0;
 }
 
 function resolveChildWorksheetAge(child: Child): number | null {
@@ -1109,7 +1108,7 @@ export default function PreparationWorkspace({
                   <span className="sr-only">סינון לפי גיל</span>
                   <select data-testid="select-worksheet-age-filter" value={templateAge} onChange={(event) => setTemplateAge(event.target.value)} className="h-10 w-full rounded-md border bg-white px-3 text-sm">
                     <option value="child">{worksheetAge !== null ? `מתאים לגיל הילד/ה (${worksheetAge})` : "הגיל לא ידוע · כל הטווחים"}</option>
-                    <option value="all">כל טווחי הגיל</option>
+                    <option value="all">כל הגילים · כל טווחי הגיל</option>
                     {[...new Set(preparationTemplates.map((template) => template.ageRange))].map((age) => <option key={age} value={age}>{age}</option>)}
                   </select>
                 </label>

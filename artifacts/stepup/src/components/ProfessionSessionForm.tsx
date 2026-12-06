@@ -3,13 +3,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import type { GoalStatus } from "@/lib/goal-progress";
+import type { GoalSessionStatus } from "@/lib/goal-progress";
 import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
 import { AgreedGoalPicker } from "@/components/AgreedGoalPicker";
 import type { AgreedGoal } from "@/lib/agreed-goals";
-import type {
-  ProfessionSessionField,
-  ProfessionSessionFormDefinition,
+import {
+  getSessionFormFields,
+  type ProfessionSessionField,
+  type ProfessionSessionFormDefinition,
 } from "@/utils/profession-session-form-schema";
 
 type AnswerValue = string | string[];
@@ -20,9 +21,10 @@ interface ProfessionSessionFormProps {
   readonly onChange: (fieldId: string, value: AnswerValue) => void;
   readonly childGoals: readonly AgreedGoal[];
   readonly selectedGoals: readonly string[];
-  readonly goalStatuses: Record<string, GoalStatus>;
+  readonly goalStatuses: Record<string, GoalSessionStatus>;
   readonly onToggleGoal: (goalId: string) => void;
-  readonly onGoalStatusChange: (goalId: string, status: GoalStatus) => void;
+  readonly onGoalStatusChange: (goalId: string, status: GoalSessionStatus) => void;
+  readonly allowNotAssessed?: boolean;
   readonly disabled?: boolean;
 }
 
@@ -65,7 +67,9 @@ function ChoiceList({
                 onChange(
                   checked
                     ? selected.filter((item) => item !== option)
-                    : [...selected, option],
+                    : option === field.neutral_option
+                      ? [option]
+                      : [...selected.filter((item) => item !== field.neutral_option), option],
                 )
               }
               className="mt-0.5 h-4 w-4 accent-primary"
@@ -85,14 +89,16 @@ function GoalField({
   goalStatuses,
   onToggleGoal,
   onGoalStatusChange,
+  allowNotAssessed = true,
   disabled = false,
 }: {
   field: ProfessionSessionField;
   childGoals: readonly AgreedGoal[];
   selectedGoals: readonly string[];
-  goalStatuses: Record<string, GoalStatus>;
+  goalStatuses: Record<string, GoalSessionStatus>;
   onToggleGoal: (goalId: string) => void;
-  onGoalStatusChange: (goalId: string, status: GoalStatus) => void;
+  onGoalStatusChange: (goalId: string, status: GoalSessionStatus) => void;
+  allowNotAssessed?: boolean;
   disabled?: boolean;
 }) {
   return (
@@ -115,18 +121,25 @@ function GoalField({
                   {goal.description}
                 </span>
                 <Select
-                  value={goalStatuses[goalId] || "in_progress"}
-                  onValueChange={(value) => onGoalStatusChange(goalId, value as GoalStatus)}
+                   value={goalStatuses[goalId] || "in_progress"}
+                   onValueChange={(value) => onGoalStatusChange(goalId, value as GoalSessionStatus)}
                 >
                   <SelectTrigger className="h-8 w-[122px] rounded-lg bg-white text-[10px]" data-testid={`select-goal-status-${goalId}`}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent dir="rtl">
-                    {(Object.entries(GOAL_STATUS_LABELS) as [GoalStatus, string][]).map(([status, label]) => (
+                    {(Object.entries(GOAL_STATUS_LABELS) as [keyof typeof GOAL_STATUS_LABELS, string][]).map(([status, label]) => (
                       <SelectItem key={status} value={status} className="text-xs">
                         {label}
                       </SelectItem>
                     ))}
+                    {allowNotAssessed && field.goal_progress_status?.options.some((option) =>
+                      option.includes("לא נבדק"),
+                    ) && (
+                      <SelectItem value="not_assessed" className="text-xs">
+                        {field.goal_progress_status?.options.find((option) => option.includes("לא נבדק"))}
+                      </SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -205,8 +218,10 @@ export function ProfessionSessionForm({
   goalStatuses,
   onToggleGoal,
   onGoalStatusChange,
+  allowNotAssessed = true,
   disabled = false,
 }: ProfessionSessionFormProps) {
+  const fieldsById = new Map(getSessionFormFields(form).map((field) => [field.id, field]));
   return (
     <div className="space-y-5">
       {form.sections.map((section) => (
@@ -214,7 +229,8 @@ export function ProfessionSessionForm({
           <h3 className="border-b border-primary/10 pb-2 text-right text-sm font-black text-slate-800 md:text-base">
             {section.section_title}
           </h3>
-          {section.fields.map((field) => {
+          {section.fields.map((sourceField) => {
+            const field = fieldsById.get(sourceField.id) || sourceField;
             if (field.id === "session_date" || field.id === "session_time") {
               return null;
             }
@@ -228,6 +244,7 @@ export function ProfessionSessionForm({
                   goalStatuses={goalStatuses}
                   onToggleGoal={onToggleGoal}
                   onGoalStatusChange={onGoalStatusChange}
+                  allowNotAssessed={allowNotAssessed}
                   disabled={disabled}
                 />
               );

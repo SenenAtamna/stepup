@@ -1,11 +1,9 @@
 import { PROFESSION_QUESTIONNAIRES } from "@/generated/profession-questionnaires";
 import kindergartenTeacherProfile from "@/professions/kindergarten_teacher/organization-profile.json";
-import occupationalTherapySession from "@/professions/occupational_therapist/session-summary.json";
-import speechLanguageSession from "@/professions/speech_language_pathologist/session-summary.json";
-import physicalTherapySession from "@/professions/physical_therapist/session-summary.json";
-import emotionalTherapySession from "@/professions/emotional_therapist/session-summary.json";
-import behaviorAnalysisSession from "@/professions/behavior_analyst/session-summary.json";
-import classTeacherSession from "@/professions/class_teacher/session-summary.json";
+import {
+  PROFESSION_SESSION_FORMS,
+  getSessionFormFields,
+} from "@/utils/profession-session-form-schema";
 
 export type QuestionnaireStorageKey =
   | "sensory"
@@ -120,17 +118,84 @@ type ProfessionSessionSummaryMap = {
   class_teacher: ClassTeacherSessionFormConfig;
 };
 
+const sessionOptions = (professionKey: keyof ProfessionSessionSummaryMap, fieldId: string) => {
+  const form = PROFESSION_SESSION_FORMS[professionKey];
+  return getSessionFormFields(form).find((field) => field.id === fieldId)?.options || [];
+};
+
+const sessionQuickTags = (professionKey: keyof ProfessionSessionSummaryMap) =>
+  PROFESSION_SESSION_FORMS[professionKey].quickTags || [];
+
 /**
- * Each profession's session-summary.json owns its own fields and wording.
- * This map is only the shared lookup index.
+ * Compatibility adapters for older dialog branches are derived from
+ * session-form.json, which is the sole source of profession-session options.
  */
 export const PROFESSION_SESSION_SUMMARY_FORMS = {
-  occupational_therapist: occupationalTherapySession,
-  speech_language_pathologist: speechLanguageSession,
-  physical_therapist: physicalTherapySession,
-  emotional_therapist: emotionalTherapySession,
-  behavior_analyst: behaviorAnalysisSession,
-  class_teacher: classTeacherSession,
+  occupational_therapist: {
+    professionKey: "occupational_therapist",
+    professionLabel: "ריפוי בעיסוק",
+    title: PROFESSION_SESSION_FORMS.occupational_therapist.title,
+    sessionSettingOptions: sessionOptions("occupational_therapist", "setting_environment"),
+    focusDomainOptions: sessionOptions("occupational_therapist", "focus_domains"),
+    sensoryRegulationOptions: sessionOptions("occupational_therapist", "sensory_arousal_state"),
+    motorQualityOptions: sessionOptions("occupational_therapist", "motor_quality_and_force"),
+    assistanceLevelOptions: sessionOptions("occupational_therapist", "assistance_level"),
+    quickTags: sessionQuickTags("occupational_therapist"),
+  },
+  speech_language_pathologist: {
+    professionKey: "speech_language_pathologist",
+    professionLabel: "קלינאות תקשורת",
+    title: PROFESSION_SESSION_FORMS.speech_language_pathologist.title,
+    sessionSettingOptions: sessionOptions("speech_language_pathologist", "setting_environment"),
+    communicationModeOptions: sessionOptions("speech_language_pathologist", "communication_mode"),
+    languageDomainOptions: sessionOptions("speech_language_pathologist", "language_domains"),
+    speechClarityOptions: sessionOptions("speech_language_pathologist", "speech_clarity"),
+    cueTypeOptions: sessionOptions("speech_language_pathologist", "cueing_and_support"),
+    quickTags: sessionQuickTags("speech_language_pathologist"),
+  },
+  physical_therapist: {
+    professionKey: "physical_therapist",
+    professionLabel: "פיזיותרפיה",
+    title: PROFESSION_SESSION_FORMS.physical_therapist.title,
+    activitySpaceOptions: sessionOptions("physical_therapist", "setting_environment"),
+    motorDomainOptions: sessionOptions("physical_therapist", "motor_domains"),
+    postureBalanceOptions: sessionOptions("physical_therapist", "posture_balance"),
+    enduranceOptions: sessionOptions("physical_therapist", "endurance"),
+    supportSafetyOptions: sessionOptions("physical_therapist", "support_safety"),
+    quickTags: sessionQuickTags("physical_therapist"),
+  },
+  emotional_therapist: {
+    professionKey: "emotional_therapist",
+    professionLabel: "טיפול רגשי",
+    title: PROFESSION_SESSION_FORMS.emotional_therapist.title,
+    sessionSettingOptions: sessionOptions("emotional_therapist", "setting_environment"),
+    expressionMediumOptions: sessionOptions("emotional_therapist", "expression_mediums"),
+    frustrationToleranceOptions: sessionOptions("emotional_therapist", "frustration_tolerance"),
+    therapeuticAllianceOptions: sessionOptions("emotional_therapist", "therapeutic_alliance"),
+    quickTags: sessionQuickTags("emotional_therapist"),
+  },
+  behavior_analyst: {
+    professionKey: "behavior_analyst",
+    professionLabel: "ניתוח התנהגות (ABA)",
+    title: PROFESSION_SESSION_FORMS.behavior_analyst.title,
+    interventionSettingOptions: sessionOptions("behavior_analyst", "setting_environment"),
+    targetBehaviorFrequencyOptions: sessionOptions("behavior_analyst", "target_behavior_frequency"),
+    instructionComplianceOptions: sessionOptions("behavior_analyst", "behavior_severity_duration"),
+    replacementBehaviorOptions: sessionOptions("behavior_analyst", "replacement_behavior"),
+    promptLevelOptions: sessionOptions("behavior_analyst", "prompt_level"),
+    quickTags: sessionQuickTags("behavior_analyst"),
+  },
+  class_teacher: {
+    professionKey: "class_teacher",
+    professionLabel: "חינוך מיוחד והוראה מותאמת",
+    title: PROFESSION_SESSION_FORMS.class_teacher.title,
+    learningSettingOptions: sessionOptions("class_teacher", "learning_setting"),
+    executiveFunctioningOptions: sessionOptions("class_teacher", "executive_functioning"),
+    appliedAccommodationsOptions: sessionOptions("class_teacher", "applied_accommodations"),
+    comprehensionLevelOptions: sessionOptions("class_teacher", "comprehension_level"),
+    socialParticipationOptions: sessionOptions("class_teacher", "social_participation"),
+    quickTags: sessionQuickTags("class_teacher"),
+  },
 } as unknown as ProfessionSessionSummaryMap;
 
 const ROLE_MATCH_ORDER = [

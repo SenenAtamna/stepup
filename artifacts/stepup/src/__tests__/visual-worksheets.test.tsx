@@ -3,7 +3,10 @@ import React from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
-import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
+import {
+  filterWorksheetTemplatesByAge,
+  VISUAL_WORKSHEET_TEMPLATES,
+} from "@/lib/visual-worksheets";
 import {
   buildTracingWorksheetArtwork,
   getTracingWorksheetTracks,
@@ -12,6 +15,13 @@ import {
 afterEach(cleanup);
 
 describe("original visual worksheet templates", () => {
+  it("shows every template when the age filter is set to all ages", () => {
+    const ageMatched = filterWorksheetTemplatesByAge(VISUAL_WORKSHEET_TEMPLATES, 12, "child");
+    const allAges = filterWorksheetTemplatesByAge(VISUAL_WORKSHEET_TEMPLATES, 12, "all");
+    expect(ageMatched).toHaveLength(0);
+    expect(allAges).toHaveLength(VISUAL_WORKSHEET_TEMPLATES.length);
+  });
+
   it.each(VISUAL_WORKSHEET_TEMPLATES)("$templateId renders a printable activity", (template) => {
     const { container } = render(
       <VisualWorksheetCanvas visual={template} title={template.title} instructions={template.instructions} />,

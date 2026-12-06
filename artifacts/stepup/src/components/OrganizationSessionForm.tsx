@@ -89,6 +89,7 @@ export function OrganizationSessionForm({
   const [goalStatuses, setGoalStatuses] = useState<Record<string, GoalStatus>>({});
   const [parentSummary, setParentSummary] = useState("");
   const [teamSummary, setTeamSummary] = useState("");
+  const [sessionContext, setSessionContext] = useState("profession");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -155,24 +156,28 @@ export function OrganizationSessionForm({
         Array.isArray(value) ? value.length > 0 : Boolean(value),
       ),
     );
-    const formData = Object.keys(structuredAnswers).length || selectedGoals.length
-      ? {
-          profession: profession || type,
-          formTitle: form?.title || "שאלון מפגש",
-          fieldLabels: form
-            ? Object.fromEntries(getSessionFormFields(form).map((field) => [field.id, field.label]))
-            : {},
-          answers: structuredAnswers,
-          worked_goals: selectedGoals.map((goalId) => ({
-            id: goalId,
-            description: iepGoals.find((goal) => goal.id === goalId)?.description || goalId,
-            status: goalStatuses[goalId] || "in_progress",
-            ...(iepGoals.find((goal) => goal.id === goalId)?.parentGoal
-              ? { parent_goal: iepGoals.find((goal) => goal.id === goalId)?.parentGoal }
-              : {}),
-          })),
-        }
-      : undefined;
+    const formData = {
+      profession: profession || type,
+      formTitle: form?.title || "שאלון מפגש",
+      fieldLabels: {
+        ...(form
+          ? Object.fromEntries(getSessionFormFields(form).map((field) => [field.id, field.label]))
+          : {}),
+        session_context: "סוג המפגש",
+      },
+      answers: {
+        ...structuredAnswers,
+        session_context: sessionContext,
+      },
+      worked_goals: selectedGoals.map((goalId) => ({
+        id: goalId,
+        description: iepGoals.find((goal) => goal.id === goalId)?.description || goalId,
+        status: goalStatuses[goalId] || "in_progress",
+        ...(iepGoals.find((goal) => goal.id === goalId)?.parentGoal
+          ? { parent_goal: iepGoals.find((goal) => goal.id === goalId)?.parentGoal }
+          : {}),
+      })),
+    };
     const selectedGoalData = iepGoals
       .filter((goal) => selectedGoals.includes(goal.id))
       .map((goal) => ({
@@ -251,9 +256,19 @@ export function OrganizationSessionForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="organization-session-type">סוג מפגש</Label>
-          <div id="organization-session-type" className="flex h-10 items-center rounded-md border border-input bg-slate-50 px-3 text-sm font-medium text-slate-700" data-testid="text-organization-session-type">
-            {type || "המקצוע לא מוגדר בפרופיל"}
-          </div>
+          <select
+            id="organization-session-type"
+            value={sessionContext}
+            onChange={(event) => setSessionContext(event.target.value)}
+            disabled={!canRecord || saving}
+            className="h-10 w-full rounded-md border border-input bg-white px-3 text-sm font-medium text-slate-700"
+            data-testid="select-organization-session-type"
+          >
+            <option value="profession">מפגש טיפולי לפי מקצוע — {type || "לא הוגדר"}</option>
+            <option value="parent_family">פגישה עם הורה / משפחה</option>
+            <option value="team_meeting">פגישת צוות</option>
+            <option value="other">אחר</option>
+          </select>
         </div>
         <div className="space-y-2">
           <Label htmlFor="organization-session-date">תאריך</Label>
@@ -281,8 +296,11 @@ export function OrganizationSessionForm({
             goalStatuses={goalStatuses}
             onToggleGoal={toggleGoal}
              onGoalStatusChange={(goalId, status) =>
-               setGoalStatuses((current) => ({ ...current, [goalId]: status }))
+                setGoalStatuses((current) => status === "not_assessed"
+                  ? current
+                  : { ...current, [goalId]: status })
              }
+            allowNotAssessed={false}
             disabled={!canRecord || saving}
           />
         </>

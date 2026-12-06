@@ -1129,7 +1129,9 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.click(screen.getByTestId("button-organization-quick-session"));
     await waitFor(() => expect(screen.getByRole("dialog", { name: "תיעוד מפגש חדש" })).toBeTruthy());
     await waitFor(() => {
-      expect(screen.getByTestId("text-organization-session-type").textContent).toBe("קלינאות תקשורת");
+      const sessionType = screen.getByTestId("select-organization-session-type") as HTMLSelectElement;
+      expect(sessionType.value).toBe("profession");
+      expect(sessionType.selectedOptions[0]?.textContent).toContain("קלינאות תקשורת");
       expect(screen.getAllByText("תיעוד מפגש יומי - קלינאות תקשורת").length).toBeGreaterThanOrEqual(2);
       expect(screen.getByText("מוקד שפתי-תקשורתי במפגש")).toBeTruthy();
     });
