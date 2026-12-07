@@ -1,6 +1,6 @@
 import express from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
+import { emptyEcoContext, emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
 
 const fixture = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -11,7 +11,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
     auth: {
       getUser: async () => ({
-        data: { user: { id: "verified-actor" } },
+        data: { user: { id: "50000000-0000-4000-8000-000000000001" } },
         error: null,
       }),
     },
@@ -36,6 +36,7 @@ import router from "../src/routes/private-ecological";
 const childId = "20000000-0000-4000-8000-000000000001";
 const contributionId = "30000000-0000-4000-8000-000000000001";
 const accessId = "40000000-0000-4000-8000-000000000001";
+const actorId = "50000000-0000-4000-8000-000000000001";
 let server: ReturnType<ReturnType<typeof express>["listen"]>;
 let baseUrl: string;
 const authHeaders = {
@@ -48,7 +49,7 @@ function workspace() {
     role: fixture.owner ? "owner" : "contributor",
     isOwner: fixture.owner,
     canContribute: true,
-    currentUserId: "verified-actor",
+    currentUserId: actorId,
     profession: "occupational_therapist",
     authorName: "Synthetic user",
     child: { id: childId, name: "Synthetic child", age: 6 },
@@ -60,7 +61,7 @@ function workspace() {
       child_id: childId,
       school_year: "2026-2027",
       period: "beginning",
-      author_id: "verified-actor",
+      author_id: actorId,
       author_name: "Synthetic user",
       profession: "occupational_therapist",
       version: 1,
@@ -113,7 +114,7 @@ describe("private ecological TALA API boundary", () => {
     expect(body.isOwner).toBe(true);
     expect(body.domains.length).toBeGreaterThan(0);
     expect(fixture.rpc).toHaveBeenCalledWith("private_ecological_work", expect.objectContaining({
-      p_actor: "verified-actor",
+      p_actor: actorId,
       p_child: childId,
       p_action: "read",
       p_year: "2026-2027",
@@ -134,11 +135,34 @@ describe("private ecological TALA API boundary", () => {
     expect(response.status).toBe(200);
     const write = fixture.rpc.mock.calls.find(([, args]) => (args as Record<string, unknown>).p_action === "contribution");
     expect(write?.[1]).toMatchObject({
-      p_actor: "verified-actor",
+      p_actor: actorId,
       p_child: childId,
       p_payload: { expectedVersion: 1 },
     });
     expect(write?.[1]).not.toHaveProperty("p_user_id");
+  });
+
+  it("lets only the owner save a separate non-final plan version", async () => {
+    const response = await fetch(`${baseUrl}/children/${childId}/private-ecological?schoolYear=2026-2027&period=beginning`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({
+        action: "plan",
+        expectedVersion: 0,
+        configVersion: 1,
+        sourceIds: [contributionId],
+        context: emptyEcoContext(),
+        goals: [],
+        status: "draft",
+      }),
+    });
+    expect(response.status).toBe(200);
+    const write = fixture.rpc.mock.calls.find(([, args]) => (args as Record<string, unknown>).p_action === "plan");
+    expect(write?.[1]).toMatchObject({
+      p_actor: actorId,
+      p_child: childId,
+      p_payload: { expectedVersion: 0, status: "draft", sourceIds: [contributionId] },
+    });
   });
 
   it("does not allow a contributor to merge or finalize an owner plan", async () => {
@@ -167,7 +191,7 @@ describe("private ecological TALA API boundary", () => {
     });
     expect(response.status).toBe(200);
     expect(fixture.rpc).toHaveBeenCalledWith("private_ecological_work", expect.objectContaining({
-      p_actor: "verified-actor",
+      p_actor: actorId,
       p_child: childId,
       p_action: "revoke_access",
       p_payload: { accessId },

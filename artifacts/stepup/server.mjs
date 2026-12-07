@@ -36,6 +36,7 @@ const exactClientOnlyRoutes = new Set([
 const parameterizedClientOnlyRoutes = [
   /^\/child\/[^/]+$/,
   /^\/child\/[^/]+\/preparation\/[^/]+\/worksheet$/,
+  /^\/private-ecological\/[^/]+$/,
   /^\/organization\/(?!child$)[^/]+$/,
   /^\/organization\/[^/]+\/child\/[^/]+$/,
   /^\/organization\/child\/[^/]+$/,

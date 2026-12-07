@@ -24,7 +24,6 @@ CREATE TABLE public.private_ecological_contributions (
   version INTEGER NOT NULL CHECK (version > 0),
   content JSONB NOT NULL CHECK (jsonb_typeof(content) = 'object'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (child_id, school_year, period, author_id, profession, version)
 );
 CREATE INDEX private_ecological_contributions_latest_idx
@@ -41,7 +40,6 @@ CREATE TABLE public.private_ecological_plans (
   selected_contribution_ids UUID[] NOT NULL CHECK (cardinality(selected_contribution_ids) > 0),
   content JSONB NOT NULL CHECK (jsonb_typeof(content) = 'object'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   UNIQUE (child_id, school_year, period, version)
 );
 CREATE INDEX private_ecological_plans_visible_idx
@@ -49,8 +47,8 @@ CREATE INDEX private_ecological_plans_visible_idx
 
 CREATE TABLE public.private_ecological_audit (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  child_id UUID NOT NULL,
-  actor_id UUID NOT NULL,
+  child_id UUID NOT NULL REFERENCES public.children(id) ON DELETE CASCADE,
+  actor_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   action TEXT NOT NULL CHECK (action IN ('contribution', 'plan', 'revoke_access')),
   record_id UUID,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -73,13 +71,13 @@ IMMUTABLE
 SET search_path = public, pg_temp
 AS $$
   SELECT CASE
-    WHEN p_label IN ('kindergarten_teacher', 'גננת', 'גנן') THEN 'kindergarten_teacher'
-    WHEN p_label ~ 'קלינ|שפה ותקשורת' OR p_label = 'speech_language_pathologist' THEN 'speech_language_pathologist'
-    WHEN p_label ~ 'ריפוי בעיסוק|מרפא' OR p_label = 'occupational_therapist' THEN 'occupational_therapist'
-    WHEN p_label ~ 'פיזיותרפ' OR p_label = 'physical_therapist' THEN 'physical_therapist'
-    WHEN p_label ~ 'חינוך מיוחד|הוראה מותאמת' OR p_label = 'class_teacher' THEN 'class_teacher'
-    WHEN p_label ~ 'ניתוח התנהגות|ABA' OR p_label = 'behavior_analyst' THEN 'behavior_analyst'
-    WHEN p_label ~ 'טיפול רגשי|מטפל.*רגשי' OR p_label = 'emotional_therapist' THEN 'emotional_therapist'
+    WHEN lower(trim(p_label)) IN ('kindergarten_teacher', 'kindergarten', 'גננת', 'גנן') THEN 'kindergarten_teacher'
+    WHEN p_label ~* 'speech[_ -]language|קלינ|שפה ותקשורת' THEN 'speech_language_pathologist'
+    WHEN p_label ~* 'occupational[_ -]therap|ריפוי בעיסוק|מרפא' THEN 'occupational_therapist'
+    WHEN p_label ~* 'physical[_ -]therap|physiotherap|פיזיותרפ' THEN 'physical_therapist'
+    WHEN p_label ~* 'special[_ -]ed|class_teacher|חינוך מיוחד|הוראה מותאמת|מחנכ' THEN 'class_teacher'
+    WHEN p_label ~* 'behavior(al)?[_ -]analyst|aba|ניתוח התנהגות|מנתח.*התנהגות' THEN 'behavior_analyst'
+    WHEN p_label ~* 'emotional[_ -]therap|psycholog|טיפול רגשי|מטפל.*רגשי' THEN 'emotional_therapist'
     ELSE NULL
   END
 $$;
@@ -187,6 +185,7 @@ BEGIN
   IF v_profession IS NULL THEN
     v_profession := NULL;
   END IF;
+  v_author_name := COALESCE(v_author_name, 'חבר/ת צוות');
   IF COALESCE(v_child->>'age', '') ~ '^[0-9]{1,2}$' THEN
     v_age := (v_child->>'age')::INTEGER;
   ELSIF COALESCE(v_child->>'age', '') ~ '^[0-9]{1,2}[^0-9]' THEN
@@ -586,3 +585,5 @@ COMMENT ON TABLE public.private_ecological_plans IS
   'Append-only owner-managed private ecological TALA versions with explicit source IDs.';
 COMMENT ON COLUMN public.instant_share_codes.scope_type IS
   'Each code grants one exact report, private shared plan, or private ecological TALA workspace; never the child dossier.';
+
+NOTIFY pgrst, 'reload schema';

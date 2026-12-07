@@ -11,6 +11,8 @@ describe("private ecological migration safety invariants", () => {
     expect(sql).toContain("CREATE TABLE public.private_ecological_plans");
     expect(sql).not.toContain("organization_ecological_");
     expect(sql).toMatch(/REVOKE ALL ON public\.private_ecological_access,[\s\S]*?FROM PUBLIC, anon, authenticated/);
+    expect(sql).not.toMatch(/UPDATE public\.private_ecological_(contributions|plans)/);
+    expect(sql).not.toMatch(/DELETE FROM public\.private_ecological_(contributions|plans)/);
   });
 
   it("restricts merged plans to the owner and currently authorized sources", async () => {
@@ -32,5 +34,16 @@ describe("private ecological migration safety invariants", () => {
     expect(sql).toContain("p_resource_id <> p_child_id");
     expect(sql).toContain("organization_id IS NULL");
     expect(sql).toContain("never grants access to the child profile");
+  });
+
+  it("maps the supported staff labels to the canonical questionnaire professions", async () => {
+    const sql = await readFile(migrationUrl, "utf8");
+    expect(sql).toContain("speech[_ -]language");
+    expect(sql).toContain("occupational[_ -]therap");
+    expect(sql).toContain("physical[_ -]therap");
+    expect(sql).toContain("class_teacher");
+    expect(sql).toContain("behavior(al)?[_ -]analyst");
+    expect(sql).toContain("emotional[_ -]therap");
+    expect(sql).toContain("'kindergarten_teacher'");
   });
 });

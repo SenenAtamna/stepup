@@ -58,8 +58,7 @@ function PrivateEcologicalContent({
       </div>
     </div>
     <PrivateWorkspaceView
-      key={`${childId}:${term.schoolYear}:${term.period}`}
-      childId={childId}
+      key={`${term.schoolYear}:${term.period}`}
       transport={transport}
       schoolYear={term.schoolYear}
       period={term.period}
@@ -71,13 +70,11 @@ function PrivateEcologicalContent({
 type Tab = "mine" | "plan" | "history";
 
 function PrivateWorkspaceView({
-  childId,
   transport,
   schoolYear,
   period,
   ownerTools,
 }: {
-  childId: string;
   transport: PrivateTransport;
   schoolYear: string;
   period: string;
