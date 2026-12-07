@@ -42,6 +42,7 @@ import type {
   EmailMarketingUnsubscribeResponse,
   GetEcologicalDocxParams,
   GetEcologicalWorkspaceParams,
+  GetPrivateEcologicalWorkspaceParams,
   GetSchoolClinicWorkspaceParams,
   HealthStatus,
   InstantShareCodeCreateInput,
@@ -90,6 +91,11 @@ import type {
   OrganizationReportGenerateInput,
   OrganizationReportResponse,
   OrganizationReportsResponse,
+  PrivateEcologicalAccessList,
+  PrivateEcologicalMutationInput,
+  PrivateEcologicalMutationResponse,
+  PrivateEcologicalShareList,
+  PrivateEcologicalWorkspace,
   SchoolClinicWorkspace,
   SessionPreparationDocxEmailResponse,
   SessionPreparationDocxRedeemInput,
@@ -100,7 +106,8 @@ import type {
   StandaloneVisualWorksheetEmailResponse,
   StoredAnnualWorkPlanInput,
   StoredAnnualWorkPlanResponse,
-  UpdateEcologicalWorkspaceParams
+  UpdateEcologicalWorkspaceParams,
+  UpdatePrivateEcologicalWorkspaceParams
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -520,6 +527,393 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getRevokeInstantShareCodeMutationOptions(options));
+    }
+
+export const getListPrivateEcologicalSharesUrl = () => {
+
+
+
+
+  return `/api/private-ecological/shared`
+}
+
+export const listPrivateEcologicalShares = async ( options?: Parameters<typeof customFetch>[1]): Promise<PrivateEcologicalShareList> => {
+
+  return customFetch<PrivateEcologicalShareList>(getListPrivateEcologicalSharesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPrivateEcologicalSharesQueryKey = () => {
+    return [
+    `/api/private-ecological/shared`
+    ] as const;
+    }
+
+
+export const getListPrivateEcologicalSharesQueryOptions = <TData = Awaited<ReturnType<typeof listPrivateEcologicalShares>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPrivateEcologicalShares>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPrivateEcologicalSharesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPrivateEcologicalShares>>> = ({ signal }) => listPrivateEcologicalShares({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPrivateEcologicalShares>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPrivateEcologicalSharesQueryResult = NonNullable<Awaited<ReturnType<typeof listPrivateEcologicalShares>>>
+export type ListPrivateEcologicalSharesQueryError = ErrorType<void>
+
+
+
+export function useListPrivateEcologicalShares<TData = Awaited<ReturnType<typeof listPrivateEcologicalShares>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPrivateEcologicalShares>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPrivateEcologicalSharesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetPrivateEcologicalWorkspaceUrl = (childId: string,
+    params: GetPrivateEcologicalWorkspaceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/children/${childId}/private-ecological?${stringifiedParams}` : `/api/children/${childId}/private-ecological`
+}
+
+export const getPrivateEcologicalWorkspace = async (childId: string,
+    params: GetPrivateEcologicalWorkspaceParams, options?: Parameters<typeof customFetch>[1]): Promise<PrivateEcologicalWorkspace> => {
+
+  return customFetch<PrivateEcologicalWorkspace>(getGetPrivateEcologicalWorkspaceUrl(childId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetPrivateEcologicalWorkspaceQueryKey = (childId: string,
+    params?: GetPrivateEcologicalWorkspaceParams,) => {
+    return [
+    `/api/children/${childId}/private-ecological`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetPrivateEcologicalWorkspaceQueryOptions = <TData = Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>, TError = ErrorType<void>>(childId: string,
+    params: GetPrivateEcologicalWorkspaceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetPrivateEcologicalWorkspaceQueryKey(childId,params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>> = ({ signal }) => getPrivateEcologicalWorkspace(childId,params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetPrivateEcologicalWorkspaceQueryResult = NonNullable<Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>>
+export type GetPrivateEcologicalWorkspaceQueryError = ErrorType<void>
+
+
+
+export function useGetPrivateEcologicalWorkspace<TData = Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>, TError = ErrorType<void>>(
+ childId: string,
+    params: GetPrivateEcologicalWorkspaceParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getPrivateEcologicalWorkspace>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetPrivateEcologicalWorkspaceQueryOptions(childId,params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getUpdatePrivateEcologicalWorkspaceUrl = (childId: string,
+    params: UpdatePrivateEcologicalWorkspaceParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/children/${childId}/private-ecological?${stringifiedParams}` : `/api/children/${childId}/private-ecological`
+}
+
+export const updatePrivateEcologicalWorkspace = async (childId: string,
+    privateEcologicalMutationInput: PrivateEcologicalMutationInput,
+    params: UpdatePrivateEcologicalWorkspaceParams, options?: Parameters<typeof customFetch>[1]): Promise<PrivateEcologicalMutationResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PrivateEcologicalMutationResponse>(getUpdatePrivateEcologicalWorkspaceUrl(childId,params),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(privateEcologicalMutationInput)
+  }
+);}
+
+
+
+
+
+export const getUpdatePrivateEcologicalWorkspaceMutationKey = () => ['updatePrivateEcologicalWorkspace'] as const;
+
+export const getUpdatePrivateEcologicalWorkspaceMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrivateEcologicalWorkspace>>, TError,UpdatePrivateEcologicalWorkspaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePrivateEcologicalWorkspace>>, TError,UpdatePrivateEcologicalWorkspaceMutationVariables, TContext> => {
+
+const mutationKey = getUpdatePrivateEcologicalWorkspaceMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePrivateEcologicalWorkspace>>, UpdatePrivateEcologicalWorkspaceMutationVariables> = (props) => {
+          const {childId,data,params} = props ?? {};
+
+          return  updatePrivateEcologicalWorkspace(childId,data,params,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdatePrivateEcologicalWorkspaceMutationResult = NonNullable<Awaited<ReturnType<typeof updatePrivateEcologicalWorkspace>>>
+    export type UpdatePrivateEcologicalWorkspaceMutationBody = BodyType<PrivateEcologicalMutationInput>
+    export type UpdatePrivateEcologicalWorkspaceMutationError = ErrorType<void>
+    export type UpdatePrivateEcologicalWorkspaceMutationVariables = {childId: string;data: BodyType<PrivateEcologicalMutationInput>;params: UpdatePrivateEcologicalWorkspaceParams}
+
+    export const useUpdatePrivateEcologicalWorkspace = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePrivateEcologicalWorkspace>>, TError,UpdatePrivateEcologicalWorkspaceMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updatePrivateEcologicalWorkspace>>,
+        TError,
+        UpdatePrivateEcologicalWorkspaceMutationVariables,
+        TContext
+      > => {
+      return useMutation(getUpdatePrivateEcologicalWorkspaceMutationOptions(options));
+    }
+
+export const getListPrivateEcologicalAccessUrl = (childId: string,) => {
+
+
+
+
+  return `/api/children/${childId}/private-ecological/access`
+}
+
+export const listPrivateEcologicalAccess = async (childId: string, options?: Parameters<typeof customFetch>[1]): Promise<PrivateEcologicalAccessList> => {
+
+  return customFetch<PrivateEcologicalAccessList>(getListPrivateEcologicalAccessUrl(childId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListPrivateEcologicalAccessQueryKey = (childId: string,) => {
+    return [
+    `/api/children/${childId}/private-ecological/access`
+    ] as const;
+    }
+
+
+export const getListPrivateEcologicalAccessQueryOptions = <TData = Awaited<ReturnType<typeof listPrivateEcologicalAccess>>, TError = ErrorType<void>>(childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPrivateEcologicalAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListPrivateEcologicalAccessQueryKey(childId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listPrivateEcologicalAccess>>> = ({ signal }) => listPrivateEcologicalAccess(childId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: childId !== null && childId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listPrivateEcologicalAccess>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListPrivateEcologicalAccessQueryResult = NonNullable<Awaited<ReturnType<typeof listPrivateEcologicalAccess>>>
+export type ListPrivateEcologicalAccessQueryError = ErrorType<void>
+
+
+
+export function useListPrivateEcologicalAccess<TData = Awaited<ReturnType<typeof listPrivateEcologicalAccess>>, TError = ErrorType<void>>(
+ childId: string, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listPrivateEcologicalAccess>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListPrivateEcologicalAccessQueryOptions(childId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRevokePrivateEcologicalAccessUrl = (childId: string,
+    accessId: string,) => {
+
+
+
+
+  return `/api/children/${childId}/private-ecological/access/${accessId}`
+}
+
+export const revokePrivateEcologicalAccess = async (childId: string,
+    accessId: string, options?: Parameters<typeof customFetch>[1]): Promise<PrivateEcologicalMutationResponse> => {
+
+  return customFetch<PrivateEcologicalMutationResponse>(getRevokePrivateEcologicalAccessUrl(childId,accessId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokePrivateEcologicalAccessMutationKey = () => ['revokePrivateEcologicalAccess'] as const;
+
+export const getRevokePrivateEcologicalAccessMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokePrivateEcologicalAccess>>, TError,RevokePrivateEcologicalAccessMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokePrivateEcologicalAccess>>, TError,RevokePrivateEcologicalAccessMutationVariables, TContext> => {
+
+const mutationKey = getRevokePrivateEcologicalAccessMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokePrivateEcologicalAccess>>, RevokePrivateEcologicalAccessMutationVariables> = (props) => {
+          const {childId,accessId} = props ?? {};
+
+          return  revokePrivateEcologicalAccess(childId,accessId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokePrivateEcologicalAccessMutationResult = NonNullable<Awaited<ReturnType<typeof revokePrivateEcologicalAccess>>>
+
+    export type RevokePrivateEcologicalAccessMutationError = ErrorType<void>
+    export type RevokePrivateEcologicalAccessMutationVariables = {childId: string;accessId: string}
+
+    export const useRevokePrivateEcologicalAccess = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokePrivateEcologicalAccess>>, TError,RevokePrivateEcologicalAccessMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revokePrivateEcologicalAccess>>,
+        TError,
+        RevokePrivateEcologicalAccessMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokePrivateEcologicalAccessMutationOptions(options));
     }
 
 export const getGetSchoolClinicWorkspaceUrl = (params?: GetSchoolClinicWorkspaceParams,) => {

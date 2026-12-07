@@ -21,7 +21,7 @@ function comparable(content: EcoContributionContent) {
   return JSON.stringify({ ...normalize(content) as object, domainEvidence: content.domainEvidence });
 }
 
-export function ContributionEditor({ questionnaire, environments, domains, own, onSave, childAge, settingType, approvedGoals = [] }: {
+export function ContributionEditor({ questionnaire, environments, domains, own, onSave, childAge, settingType, approvedGoals = [], privateScope = false }: {
   questionnaire: EcoQuestionnaire;
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
@@ -30,6 +30,7 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
   childAge?: number | null;
   settingType?: string;
   approvedGoals?: EcoApprovedGoalOption[];
+  privateScope?: boolean;
 }) {
   // Initialized once per mount; background refetches never overwrite in-progress edits.
   const [content, setContent] = useState<EcoContributionContent>(() => ({ ...emptyEcoContribution(), ...(own?.content || {}) }));
@@ -109,7 +110,9 @@ export function ContributionEditor({ questionnaire, environments, domains, own, 
         {dirty && <span className="eco-badge eco-badge-warn">שינויים שלא נשמרו</span>}
       </div>
     </div>
-    <p className="eco-muted" style={{ margin: 0 }}>התצפית שלך נשמרת בנפרד ואינה ניתנת לעריכה על ידי אנשי צוות אחרים. רק מנהל/ת הארגון בוחר/ת אילו תצפיות ייכנסו לתוכנית המשותפת.</p>
+    <p className="eco-muted" style={{ margin: 0 }}>{privateScope
+      ? "התצפית נשמרת בנפרד ואינה ניתנת לעריכה על ידי אנשי צוות אחרים. רק בעל/ת התיק בוחר/ת אילו תצפיות ייכנסו לטיוטת התל״א."
+      : "התצפית שלך נשמרת בנפרד ואינה ניתנת לעריכה על ידי אנשי צוות אחרים. רק מנהל/ת הארגון בוחר/ת אילו תצפיות ייכנסו לתוכנית המשותפת."}</p>
     {(own?.version ?? 0) > baseVersion && <div role="alert" className="eco-alert eco-alert-warn">
       התרומה עודכנה בחלון אחר. השמירה תיחסם כדי למנוע דריסה.
       <button type="button" className="eco-btn" onClick={() => {

@@ -1,11 +1,12 @@
 import React, { Suspense, lazy, useMemo } from "react";
 import { useLocation } from "react-router-dom";
-import { FileText, Loader2, Share2 } from "lucide-react";
+import { BookOpenCheck, FileText, Loader2, Share2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InstantShareRedeemer } from "@/components/InstantShareRedeemer";
 
 const SharedWithMe = lazy(() => import("./SharedWithMe"));
 const PrivateSharedPlans = lazy(() => import("./PrivateSharedPlans"));
+const PrivateEcologicalShares = lazy(() => import("./PrivateEcologicalShares"));
 
 export default function SharedWorkspace() {
   const { pathname } = useLocation();
@@ -22,15 +23,14 @@ export default function SharedWorkspace() {
           שיתופים
         </h1>
         <p className="text-sm text-slate-600">
-          דוחות ותל״אות משותפים לצפייה בלבד, בנפרד מתוכניות משותפות שבהן ההרשאה יכולה לכלול תרומה ועריכה.
-          בשני האזורים אין גישה לתיק הילד עצמו.
+          שיתופים מוגבלים למסמך, לתוכנית או לתל״א האקולוגית שאושרו. הם אינם פותחים גישה לתיק הילד/ה או להרשאות בארגון.
         </p>
       </header>
 
       <InstantShareRedeemer />
 
       <Tabs key={initialTab} defaultValue={initialTab} dir="rtl" className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl bg-slate-100 p-1">
+        <TabsList className="grid h-auto w-full grid-cols-1 gap-1 rounded-xl bg-slate-100 p-1 sm:grid-cols-3">
           <TabsTrigger value="reports" className="min-h-11 gap-2 rounded-lg">
             <FileText className="h-4 w-4" />
             דוחות ותל״אות
@@ -38,6 +38,10 @@ export default function SharedWorkspace() {
           <TabsTrigger value="plans" className="min-h-11 gap-2 rounded-lg">
             <Share2 className="h-4 w-4" />
             תוכניות משותפות
+          </TabsTrigger>
+          <TabsTrigger value="ecological" className="min-h-11 gap-2 rounded-lg">
+            <BookOpenCheck className="h-4 w-4" />
+            תל״א אקולוגית
           </TabsTrigger>
         </TabsList>
 
@@ -49,6 +53,11 @@ export default function SharedWorkspace() {
         <TabsContent value="plans" className="mt-0">
           <Suspense fallback={<LoadingSharedContent />}>
             <PrivateSharedPlans />
+          </Suspense>
+        </TabsContent>
+        <TabsContent value="ecological" className="mt-0">
+          <Suspense fallback={<LoadingSharedContent />}>
+            <PrivateEcologicalShares />
           </Suspense>
         </TabsContent>
       </Tabs>

@@ -12,4 +12,5 @@ export type InstantShareCodeRedeemedScopeType = typeof InstantShareCodeRedeemedS
 export const InstantShareCodeRedeemedScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
 } as const;

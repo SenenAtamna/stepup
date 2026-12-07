@@ -213,7 +213,9 @@ router.get("/instant-share-codes", async (req, res): Promise<void> => {
     .filter((id): id is string => id !== null))];
   const grantTable = parsed.data.scopeType === "report_view"
     ? "report_share_invitations"
-    : "private_child_plan_access";
+    : parsed.data.scopeType === "private_ecological_tala"
+      ? "private_ecological_access"
+      : "private_child_plan_access";
   const grantsResult = grantIds.length
     ? await auth.admin.from(grantTable).select("id, status").in("id", grantIds)
     : { data: [], error: null };
@@ -306,6 +308,14 @@ router.post("/instant-share-codes/preview", async (req, res): Promise<void> => {
       const periodLabel = plan.period === "beginning" ? "תחילת שנה" : plan.period === "mid" ? "אמצע שנה" : "סוף שנה";
       resourceLabel = `${planLabel} · ${plan.school_year} · ${periodLabel}`;
     }
+  } else if (scopeType === "private_ecological_tala" && resourceId === childId) {
+    const { data: privateChild } = await auth.admin.from("children")
+      .select("id")
+      .eq("id", childId)
+      .eq("therapist_id", createdBy)
+      .is("organization_id", null)
+      .maybeSingle();
+    if (privateChild) resourceLabel = "תל״א אקולוגית פרטית";
   }
   if (!resourceLabel) {
     res.status(404).json(genericUnavailable);

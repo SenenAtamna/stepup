@@ -6,5 +6,8 @@ export {
   DownloadPublicDocumentExampleParams,
   GetEcologicalDocxParams,
   GetEcologicalWorkspaceParams,
+  GetPrivateEcologicalWorkspaceParams,
+  ListPrivateEcologicalAccessParams,
+  UpdatePrivateEcologicalWorkspaceParams,
   UpdateEcologicalWorkspaceParams,
 } from "./generated/api";

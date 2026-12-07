@@ -67,8 +67,8 @@ export function InstantShareCodeManager({
         scopeType,
         resourceId,
         childId,
-        role: allowPlanPermissions ? role : "viewer",
-        canReview: allowPlanPermissions && role === "contributor" && canReview,
+        role: allowPlanPermissions || scopeType === "private_ecological_tala" ? role : "viewer",
+        canReview: allowPlanPermissions && scopeType === "private_shared_plan" && role === "contributor" && canReview,
       });
       setIssuedCode({ code: result.code, expiresAt: result.expiresAt });
       showSuccess("נוצר קוד חד־פעמי. העתיקו או שלחו אותו לפני שיסתיים תוקפו.");
@@ -92,7 +92,9 @@ export function InstantShareCodeManager({
 
   const sendByWhatsApp = () => {
     if (!issuedCode) return;
-    const kind = scopeType === "report_view" ? "מסמך לצפייה בלבד" : "תוכנית פרטית משותפת";
+    const kind = scopeType === "report_view"
+      ? "מסמך לצפייה בלבד"
+      : scopeType === "private_ecological_tala" ? "תל״א אקולוגית פרטית" : "תוכנית פרטית משותפת";
     const joinUrl = new URL(`${import.meta.env.BASE_URL}sharing`, window.location.origin).toString();
     const message = `קוד שיתוף ל${kind} ב-StepUp: ${issuedCode.code}\nהצטרפות: ${joinUrl}`;
     window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
@@ -117,6 +119,10 @@ export function InstantShareCodeManager({
     try {
       if (scopeType === "report_view") {
         await revokeReportShare(code.grantedAccessId);
+      } else if (scopeType === "private_ecological_tala") {
+        const result = await invokeApi(`children/${childId}/private-ecological/access/${code.grantedAccessId}`, {}, { method: "DELETE" });
+        if (result.error) throw result.error;
+        window.dispatchEvent(new Event("private-ecological-access-changed"));
       } else {
         const result = await invokeApi(`private-plans/access/${code.grantedAccessId}`, {}, { method: "DELETE" });
         if (result.error) throw result.error;
@@ -154,7 +160,7 @@ export function InstantShareCodeManager({
         {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
       </Button>
       {open && <div className="mt-3 space-y-3">
-        {allowPlanPermissions && <div className="grid gap-3 sm:grid-cols-2">
+        {(allowPlanPermissions || scopeType === "private_ecological_tala") && <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor={`instant-share-role-${resourceId}`}>הרשאה</Label>
             <select
@@ -168,11 +174,11 @@ export function InstantShareCodeManager({
               className="min-h-11 w-full rounded-md border border-slate-200 bg-white px-3 text-sm"
               data-testid={`select-instant-share-role-${resourceId}`}
             >
-              <option value="viewer">צפייה וייצוא בלבד</option>
-              <option value="contributor">תרומה ועריכה</option>
+              <option value="viewer">{scopeType === "private_ecological_tala" ? "צפייה בגרסה סופית" : "צפייה וייצוא בלבד"}</option>
+              <option value="contributor">{scopeType === "private_ecological_tala" ? "שמירת תצפית מקצועית" : "תרומה ועריכה"}</option>
             </select>
           </div>
-          {role === "contributor" && <label className="flex items-center gap-2 self-end pb-2 text-sm">
+          {allowPlanPermissions && role === "contributor" && <label className="flex items-center gap-2 self-end pb-2 text-sm">
             <input
               type="checkbox"
               checked={canReview}
@@ -183,7 +189,7 @@ export function InstantShareCodeManager({
           </label>}
         </div>}
         <p className="text-xs text-slate-600">
-          הקוד תקף ל־30 דקות, ניתן למימוש פעם אחת, ומעניק גישה רק למסמך או לתוכנית הזו. הוא לא נשלח בדוא״ל ולא פותח גישה לתיק הילד או לארגון.
+          הקוד תקף ל־30 דקות, ניתן למימוש פעם אחת, ומעניק גישה רק למשאב הזה. הוא לא נשלח בדוא״ל ולא פותח גישה לתיק הילד או לארגון.
         </p>
         <Button type="button" onClick={() => void createCode()} disabled={busy} data-testid={`button-create-instant-share-${resourceId}`}>
           {busy ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Shield className="ml-2 h-4 w-4" />}
@@ -213,7 +219,9 @@ export function InstantShareCodeManager({
                 const isExpired = new Date(code.expiresAt).getTime() <= Date.now();
                 const canCancel = !code.redeemedAt && !code.revokedAt && !isExpired;
                 const canRemoveAccess = Boolean(code.redeemedAt && code.grantedAccessId && code.grantedAccessStatus === "accepted");
-                const roleLabel = code.role === "contributor" ? "תרומה ועריכה" : "צפייה בלבד";
+                const roleLabel = scopeType === "private_ecological_tala"
+                  ? code.role === "contributor" ? "תצפית מקצועית" : "צפייה בגרסה סופית"
+                  : code.role === "contributor" ? "תרומה ועריכה" : "צפייה בלבד";
                 return <div key={code.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 p-3 text-xs" data-testid={`instant-share-code-row-${code.id}`}>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">

@@ -40,6 +40,7 @@ const EmailUnsubscribe = lazyWithRetry(() => import("./pages/EmailUnsubscribe"),
 const ChildShare = lazyWithRetry(() => import("./pages/ChildShare"), "child-share");
 const ReportShare = lazyWithRetry(() => import("./pages/ReportShare"), "report-share");
 const SharedWorkspace = lazyWithRetry(() => import("./pages/SharedWorkspace"), "shared-workspace");
+const PrivateEcologicalWorkspace = lazyWithRetry(() => import("./pages/PrivateEcologicalWorkspace"), "private-ecological-workspace");
 const ProfileSettings = lazyWithRetry(() => import("./pages/ProfileSettings"), "profile-settings");
 const PreparationWorksheet = lazyWithRetry(() => import("./pages/PreparationWorksheet"), "preparation-worksheet");
 const SystemMessagesPage = lazyWithRetry(() => import("./pages/SystemMessagesPage"), "system-messages");
@@ -196,6 +197,7 @@ function AppRoutes() {
                   <Route path="/shared-with-me" element={<SharedWorkspace />} />
                   <Route path="/shared-with-me/:id" element={<SharedWorkspace />} />
                   <Route path="/private-shared-plans" element={<SharedWorkspace />} />
+                  <Route path="/private-ecological/:childId" element={<PrivateEcologicalWorkspace />} />
                 </Route>
 
                 <Route

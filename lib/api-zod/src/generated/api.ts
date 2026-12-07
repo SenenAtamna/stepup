@@ -9,14 +9,14 @@ import * as zod from 'zod';
 
 
 export const ListInstantShareCodesQueryParams = zod.object({
-  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid()
 })
 
 export const ListInstantShareCodesResponse = zod.object({
   "codes": zod.array(zod.object({
   "id": zod.uuid(),
-  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid(),
   "childId": zod.uuid(),
   "role": zod.enum(['viewer', 'contributor']),
@@ -36,7 +36,7 @@ export const ListInstantShareCodesResponse = zod.object({
 
 
 export const CreateInstantShareCodeBody = zod.object({
-  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid(),
   "childId": zod.uuid(),
   "role": zod.enum(['viewer', 'contributor']),
@@ -61,7 +61,7 @@ export const PreviewInstantShareCodeBody = zod.object({
 })
 
 export const PreviewInstantShareCodeResponse = zod.object({
-  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid(),
   "childId": zod.uuid(),
   "childName": zod.string(),
@@ -81,7 +81,7 @@ export const RedeemInstantShareCodeBody = zod.object({
 })
 
 export const RedeemInstantShareCodeResponse = zod.object({
-  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid(),
   "childId": zod.uuid(),
   "accessId": zod.uuid(),
@@ -97,6 +97,161 @@ export const RevokeInstantShareCodeParams = zod.object({
 
 export const RevokeInstantShareCodeResponse = zod.object({
   "revoked": zod.literal(true)
+})
+
+
+export const ListPrivateEcologicalSharesResponse = zod.object({
+  "shares": zod.array(zod.object({
+  "accessId": zod.uuid(),
+  "childId": zod.uuid(),
+  "childName": zod.string(),
+  "ownerName": zod.string(),
+  "role": zod.enum(['viewer', 'contributor']),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+export const GetPrivateEcologicalWorkspaceParams = zod.object({
+  "childId": zod.uuid()
+})
+
+export const getPrivateEcologicalWorkspaceQuerySchoolYearMax = 30;
+
+
+
+export const GetPrivateEcologicalWorkspaceQueryParams = zod.object({
+  "schoolYear": zod.coerce.string().min(1).max(getPrivateEcologicalWorkspaceQuerySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end'])
+})
+
+export const getPrivateEcologicalWorkspaceResponseChildAgeMin = 3;
+export const getPrivateEcologicalWorkspaceResponseChildAgeMax = 18;
+
+
+
+
+
+
+export const GetPrivateEcologicalWorkspaceResponse = zod.object({
+  "role": zod.enum(['owner', 'viewer', 'contributor']),
+  "isOwner": zod.boolean(),
+  "canContribute": zod.boolean(),
+  "currentUserId": zod.uuid(),
+  "profession": zod.string().nullable(),
+  "authorName": zod.string(),
+  "child": zod.object({
+  "id": zod.uuid(),
+  "name": zod.string(),
+  "age": zod.int().min(getPrivateEcologicalWorkspaceResponseChildAgeMin).max(getPrivateEcologicalWorkspaceResponseChildAgeMax).nullable()
+}),
+  "schoolYear": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "configVersion": zod.int().min(1),
+  "domains": zod.array(zod.object({
+  "id": zod.string(),
+  "label": zod.string()
+})),
+  "contributions": zod.array(zod.object({
+  "id": zod.uuid(),
+  "child_id": zod.uuid(),
+  "school_year": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "author_id": zod.uuid(),
+  "author_name": zod.string(),
+  "profession": zod.string(),
+  "version": zod.int().min(1),
+  "created_at": zod.coerce.date(),
+  "content": zod.record(zod.string(), zod.unknown())
+})),
+  "plans": zod.array(zod.object({
+  "id": zod.uuid(),
+  "version": zod.int().min(1),
+  "school_year": zod.string(),
+  "period": zod.enum(['beginning', 'mid', 'end']),
+  "status": zod.enum(['draft', 'final']),
+  "created_at": zod.coerce.date(),
+  "author_name": zod.string(),
+  "content": zod.record(zod.string(), zod.unknown())
+}))
+})
+
+
+export const UpdatePrivateEcologicalWorkspaceParams = zod.object({
+  "childId": zod.uuid()
+})
+
+export const updatePrivateEcologicalWorkspaceQuerySchoolYearMax = 30;
+
+
+
+export const UpdatePrivateEcologicalWorkspaceQueryParams = zod.object({
+  "schoolYear": zod.coerce.string().min(1).max(updatePrivateEcologicalWorkspaceQuerySchoolYearMax),
+  "period": zod.enum(['beginning', 'mid', 'end'])
+})
+
+export const updatePrivateEcologicalWorkspaceBodyExpectedVersionMin = 0;
+
+
+export const updatePrivateEcologicalWorkspaceBodySourceIdsMax = 100;
+
+export const updatePrivateEcologicalWorkspaceBodyGoalsMax = 250;
+
+
+
+export const UpdatePrivateEcologicalWorkspaceBody = zod.object({
+  "action": zod.enum(['contribution', 'draft', 'plan']),
+  "expectedVersion": zod.int().min(updatePrivateEcologicalWorkspaceBodyExpectedVersionMin).optional(),
+  "configVersion": zod.int().min(1).optional(),
+  "sourceIds": zod.array(zod.uuid()).max(updatePrivateEcologicalWorkspaceBodySourceIdsMax).optional(),
+  "content": zod.record(zod.string(), zod.unknown()).optional(),
+  "context": zod.record(zod.string(), zod.unknown()).optional(),
+  "goals": zod.array(zod.record(zod.string(), zod.unknown())).max(updatePrivateEcologicalWorkspaceBodyGoalsMax).optional(),
+  "status": zod.enum(['draft', 'final']).optional()
+})
+
+export const updatePrivateEcologicalWorkspaceResponseExpectedVersionMin = 0;
+
+
+
+export const UpdatePrivateEcologicalWorkspaceResponse = zod.object({
+  "ok": zod.literal(true).optional(),
+  "content": zod.record(zod.string(), zod.unknown()).optional(),
+  "expectedVersion": zod.int().min(updatePrivateEcologicalWorkspaceResponseExpectedVersionMin).optional()
+})
+
+
+export const ListPrivateEcologicalAccessParams = zod.object({
+  "childId": zod.uuid()
+})
+
+export const ListPrivateEcologicalAccessResponse = zod.object({
+  "access": zod.array(zod.object({
+  "id": zod.uuid(),
+  "userId": zod.uuid(),
+  "role": zod.enum(['viewer', 'contributor']),
+  "status": zod.enum(['accepted', 'revoked']),
+  "createdAt": zod.coerce.date(),
+  "revokedAt": zod.coerce.date().nullable(),
+  "fullName": zod.string(),
+  "profession": zod.string().nullable()
+}))
+})
+
+
+export const RevokePrivateEcologicalAccessParams = zod.object({
+  "childId": zod.uuid(),
+  "accessId": zod.uuid()
+})
+
+export const revokePrivateEcologicalAccessResponseExpectedVersionMin = 0;
+
+
+
+export const RevokePrivateEcologicalAccessResponse = zod.object({
+  "ok": zod.literal(true).optional(),
+  "content": zod.record(zod.string(), zod.unknown()).optional(),
+  "expectedVersion": zod.int().min(revokePrivateEcologicalAccessResponseExpectedVersionMin).optional()
 })
 
 

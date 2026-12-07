@@ -16,7 +16,7 @@ import {
 
 type Mutate = (input: EcoInput) => Promise<EcoDraft | { ok: true }>;
 
-export function PlanBuilder({ contributions, environments, domains, overarchingGoals, goalProposals = [], goalHistoryOptions = [], mutate, onSaved, reopen, latestVersion, childAge, settingType }: {
+export function PlanBuilder({ contributions, environments, domains, overarchingGoals, goalProposals = [], goalHistoryOptions = [], mutate, onSaved, reopen, latestVersion, childAge, settingType, privateScope = false }: {
   contributions: EcoContribution[];
   environments: EcoEnvironment[];
   domains: Array<{ id: string; label: string }>;
@@ -29,6 +29,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
   latestVersion: number;
   childAge: number | null;
   settingType?: string;
+  privateScope?: boolean;
 }) {
   const [sourceIds, setSourceIds] = useState<string[]>(() => reopen ? reopen.content.sources.map((s) => s.id) : []);
   const [draft, setDraft] = useState<EcoPlanContent | null>(() => reopen?.content || null);
@@ -120,7 +121,7 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
   return <div className="eco-card" style={{ display: "grid", gap: 14 }} data-testid="eco-plan-builder">
     <div className="eco-head">
       <div>
-        <h3 className="eco-h3">{reopen ? `עריכה מחדש של גרסה ${reopen.version}` : "בניית תוכנית משותפת"}</h3>
+          <h3 className="eco-h3">{reopen ? `עריכה מחדש של גרסה ${reopen.version}` : privateScope ? "בניית תל״א אקולוגית פרטית" : "בניית תוכנית משותפת"}</h3>
         <p className="eco-sub">ההמלצות נבנות מתוך מאגר JSON מאושר על סמך התצפיות שבחרת בלבד.</p>
       </div>
       {draft && <span className="eco-badge">גרסה צפויה {expectedVersion}</span>}
@@ -132,12 +133,12 @@ export function PlanBuilder({ contributions, environments, domains, overarchingG
 
     {step === "sources" && <>
       <section className="eco-criteria" aria-labelledby="eco-criteria-title" data-testid="eco-plan-criteria">
-        <h4 id="eco-criteria-title">מה צריך כדי לבנות תוכנית משותפת?</h4>
+        <h4 id="eco-criteria-title">{privateScope ? "מה צריך כדי לבנות תל״א אקולוגית פרטית?" : "מה צריך כדי לבנות תוכנית משותפת?"}</h4>
         <ol>
           <li>לפחות תצפית אחת שמורה לילד/ה, לשנת הלימודים ולתקופה שנבחרו.</li>
-          <li>מסמנים את התצפיות שרוצים לשלב. כל תצפית נשמרת בנפרד תחת המקצוע והאדם שתיעדו אותה.</li>
-          <li>המערכת מציעה התאמות מתוך מאגר ה־JSON המאושר בלבד, לפי גיל הילד/ה והתחומים שתועדו. פערים או מידע חסר מוצגים לבדיקה.</li>
-          <li>המנהל/ת בודק/ת ובוחר/ת מטרות. לשמירה כגרסה סופית נדרשים גם תאריך ישיבה וצוות.</li>
+          <li>{privateScope ? "בעל/ת התיק מסמן/ת את התצפיות שייכללו. כל תצפית נשמרת בנפרד תחת המקצוע והאדם שתיעדו אותה." : "מסמנים את התצפיות שרוצים לשלב. כל תצפית נשמרת בנפרד תחת המקצוע והאדם שתיעדו אותה."}</li>
+          <li>{privateScope ? "המערכת מציעה התאמות מתוך מאגר ה־JSON המאושר בלבד, לפי גיל הילד/ה והתחומים שנבחרו. פערים או מידע חסר מוצגים לבדיקה." : "המערכת מציעה התאמות מתוך מאגר ה־JSON המאושר בלבד, לפי גיל הילד/ה והתחומים שתועדו. פערים או מידע חסר מוצגים לבדיקה."}</li>
+          <li>{privateScope ? "בעל/ת התיק בודק/ת ובוחר/ת מטרות. לשמירה כגרסה סופית נדרשים גם תאריך ישיבה וצוות." : "המנהל/ת בודק/ת ובוחר/ת מטרות. לשמירה כגרסה סופית נדרשים גם תאריך ישיבה וצוות."}</li>
         </ol>
         <p>המערכת לא ממציאה תצפיות, מטרות או חתימות, ולא מאשרת תוכנית במקומך.</p>
       </section>

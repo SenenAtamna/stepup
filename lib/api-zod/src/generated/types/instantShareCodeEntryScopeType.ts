@@ -12,4 +12,5 @@ export type InstantShareCodeEntryScopeType = typeof InstantShareCodeEntryScopeTy
 export const InstantShareCodeEntryScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
 } as const;

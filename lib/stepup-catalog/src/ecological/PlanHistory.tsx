@@ -8,14 +8,14 @@ import { GoalProgress } from "./GoalProgress";
 
 export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, onSendDelivery, onRevokeDelivery, progress = [], onProgress }: {
   progress?: EcoProgressEntry[];
-  onProgress: (input: Extract<EcoInput, { action: "progress" }>) => Promise<void>;
+  onProgress?: (input: Extract<EcoInput, { action: "progress" }>) => Promise<void>;
   plans: EcoPlan[];
   domains: Array<{ id: string; label: string }>;
   canReopen: boolean;
   onReopen: (plan: EcoPlan) => void;
-  onDownload: (plan: EcoPlan) => Promise<void>;
-  onSendDelivery: (plan: EcoPlan) => Promise<EcoDelivery>;
-  onRevokeDelivery: (plan: EcoPlan) => Promise<EcoDelivery>;
+  onDownload?: (plan: EcoPlan) => Promise<void>;
+  onSendDelivery?: (plan: EcoPlan) => Promise<EcoDelivery>;
+  onRevokeDelivery?: (plan: EcoPlan) => Promise<EcoDelivery>;
 }) {
   const [viewing, setViewing] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
@@ -33,6 +33,7 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, o
   const second = first && sorted.find((p) => compatible(first, p));
   const pair = first && second ? [first, second] : undefined;
   const deliver = async (plan: EcoPlan) => {
+    if (!onSendDelivery) return;
     setDeliveryBusy(plan.id); setError(null);
     try {
       const delivery = await onSendDelivery(plan);
@@ -42,6 +43,7 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, o
     } finally { setDeliveryBusy(null); }
   };
   const revoke = async (plan: EcoPlan) => {
+    if (!onRevokeDelivery) return;
     if (!window.confirm("לבטל את הקישור המאובטח למסמך?")) return;
     setDeliveryBusy(plan.id); setError(null);
     try {
@@ -95,7 +97,7 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, o
         <div className="eco-row">
           <button type="button" className="eco-btn eco-btn-sm" onClick={() => setViewing(viewing === p.id ? null : p.id)} data-testid={`button-view-plan-${p.id}`}>{viewing === p.id ? "סגירה" : "צפייה"}</button>
           {canReopen && <button type="button" className="eco-btn eco-btn-sm" onClick={() => onReopen(p)} data-testid={`button-reopen-plan-${p.id}`}>פתיחה לעריכה</button>}
-          {canReopen && p.status === "final" && <>
+          {canReopen && p.status === "final" && onSendDelivery && onRevokeDelivery && <>
             <button type="button" className="eco-btn eco-btn-sm" disabled={deliveryBusy === p.id}
               onClick={() => void deliver(p)} data-testid={`button-send-eco-link-${p.id}`}>
               {deliveryBusy === p.id ? "שולח..." : deliveries[p.id] && ["failed", "expired", "revoked", "redeemed"].includes(deliveries[p.id].status) ? "שליחת קישור מחדש" : "שליחת קישור מאובטח"}
@@ -104,16 +106,16 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, o
               <button type="button" className="eco-btn eco-btn-sm" disabled={deliveryBusy === p.id}
                 onClick={() => void revoke(p)} data-testid={`button-revoke-eco-link-${p.id}`}>ביטול קישור</button>}
           </>}
-          <button type="button" className="eco-btn eco-btn-sm" disabled={downloading === p.id} data-testid={`button-download-plan-${p.id}`}
+          {onDownload && <button type="button" className="eco-btn eco-btn-sm" disabled={downloading === p.id} data-testid={`button-download-plan-${p.id}`}
             onClick={async () => { setDownloading(p.id); setError(null); try { await onDownload(p); } catch (e) { setError(errorMessage(e, "הורדת המסמך נכשלה")); } finally { setDownloading(null); } }}>
              {downloading === p.id ? "מוריד..." : "הורדת מסמך"}
-          </button>
+          </button>}
         </div>
       </div>
       {deliveries[p.id] && <p className="eco-muted" role="status" data-testid={`status-eco-delivery-${p.id}`}>{deliveryLabel(deliveries[p.id].status)}</p>}
-      {viewing === p.id && <>
+        {viewing === p.id && <>
         <PlanPreview content={p.content} domains={domains} />
-        {p.status === "final" && <GoalProgress plan={p} entries={progress.filter((e) => e.plan_id === p.id)} onSave={onProgress} />}
+          {p.status === "final" && onProgress && <GoalProgress plan={p} entries={progress.filter((e) => e.plan_id === p.id)} onSave={onProgress} />}
       </>}
     </div>)}
   </div>;

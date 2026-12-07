@@ -43,6 +43,8 @@ export function InstantShareRedeemer() {
       setPreview(null);
       if (result.scopeType === "report_view") {
         navigate(`/shared-with-me/${encodeURIComponent(result.accessId)}`);
+      } else if (result.scopeType === "private_ecological_tala") {
+        navigate(`/private-ecological/${encodeURIComponent(result.childId)}?accessId=${encodeURIComponent(result.accessId)}`);
       } else {
         navigate(`/private-shared-plans?accessId=${encodeURIComponent(result.accessId)}`);
       }
@@ -60,7 +62,7 @@ export function InstantShareRedeemer() {
         <div className="rounded-xl bg-white p-2 text-primary"><Share2 className="h-5 w-5" /></div>
         <div className="min-w-0 flex-1">
           <h2 className="font-bold">הצטרפות עם קוד שיתוף</h2>
-          <p className="mt-1 text-sm text-slate-600">הקוד נותן גישה רק לדוח יחיד או לתוכנית פרטית משותפת. הוא לא פותח את תיק הילד או הרשאות בארגון.</p>
+          <p className="mt-1 text-sm text-slate-600">הקוד נותן גישה רק לדוח, לתוכנית משותפת או לתל״א אקולוגית פרטית. הוא לא פותח את תיק הילד או הרשאות בארגון.</p>
         </div>
       </div>
       <form onSubmit={inspect} className="mt-4 flex flex-col gap-2 sm:flex-row">
@@ -94,6 +96,8 @@ export function InstantShareRedeemer() {
           <span className="rounded-full bg-slate-100 px-3 py-1">
             {preview.scopeType === "report_view"
               ? "צפייה בלבד"
+              : preview.scopeType === "private_ecological_tala"
+                ? preview.role === "contributor" ? "תצפית מקצועית" : "צפייה בלבד"
               : preview.role === "contributor" ? "תרומה ועריכה" : "צפייה וייצוא"}
             {preview.canReview ? " · כולל בדיקה מקצועית" : ""}
           </span>

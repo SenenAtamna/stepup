@@ -1559,6 +1559,7 @@ export type InstantShareCodeCreateInputScopeType = typeof InstantShareCodeCreate
 export const InstantShareCodeCreateInputScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
 } as const;
 
 export type InstantShareCodeCreateInputRole = typeof InstantShareCodeCreateInputRole[keyof typeof InstantShareCodeCreateInputRole];
@@ -1595,6 +1596,7 @@ export type InstantShareCodePreviewScopeType = typeof InstantShareCodePreviewSco
 export const InstantShareCodePreviewScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
 } as const;
 
 export type InstantShareCodePreviewRole = typeof InstantShareCodePreviewRole[keyof typeof InstantShareCodePreviewRole];
@@ -1624,6 +1626,7 @@ export type InstantShareCodeRedeemedScopeType = typeof InstantShareCodeRedeemedS
 export const InstantShareCodeRedeemedScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
 } as const;
 
 export type InstantShareCodeRedeemedRole = typeof InstantShareCodeRedeemedRole[keyof typeof InstantShareCodeRedeemedRole];
@@ -1657,6 +1660,7 @@ export type InstantShareCodeEntryScopeType = typeof InstantShareCodeEntryScopeTy
 export const InstantShareCodeEntryScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
 } as const;
 
 export type InstantShareCodeEntryRole = typeof InstantShareCodeEntryRole[keyof typeof InstantShareCodeEntryRole];
@@ -1707,6 +1711,215 @@ export interface InstantShareCodeRevoked {
   revoked: true;
 }
 
+export type PrivateEcologicalContributionPeriod = typeof PrivateEcologicalContributionPeriod[keyof typeof PrivateEcologicalContributionPeriod];
+
+
+export const PrivateEcologicalContributionPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type PrivateEcologicalContributionContent = { [key: string]: unknown };
+
+export interface PrivateEcologicalContribution {
+  id: string;
+  child_id: string;
+  school_year: string;
+  period: PrivateEcologicalContributionPeriod;
+  author_id: string;
+  author_name: string;
+  profession: string;
+  /** @minimum 1 */
+  version: number;
+  created_at: string;
+  content: PrivateEcologicalContributionContent;
+}
+
+export type PrivateEcologicalPlanPeriod = typeof PrivateEcologicalPlanPeriod[keyof typeof PrivateEcologicalPlanPeriod];
+
+
+export const PrivateEcologicalPlanPeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type PrivateEcologicalPlanStatus = typeof PrivateEcologicalPlanStatus[keyof typeof PrivateEcologicalPlanStatus];
+
+
+export const PrivateEcologicalPlanStatus = {
+  draft: 'draft',
+  final: 'final',
+} as const;
+
+export type PrivateEcologicalPlanContent = { [key: string]: unknown };
+
+export interface PrivateEcologicalPlan {
+  id: string;
+  /** @minimum 1 */
+  version: number;
+  school_year: string;
+  period: PrivateEcologicalPlanPeriod;
+  status: PrivateEcologicalPlanStatus;
+  created_at: string;
+  author_name: string;
+  content: PrivateEcologicalPlanContent;
+}
+
+export type PrivateEcologicalWorkspaceRole = typeof PrivateEcologicalWorkspaceRole[keyof typeof PrivateEcologicalWorkspaceRole];
+
+
+export const PrivateEcologicalWorkspaceRole = {
+  owner: 'owner',
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+export type PrivateEcologicalWorkspaceChild = {
+  id: string;
+  name: string;
+  /**
+     * @minimum 3
+     * @maximum 18
+     * @nullable
+     */
+  age: number | null;
+};
+
+export type PrivateEcologicalWorkspacePeriod = typeof PrivateEcologicalWorkspacePeriod[keyof typeof PrivateEcologicalWorkspacePeriod];
+
+
+export const PrivateEcologicalWorkspacePeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type PrivateEcologicalWorkspaceDomainsItem = {
+  id: string;
+  label: string;
+};
+
+export interface PrivateEcologicalWorkspace {
+  role: PrivateEcologicalWorkspaceRole;
+  isOwner: boolean;
+  canContribute: boolean;
+  currentUserId: string;
+  /** @nullable */
+  profession: string | null;
+  authorName: string;
+  child: PrivateEcologicalWorkspaceChild;
+  schoolYear: string;
+  period: PrivateEcologicalWorkspacePeriod;
+  /** @minimum 1 */
+  configVersion: number;
+  domains: PrivateEcologicalWorkspaceDomainsItem[];
+  contributions: PrivateEcologicalContribution[];
+  plans: PrivateEcologicalPlan[];
+}
+
+export type PrivateEcologicalMutationInputAction = typeof PrivateEcologicalMutationInputAction[keyof typeof PrivateEcologicalMutationInputAction];
+
+
+export const PrivateEcologicalMutationInputAction = {
+  contribution: 'contribution',
+  draft: 'draft',
+  plan: 'plan',
+} as const;
+
+export type PrivateEcologicalMutationInputContent = { [key: string]: unknown };
+
+export type PrivateEcologicalMutationInputContext = { [key: string]: unknown };
+
+export type PrivateEcologicalMutationInputGoalsItem = { [key: string]: unknown };
+
+export type PrivateEcologicalMutationInputStatus = typeof PrivateEcologicalMutationInputStatus[keyof typeof PrivateEcologicalMutationInputStatus];
+
+
+export const PrivateEcologicalMutationInputStatus = {
+  draft: 'draft',
+  final: 'final',
+} as const;
+
+export interface PrivateEcologicalMutationInput {
+  action: PrivateEcologicalMutationInputAction;
+  /** @minimum 0 */
+  expectedVersion?: number;
+  /** @minimum 1 */
+  configVersion?: number;
+  /** @maxItems 100 */
+  sourceIds?: string[];
+  content?: PrivateEcologicalMutationInputContent;
+  context?: PrivateEcologicalMutationInputContext;
+  /** @maxItems 250 */
+  goals?: PrivateEcologicalMutationInputGoalsItem[];
+  status?: PrivateEcologicalMutationInputStatus;
+}
+
+export type PrivateEcologicalMutationResponseContent = { [key: string]: unknown };
+
+export interface PrivateEcologicalMutationResponse {
+  ok?: true;
+  content?: PrivateEcologicalMutationResponseContent;
+  /** @minimum 0 */
+  expectedVersion?: number;
+}
+
+export type PrivateEcologicalAccessEntryRole = typeof PrivateEcologicalAccessEntryRole[keyof typeof PrivateEcologicalAccessEntryRole];
+
+
+export const PrivateEcologicalAccessEntryRole = {
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+export type PrivateEcologicalAccessEntryStatus = typeof PrivateEcologicalAccessEntryStatus[keyof typeof PrivateEcologicalAccessEntryStatus];
+
+
+export const PrivateEcologicalAccessEntryStatus = {
+  accepted: 'accepted',
+  revoked: 'revoked',
+} as const;
+
+export interface PrivateEcologicalAccessEntry {
+  id: string;
+  userId: string;
+  role: PrivateEcologicalAccessEntryRole;
+  status: PrivateEcologicalAccessEntryStatus;
+  createdAt: string;
+  /** @nullable */
+  revokedAt: string | null;
+  fullName: string;
+  /** @nullable */
+  profession: string | null;
+}
+
+export interface PrivateEcologicalAccessList {
+  access: PrivateEcologicalAccessEntry[];
+}
+
+export type PrivateEcologicalShareEntryRole = typeof PrivateEcologicalShareEntryRole[keyof typeof PrivateEcologicalShareEntryRole];
+
+
+export const PrivateEcologicalShareEntryRole = {
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+export interface PrivateEcologicalShareEntry {
+  accessId: string;
+  childId: string;
+  childName: string;
+  ownerName: string;
+  role: PrivateEcologicalShareEntryRole;
+  createdAt: string;
+}
+
+export interface PrivateEcologicalShareList {
+  shares: PrivateEcologicalShareEntry[];
+}
+
 export type ListInstantShareCodesParams = {
 scopeType: ListInstantShareCodesScopeType;
 resourceId: string;
@@ -1718,6 +1931,43 @@ export type ListInstantShareCodesScopeType = typeof ListInstantShareCodesScopeTy
 export const ListInstantShareCodesScopeType = {
   report_view: 'report_view',
   private_shared_plan: 'private_shared_plan',
+  private_ecological_tala: 'private_ecological_tala',
+} as const;
+
+export type GetPrivateEcologicalWorkspaceParams = {
+/**
+ * @minLength 1
+ * @maxLength 30
+ */
+schoolYear: string;
+period: GetPrivateEcologicalWorkspacePeriod;
+};
+
+export type GetPrivateEcologicalWorkspacePeriod = typeof GetPrivateEcologicalWorkspacePeriod[keyof typeof GetPrivateEcologicalWorkspacePeriod];
+
+
+export const GetPrivateEcologicalWorkspacePeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
+} as const;
+
+export type UpdatePrivateEcologicalWorkspaceParams = {
+/**
+ * @minLength 1
+ * @maxLength 30
+ */
+schoolYear: string;
+period: UpdatePrivateEcologicalWorkspacePeriod;
+};
+
+export type UpdatePrivateEcologicalWorkspacePeriod = typeof UpdatePrivateEcologicalWorkspacePeriod[keyof typeof UpdatePrivateEcologicalWorkspacePeriod];
+
+
+export const UpdatePrivateEcologicalWorkspacePeriod = {
+  beginning: 'beginning',
+  mid: 'mid',
+  end: 'end',
 } as const;
 
 export type GetSchoolClinicWorkspaceParams = {

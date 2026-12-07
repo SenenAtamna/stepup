@@ -15,6 +15,7 @@
     "./ecological-output-guidance": "./src/ecological-output-guidance.ts",
     "./ecological-questionnaires": "./src/ecological-questionnaires.generated.ts",
     "./ecological-panel": "./src/ecological/EcologicalPanel.tsx",
+    "./private-ecological-panel": "./src/ecological/PrivateEcologicalPanel.tsx",
     "./goal-selection": "./src/UnifiedGoalSelectionModal.tsx",
     "./smart-goal-recommender": "./src/smart-goal-recommender.ts",
     "./worksheet-goal-compatibility": "./src/worksheet-goal-compatibility.ts",

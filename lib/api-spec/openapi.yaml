@@ -15,7 +15,9 @@ tags:
   - name: school-clinic
     description: Organization-scoped school and clinic operations
   - name: instant-sharing
-    description: One-time codes scoped to a saved report or private shared plan
+    description: One-time codes scoped to a saved report, shared plan, or private ecological TALA
+  - name: private-ecological
+    description: Private ecological TALA workspace scoped to one privately owned child
 paths:
   /instant-share-codes:
     get:
@@ -25,7 +27,7 @@ paths:
         - name: scopeType
           in: query
           required: true
-          schema: { type: string, enum: [report_view, private_shared_plan] }
+          schema: { type: string, enum: [report_view, private_shared_plan, private_ecological_tala] }
         - name: resourceId
           in: query
           required: true
@@ -119,6 +121,113 @@ paths:
         "404": { description: Code is unavailable to this owner }
         "409": { description: Code was already redeemed or revoked }
         "503": { description: Sharing service unavailable }
+  /private-ecological/shared:
+    get:
+      operationId: listPrivateEcologicalShares
+      tags: [private-ecological]
+      responses:
+        "200":
+          description: Private ecological workspaces shared directly with the caller
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivateEcologicalShareList" }
+        "401": { description: Authentication required }
+        "503": { description: Sharing service unavailable }
+  /children/{childId}/private-ecological:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: getPrivateEcologicalWorkspace
+      tags: [private-ecological]
+      parameters:
+        - name: schoolYear
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 30 }
+        - name: period
+          in: query
+          required: true
+          schema: { type: string, enum: [beginning, mid, end] }
+      responses:
+        "200":
+          description: A scoped workspace allowed to the owner or active share participant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivateEcologicalWorkspace" }
+        "401": { description: Authentication required }
+        "403": { description: No private ecological access }
+        "503": { description: Private ecological service unavailable }
+    post:
+      operationId: updatePrivateEcologicalWorkspace
+      tags: [private-ecological]
+      parameters:
+        - name: schoolYear
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 30 }
+        - name: period
+          in: query
+          required: true
+          schema: { type: string, enum: [beginning, mid, end] }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PrivateEcologicalMutationInput" }
+      responses:
+        "200":
+          description: A saved observation, generated unsaved draft, or new immutable plan version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivateEcologicalMutationResponse" }
+        "400": { description: Invalid content or unsupported action }
+        "403": { description: The caller's role cannot perform this action }
+        "409": { description: Stale source or version conflict }
+        "503": { description: Private ecological service unavailable }
+  /children/{childId}/private-ecological/access:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: listPrivateEcologicalAccess
+      tags: [private-ecological]
+      responses:
+        "200":
+          description: Participants in the private ecological TALA workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivateEcologicalAccessList" }
+        "401": { description: Authentication required }
+        "403": { description: Owner access required }
+        "503": { description: Private ecological service unavailable }
+  /children/{childId}/private-ecological/access/{accessId}:
+    parameters:
+      - name: childId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: accessId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: revokePrivateEcologicalAccess
+      tags: [private-ecological]
+      responses:
+        "200":
+          description: Access revoked for the exact private ecological workspace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PrivateEcologicalMutationResponse" }
+        "401": { description: Authentication required }
+        "403": { description: Owner access required }
+        "404": { description: Access not found or already revoked }
+        "503": { description: Private ecological service unavailable }
   /school-clinic/workspace:
     get:
       operationId: getSchoolClinicWorkspace
@@ -2679,7 +2788,7 @@ components:
       properties:
         scopeType:
           type: string
-          enum: [report_view, private_shared_plan]
+          enum: [report_view, private_shared_plan, private_ecological_tala]
         resourceId: { type: string, format: uuid }
         childId: { type: string, format: uuid }
         role:
@@ -2707,7 +2816,7 @@ components:
       properties:
         scopeType:
           type: string
-          enum: [report_view, private_shared_plan]
+          enum: [report_view, private_shared_plan, private_ecological_tala]
         resourceId: { type: string, format: uuid }
         childId: { type: string, format: uuid }
         childName: { type: string }
@@ -2724,7 +2833,7 @@ components:
       properties:
         scopeType:
           type: string
-          enum: [report_view, private_shared_plan]
+          enum: [report_view, private_shared_plan, private_ecological_tala]
         resourceId: { type: string, format: uuid }
         childId: { type: string, format: uuid }
         accessId: { type: string, format: uuid }
@@ -2746,7 +2855,7 @@ components:
         id: { type: string, format: uuid }
         scopeType:
           type: string
-          enum: [report_view, private_shared_plan]
+          enum: [report_view, private_shared_plan, private_ecological_tala]
         resourceId: { type: string, format: uuid }
         childId: { type: string, format: uuid }
         role:
@@ -2776,4 +2885,148 @@ components:
       properties:
         revoked: { type: boolean, enum: [true] }
       required: [revoked]
+    PrivateEcologicalContribution:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        child_id: { type: string, format: uuid }
+        school_year: { type: string }
+        period: { type: string, enum: [beginning, mid, end] }
+        author_id: { type: string, format: uuid }
+        author_name: { type: string }
+        profession: { type: string }
+        version: { type: integer, minimum: 1 }
+        created_at: { type: string, format: date-time }
+        content:
+          type: object
+          additionalProperties: true
+      required: [id, child_id, school_year, period, author_id, author_name, profession, version, created_at, content]
+      additionalProperties: false
+    PrivateEcologicalPlan:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, minimum: 1 }
+        school_year: { type: string }
+        period: { type: string, enum: [beginning, mid, end] }
+        status: { type: string, enum: [draft, final] }
+        created_at: { type: string, format: date-time }
+        author_name: { type: string }
+        content:
+          type: object
+          additionalProperties: true
+      required: [id, version, school_year, period, status, created_at, author_name, content]
+      additionalProperties: false
+    PrivateEcologicalWorkspace:
+      type: object
+      properties:
+        role: { type: string, enum: [owner, viewer, contributor] }
+        isOwner: { type: boolean }
+        canContribute: { type: boolean }
+        currentUserId: { type: string, format: uuid }
+        profession: { type: ["string", "null"] }
+        authorName: { type: string }
+        child:
+          type: object
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            age: { type: ["integer", "null"], minimum: 3, maximum: 18 }
+          required: [id, name, age]
+          additionalProperties: false
+        schoolYear: { type: string }
+        period: { type: string, enum: [beginning, mid, end] }
+        configVersion: { type: integer, minimum: 1 }
+        domains:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              label: { type: string }
+            required: [id, label]
+            additionalProperties: false
+        contributions:
+          type: array
+          items: { $ref: "#/components/schemas/PrivateEcologicalContribution" }
+        plans:
+          type: array
+          items: { $ref: "#/components/schemas/PrivateEcologicalPlan" }
+      required: [role, isOwner, canContribute, currentUserId, profession, authorName, child, schoolYear, period, configVersion, domains, contributions, plans]
+      additionalProperties: false
+    PrivateEcologicalMutationInput:
+      type: object
+      additionalProperties: false
+      properties:
+        action: { type: string, enum: [contribution, draft, plan] }
+        expectedVersion: { type: integer, minimum: 0 }
+        configVersion: { type: integer, minimum: 1 }
+        sourceIds:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, format: uuid }
+        content:
+          type: object
+          additionalProperties: true
+        context:
+          type: object
+          additionalProperties: true
+        goals:
+          type: array
+          maxItems: 250
+          items:
+            type: object
+            additionalProperties: true
+        status: { type: string, enum: [draft, final] }
+      required: [action]
+    PrivateEcologicalMutationResponse:
+      type: object
+      properties:
+        ok: { type: boolean, enum: [true] }
+        content:
+          type: object
+          additionalProperties: true
+        expectedVersion: { type: integer, minimum: 0 }
+      additionalProperties: false
+    PrivateEcologicalAccessEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        userId: { type: string, format: uuid }
+        role: { type: string, enum: [viewer, contributor] }
+        status: { type: string, enum: [accepted, revoked] }
+        createdAt: { type: string, format: date-time }
+        revokedAt: { type: ["string", "null"], format: date-time }
+        fullName: { type: string }
+        profession: { type: ["string", "null"] }
+      required: [id, userId, role, status, createdAt, revokedAt, fullName, profession]
+      additionalProperties: false
+    PrivateEcologicalAccessList:
+      type: object
+      properties:
+        access:
+          type: array
+          items: { $ref: "#/components/schemas/PrivateEcologicalAccessEntry" }
+      required: [access]
+      additionalProperties: false
+    PrivateEcologicalShareEntry:
+      type: object
+      properties:
+        accessId: { type: string, format: uuid }
+        childId: { type: string, format: uuid }
+        childName: { type: string }
+        ownerName: { type: string }
+        role: { type: string, enum: [viewer, contributor] }
+        createdAt: { type: string, format: date-time }
+      required: [accessId, childId, childName, ownerName, role, createdAt]
+      additionalProperties: false
+    PrivateEcologicalShareList:
+      type: object
+      properties:
+        shares:
+          type: array
+          items: { $ref: "#/components/schemas/PrivateEcologicalShareEntry" }
+      required: [shares]
+      additionalProperties: false
 

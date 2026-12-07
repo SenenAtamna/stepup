@@ -909,6 +909,18 @@ const ChildProfile = () => {
                     ageBand={child.getAgeDisplay()}
                     onCompleteProfile={() => launchWizard("profile")}
                   />
+                  <Card className="border-teal-200 bg-teal-50/40">
+                    <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h3 className="font-semibold text-slate-900">תל״א אקולוגית פרטית</h3>
+                        <p className="mt-1 text-sm text-slate-600">תצפיות נפרדות לפי מקצוע ותוכנית שבעל/ת התיק מרכיב/ה.</p>
+                      </div>
+                      <Button type="button" variant="outline" onClick={() => navigate(`/private-ecological/${encodeURIComponent(child.id)}?from=child`)}
+                        data-testid="button-open-private-ecological">
+                        פתיחת התל״א האקולוגית
+                      </Button>
+                    </CardContent>
+                  </Card>
                 </>
               ) : (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">
