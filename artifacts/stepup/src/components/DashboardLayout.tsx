@@ -223,15 +223,15 @@ const DashboardLayout = ({
       </div>
 
       <nav className="space-y-0.5 flex-1">
-        {sidebarNavItems.map((item) => (
+        {sidebarNavItems.map((item, index) => (
           <Button
             key={item.id}
             data-testid={`sidebar-nav-${item.id}`}
             variant="ghost"
-            className={`w-full justify-start gap-2 transition-all h-10 text-sm ${
+            className={`w-full min-w-0 justify-start gap-2 whitespace-nowrap transition-all h-10 text-sm ${
               item.match(location.pathname)
-              ? "bg-primary/5 text-primary font-bold"
-              : "text-slate-600 hover:text-primary hover:bg-primary/5"
+                ? "bg-primary/5 text-primary font-bold"
+                : `text-slate-600 ${!isOrganizationManager && index < 4 ? "font-bold" : "font-medium"} hover:text-primary hover:bg-primary/5`
             }`}
             onClick={() => {
               if (item.path) navigate(item.path);

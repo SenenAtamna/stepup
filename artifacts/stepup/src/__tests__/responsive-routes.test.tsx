@@ -1851,6 +1851,11 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expect(sessionTitle.className).toMatch(/break-words/);
       expect(dialog.querySelector('input[type="date"]')).toBeTruthy();
       expect(dialog.querySelector('input[type="time"]')).toBeTruthy();
+      const dateInput = dialog.querySelector('input[type="date"]');
+      const timeInput = dialog.querySelector('input[type="time"]');
+      expect(dateInput?.className).toMatch(/w-full.*min-w-0.*max-w-full/);
+      expect(timeInput?.className).toMatch(/w-full.*min-w-0.*max-w-full/);
+      expect(dateInput?.parentElement?.parentElement?.className).toMatch(/grid-cols-1.*md:grid-cols-2/);
       expect(within(dialog).getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...")).toBeTruthy();
       expect(within(dialog).getByText(/כל מדד הוא רשות/)).toBeTruthy();
       expect(within(dialog).getByTestId("session-chart-metrics")).toBeTruthy();
@@ -1884,6 +1889,10 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expectUsableControlWithin(menu, "מטופלים");
       expectUsableControlWithin(menu, "יומן פגישות");
       expectUsableControlWithin(menu, "דפי עזר");
+      for (const id of ["dashboard", "documents", "calendar", "helpers"]) {
+        expect(within(menu).getByTestId(`sidebar-nav-${id}`).className).toMatch(/\bfont-bold\b/);
+      }
+      expect(within(menu).getByTestId("sidebar-nav-dashboard").className).toMatch(/bg-primary\/5/);
 
       fireEvent.click(within(menu).getByRole("button", { name: "יומן פגישות" }));
       expect(screen.queryByRole("dialog")).toBeNull();

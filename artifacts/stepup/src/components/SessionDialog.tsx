@@ -1380,14 +1380,14 @@ const SessionDialog = ({
 
           <form onSubmit={handleSubmit} className="space-y-4 md:space-y-6">
              {!isEdit && <LastSessionContextHint context={lastSessionContext} />}
-            <div className="grid grid-cols-2 gap-3 md:gap-4 bg-slate-50 p-3 md:p-4 rounded-2xl border border-slate-100">
-              <div className="space-y-2">
+            <div className="grid min-w-0 grid-cols-1 gap-3 bg-slate-50 p-3 md:grid-cols-2 md:gap-4 md:p-4 rounded-2xl border border-slate-100">
+              <div className="min-w-0 space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Calendar className="w-3 h-3 text-primary" />תאריך המפגש</Label>
-                <Input id="session-date" type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
+                <Input id="session-date" type="date" value={sessionDate} onChange={(e) => setSessionDate(e.target.value)} className="h-10 w-full min-w-0 max-w-full bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
               </div>
-              <div className="space-y-2">
+              <div className="min-w-0 space-y-2">
                 <Label className="flex items-center gap-2 text-slate-700 font-bold text-[10px] md:text-xs"><Clock className="w-3 h-3 text-primary" />שעת המפגש</Label>
-                <Input id="session-time" type="time" value={sessionTime} onChange={(e) => setSessionTime(e.target.value)} className="h-10 bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
+                <Input id="session-time" type="time" value={sessionTime} onChange={(e) => setSessionTime(e.target.value)} className="h-10 w-full min-w-0 max-w-full bg-white border-slate-200 rounded-xl text-xs md:text-sm" />
               </div>
             </div>
 
