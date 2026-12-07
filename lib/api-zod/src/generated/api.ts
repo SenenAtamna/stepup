@@ -8,6 +8,98 @@
 import * as zod from 'zod';
 
 
+export const ListInstantShareCodesQueryParams = zod.object({
+  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "resourceId": zod.uuid()
+})
+
+export const ListInstantShareCodesResponse = zod.object({
+  "codes": zod.array(zod.object({
+  "id": zod.uuid(),
+  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "resourceId": zod.uuid(),
+  "childId": zod.uuid(),
+  "role": zod.enum(['viewer', 'contributor']),
+  "canReview": zod.boolean(),
+  "expiresAt": zod.coerce.date(),
+  "redeemedAt": zod.coerce.date().nullable(),
+  "redeemedBy": zod.union([zod.object({
+  "fullName": zod.string().nullable(),
+  "profession": zod.string().nullable()
+}),zod.null()]),
+  "revokedAt": zod.coerce.date().nullable(),
+  "grantedAccessId": zod.uuid().nullable(),
+  "grantedAccessStatus": zod.union([zod.literal('pending'),zod.literal('accepted'),zod.literal('revoked'),zod.literal(null)]).nullable(),
+  "createdAt": zod.coerce.date()
+}))
+})
+
+
+export const CreateInstantShareCodeBody = zod.object({
+  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "resourceId": zod.uuid(),
+  "childId": zod.uuid(),
+  "role": zod.enum(['viewer', 'contributor']),
+  "canReview": zod.boolean()
+})
+
+export const createInstantShareCodeResponseCodeRegExp = new RegExp('^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$');
+
+
+export const CreateInstantShareCodeResponse = zod.object({
+  "codeId": zod.uuid(),
+  "code": zod.string().regex(createInstantShareCodeResponseCodeRegExp),
+  "expiresAt": zod.coerce.date()
+})
+
+
+export const previewInstantShareCodeBodyCodeRegExp = new RegExp('^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$');
+
+
+export const PreviewInstantShareCodeBody = zod.object({
+  "code": zod.string().regex(previewInstantShareCodeBodyCodeRegExp)
+})
+
+export const PreviewInstantShareCodeResponse = zod.object({
+  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "resourceId": zod.uuid(),
+  "childId": zod.uuid(),
+  "childName": zod.string(),
+  "resourceLabel": zod.string(),
+  "role": zod.enum(['viewer', 'contributor']),
+  "canReview": zod.boolean(),
+  "expiresAt": zod.coerce.date(),
+  "inviterName": zod.string().nullable()
+})
+
+
+export const redeemInstantShareCodeBodyCodeRegExp = new RegExp('^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$');
+
+
+export const RedeemInstantShareCodeBody = zod.object({
+  "code": zod.string().regex(redeemInstantShareCodeBodyCodeRegExp)
+})
+
+export const RedeemInstantShareCodeResponse = zod.object({
+  "scopeType": zod.enum(['report_view', 'private_shared_plan']),
+  "resourceId": zod.uuid(),
+  "childId": zod.uuid(),
+  "accessId": zod.uuid(),
+  "role": zod.enum(['viewer', 'contributor']),
+  "canReview": zod.boolean(),
+  "redeemedAt": zod.coerce.date()
+})
+
+
+export const RevokeInstantShareCodeParams = zod.object({
+  "codeId": zod.uuid()
+})
+
+export const RevokeInstantShareCodeResponse = zod.object({
+  "revoked": zod.literal(true)
+})
+
+
 export const GetSchoolClinicWorkspaceQueryParams = zod.object({
   "organization_id": zod.uuid().optional(),
   "child_id": zod.uuid().optional()

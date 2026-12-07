@@ -44,6 +44,14 @@ import type {
   GetEcologicalWorkspaceParams,
   GetSchoolClinicWorkspaceParams,
   HealthStatus,
+  InstantShareCodeCreateInput,
+  InstantShareCodeCreated,
+  InstantShareCodeInput,
+  InstantShareCodeList,
+  InstantShareCodePreview,
+  InstantShareCodeRedeemed,
+  InstantShareCodeRevoked,
+  ListInstantShareCodesParams,
   ListSchoolClinicClassesParams,
   MetaPageViewInput,
   MetaPageViewResponse,
@@ -121,6 +129,398 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListInstantShareCodesUrl = (params: ListInstantShareCodesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/instant-share-codes?${stringifiedParams}` : `/api/instant-share-codes`
+}
+
+export const listInstantShareCodes = async (params: ListInstantShareCodesParams, options?: Parameters<typeof customFetch>[1]): Promise<InstantShareCodeList> => {
+
+  return customFetch<InstantShareCodeList>(getListInstantShareCodesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListInstantShareCodesQueryKey = (params?: ListInstantShareCodesParams,) => {
+    return [
+    `/api/instant-share-codes`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListInstantShareCodesQueryOptions = <TData = Awaited<ReturnType<typeof listInstantShareCodes>>, TError = ErrorType<void>>(params: ListInstantShareCodesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInstantShareCodes>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListInstantShareCodesQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listInstantShareCodes>>> = ({ signal }) => listInstantShareCodes(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listInstantShareCodes>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListInstantShareCodesQueryResult = NonNullable<Awaited<ReturnType<typeof listInstantShareCodes>>>
+export type ListInstantShareCodesQueryError = ErrorType<void>
+
+
+
+export function useListInstantShareCodes<TData = Awaited<ReturnType<typeof listInstantShareCodes>>, TError = ErrorType<void>>(
+ params: ListInstantShareCodesParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listInstantShareCodes>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListInstantShareCodesQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateInstantShareCodeUrl = () => {
+
+
+
+
+  return `/api/instant-share-codes`
+}
+
+export const createInstantShareCode = async (instantShareCodeCreateInput: InstantShareCodeCreateInput, options?: Parameters<typeof customFetch>[1]): Promise<InstantShareCodeCreated> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InstantShareCodeCreated>(getCreateInstantShareCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(instantShareCodeCreateInput)
+  }
+);}
+
+
+
+
+
+export const getCreateInstantShareCodeMutationKey = () => ['createInstantShareCode'] as const;
+
+export const getCreateInstantShareCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInstantShareCode>>, TError,CreateInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createInstantShareCode>>, TError,CreateInstantShareCodeMutationVariables, TContext> => {
+
+const mutationKey = getCreateInstantShareCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createInstantShareCode>>, CreateInstantShareCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  createInstantShareCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateInstantShareCodeMutationResult = NonNullable<Awaited<ReturnType<typeof createInstantShareCode>>>
+    export type CreateInstantShareCodeMutationBody = BodyType<InstantShareCodeCreateInput>
+    export type CreateInstantShareCodeMutationError = ErrorType<void>
+    export type CreateInstantShareCodeMutationVariables = {data: BodyType<InstantShareCodeCreateInput>}
+
+    export const useCreateInstantShareCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createInstantShareCode>>, TError,CreateInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createInstantShareCode>>,
+        TError,
+        CreateInstantShareCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateInstantShareCodeMutationOptions(options));
+    }
+
+export const getPreviewInstantShareCodeUrl = () => {
+
+
+
+
+  return `/api/instant-share-codes/preview`
+}
+
+export const previewInstantShareCode = async (instantShareCodeInput: InstantShareCodeInput, options?: Parameters<typeof customFetch>[1]): Promise<InstantShareCodePreview> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InstantShareCodePreview>(getPreviewInstantShareCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(instantShareCodeInput)
+  }
+);}
+
+
+
+
+
+export const getPreviewInstantShareCodeMutationKey = () => ['previewInstantShareCode'] as const;
+
+export const getPreviewInstantShareCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewInstantShareCode>>, TError,PreviewInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof previewInstantShareCode>>, TError,PreviewInstantShareCodeMutationVariables, TContext> => {
+
+const mutationKey = getPreviewInstantShareCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof previewInstantShareCode>>, PreviewInstantShareCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  previewInstantShareCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PreviewInstantShareCodeMutationResult = NonNullable<Awaited<ReturnType<typeof previewInstantShareCode>>>
+    export type PreviewInstantShareCodeMutationBody = BodyType<InstantShareCodeInput>
+    export type PreviewInstantShareCodeMutationError = ErrorType<void>
+    export type PreviewInstantShareCodeMutationVariables = {data: BodyType<InstantShareCodeInput>}
+
+    export const usePreviewInstantShareCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof previewInstantShareCode>>, TError,PreviewInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof previewInstantShareCode>>,
+        TError,
+        PreviewInstantShareCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getPreviewInstantShareCodeMutationOptions(options));
+    }
+
+export const getRedeemInstantShareCodeUrl = () => {
+
+
+
+
+  return `/api/instant-share-codes/redeem`
+}
+
+export const redeemInstantShareCode = async (instantShareCodeInput: InstantShareCodeInput, options?: Parameters<typeof customFetch>[1]): Promise<InstantShareCodeRedeemed> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<InstantShareCodeRedeemed>(getRedeemInstantShareCodeUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(instantShareCodeInput)
+  }
+);}
+
+
+
+
+
+export const getRedeemInstantShareCodeMutationKey = () => ['redeemInstantShareCode'] as const;
+
+export const getRedeemInstantShareCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof redeemInstantShareCode>>, TError,RedeemInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof redeemInstantShareCode>>, TError,RedeemInstantShareCodeMutationVariables, TContext> => {
+
+const mutationKey = getRedeemInstantShareCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof redeemInstantShareCode>>, RedeemInstantShareCodeMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  redeemInstantShareCode(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RedeemInstantShareCodeMutationResult = NonNullable<Awaited<ReturnType<typeof redeemInstantShareCode>>>
+    export type RedeemInstantShareCodeMutationBody = BodyType<InstantShareCodeInput>
+    export type RedeemInstantShareCodeMutationError = ErrorType<void>
+    export type RedeemInstantShareCodeMutationVariables = {data: BodyType<InstantShareCodeInput>}
+
+    export const useRedeemInstantShareCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof redeemInstantShareCode>>, TError,RedeemInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof redeemInstantShareCode>>,
+        TError,
+        RedeemInstantShareCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRedeemInstantShareCodeMutationOptions(options));
+    }
+
+export const getRevokeInstantShareCodeUrl = (codeId: string,) => {
+
+
+
+
+  return `/api/instant-share-codes/revoke/${codeId}`
+}
+
+export const revokeInstantShareCode = async (codeId: string, options?: Parameters<typeof customFetch>[1]): Promise<InstantShareCodeRevoked> => {
+
+  return customFetch<InstantShareCodeRevoked>(getRevokeInstantShareCodeUrl(codeId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevokeInstantShareCodeMutationKey = () => ['revokeInstantShareCode'] as const;
+
+export const getRevokeInstantShareCodeMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeInstantShareCode>>, TError,RevokeInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeInstantShareCode>>, TError,RevokeInstantShareCodeMutationVariables, TContext> => {
+
+const mutationKey = getRevokeInstantShareCodeMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeInstantShareCode>>, RevokeInstantShareCodeMutationVariables> = (props) => {
+          const {codeId} = props ?? {};
+
+          return  revokeInstantShareCode(codeId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeInstantShareCodeMutationResult = NonNullable<Awaited<ReturnType<typeof revokeInstantShareCode>>>
+
+    export type RevokeInstantShareCodeMutationError = ErrorType<void>
+    export type RevokeInstantShareCodeMutationVariables = {codeId: string}
+
+    export const useRevokeInstantShareCode = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeInstantShareCode>>, TError,RevokeInstantShareCodeMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revokeInstantShareCode>>,
+        TError,
+        RevokeInstantShareCodeMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevokeInstantShareCodeMutationOptions(options));
+    }
 
 export const getGetSchoolClinicWorkspaceUrl = (params?: GetSchoolClinicWorkspaceParams,) => {
   const normalizedParams = new URLSearchParams();

@@ -14,7 +14,111 @@ tags:
     description: Public, fictional product examples
   - name: school-clinic
     description: Organization-scoped school and clinic operations
+  - name: instant-sharing
+    description: One-time codes scoped to a saved report or private shared plan
 paths:
+  /instant-share-codes:
+    get:
+      operationId: listInstantShareCodes
+      tags: [instant-sharing]
+      parameters:
+        - name: scopeType
+          in: query
+          required: true
+          schema: { type: string, enum: [report_view, private_shared_plan] }
+        - name: resourceId
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Codes created by the owner for this single resource; hashes are never returned
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstantShareCodeList" }
+        "401": { description: Authentication required }
+        "404": { description: Resource is unavailable to this owner }
+        "429": { description: Code creation limit reached }
+        "503": { description: Sharing service unavailable }
+    post:
+      operationId: createInstantShareCode
+      tags: [instant-sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InstantShareCodeCreateInput" }
+      responses:
+        "201":
+          description: A one-time code returned only in this response
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstantShareCodeCreated" }
+        "400": { description: Invalid scope or permission }
+        "401": { description: Authentication required }
+        "403": { description: Owner or subscription access required }
+        "404": { description: Resource is unavailable to this owner }
+        "429": { description: Code creation limit reached }
+        "503": { description: Sharing service unavailable }
+  /instant-share-codes/preview:
+    post:
+      operationId: previewInstantShareCode
+      tags: [instant-sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InstantShareCodeInput" }
+      responses:
+        "200":
+          description: Authenticated, non-consuming preview of the exact resource and permission
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstantShareCodePreview" }
+        "400": { description: Invalid code format }
+        "401": { description: Authentication required }
+        "404": { description: "Code unavailable, expired, revoked, or already used" }
+        "429": { description: Redemption attempt limit reached }
+        "503": { description: Sharing service unavailable }
+  /instant-share-codes/redeem:
+    post:
+      operationId: redeemInstantShareCode
+      tags: [instant-sharing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/InstantShareCodeInput" }
+      responses:
+        "200":
+          description: Atomically consumed code and granted access to the exact shared resource
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstantShareCodeRedeemed" }
+        "400": { description: Invalid code format }
+        "401": { description: Authentication required }
+        "404": { description: "Code unavailable, expired, revoked, or already used" }
+        "429": { description: Redemption attempt limit reached }
+        "503": { description: Sharing service unavailable }
+  /instant-share-codes/revoke/{codeId}:
+    parameters:
+      - name: codeId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    delete:
+      operationId: revokeInstantShareCode
+      tags: [instant-sharing]
+      responses:
+        "200":
+          description: Unredeemed code revoked
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InstantShareCodeRevoked" }
+        "401": { description: Authentication required }
+        "404": { description: Code is unavailable to this owner }
+        "409": { description: Code was already redeemed or revoked }
+        "503": { description: Sharing service unavailable }
   /school-clinic/workspace:
     get:
       operationId: getSchoolClinicWorkspace
@@ -2569,4 +2673,107 @@ components:
         draft:
           $ref: "#/components/schemas/OrganizationIepDraft"
       required: [draft]
+    InstantShareCodeCreateInput:
+      type: object
+      additionalProperties: false
+      properties:
+        scopeType:
+          type: string
+          enum: [report_view, private_shared_plan]
+        resourceId: { type: string, format: uuid }
+        childId: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [viewer, contributor]
+        canReview: { type: boolean }
+      required: [scopeType, resourceId, childId, role, canReview]
+    InstantShareCodeInput:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: "^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$"
+      required: [code]
+    InstantShareCodeCreated:
+      type: object
+      properties:
+        codeId: { type: string, format: uuid }
+        code: { type: string, pattern: "^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$" }
+        expiresAt: { type: string, format: date-time }
+      required: [codeId, code, expiresAt]
+    InstantShareCodePreview:
+      type: object
+      properties:
+        scopeType:
+          type: string
+          enum: [report_view, private_shared_plan]
+        resourceId: { type: string, format: uuid }
+        childId: { type: string, format: uuid }
+        childName: { type: string }
+        resourceLabel: { type: string }
+        role:
+          type: string
+          enum: [viewer, contributor]
+        canReview: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        inviterName: { type: ["string", "null"] }
+      required: [scopeType, resourceId, childId, childName, resourceLabel, role, canReview, expiresAt, inviterName]
+    InstantShareCodeRedeemed:
+      type: object
+      properties:
+        scopeType:
+          type: string
+          enum: [report_view, private_shared_plan]
+        resourceId: { type: string, format: uuid }
+        childId: { type: string, format: uuid }
+        accessId: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [viewer, contributor]
+        canReview: { type: boolean }
+        redeemedAt: { type: string, format: date-time }
+      required: [scopeType, resourceId, childId, accessId, role, canReview, redeemedAt]
+    InstantShareCodeRedeemedBy:
+      type: object
+      properties:
+        fullName: { type: ["string", "null"] }
+        profession: { type: ["string", "null"] }
+      required: [fullName, profession]
+    InstantShareCodeEntry:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        scopeType:
+          type: string
+          enum: [report_view, private_shared_plan]
+        resourceId: { type: string, format: uuid }
+        childId: { type: string, format: uuid }
+        role:
+          type: string
+          enum: [viewer, contributor]
+        canReview: { type: boolean }
+        expiresAt: { type: string, format: date-time }
+        redeemedAt: { type: ["string", "null"], format: date-time }
+        redeemedBy:
+          oneOf:
+            - $ref: "#/components/schemas/InstantShareCodeRedeemedBy"
+            - type: "null"
+        revokedAt: { type: ["string", "null"], format: date-time }
+        grantedAccessId: { type: ["string", "null"], format: uuid }
+        grantedAccessStatus: { type: ["string", "null"], enum: [pending, accepted, revoked, null] }
+        createdAt: { type: string, format: date-time }
+      required: [id, scopeType, resourceId, childId, role, canReview, expiresAt, redeemedAt, redeemedBy, revokedAt, grantedAccessId, grantedAccessStatus, createdAt]
+    InstantShareCodeList:
+      type: object
+      properties:
+        codes:
+          type: array
+          items: { $ref: "#/components/schemas/InstantShareCodeEntry" }
+      required: [codes]
+    InstantShareCodeRevoked:
+      type: object
+      properties:
+        revoked: { type: boolean, enum: [true] }
+      required: [revoked]
 

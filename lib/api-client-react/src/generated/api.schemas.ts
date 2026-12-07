@@ -1553,6 +1553,173 @@ export interface OrganizationIepDraftResponse {
   draft: OrganizationIepDraft;
 }
 
+export type InstantShareCodeCreateInputScopeType = typeof InstantShareCodeCreateInputScopeType[keyof typeof InstantShareCodeCreateInputScopeType];
+
+
+export const InstantShareCodeCreateInputScopeType = {
+  report_view: 'report_view',
+  private_shared_plan: 'private_shared_plan',
+} as const;
+
+export type InstantShareCodeCreateInputRole = typeof InstantShareCodeCreateInputRole[keyof typeof InstantShareCodeCreateInputRole];
+
+
+export const InstantShareCodeCreateInputRole = {
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+export interface InstantShareCodeCreateInput {
+  scopeType: InstantShareCodeCreateInputScopeType;
+  resourceId: string;
+  childId: string;
+  role: InstantShareCodeCreateInputRole;
+  canReview: boolean;
+}
+
+export interface InstantShareCodeInput {
+  /** @pattern ^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$ */
+  code: string;
+}
+
+export interface InstantShareCodeCreated {
+  codeId: string;
+  /** @pattern ^STP-[A-F0-9]{8}(-[A-F0-9]{8}){3}$ */
+  code: string;
+  expiresAt: string;
+}
+
+export type InstantShareCodePreviewScopeType = typeof InstantShareCodePreviewScopeType[keyof typeof InstantShareCodePreviewScopeType];
+
+
+export const InstantShareCodePreviewScopeType = {
+  report_view: 'report_view',
+  private_shared_plan: 'private_shared_plan',
+} as const;
+
+export type InstantShareCodePreviewRole = typeof InstantShareCodePreviewRole[keyof typeof InstantShareCodePreviewRole];
+
+
+export const InstantShareCodePreviewRole = {
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+export interface InstantShareCodePreview {
+  scopeType: InstantShareCodePreviewScopeType;
+  resourceId: string;
+  childId: string;
+  childName: string;
+  resourceLabel: string;
+  role: InstantShareCodePreviewRole;
+  canReview: boolean;
+  expiresAt: string;
+  /** @nullable */
+  inviterName: string | null;
+}
+
+export type InstantShareCodeRedeemedScopeType = typeof InstantShareCodeRedeemedScopeType[keyof typeof InstantShareCodeRedeemedScopeType];
+
+
+export const InstantShareCodeRedeemedScopeType = {
+  report_view: 'report_view',
+  private_shared_plan: 'private_shared_plan',
+} as const;
+
+export type InstantShareCodeRedeemedRole = typeof InstantShareCodeRedeemedRole[keyof typeof InstantShareCodeRedeemedRole];
+
+
+export const InstantShareCodeRedeemedRole = {
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+export interface InstantShareCodeRedeemed {
+  scopeType: InstantShareCodeRedeemedScopeType;
+  resourceId: string;
+  childId: string;
+  accessId: string;
+  role: InstantShareCodeRedeemedRole;
+  canReview: boolean;
+  redeemedAt: string;
+}
+
+export interface InstantShareCodeRedeemedBy {
+  /** @nullable */
+  fullName: string | null;
+  /** @nullable */
+  profession: string | null;
+}
+
+export type InstantShareCodeEntryScopeType = typeof InstantShareCodeEntryScopeType[keyof typeof InstantShareCodeEntryScopeType];
+
+
+export const InstantShareCodeEntryScopeType = {
+  report_view: 'report_view',
+  private_shared_plan: 'private_shared_plan',
+} as const;
+
+export type InstantShareCodeEntryRole = typeof InstantShareCodeEntryRole[keyof typeof InstantShareCodeEntryRole];
+
+
+export const InstantShareCodeEntryRole = {
+  viewer: 'viewer',
+  contributor: 'contributor',
+} as const;
+
+/**
+ * @nullable
+ */
+export type InstantShareCodeEntryGrantedAccessStatus = typeof InstantShareCodeEntryGrantedAccessStatus[keyof typeof InstantShareCodeEntryGrantedAccessStatus] | null;
+
+
+export const InstantShareCodeEntryGrantedAccessStatus = {
+  pending: 'pending',
+  accepted: 'accepted',
+  revoked: 'revoked',
+} as const;
+
+export interface InstantShareCodeEntry {
+  id: string;
+  scopeType: InstantShareCodeEntryScopeType;
+  resourceId: string;
+  childId: string;
+  role: InstantShareCodeEntryRole;
+  canReview: boolean;
+  expiresAt: string;
+  /** @nullable */
+  redeemedAt: string | null;
+  redeemedBy: InstantShareCodeRedeemedBy | null;
+  /** @nullable */
+  revokedAt: string | null;
+  /** @nullable */
+  grantedAccessId: string | null;
+  /** @nullable */
+  grantedAccessStatus: InstantShareCodeEntryGrantedAccessStatus;
+  createdAt: string;
+}
+
+export interface InstantShareCodeList {
+  codes: InstantShareCodeEntry[];
+}
+
+export interface InstantShareCodeRevoked {
+  revoked: true;
+}
+
+export type ListInstantShareCodesParams = {
+scopeType: ListInstantShareCodesScopeType;
+resourceId: string;
+};
+
+export type ListInstantShareCodesScopeType = typeof ListInstantShareCodesScopeType[keyof typeof ListInstantShareCodesScopeType];
+
+
+export const ListInstantShareCodesScopeType = {
+  report_view: 'report_view',
+  private_shared_plan: 'private_shared_plan',
+} as const;
+
 export type GetSchoolClinicWorkspaceParams = {
 organization_id?: string;
 child_id?: string;
