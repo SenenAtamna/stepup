@@ -30,7 +30,6 @@ import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
-import GettingStartedChecklist from '@/components/GettingStartedChecklist';
 import SessionDialog from '@/components/SessionDialog';
 import QuickSessionLog from '@/components/QuickSessionLog';
 import PrivateWorkspaceHeader from '@/components/PrivateWorkspaceHeader';
@@ -255,21 +254,6 @@ const Dashboard = () => {
   const refreshAfterSession = () => {
     queryClient.invalidateQueries({ queryKey: ["sessions"] });
     queryClient.invalidateQueries({ queryKey: ["reports"] });
-  };
-
-  const openChecklistFirstSession = (childId: string) => {
-    const child = children.find((item) => item.id === childId);
-    if (!child) return;
-    setQuickLogChild({ id: child.id, name: child.name });
-    setQuickLogOpen(true);
-  };
-
-  const openChecklistReminder = (childId: string) => {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    navigate(
-      `/calendar?calendarAction=add&calendarMode=date&calendarEventType=reminder&childId=${encodeURIComponent(childId)}&childType=private&calendarDate=${localDateInput(tomorrow)}`,
-    );
   };
 
   const handleCopySql = () => {
@@ -987,19 +971,6 @@ const Dashboard = () => {
 
             {activeSection === "tools" ? (
               <div className="space-y-3">
-                {therapist && therapist.organizationRole !== "manager" ? (
-                  <GettingStartedChecklist
-                    children={children}
-                    sessions={allSessions}
-                    calendarEvents={activationCalendarEvents}
-                    loading={childrenLoading || sessionsLoading || activationCalendarLoading}
-                    addChildDisabled={isLimitReached}
-                    onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
-                    onOpenChild={(childId) => navigate(`/child/${childId}?section=annual_plan`)}
-                    onOpenFirstSession={openChecklistFirstSession}
-                    onScheduleReminder={openChecklistReminder}
-                  />
-                ) : null}
                 <DashboardQuickActions
                   children={children}
                   childrenLoading={childrenLoading}
