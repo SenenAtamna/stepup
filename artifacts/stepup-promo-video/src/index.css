@@ -38,14 +38,14 @@ button { -webkit-tap-highlight-color: transparent; }
   padding: clamp(12px, 2.3vw, 30px);
   background:
     radial-gradient(ellipse at 50% 0%, rgba(96, 165, 250, .12), transparent 48%),
-    #f8fafc;
+    #0b1220;
 }
 .video-frame-shell {
   position: relative;
   display: grid;
   place-items: center;
-  width: min(100%, calc((100dvh - 156px) * 16 / 9));
-  max-height: calc(100dvh - 156px);
+  width: min(100%, calc((100dvh - 190px) * 16 / 9));
+  max-height: calc(100dvh - 190px);
   flex: 0 1 auto;
   overflow: hidden;
   border-radius: clamp(10px, 1.3vw, 20px);
@@ -54,24 +54,30 @@ button { -webkit-tap-highlight-color: transparent; }
   isolation: isolate;
 }
 .video-frame-shell[data-ratio="9:16"] {
-  width: auto;
-  height: min(calc(100dvh - 156px), calc(100vw - 28px) * 16 / 9);
+  width: min(calc(100vw - 32px), calc((100dvh - 190px) * 9 / 16));
   aspect-ratio: 9 / 16;
 }
 .video-frame-shell[data-ratio="16:9"] {
-  width: min(100%, calc((100dvh - 156px) * 16 / 9));
+  width: min(100%, calc((100dvh - 190px) * 16 / 9));
   aspect-ratio: 16 / 9;
 }
 .video-export-stage {
-  display: flex;
-  width: min(100vw, calc(100dvh * 16 / 9));
-  height: min(100dvh, calc(100vw * 9 / 16));
-  margin: auto;
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  margin: 0 auto;
   overflow: hidden;
   background: var(--stepup-navy);
 }
-.video-export-stage > .video-canvas {
-  flex: 1 1 auto;
+.video-stage-viewport { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.video-virtual-stage {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  flex: none;
+  overflow: hidden;
+  transform-origin: center;
+  background: var(--stepup-navy);
 }
 .video-canvas {
   position: relative;
@@ -136,7 +142,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .scene-segment {
   position: relative;
   min-width: 14px;
-  height: 7px;
+  height: 22px;
   overflow: hidden;
   border: 0;
   border-radius: 999px;
@@ -146,7 +152,7 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 .scene-segment > span {
   position: absolute;
-  inset: 0 auto 0 0;
+  inset: 7px auto 7px 0;
   border-radius: inherit;
   background: var(--stepup-primary);
   transition: width 80ms linear;
@@ -583,18 +589,33 @@ button { -webkit-tap-highlight-color: transparent; }
 }
 
 @media (max-width: 640px) {
-  .video-workspace { gap: 10px; padding: 10px; }
+  .video-workspace { gap: 10px; padding: 12px; }
   .video-frame-shell, .video-frame-shell[data-ratio="16:9"] {
     width: 100%;
     max-height: unset;
   }
   .video-frame-shell[data-ratio="9:16"] {
-    width: auto;
-    height: min(calc(100dvh - 154px), calc(100vw - 20px) * 16 / 9);
+    width: min(calc(100vw - 24px), calc((100dvh - 190px) * 9 / 16));
+    height: auto;
   }
-  .video-control-dock { gap: 8px; padding: 8px; border-radius: 12px; }
+  .video-control-dock {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding: 6px 8px;
+    border-radius: 12px;
+  }
+  .video-control-dock > .control-group:first-child { justify-content: center; gap: 10px; }
+  .video-control-dock > .control-group:last-child { justify-content: space-between; }
   .control-label { display: none; }
-  .dock-button, .ratio-select { min-height: 38px; padding: 0 9px; font-size: 12px; }
+  .dock-button { width: 44px; min-width: 44px; min-height: 44px; padding: 0; }
+  .dock-button > span { display: none; }
+  .ratio-select { min-height: 42px; padding: 0 10px; font-size: 13px; }
+  .video-progress { min-width: 0; gap: 7px; }
+  .scene-segment { height: 22px; }
+}
+@media (max-width: 640px) and (orientation: portrait) {
+  .video-workspace { background: #0b1220; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

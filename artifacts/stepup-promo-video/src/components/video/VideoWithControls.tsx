@@ -1,9 +1,59 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Pause, Play, Repeat, Volume2, VolumeX } from "lucide-react";
 import VideoTemplate, { SCENE_DURATIONS, type VideoAspectRatio } from "./VideoTemplate";
 import { useSceneControls } from "./useSceneControls";
 
 const SCENE_TITLES = ["פתיחה", "תיעוד מהיר", "תוכנית משותפת", "שיתוף ו-AI", "הצטרפות"];
+
+function MeasuredVideoStage({
+  aspectRatio,
+  children,
+}: {
+  aspectRatio: VideoAspectRatio;
+  children: ReactNode;
+}) {
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const stageWidth = aspectRatio === "16:9" ? 1280 : 720;
+  const stageHeight = aspectRatio === "16:9" ? 720 : 1280;
+  const scale = viewportSize.width > 0 && viewportSize.height > 0
+    ? Math.min(viewportSize.width / stageWidth, viewportSize.height / stageHeight)
+    : 0;
+
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+
+    const measure = () => {
+      const { width, height } = viewport.getBoundingClientRect();
+      setViewportSize((previous) => (
+        previous.width === width && previous.height === height
+          ? previous
+          : { width, height }
+      ));
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={viewportRef} className="video-stage-viewport">
+      <div
+        className="video-virtual-stage"
+        style={{
+          width: stageWidth,
+          height: stageHeight,
+          transform: `translate(-50%, -50%) scale(${scale})`,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
 
 function useElapsed(tick: number, activeDuration: number, activeIndex: number, stopped: boolean) {
   const [elapsed, setElapsed] = useState(0);
@@ -61,7 +111,11 @@ export default function VideoWithControls() {
     jumpTo,
     toggleLock,
   } = useSceneControls(SCENE_DURATIONS);
-  const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>("16:9");
+  const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>(() => (
+    typeof window !== "undefined" && window.matchMedia("(orientation: portrait)").matches
+      ? "9:16"
+      : "16:9"
+  ));
   const [muted, setMuted] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -109,7 +163,9 @@ export default function VideoWithControls() {
   if (!isIframed) {
     return (
       <div className="video-export-stage">
-        <VideoTemplate />
+        <MeasuredVideoStage aspectRatio="16:9">
+          <VideoTemplate />
+        </MeasuredVideoStage>
       </div>
     );
   }
@@ -122,15 +178,17 @@ export default function VideoWithControls() {
         aria-label="תצוגת סרטון StepUp"
       >
         {!stopped && (
-          <VideoTemplate
-            key={mountKey}
-            durations={durations}
-            loop
-            muted={muted}
-            aspectRatio={aspectRatio}
-            onSceneChange={onSceneChange}
-            onAudioPlaybackChange={setAudioPlaying}
-          />
+          <MeasuredVideoStage aspectRatio={aspectRatio}>
+            <VideoTemplate
+              key={mountKey}
+              durations={durations}
+              loop
+              muted={muted}
+              aspectRatio={aspectRatio}
+              onSceneChange={onSceneChange}
+              onAudioPlaybackChange={setAudioPlaying}
+            />
+          </MeasuredVideoStage>
         )}
         {stopped && (
           <div
