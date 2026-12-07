@@ -1,63 +1,79 @@
-import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { motion } from "framer-motion";
+import { useState } from "react";
+import { useSceneTimer } from "@/lib/video/hooks";
 
 export function Scene1Open() {
-  const [phase, setPhase] = useState(0);
-
-  useEffect(() => {
-    const timers = [
-      setTimeout(() => setPhase(1), 500),
-      setTimeout(() => setPhase(2), 1500),
-      setTimeout(() => setPhase(3), 2500),
-    ];
-    return () => timers.forEach(t => clearTimeout(t));
-  }, []);
+  const [beat, setBeat] = useState(0);
+  useSceneTimer([
+    { time: 0, callback: () => setBeat(1) },
+    { time: 450, callback: () => setBeat(2) },
+    { time: 1250, callback: () => setBeat(3) },
+    { time: 2500, callback: () => setBeat(4) },
+    { time: 3200, callback: () => setBeat(5) },
+  ]);
 
   return (
-    <motion.div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0F172A]"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.1, filter: 'blur(10px)' }}
-      transition={{ duration: 0.8 }}
+    <motion.section
+      className="scene-surface bg-[#0F172A] text-white"
+      dir="rtl"
+      initial={{ clipPath: "inset(0 0 100% 0)", scale: 1.03 }}
+      animate={{ clipPath: "inset(0 0 0% 0)", scale: 1 }}
+      exit={{ clipPath: "inset(0 0 0 100%)", scale: 0.97, opacity: 0 }}
+      transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
     >
-      <motion.div
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: phase >= 1 ? 1 : 0, opacity: phase >= 1 ? 1 : 0 }}
-        transition={{ type: 'spring', stiffness: 200, damping: 20 }}
-      >
-        <svg width="200" height="200" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <rect width="512" height="512" rx="120" fill="#0F172A"/>
-          <path d="M342 150C306.5 150 277 178.5 256 210C235 178.5 205.5 150 170 150C114.5 150 70 194.5 70 250C70 330 150 390 256 462C362 390 442 330 442 250C442 194.5 397.5 150 342 150Z" fill="#3B82F6"/>
-          <motion.path 
-            d="M170 250H210L230 190L282 310L302 250H342" 
-            stroke="white" 
-            strokeWidth="24" 
-            strokeLinecap="round" 
-            strokeLinejoin="round"
-            initial={{ pathLength: 0 }}
-            animate={phase >= 2 ? { pathLength: 1 } : { pathLength: 0 }}
-            transition={{ duration: 1, ease: "easeInOut" }}
+      <div className="absolute inset-0 opacity-30" aria-hidden="true">
+        <motion.div
+          className="absolute left-[-8%] top-[12%] h-[72cqh] w-[72cqh] rounded-full border border-[#60A5FA]/50"
+          animate={{ rotate: 360, scale: [1, 1.08, 1] }}
+          transition={{ rotate: { duration: 24, repeat: Infinity, ease: "linear" }, scale: { duration: 5, repeat: Infinity } }}
+        />
+        <div className="absolute bottom-[12%] right-[8%] h-px w-[70%] bg-gradient-to-l from-[#60A5FA] via-white/35 to-transparent" />
+      </div>
+      <div className="safe-content open-layout">
+        <motion.div
+          className="open-brand"
+          initial={{ scale: 0.74, opacity: 0 }}
+          animate={{ scale: beat >= 1 ? 1 : 0.74, opacity: beat >= 1 ? 1 : 0 }}
+          transition={{ type: "spring", stiffness: 280, damping: 22 }}
+        >
+          <img className="brand-mark" src={`${import.meta.env.BASE_URL}favicon.svg`} alt="סמל StepUp" />
+          <span className="open-wordmark">StepUp</span>
+        </motion.div>
+        <div className="open-copy" dir="rtl">
+          <motion.span
+            className="scene-kicker"
+            initial={{ y: 16, opacity: 0 }}
+            animate={{ y: beat >= 2 ? 0 : 16, opacity: beat >= 2 ? 1 : 0 }}
+            transition={{ duration: 0.42 }}
+          >
+            <span className="scene-kicker-dot" /> הכל מתחבר
+          </motion.span>
+          <motion.h1
+            className="scene-title"
+            initial={{ y: 32, opacity: 0 }}
+            animate={{ y: beat >= 2 ? 0 : 32, opacity: beat >= 2 ? 1 : 0 }}
+            transition={{ duration: 0.55, delay: 0.05 }}
+          >
+            כל התכנון החינוכי־טיפולי
+            <br />
+            <span className="text-[#60A5FA]">במקום אחד —</span>
+          </motion.h1>
+          <motion.p
+            className="scene-copy mt-[2.2cqh] max-w-[42em] text-slate-300"
+            initial={{ opacity: 0, x: 24 }}
+            animate={{ opacity: beat >= 3 ? 1 : 0, x: beat >= 3 ? 0 : 24 }}
+            transition={{ duration: 0.48 }}
+          >
+            למטפלים, צוותים ומסגרות
+          </motion.p>
+          <motion.div
+            className="open-rule"
+            initial={{ scaleX: 0 }}
+            animate={{ scaleX: beat >= 5 ? 1 : 0 }}
+            transition={{ duration: 0.55, ease: "easeOut" }}
           />
-        </svg>
-      </motion.div>
-
-      <motion.h1 
-        className="text-6xl font-black text-white mt-12 font-display"
-        initial={{ y: 30, opacity: 0 }}
-        animate={phase >= 2 ? { y: 0, opacity: 1 } : { y: 30, opacity: 0 }}
-        transition={{ duration: 0.6, delay: 0.2 }}
-      >
-        StepUp
-      </motion.h1>
-
-      <motion.p
-        className="text-2xl text-blue-300 mt-4 font-display"
-        initial={{ y: 20, opacity: 0 }}
-        animate={phase >= 3 ? { y: 0, opacity: 1 } : { y: 20, opacity: 0 }}
-        transition={{ duration: 0.6 }}
-      >
-        ניהול חכם למרפאות
-      </motion.p>
-    </motion.div>
+        </div>
+      </div>
+    </motion.section>
   );
 }

@@ -1,103 +1,134 @@
-import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { motion } from "framer-motion";
+import { useState } from "react";
+import { useSceneTimer } from "@/lib/video/hooks";
+
+const contributors = [
+  { role: "ריפוי בעיסוק", initials: "ר״ע", color: "bg-blue-600", note: "מתארגן לקראת מעבר בין פעילויות" },
+  { role: "קלינאות תקשורת", initials: "ק״ת", color: "bg-indigo-600", note: "יוזם בקשה בעזרת תמיכה חזותית" },
+  { role: "צוות חינוכי", initials: "ח״צ", color: "bg-sky-600", note: "משתתף יותר בזמן עבודה בקבוצה" },
+];
 
 export function Scene3Tracking() {
-  const [phase, setPhase] = useState(0);
-
-  useEffect(() => {
-    const timers = [
-      setTimeout(() => setPhase(1), 500),
-      setTimeout(() => setPhase(2), 1200),
-      setTimeout(() => setPhase(3), 2000),
-      setTimeout(() => setPhase(4), 2800),
-    ];
-    return () => timers.forEach(t => clearTimeout(t));
-  }, []);
+  const [beat, setBeat] = useState(0);
+  useSceneTimer([
+    { time: 0, callback: () => setBeat(1) },
+    { time: 800, callback: () => setBeat(2) },
+    { time: 1950, callback: () => setBeat(3) },
+    { time: 3300, callback: () => setBeat(4) },
+    { time: 5150, callback: () => setBeat(5) },
+    { time: 6400, callback: () => setBeat(6) },
+  ]);
 
   return (
-    <motion.div className="absolute inset-0 bg-[#0F172A] flex flex-row-reverse items-center justify-center px-24 gap-24 overflow-hidden"
-      initial={{ y: '100%' }}
-      animate={{ y: 0 }}
-      exit={{ scale: 1.2, opacity: 0 }}
-      transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+    <motion.section
+      className="scene-surface bg-[#0F172A] text-white"
+      dir="rtl"
+      initial={{ clipPath: "inset(100% 0 0 0)", scale: 1.03 }}
+      animate={{ clipPath: "inset(0% 0 0 0)", scale: 1 }}
+      exit={{ clipPath: "inset(0 100% 0 0)", scale: 0.97, opacity: 0 }}
+      transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="absolute inset-0 opacity-10">
-        <div className="absolute top-[20%] left-[10%] w-[40vw] h-[40vw] rounded-full bg-blue-500 blur-[120px]" />
+      <div className="absolute inset-0 opacity-30" aria-hidden="true">
+        <motion.div
+          className="absolute -right-[12%] top-[-25%] h-[80cqh] w-[80cqh] rounded-full border border-[#60A5FA]/40"
+          animate={{ rotate: -360 }}
+          transition={{ duration: 36, repeat: Infinity, ease: "linear" }}
+        />
+        <div className="absolute bottom-[18%] right-0 h-px w-[80%] bg-gradient-to-l from-transparent via-[#60A5FA] to-transparent" />
       </div>
+      <div className="safe-content ecological-layout">
+        <div className="ecological-heading" dir="rtl">
+          <motion.span
+            className="scene-kicker"
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: beat >= 1 ? 1 : 0, scale: beat >= 1 ? 1 : 0.9 }}
+          >
+            צוות אחד, נקודת מבט רחבה
+          </motion.span>
+          <motion.h2
+            className="scene-title mt-[1.6cqh]"
+            initial={{ x: 24, opacity: 0 }}
+            animate={{ x: beat >= 1 ? 0 : 24, opacity: beat >= 1 ? 1 : 0 }}
+          >
+            תוכנית שנבנית
+            <br />
+            <span className="text-[#60A5FA]">מכמה קולות.</span>
+          </motion.h2>
+          <motion.p
+            className="scene-copy mt-[1.4cqh] max-w-[32em] text-slate-300"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: beat >= 2 ? 1 : 0 }}
+          >
+            תצפיות נפרדות; בעל התיק מאחד לתוכנית. גם בעבודה עצמאית, בלי ארגון.
+          </motion.p>
+        </div>
 
-      <div className="flex-1 flex flex-col items-start z-10" dir="rtl">
-        <motion.h2 
-          className="text-5xl font-black text-white font-display mb-6"
-          initial={{ opacity: 0, y: 30 }}
-          animate={phase >= 1 ? { opacity: 1, y: 0 } : { opacity: 0, y: 30 }}
-          transition={{ duration: 0.6 }}
-        >
-          מעקב התקדמות מדויק
-        </motion.h2>
-        <motion.p 
-          className="text-2xl text-blue-200 font-display"
-          initial={{ opacity: 0 }}
-          animate={phase >= 2 ? { opacity: 1 } : { opacity: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          לראות את התוצאות בעיניים. מעקב אחר מדדים ויעדים בזמן אמת.
-        </motion.p>
-      </div>
-
-      <div className="flex-1 relative h-[60vh] w-full flex flex-col gap-6 z-10">
-        
-        {/* Progress Card */}
-        <motion.div 
-          className="bg-[#1E293B] p-6 rounded-2xl border border-slate-700 shadow-2xl"
-          initial={{ x: -100, opacity: 0 }}
-          animate={phase >= 2 ? { x: 0, opacity: 1 } : { x: -100, opacity: 0 }}
-          transition={{ type: 'spring', damping: 20 }}
-        >
-          <div className="flex items-center gap-4 mb-6">
-            <div className="w-12 h-12 bg-blue-500 rounded-full flex items-center justify-center text-white font-bold text-xl">A</div>
-            <div className="flex-1">
-              <div className="h-4 w-32 bg-slate-600 rounded mb-2" />
-              <div className="h-3 w-20 bg-slate-700 rounded" />
-            </div>
+        <div className="ecological-workflow" aria-label="איסוף תצפיות וחיבור לתוכנית">
+          <div className="contributor-stack">
+            {contributors.map((person, index) => (
+              <motion.article
+                key={person.role}
+                className="contributor-card"
+                initial={{ x: -36, opacity: 0, rotate: -1 }}
+                animate={{ x: beat >= 3 ? 0 : -36, opacity: beat >= 3 ? 1 : 0, rotate: 0 }}
+                transition={{ duration: 0.42, delay: index * 0.18 }}
+              >
+                <span className={`person-avatar ${person.color}`}>{person.initials}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[clamp(12px,1.35cqw,18px)] font-extrabold text-slate-800">{person.role}</span>
+                  <span className="mt-1 block text-[clamp(11px,1.08cqw,15px)] font-semibold leading-snug text-slate-500">{person.note}</span>
+                </span>
+                <span className="observation-dot" aria-hidden="true" />
+              </motion.article>
+            ))}
           </div>
-          
-          <div className="space-y-4">
-            <div>
-              <div className="flex justify-between mb-2">
-                <span className="text-slate-400 text-sm">התקדמות יעד</span>
-                <span className="text-blue-400 text-sm font-bold">85%</span>
-              </div>
-              <div className="h-3 w-full bg-slate-800 rounded-full overflow-hidden">
-                <motion.div 
-                  className="h-full bg-blue-500 rounded-full"
-                  initial={{ width: 0 }}
-                  animate={phase >= 3 ? { width: '85%' } : { width: 0 }}
-                  transition={{ duration: 1.5, ease: "easeOut" }}
-                />
-              </div>
-            </div>
-          </div>
-        </motion.div>
 
-        {/* Chart mock */}
-        <motion.div 
-          className="bg-[#1E293B] p-6 rounded-2xl border border-slate-700 shadow-2xl flex-1 flex items-end gap-3"
-          initial={{ y: 50, opacity: 0 }}
-          animate={phase >= 3 ? { y: 0, opacity: 1 } : { y: 50, opacity: 0 }}
-          transition={{ duration: 0.6 }}
-        >
-          {[40, 55, 45, 70, 65, 85, 95].map((height, i) => (
-            <motion.div 
-              key={i}
-              className="flex-1 bg-gradient-to-t from-blue-600 to-blue-400 rounded-t-sm"
-              initial={{ height: 0 }}
-              animate={phase >= 4 ? { height: `${height}%` } : { height: 0 }}
-              transition={{ duration: 0.8, delay: i * 0.1, type: 'spring' }}
+          <div className="workflow-connector" aria-hidden="true">
+            <motion.div
+              className="connector-path"
+              initial={{ scaleX: 0, opacity: 0 }}
+              animate={{ scaleX: beat >= 4 ? 1 : 0, opacity: beat >= 4 ? 1 : 0 }}
+              transition={{ duration: 0.6 }}
             />
-          ))}
-        </motion.div>
+            <motion.span
+              className="connector-node"
+              initial={{ scale: 0 }}
+              animate={{ scale: beat >= 4 ? [0, 1.2, 1] : 0 }}
+              transition={{ duration: 0.45 }}
+            />
+          </div>
 
+          <motion.article
+            className="plan-card"
+            initial={{ scale: 0.88, opacity: 0, y: 26 }}
+            animate={{ scale: beat >= 5 ? 1 : 0.88, opacity: beat >= 5 ? 1 : 0, y: beat >= 5 ? 0 : 26 }}
+            transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-[1.5cqh]">
+              <span className="plan-icon">ת</span>
+              <div>
+                <p className="m-0 text-[clamp(12px,1.2cqw,16px)] font-bold text-slate-500">תוכנית אישית</p>
+                <p className="mt-0.5 text-[clamp(16px,1.8cqw,24px)] font-extrabold text-slate-900">תל״א אקולוגית · תח״י</p>
+                <p className="m-0 text-[clamp(10px,1cqw,13px)] font-semibold text-slate-500">איחוד התצפיות בידי בעל התיק</p>
+              </div>
+            </div>
+            <div className="mt-[1.5cqh] flex flex-col gap-[1.2cqh]">
+              {["יעדים ותמיכות", "התאמות בסביבה", "חלוקת אחריות"].map((label, index) => (
+                <motion.div
+                  key={label}
+                  className="plan-item"
+                  initial={{ width: "35%", opacity: 0 }}
+                  animate={{ width: beat >= 6 ? ["35%", "100%"] : "35%", opacity: beat >= 6 ? 1 : 0 }}
+                  transition={{ duration: 0.55, delay: index * 0.12 }}
+                >
+                  <span className="plan-item-check" aria-hidden="true">✓</span>
+                  <span>{label}</span>
+                </motion.div>
+              ))}
+            </div>
+          </motion.article>
+        </div>
       </div>
-    </motion.div>
+    </motion.section>
   );
 }

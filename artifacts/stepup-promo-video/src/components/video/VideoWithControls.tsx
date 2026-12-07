@@ -1,156 +1,54 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Repeat, Volume2, VolumeX } from 'lucide-react';
-import VideoTemplate, { SCENE_DURATIONS } from './VideoTemplate';
-import { useSceneControls } from './useSceneControls';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Pause, Play, Repeat, Volume2, VolumeX } from "lucide-react";
+import VideoTemplate, { SCENE_DURATIONS, type VideoAspectRatio } from "./VideoTemplate";
+import { useSceneControls } from "./useSceneControls";
 
-const PROGRESS_TICK_MS = 60;
+const SCENE_TITLES = ["פתיחה", "תיעוד מהיר", "תוכנית משותפת", "שיתוף ו-AI", "הצטרפות"];
 
-interface ControlBarProps {
-  visible: boolean;
-  collapsed: boolean;
-  locked: boolean;
-  muted: boolean;
-  sceneKeys: string[];
-  activeIndex: number;
-  activeDuration: number;
-  tick: number;
-  onToggleLock: () => void;
-  onToggleMuted: () => void;
-  onJumpTo: (index: number) => void;
-  onToggleCollapsed: () => void;
-}
-
-function ProgressSegments({
-  sceneKeys,
-  activeIndex,
-  activeDuration,
-  tick,
-  onJumpTo,
-}: {
-  sceneKeys: string[];
-  activeIndex: number;
-  activeDuration: number;
-  tick: number;
-  onJumpTo: (index: number) => void;
-}) {
+function useElapsed(tick: number, activeDuration: number, activeIndex: number, stopped: boolean) {
   const [elapsed, setElapsed] = useState(0);
-
+  const startRef = useRef(0);
   useEffect(() => {
+    if (stopped) return;
     setElapsed(0);
-    const start = performance.now();
-    const id = window.setInterval(() => {
-      setElapsed(performance.now() - start);
-    }, PROGRESS_TICK_MS);
-    return () => window.clearInterval(id);
-  }, [tick]);
-
-  const progress = activeDuration > 0 ? Math.min(1, elapsed / activeDuration) : 0;
-
-  return (
-    <div className="flex-1 flex items-center gap-1.5">
-      {sceneKeys.map((key, i) => {
-        const isActive = i === activeIndex;
-        const fill = isActive ? progress * 100 : 0;
-        return (
-          <button
-            key={key}
-            onClick={() => onJumpTo(i)}
-            className="flex-1 h-3 bg-white/20 rounded-full overflow-hidden cursor-pointer hover:h-4 hover:bg-white/25 transition-all relative min-h-[12px]"
-            aria-label={`Jump to scene ${i + 1}`}
-            aria-current={isActive ? 'true' : undefined}
-          >
-            <div
-              className="absolute inset-y-0 left-0 bg-white/90 rounded-full transition-[width] duration-100"
-              style={{ width: `${fill}%` }}
-            />
-          </button>
-        );
-      })}
-    </div>
-  );
+    startRef.current = performance.now();
+    const timer = window.setInterval(() => {
+      setElapsed(Math.min(activeDuration, performance.now() - startRef.current));
+    }, 80);
+    return () => window.clearInterval(timer);
+  }, [tick, activeDuration, activeIndex, stopped]);
+  return elapsed;
 }
 
-function ControlBar({
-  visible,
-  collapsed,
-  locked,
-  muted,
-  sceneKeys,
-  activeIndex,
-  activeDuration,
-  tick,
-  onToggleLock,
-  onToggleMuted,
-  onJumpTo,
-  onToggleCollapsed,
-}: ControlBarProps) {
+function ControlButton({
+  label,
+  pressed,
+  onClick,
+  disabled = false,
+  children,
+}: {
+  label: string;
+  pressed?: boolean;
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <div
-      className={`flex items-center gap-3 bg-black/50 backdrop-blur-sm px-5 py-4 transition-all duration-200 ease-out ${
-        visible
-          ? 'translate-y-0 opacity-100 pointer-events-auto'
-          : 'translate-y-full opacity-0 pointer-events-none'
-      }`}
-      aria-hidden={!visible}
+    <button
+      type="button"
+      className="dock-button inline-flex items-center justify-center gap-2"
+      aria-label={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
     >
-      <button
-        onClick={onToggleLock}
-        className={`w-14 h-14 flex items-center justify-center transition-colors rounded-lg shrink-0 ${
-          locked
-            ? 'text-white bg-white/15 hover:bg-white/25'
-            : 'text-white/60 hover:text-white hover:bg-white/10'
-        }`}
-        title={locked ? 'Loop current scene: on' : 'Loop current scene: off'}
-        aria-label={locked ? 'Loop current scene: on' : 'Loop current scene: off'}
-        aria-pressed={locked}
-      >
-        <Repeat className="w-8 h-8" />
-      </button>
-
-      <button
-        onClick={onToggleMuted}
-        className={`w-14 h-14 flex items-center justify-center transition-colors rounded-lg shrink-0 ${
-          muted
-            ? 'text-white/60 hover:text-white hover:bg-white/10'
-            : 'text-white bg-white/15 hover:bg-white/25'
-        }`}
-        title={muted ? 'Unmute audio' : 'Mute audio'}
-        aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-        aria-pressed={!muted}
-      >
-        {muted ? <VolumeX className="w-8 h-8" /> : <Volume2 className="w-8 h-8" />}
-      </button>
-
-      <div className="w-px self-stretch bg-white/15" aria-hidden="true" />
-
-      <ProgressSegments
-        sceneKeys={sceneKeys}
-        activeIndex={activeIndex}
-        activeDuration={activeDuration}
-        tick={tick}
-        onJumpTo={onJumpTo}
-      />
-
-      <div className="text-xl text-white/60 font-mono tabular-nums shrink-0">
-        {activeIndex + 1}/{sceneKeys.length}
-      </div>
-
-      <button
-        onClick={onToggleCollapsed}
-        className="w-14 h-14 flex items-center justify-center text-white/60 hover:text-white hover:bg-white/10 transition-colors rounded-lg shrink-0"
-        title={collapsed ? 'Show controls' : 'Hide controls'}
-        aria-label={collapsed ? 'Show controls' : 'Hide controls'}
-        aria-expanded={!collapsed}
-      >
-        {collapsed ? <ChevronUp className="w-10 h-10" /> : <ChevronDown className="w-10 h-10" />}
-      </button>
-    </div>
+      {children}
+    </button>
   );
 }
 
 export default function VideoWithControls() {
-  const isIframed = typeof window !== 'undefined' && window.self !== window.top;
-
+  const isIframed = typeof window !== "undefined" && window.self !== window.top;
   const {
     sceneKeys,
     activeIndex,
@@ -163,79 +61,170 @@ export default function VideoWithControls() {
     jumpTo,
     toggleLock,
   } = useSceneControls(SCENE_DURATIONS);
+  const [aspectRatio, setAspectRatio] = useState<VideoAspectRatio>("16:9");
+  const [muted, setMuted] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
+  const [stopped, setStopped] = useState(false);
+  const stopCalledRef = useRef(false);
+  const elapsed = useElapsed(tick, activeDuration, activeIndex, stopped);
 
-  const [collapsed, setCollapsed] = useState(false);
-  const [hovering, setHovering] = useState(false);
-  const [tapPinned, setTapPinned] = useState(false);
-  const [muted, setMuted] = useState(true);
-  const sensorRef = useRef<HTMLDivElement | null>(null);
-
-  const handlePointerEnter = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') setHovering(true);
-  }, []);
-  const handlePointerLeave = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') setHovering(false);
-  }, []);
-  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') return;
-    if (collapsed) setTapPinned(true);
-  }, [collapsed]);
-  const handleToggleCollapsed = useCallback(() => {
-    setCollapsed(c => {
-      if (!c) { setHovering(false); setTapPinned(false); }
-      return !c;
-    });
+  const handleStop = useCallback(() => {
+    if (stopCalledRef.current) return;
+    stopCalledRef.current = true;
+    window.stopRecording?.();
+    setAudioPlaying(false);
+    setStopped(true);
   }, []);
 
-  useEffect(() => {
-    if (!(collapsed && tapPinned)) return;
-    const onDocPointerDown = (e: PointerEvent) => {
-      if (e.pointerType === 'mouse') return;
-      const sensor = sensorRef.current;
-      if (sensor && !sensor.contains(e.target as Node)) setTapPinned(false);
-    };
-    document.addEventListener('pointerdown', onDocPointerDown);
-    return () => document.removeEventListener('pointerdown', onDocPointerDown);
-  }, [collapsed, tapPinned]);
+  const handleRestart = useCallback(() => {
+    stopCalledRef.current = false;
+    setStopped(false);
+    setAudioPlaying(false);
+    jumpTo(activeIndex);
+  }, [activeIndex, jumpTo]);
 
-  const barVisible = !collapsed || hovering || tapPinned;
+  const handleAudioToggle = useCallback(() => {
+    const audio = document.querySelector<HTMLAudioElement>("#stepup-film-audio");
+    if (!audio) {
+      setAudioPlaying(false);
+      return;
+    }
 
-  if (!isIframed) return <VideoTemplate />;
+    if (audioPlaying && !audio.muted && !audio.paused) {
+      audio.muted = true;
+      setMuted(true);
+      setAudioPlaying(false);
+      return;
+    }
+
+    // Call play() directly from this click handler: this is the user-gesture
+    // path for browsers that reject audible autoplay.
+    audio.muted = false;
+    setMuted(false);
+    audio.play()
+      .then(() => setAudioPlaying(!audio.paused && !audio.muted))
+      .catch(() => setAudioPlaying(false));
+  }, [audioPlaying]);
+
+  if (!isIframed) {
+    return (
+      <div className="video-export-stage">
+        <VideoTemplate />
+      </div>
+    );
+  }
 
   return (
-    <div className="relative w-full h-screen">
-      <VideoTemplate
-        key={mountKey}
-        durations={durations}
-        loop
-        muted={muted}
-        onSceneChange={onSceneChange}
-      />
-
-      <div
-        ref={sensorRef}
-        className="absolute bottom-0 left-0 right-0 z-50 flex flex-col justify-end"
-        style={{ height: '25%' }}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={handlePointerLeave}
-        onPointerDown={handlePointerDown}
+    <main className="video-workspace" lang="he" dir="rtl">
+      <section
+        className="video-frame-shell"
+        data-ratio={aspectRatio}
+        aria-label="תצוגת סרטון StepUp"
       >
-        <div className="flex-1 w-full" aria-hidden="true" />
-        <ControlBar
-          visible={barVisible}
-          collapsed={collapsed}
-          locked={locked}
-          muted={muted}
-          sceneKeys={sceneKeys}
-          activeIndex={activeIndex}
-          activeDuration={activeDuration}
-          tick={tick}
-          onToggleLock={toggleLock}
-          onToggleMuted={() => setMuted(m => !m)}
-          onJumpTo={jumpTo}
-          onToggleCollapsed={handleToggleCollapsed}
-        />
-      </div>
-    </div>
+        {!stopped && (
+          <VideoTemplate
+            key={mountKey}
+            durations={durations}
+            loop
+            muted={muted}
+            aspectRatio={aspectRatio}
+            onSceneChange={onSceneChange}
+            onAudioPlaybackChange={setAudioPlaying}
+          />
+        )}
+        {stopped && (
+          <div
+            className="absolute inset-0 z-20 grid place-items-center bg-[#0F172A]/95 p-8 text-center text-white"
+            role="status"
+            dir="rtl"
+          >
+            <div>
+              <img
+                className="brand-mark mx-auto mb-5"
+                src={`${import.meta.env.BASE_URL}favicon.svg`}
+                alt=""
+              />
+              <p className="m-0 text-[clamp(20px,4cqw,44px)] font-extrabold">הסרטון נעצר</p>
+              <p className="mt-2 text-[clamp(14px,2cqw,22px)] text-slate-300">ההקלטה הסתיימה. אפשר להפעיל מחדש מהבקרים.</p>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <nav className="video-control-dock" aria-label="פקדי הסרטון">
+        <div className="control-group">
+          {stopped ? (
+            <ControlButton label="הפעלת הסרטון מחדש" onClick={handleRestart}>
+              <Play size={17} aria-hidden="true" />
+              <span>הפעלה</span>
+            </ControlButton>
+          ) : (
+            <ControlButton label="עצירת האנימציה וההקלטה" onClick={handleStop}>
+              <Pause size={17} aria-hidden="true" />
+              <span>עצירה</span>
+            </ControlButton>
+          )}
+          <ControlButton
+            label={locked ? "ביטול חזרה על הסצנה הנוכחית" : "חזרה על הסצנה הנוכחית"}
+            pressed={locked}
+            onClick={() => {
+              setStopped(false);
+              toggleLock();
+            }}
+          >
+            <Repeat size={17} aria-hidden="true" />
+            <span>חזרה</span>
+          </ControlButton>
+          <ControlButton
+            label={audioPlaying ? "השתקת מוזיקה" : "הפעלת מוזיקה"}
+            pressed={audioPlaying}
+            disabled={stopped}
+            onClick={handleAudioToggle}
+          >
+            {audioPlaying ? <Volume2 size={17} aria-hidden="true" /> : <VolumeX size={17} aria-hidden="true" />}
+            <span>{audioPlaying ? "מוזיקה פעילה" : "הפעלת מוזיקה"}</span>
+          </ControlButton>
+        </div>
+
+        <div className="video-progress" aria-label="בחירת סצנה">
+          {sceneKeys.map((key, index) => {
+            const fill = index < activeIndex ? 100 : index === activeIndex
+              ? Math.min(100, (elapsed / Math.max(1, activeDuration)) * 100)
+              : 0;
+            return (
+              <button
+                key={key}
+                type="button"
+                className="scene-segment"
+                aria-label={`מעבר לסצנה ${index + 1}: ${SCENE_TITLES[index]}`}
+                aria-current={activeIndex === index ? "step" : undefined}
+                onClick={() => {
+                  setStopped(false);
+                  jumpTo(index);
+                }}
+              >
+                <span style={{ width: `${fill}%` }} />
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="control-group">
+          <span className="dock-status" aria-live="polite">{activeIndex + 1} / {sceneKeys.length}</span>
+          <label className="control-group" htmlFor="ratio-select">
+            <span className="control-label">יחס מסך</span>
+            <select
+              id="ratio-select"
+              className="ratio-select"
+              value={aspectRatio}
+              onChange={(event) => setAspectRatio(event.currentTarget.value as VideoAspectRatio)}
+            >
+              <option value="16:9">16:9 · רחב</option>
+              <option value="9:16">9:16 · אנכי</option>
+            </select>
+          </label>
+        </div>
+      </nav>
+    </main>
   );
 }

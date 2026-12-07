@@ -1,90 +1,129 @@
-import { motion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { motion } from "framer-motion";
+import { useState } from "react";
+import { useSceneTimer } from "@/lib/video/hooks";
 
 export function Scene4AI() {
-  const [phase, setPhase] = useState(0);
-
-  useEffect(() => {
-    const timers = [
-      setTimeout(() => setPhase(1), 500),
-      setTimeout(() => setPhase(2), 1500),
-      setTimeout(() => setPhase(3), 2800),
-      setTimeout(() => setPhase(4), 4000),
-    ];
-    return () => timers.forEach(t => clearTimeout(t));
-  }, []);
+  const [beat, setBeat] = useState(0);
+  useSceneTimer([
+    { time: 0, callback: () => setBeat(1) },
+    { time: 850, callback: () => setBeat(2) },
+    { time: 1850, callback: () => setBeat(3) },
+    { time: 3150, callback: () => setBeat(4) },
+    { time: 4700, callback: () => setBeat(5) },
+    { time: 6200, callback: () => setBeat(6) },
+    { time: 7100, callback: () => setBeat(7) },
+  ]);
 
   return (
-    <motion.div className="absolute inset-0 bg-[#3B82F6] flex flex-col items-center justify-center p-16 overflow-hidden"
-      initial={{ scale: 0.8, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.8, ease: "easeOut" }}
+    <motion.section
+      className="scene-surface bg-[#EFF6FF] text-[#0F172A]"
+      dir="rtl"
+      initial={{ clipPath: "inset(0 0 0 100%)", scale: 1.04 }}
+      animate={{ clipPath: "inset(0 0 0 0%)", scale: 1 }}
+      exit={{ clipPath: "inset(0 0 100% 0)", scale: 0.97, opacity: 0 }}
+      transition={{ duration: 0.62, ease: [0.22, 1, 0.36, 1] }}
     >
-      <div className="absolute inset-0 opacity-20 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-white to-transparent" />
+      <div className="safe-content sharing-layout">
+        <header className="sharing-heading" dir="rtl">
+          <motion.span
+            className="scene-kicker"
+            initial={{ y: 18, opacity: 0 }}
+            animate={{ y: beat >= 1 ? 0 : 18, opacity: beat >= 1 ? 1 : 0 }}
+          >
+            שיתוף עם שליטה
+          </motion.span>
+          <motion.h2
+            className="scene-title mt-[1.4cqh]"
+            initial={{ y: 22, opacity: 0 }}
+            animate={{ y: beat >= 1 ? 0 : 22, opacity: beat >= 1 ? 1 : 0 }}
+          >
+            קוד מיידי.
+            <span className="text-[#2563EB]"> טיוטה לבדיקה.</span>
+          </motion.h2>
+          <motion.p
+            className="scene-copy mt-[1cqh] text-slate-600"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: beat >= 2 ? 1 : 0 }}
+          >
+            הרשאה מדויקת, בלי אימייל ובלי הזמנה ממתינה.
+          </motion.p>
+        </header>
 
-      <motion.div className="text-center z-10" dir="rtl">
-        <motion.h2 
-          className="text-6xl font-black text-white font-display mb-4"
-          initial={{ opacity: 0, y: -30 }}
-          animate={phase >= 1 ? { opacity: 1, y: 0 } : { opacity: 0, y: -30 }}
-          transition={{ duration: 0.6 }}
-        >
-          יצירת תל"א בקליק
-        </motion.h2>
-        <motion.p 
-          className="text-2xl text-blue-100 font-display mb-12"
-          initial={{ opacity: 0 }}
-          animate={phase >= 1 ? { opacity: 1 } : { opacity: 0 }}
-          transition={{ duration: 0.6, delay: 0.2 }}
-        >
-          בינה מלאכותית שכותבת עבורך דוחות סיכום טיפול.
-        </motion.p>
-      </motion.div>
-
-      <motion.div 
-        className="w-[800px] h-[400px] bg-white rounded-2xl shadow-2xl flex flex-col overflow-hidden z-10"
-        initial={{ y: 100, opacity: 0 }}
-        animate={phase >= 2 ? { y: 0, opacity: 1 } : { y: 100, opacity: 0 }}
-        transition={{ type: 'spring', damping: 20 }}
-      >
-        <div className="bg-slate-100 p-4 border-b flex items-center gap-3" dir="rtl">
-          <div className="w-8 h-8 rounded-full bg-blue-500 flex items-center justify-center text-white text-xs">AI</div>
-          <span className="font-bold text-slate-700 font-display">StepUp Assistant</span>
-        </div>
-        
-        <div className="p-8 flex-1 flex flex-col gap-6" dir="rtl">
-          <motion.div className="flex gap-4">
-            <div className="w-10 h-10 rounded-full bg-slate-200" />
-            <div className="bg-slate-100 p-4 rounded-2xl rounded-tr-none text-slate-600 font-display">
-              תכתוב לי סיכום טיפול לפגישה האחרונה של דניאל.
+        <div className="sharing-panels">
+          <motion.article
+            className="surface-card share-code-card"
+            initial={{ x: 30, opacity: 0, rotate: 1 }}
+            animate={{ x: beat >= 2 ? 0 : 30, opacity: beat >= 2 ? 1 : 0, rotate: 0 }}
+            transition={{ duration: 0.5 }}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-[clamp(12px,1.2cqw,16px)] font-extrabold text-slate-500">קוד חד־פעמי · המחשה</span>
+              <span className="rounded-full bg-emerald-50 px-3 py-1 text-[clamp(10px,1cqw,13px)] font-extrabold text-emerald-700">מוכן לשיתוף</span>
             </div>
-          </motion.div>
-          
-          {phase >= 3 && (
-            <motion.div className="flex gap-4 items-start"
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
+            <motion.div
+              className="share-code"
+              initial={{ letterSpacing: ".3em", opacity: 0.3 }}
+              animate={{ letterSpacing: beat >= 3 ? ".16em" : ".3em", opacity: beat >= 3 ? 1 : 0.3 }}
+              transition={{ duration: 0.4 }}
+              dir="ltr"
             >
-              <div className="w-10 h-10 rounded-full bg-blue-500 flex justify-center items-center text-white text-xs">AI</div>
-              <div className="bg-blue-50 p-4 rounded-2xl rounded-tl-none border border-blue-100 flex-1">
-                <motion.div className="h-4 bg-blue-200 rounded w-3/4 mb-3"
-                  initial={{ width: 0 }} animate={{ width: '75%' }} transition={{ duration: 0.5 }}
-                />
-                <motion.div className="h-4 bg-blue-200 rounded w-full mb-3"
-                  initial={{ width: 0 }} animate={{ width: '100%' }} transition={{ duration: 0.5, delay: 0.2 }}
-                />
-                <motion.div className="h-4 bg-blue-200 rounded w-5/6 mb-3"
-                  initial={{ width: 0 }} animate={{ width: '83%' }} transition={{ duration: 0.5, delay: 0.4 }}
-                />
-                <motion.div className="h-4 bg-blue-200 rounded w-1/2"
-                  initial={{ width: 0 }} animate={{ width: '50%' }} transition={{ duration: 0.5, delay: 0.6 }}
-                />
-              </div>
+              7K4·M2P
             </motion.div>
-          )}
+            <div className="permission-line">
+              <span className="permission-shield">✓</span>
+              <span>צפייה בתוכנית בלבד</span>
+            </div>
+            <motion.div
+              className="share-arrow"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: beat >= 4 ? 1 : 0 }}
+              transition={{ duration: 0.45 }}
+            />
+            <motion.p
+              className="share-footnote"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: beat >= 4 ? 1 : 0, y: beat >= 4 ? 0 : 8 }}
+            >
+              מעבירים קוד — והשותף נכנס מיד.
+            </motion.p>
+          </motion.article>
+
+          <motion.article
+            className="surface-card ai-draft-card"
+            initial={{ y: 38, opacity: 0 }}
+            animate={{ y: beat >= 3 ? 0 : 38, opacity: beat >= 3 ? 1 : 0 }}
+            transition={{ duration: 0.52 }}
+          >
+            <div className="flex items-center gap-3 border-b border-slate-100 pb-[1.25cqh]">
+              <span className="ai-mark">AI</span>
+              <div className="min-w-0">
+                <p className="m-0 text-[clamp(13px,1.35cqw,18px)] font-extrabold">טיוטת סיכום מפגש</p>
+                <p className="mt-0.5 text-[clamp(10px,1cqw,13px)] font-semibold text-slate-500">דוגמה סינתטית · ללא פרטים מזהים</p>
+              </div>
+            </div>
+            <div className="draft-lines" aria-hidden="true">
+              <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: beat >= 4 ? 1 : 0 }} transition={{ duration: .5 }} />
+              <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: beat >= 5 ? 1 : 0 }} transition={{ duration: .48 }} />
+              <motion.span initial={{ scaleX: 0 }} animate={{ scaleX: beat >= 5 ? 1 : 0 }} transition={{ duration: .48, delay: .1 }} />
+            </div>
+            <motion.div
+              className="review-banner"
+              initial={{ scale: 0.92, opacity: 0 }}
+              animate={{ scale: beat >= 6 ? 1 : 0.92, opacity: beat >= 6 ? 1 : 0 }}
+              transition={{ type: "spring", stiffness: 240, damping: 22 }}
+            >
+              <span className="review-check">✓</span>
+              <span><strong>טיוטה לבדיקה</strong><br />נדרשים בדיקה ואישור איש המקצוע</span>
+            </motion.div>
+            <motion.div
+              className="review-stroke"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: beat >= 7 ? 1 : 0 }}
+              transition={{ duration: 0.42 }}
+            />
+          </motion.article>
         </div>
-      </motion.div>
-    </motion.div>
+      </div>
+    </motion.section>
   );
 }

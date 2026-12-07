@@ -1,132 +1,127 @@
-import { AnimatePresence, motion } from 'framer-motion';
-import { useEffect, useRef } from 'react';
-import { useVideoPlayer } from '@/lib/video/hooks';
-import { Scene1Open } from './video_scenes/Scene1Open';
-import { Scene2Scheduling } from './video_scenes/Scene2Scheduling';
-import { Scene3Tracking } from './video_scenes/Scene3Tracking';
-import { Scene4AI } from './video_scenes/Scene4AI';
-import { Scene5Outro } from './video_scenes/Scene5Outro';
+import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useRef, type ComponentType } from "react";
+import { useVideoPlayer } from "@/lib/video/hooks";
+import { Scene1Open } from "./video_scenes/Scene1Open";
+import { Scene2Scheduling } from "./video_scenes/Scene2Scheduling";
+import { Scene3Tracking } from "./video_scenes/Scene3Tracking";
+import { Scene4AI } from "./video_scenes/Scene4AI";
+import { Scene5Outro } from "./video_scenes/Scene5Outro";
 
 export const SCENE_DURATIONS: Record<string, number> = {
-  open: 5500,
-  scheduling: 7000,
-  tracking: 7000,
-  ai: 7500,
-  outro: 6000,
+  open: 4500,
+  documentation: 6500,
+  ecologicalPlan: 7500,
+  sharingAndAi: 8000,
+  outro: 6545,
 };
 
-const SCENE_COMPONENTS: Record<string, React.ComponentType> = {
+const SCENE_COMPONENTS: Record<string, ComponentType> = {
   open: Scene1Open,
-  scheduling: Scene2Scheduling,
-  tracking: Scene3Tracking,
-  ai: Scene4AI,
+  documentation: Scene2Scheduling,
+  ecologicalPlan: Scene3Tracking,
+  sharingAndAi: Scene4AI,
   outro: Scene5Outro,
 };
 
 const SCENE_START_SEC: Record<string, number> = (() => {
-  const out: Record<string, number> = {};
-  let cumulativeMs = 0;
-  for (const [key, ms] of Object.entries(SCENE_DURATIONS)) {
-    out[key] = cumulativeMs / 1000;
-    cumulativeMs += ms;
+  const starts: Record<string, number> = {};
+  let elapsed = 0;
+  for (const [key, duration] of Object.entries(SCENE_DURATIONS)) {
+    starts[key] = elapsed / 1000;
+    elapsed += duration;
   }
-  return out;
+  return starts;
 })();
 
-const AUDIO_SEEK_EPSILON_SEC = 0.18;
+const SEEK_EPSILON_SEC = 0.18;
+
+export type VideoAspectRatio = "16:9" | "9:16";
 
 export default function VideoTemplate({
   durations = SCENE_DURATIONS,
   loop = true,
   onSceneChange,
-  muted = true,
+  onAudioPlaybackChange,
+  muted = false,
+  aspectRatio = "16:9",
 }: {
   durations?: Record<string, number>;
   loop?: boolean;
   onSceneChange?: (sceneKey: string) => void;
+  onAudioPlaybackChange?: (playing: boolean) => void;
   muted?: boolean;
+  aspectRatio?: VideoAspectRatio;
 } = {}) {
-  const { currentScene, currentSceneKey } = useVideoPlayer({ durations, loop });
+  const { currentSceneKey } = useVideoPlayer({ durations, loop });
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const previousSceneKey = useRef<string | null>(null);
+  const audioPlaybackCallback = useRef(onAudioPlaybackChange);
+  audioPlaybackCallback.current = onAudioPlaybackChange;
 
   useEffect(() => {
     onSceneChange?.(currentSceneKey);
   }, [currentSceneKey, onSceneChange]);
 
-  const baseSceneKey = currentSceneKey.replace(/_r[12]$/, '');
-  const sceneIndex = Object.keys(SCENE_DURATIONS).indexOf(baseSceneKey);
+  const baseSceneKey = currentSceneKey.replace(/_r[12]$/, "");
   const SceneComponent = SCENE_COMPONENTS[baseSceneKey];
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.volume = 0.45;
-    audio.muted = muted;
-    const targetTime = SCENE_START_SEC[baseSceneKey] ?? 0;
-    if (Math.abs(audio.currentTime - targetTime) > AUDIO_SEEK_EPSILON_SEC) {
-      audio.currentTime = targetTime;
+    audio.volume = 0.42;
+    if (previousSceneKey.current !== currentSceneKey) {
+      previousSceneKey.current = currentSceneKey;
+      const targetTime = SCENE_START_SEC[baseSceneKey] ?? 0;
+      if (Math.abs(audio.currentTime - targetTime) > SEEK_EPSILON_SEC) {
+        audio.currentTime = targetTime;
+      }
     }
-    audio.play().catch(() => {});
+    audio.play()
+      .then(() => {
+        audioPlaybackCallback.current?.(!audio.paused && !audio.muted);
+      })
+      .catch(() => {
+        audioPlaybackCallback.current?.(false);
+      });
   }, [currentSceneKey, baseSceneKey, muted]);
-
-  // Persistent background orbs that shift with scene
-  const orbPositions = [
-    { x: '5vw', y: '5vh', scale: 1.2, opacity: 0.18 },
-    { x: '70vw', y: '10vh', scale: 0.9, opacity: 0.14 },
-    { x: '20vw', y: '60vh', scale: 1.5, opacity: 0.12 },
-    { x: '65vw', y: '55vh', scale: 1.1, opacity: 0.16 },
-    { x: '40vw', y: '30vh', scale: 0.8, opacity: 0.1 },
-  ];
-
-  const currentOrb = orbPositions[sceneIndex] ?? orbPositions[0];
 
   return (
     <>
-      <div className="relative w-full h-screen overflow-hidden bg-[#0F172A]">
-        {/* Persistent animated background gradient */}
-        <div className="absolute inset-0 pointer-events-none">
+      <div className="video-canvas" data-ratio={aspectRatio}>
+        <div className="absolute inset-0 overflow-hidden bg-[#0F172A]">
           <motion.div
-            className="absolute rounded-full blur-3xl"
+            aria-hidden="true"
+            className="absolute -inset-[20%] opacity-30"
+            animate={{ rotate: [0, 7, 0], scale: [1, 1.035, 1] }}
+            transition={{ duration: 14, repeat: Infinity, ease: "easeInOut" }}
             style={{
-              width: '50vw',
-              height: '50vw',
-              background: 'radial-gradient(circle, #3B82F6 0%, transparent 70%)',
+              background:
+                "radial-gradient(ellipse at 17% 22%, rgba(96,165,250,.3), transparent 34%), radial-gradient(ellipse at 83% 75%, rgba(37,99,235,.2), transparent 38%)",
             }}
-            animate={{
-              left: currentOrb.x,
-              top: currentOrb.y,
-              scale: currentOrb.scale,
-              opacity: currentOrb.opacity,
-            }}
-            transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1] }}
-          />
-          <motion.div
-            className="absolute rounded-full blur-3xl"
-            style={{
-              width: '30vw',
-              height: '30vw',
-              background: 'radial-gradient(circle, #1E3A5F 0%, transparent 70%)',
-              right: 0,
-              bottom: 0,
-            }}
-            animate={{
-              opacity: [0.12, 0.2, 0.12],
-            }}
-            transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
           />
         </div>
-
-        {/* Scene-specific foreground */}
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence mode="sync">
           {SceneComponent && <SceneComponent key={currentSceneKey} />}
         </AnimatePresence>
       </div>
-
       <audio
+        className="hidden"
+        id="stepup-film-audio"
         ref={audioRef}
         src={`${import.meta.env.BASE_URL}audio/bg_music.mp3`}
         preload="auto"
         autoPlay
+        muted={muted}
+        onPlay={() => {
+          const audio = audioRef.current;
+          audioPlaybackCallback.current?.(Boolean(audio && !audio.paused && !audio.muted));
+        }}
+        onPause={() => audioPlaybackCallback.current?.(false)}
+        onError={() => audioPlaybackCallback.current?.(false)}
+        onVolumeChange={() => {
+          const audio = audioRef.current;
+          audioPlaybackCallback.current?.(Boolean(audio && !audio.paused && !audio.muted));
+        }}
       />
     </>
   );

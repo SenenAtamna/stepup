@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <linearGradient id="field" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0F172A"/>
+      <stop offset="1" stop-color="#172B4D"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop offset="0" stop-color="#60A5FA" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#60A5FA" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="630" fill="url(#field)"/>
+  <circle cx="940" cy="180" r="310" fill="url(#halo)"/>
+  <circle cx="900" cy="315" r="235" fill="none" stroke="#60A5FA" stroke-opacity=".22" stroke-width="2"/>
+  <circle cx="900" cy="315" r="185" fill="none" stroke="#F8FAFC" stroke-opacity=".12" stroke-width="1"/>
+  <image href="favicon.png" x="145" y="190" width="250" height="250"/>
+  <text x="1110" y="165" fill="#F8FAFC" font-family="Cairo, sans-serif" font-size="31" font-weight="700" text-anchor="end">למטפלים, צוותים ומסגרות</text>
+  <text x="1110" y="270" fill="#F8FAFC" font-family="Cairo, sans-serif" font-size="50" font-weight="900" text-anchor="end">כל התכנון החינוכי־טיפולי</text>
+  <text x="1110" y="345" fill="#60A5FA" font-family="Cairo, sans-serif" font-size="62" font-weight="900" text-anchor="end">במקום אחד.</text>
+  <text x="1110" y="435" fill="#CBD5E1" font-family="Cairo, sans-serif" font-size="25" font-weight="700" text-anchor="end">תיעוד · תוכניות משותפות · שיתוף מקצועי</text>
+  <text x="1110" y="510" fill="#F8FAFC" font-family="Cairo, sans-serif" font-size="24" font-weight="800" text-anchor="end">stepupapp.co</text>
+</svg>
