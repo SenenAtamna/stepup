@@ -3,6 +3,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import PrivateSharedPlans from "@/pages/PrivateSharedPlans";
 
 const { invokeApi, showError, showSuccess } = vi.hoisted(() => ({
@@ -44,7 +45,7 @@ describe("private shared-plan invitations", () => {
   afterEach(() => cleanup());
 
   it("lets an invitee decline a pending invitation and refreshes the inbox", async () => {
-    render(<PrivateSharedPlans />);
+    render(<MemoryRouter><PrivateSharedPlans /></MemoryRouter>);
 
     expect(screen.getByRole("heading", { name: "תוכניות ששיתפו איתי" })).toBeTruthy();
     expect(screen.getByText(/תוכניות ותל״א ששיתפו איתך/)).toBeTruthy();

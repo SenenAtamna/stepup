@@ -224,6 +224,50 @@ CREATE TRIGGER private_shared_plan_scope_guard
   BEFORE INSERT OR UPDATE ON public.private_shared_plans
   FOR EACH ROW EXECUTE FUNCTION public.enforce_private_shared_plan_scope();
 
+CREATE OR REPLACE FUNCTION public.enforce_private_shared_plan_contributor_scope()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_owner UUID;
+  v_contributor_count INTEGER;
+BEGIN
+  IF NEW.status NOT IN ('submitted', 'approved') THEN RETURN NEW; END IF;
+  SELECT therapist_id INTO v_owner
+    FROM public.children
+   WHERE id = NEW.child_id AND organization_id IS NULL;
+  IF v_owner IS NULL THEN
+    RAISE EXCEPTION 'private_child_not_found' USING ERRCODE = '42501';
+  END IF;
+  SELECT count(DISTINCT contribution.contributor_id)::INTEGER
+    INTO v_contributor_count
+    FROM public.private_shared_plan_contributions contribution
+   WHERE contribution.plan_id = NEW.id
+     AND (
+       contribution.contributor_id = v_owner
+       OR EXISTS (
+         SELECT 1 FROM public.private_child_plan_access access
+          WHERE access.child_id = NEW.child_id
+            AND access.collaborator_id = contribution.contributor_id
+            AND access.status = 'accepted'
+            AND access.permission = 'contributor'
+            AND (access.plan_id IS NULL OR access.plan_id = NEW.id)
+       )
+     );
+  IF v_contributor_count < 2 THEN
+    RAISE EXCEPTION 'private_plan_two_contributors_required' USING ERRCODE = '22023';
+  END IF;
+  RETURN NEW;
+END
+$$;
+
+CREATE CONSTRAINT TRIGGER private_shared_plan_contributor_scope_guard
+  AFTER INSERT OR UPDATE ON public.private_shared_plans
+  DEFERRABLE INITIALLY DEFERRED
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_private_shared_plan_contributor_scope();
+
 CREATE TABLE public.instant_share_codes (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   code_hash TEXT NOT NULL UNIQUE CHECK (code_hash ~ '^[0-9a-f]{64}$'),
@@ -263,7 +307,7 @@ GRANT ALL ON public.instant_share_codes TO service_role;
 CREATE TABLE public.instant_share_rate_limits (
   bucket_kind TEXT NOT NULL CHECK (bucket_kind IN ('user', 'ip')),
   fingerprint TEXT NOT NULL CHECK (fingerprint ~ '^[0-9a-f]{64}$'),
-  action TEXT NOT NULL CHECK (action IN ('create', 'redeem')),
+  action TEXT NOT NULL CHECK (action IN ('create', 'preview', 'redeem')),
   window_started_at TIMESTAMPTZ NOT NULL,
   attempts INTEGER NOT NULL CHECK (attempts > 0),
   PRIMARY KEY (bucket_kind, fingerprint, action)
@@ -291,12 +335,16 @@ DECLARE
 BEGIN
   IF p_user_fingerprint !~ '^[0-9a-f]{64}$'
      OR p_ip_fingerprint !~ '^[0-9a-f]{64}$'
-     OR p_action NOT IN ('create', 'redeem') THEN
+     OR p_action NOT IN ('create', 'preview', 'redeem') THEN
     RAISE EXCEPTION 'instant_share_rate_limit_input_invalid' USING ERRCODE = '22023';
   END IF;
   IF p_action = 'redeem' THEN
     v_max_user := 5;
     v_max_ip := 20;
+    v_window := INTERVAL '15 minutes';
+  ELSIF p_action = 'preview' THEN
+    v_max_user := 15;
+    v_max_ip := 50;
     v_window := INTERVAL '15 minutes';
   ELSE
     v_max_user := 10;
@@ -611,7 +659,9 @@ BEGIN
   IF v_child IS NULL OR NOT EXISTS (
     SELECT 1 FROM public.children
      WHERE id = v_child AND therapist_id = auth.uid() AND organization_id IS NULL
-  ) THEN RETURN; END IF;
+  ) THEN
+    RAISE EXCEPTION 'instant_share_owner_required' USING ERRCODE = '42501';
+  END IF;
   RETURN QUERY
     SELECT code.id, code.scope_type, code.resource_id, code.child_id, code.role,
            code.can_review, code.expires_at, code.redeemed_at, code.redeemed_by,

@@ -30,6 +30,11 @@ const describeIsolated = isolated ? describe : describe.skip;
 const runTag = `private_plan_${Date.now()}_${randomUUID().slice(0, 8)}`;
 const password = `Pw_${runTag}!`;
 const jsonHeaders = { "Content-Type": "application/json" };
+const previousRuntimeEnv = {
+  VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
+  VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY,
+  SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+};
 
 type TestUser = { id: string; email: string; token: string; profession: string };
 type CreatedChild = { id: string; name: string };
@@ -104,6 +109,43 @@ async function apiRequest(user: TestUser, path: string, init: RequestInit = {}) 
   return fetch(`${api}${path}`, {
     ...init,
     headers: { ...authHeaders(user), ...(init.headers ?? {}) },
+  });
+}
+
+async function serviceInsert(table: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const response = await fetch(`${URL}/rest/v1/${table}`, {
+    method: "POST",
+    headers: { ...serviceHeaders(), Prefer: "return=representation" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Synthetic ${table} insert failed (${response.status})`);
+  const result = await response.json() as Record<string, unknown>[];
+  if (!result[0]) throw new Error(`Synthetic ${table} insert returned no row`);
+  return result[0];
+}
+
+async function servicePatch(table: string, query: string, body: Record<string, unknown>) {
+  const response = await fetch(`${URL}/rest/v1/${table}?${query}`, {
+    method: "PATCH",
+    headers: { ...serviceHeaders(), Prefer: "return=minimal" },
+    body: JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`Synthetic ${table} update failed (${response.status})`);
+}
+
+async function directUserRead(user: TestUser, table: string, query: string) {
+  const response = await fetch(`${URL}/rest/v1/${table}?${query}`, {
+    headers: { apikey: ANON_KEY, Authorization: `Bearer ${user.token}` },
+  });
+  return { response, rows: await response.json().catch(() => null) as unknown };
+}
+
+async function enableTestSubscription(user: TestUser) {
+  await servicePatch("profiles", `id=eq.${user.id}`, {
+    subscription_status: "trial",
+    subscription_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    payment_exempt: false,
+    is_admin: false,
   });
 }
 
@@ -274,6 +316,9 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
   let pending: TestUser;
 
   beforeAll(async () => {
+    process.env.VITE_SUPABASE_URL = URL;
+    process.env.VITE_SUPABASE_ANON_KEY = ANON_KEY;
+    process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_KEY;
     const { default: app } = await import("../src/app");
     server = await new Promise<Server>((resolve) => {
       const listening = app.listen(0, () => resolve(listening));
@@ -345,6 +390,12 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     if (server) {
       await attempt(() => new Promise<void>((resolve, reject) => server!.close((error) => error ? reject(error) : resolve())));
     }
+    if (previousRuntimeEnv.VITE_SUPABASE_URL === undefined) delete process.env.VITE_SUPABASE_URL;
+    else process.env.VITE_SUPABASE_URL = previousRuntimeEnv.VITE_SUPABASE_URL;
+    if (previousRuntimeEnv.VITE_SUPABASE_ANON_KEY === undefined) delete process.env.VITE_SUPABASE_ANON_KEY;
+    else process.env.VITE_SUPABASE_ANON_KEY = previousRuntimeEnv.VITE_SUPABASE_ANON_KEY;
+    if (previousRuntimeEnv.SUPABASE_SERVICE_ROLE_KEY === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = previousRuntimeEnv.SUPABASE_SERVICE_ROLE_KEY;
     if (cleanupFailure) throw cleanupFailure;
   }, 120_000);
 
@@ -787,4 +838,245 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     const deleted = await apiJson(owner, `/private-plans/${talaId}`, undefined, "DELETE");
     expect(deleted.response.status).toBe(200);
   }, 300_000);
+
+  it("redeems one-time codes for one exact resource and preserves removal, expiry, and rate limits", async () => {
+    await Promise.all([
+      enableTestSubscription(owner),
+      enableTestSubscription(pending),
+      enableTestSubscription(viewer),
+    ]);
+
+    const planList = await apiJson<{ plans: Array<{ id: string; school_year: string; status: string }> }>(
+      owner,
+      `/private-plans?childId=${child.id}&schoolYear=2025-2026`,
+      undefined,
+      "GET",
+    );
+    expect(planList.response.status).toBe(200);
+    const plan = planList.payload.plans.find((item) => item.status !== "archived");
+    expect(plan).toBeDefined();
+    if (!plan) return;
+
+    const planCode = await apiJson<{ codeId: string; code: string; expiresAt: string }>(
+      owner,
+      "/instant-share-codes",
+      {
+        scopeType: "private_shared_plan",
+        resourceId: plan.id,
+        childId: child.id,
+        role: "contributor",
+        canReview: true,
+      },
+    );
+    expect(planCode.response.status).toBe(201);
+    expect(planCode.payload.code).toMatch(/^STP-[A-F0-9]{8}(?:-[A-F0-9]{8}){3}$/);
+    expect(planCode.payload).not.toHaveProperty("codeHash");
+
+    const ownerSelfPreview = await apiJson(owner, "/instant-share-codes/preview", { code: planCode.payload.code });
+    expect(ownerSelfPreview.response.status).toBe(404);
+    const ownerSelfRedemption = await apiJson(owner, "/instant-share-codes/redeem", { code: planCode.payload.code });
+    expect(ownerSelfRedemption.response.status).toBe(404);
+    const preview = await apiJson<{
+      scopeType: string;
+      resourceId: string;
+      role: string;
+      canReview: boolean;
+    }>(pending, "/instant-share-codes/preview", { code: planCode.payload.code });
+    expect(preview.response.status).toBe(200);
+    expect(preview.payload).toMatchObject({
+      scopeType: "private_shared_plan",
+      resourceId: plan.id,
+      role: "contributor",
+      canReview: true,
+    });
+
+    const redeemed = await apiJson<{
+      accessId: string;
+      scopeType: string;
+      role: string;
+      canReview: boolean;
+    }>(pending, "/instant-share-codes/redeem", { code: planCode.payload.code });
+    expect(redeemed.response.status).toBe(200);
+    expect(redeemed.payload).toMatchObject({
+      scopeType: "private_shared_plan",
+      role: "contributor",
+      canReview: true,
+    });
+    const repeatedRedemption = await apiJson(pending, "/instant-share-codes/redeem", { code: planCode.payload.code });
+    expect(repeatedRedemption.response.status).toBe(404);
+
+    const exactPlanAccess = await apiJson<{
+      plans: Array<{ id: string; canEdit: boolean; canReview: boolean }>;
+    }>(
+      pending,
+      `/private-plans?childId=${child.id}&schoolYear=${plan.school_year}&planId=${plan.id}`,
+      undefined,
+      "GET",
+    );
+    expect(exactPlanAccess.response.status).toBe(200);
+    expect(exactPlanAccess.payload.plans).toHaveLength(1);
+    expect(exactPlanAccess.payload.plans[0]).toMatchObject({
+      id: plan.id,
+      canEdit: true,
+      canReview: true,
+    });
+    const otherPlanAccess = await apiJson(
+      pending,
+      `/private-plans?childId=${child.id}&schoolYear=${plan.school_year}&planId=${randomUUID()}`,
+      undefined,
+      "GET",
+    );
+    expect(otherPlanAccess.response.status).toBe(404);
+    const directChildRead = await directUserRead(pending, "children", `id=eq.${child.id}&select=id`);
+    expect(directChildRead.response.ok).toBe(true);
+    expect(directChildRead.rows).toEqual([]);
+    const directPlanRead = await directUserRead(pending, "private_shared_plans", `id=eq.${plan.id}&select=id`);
+    expect(directPlanRead.rows).toEqual([]);
+
+    const removal = await apiJson(pending, `/private-plans/access/${redeemed.payload.accessId}`, undefined, "DELETE");
+    expect(removal.response.status).toBe(404);
+    const ownerRemoval = await apiJson(owner, `/private-plans/access/${redeemed.payload.accessId}`, undefined, "DELETE");
+    expect(ownerRemoval.response.status).toBe(200);
+    const accessList = await apiJson<{
+      codes: Array<{ redeemedBy: { fullName: string | null } | null; grantedAccessStatus: string | null }>;
+    }>(
+      owner,
+      `/instant-share-codes?scopeType=private_shared_plan&resourceId=${plan.id}`,
+      undefined,
+      "GET",
+    );
+    expect(accessList.response.status).toBe(200);
+    const redeemedCodeRow = accessList.payload.codes.find((row) => row.id === planCode.payload.codeId);
+    expect(redeemedCodeRow?.redeemedBy?.fullName).toContain("משתמש בדיקה pending");
+    expect(redeemedCodeRow?.grantedAccessStatus).toBe("revoked");
+
+    const codeViewer = await createUser("code_viewer", "פסיכולוגיה");
+    await enableTestSubscription(codeViewer);
+    const viewerPlanCode = await apiJson<{ codeId: string; code: string }>(owner, "/instant-share-codes", {
+      scopeType: "private_shared_plan",
+      resourceId: plan.id,
+      childId: child.id,
+      role: "viewer",
+      canReview: false,
+    });
+    expect(viewerPlanCode.response.status).toBe(201);
+    const viewerRedemption = await apiJson<{ accessId: string; role: string; canReview: boolean }>(
+      codeViewer,
+      "/instant-share-codes/redeem",
+      { code: viewerPlanCode.payload.code },
+    );
+    expect(viewerRedemption.response.status).toBe(200);
+    expect(viewerRedemption.payload).toMatchObject({ role: "viewer", canReview: false });
+    const viewerPlanAccess = await apiJson<{
+      plans: Array<{ id: string; canEdit: boolean; canReview: boolean }>;
+    }>(
+      codeViewer,
+      `/private-plans?childId=${child.id}&schoolYear=${plan.school_year}&planId=${plan.id}`,
+      undefined,
+      "GET",
+    );
+    expect(viewerPlanAccess.response.status).toBe(200);
+    expect(viewerPlanAccess.payload.plans).toEqual([
+      expect.objectContaining({ id: plan.id, canEdit: false, canReview: false }),
+    ]);
+    const viewerChildRead = await directUserRead(codeViewer, "children", `id=eq.${child.id}&select=id`);
+    expect(viewerChildRead.rows).toEqual([]);
+
+    const cancellableCode = await apiJson<{ codeId: string; code: string }>(owner, "/instant-share-codes", {
+      scopeType: "private_shared_plan",
+      resourceId: plan.id,
+      childId: child.id,
+      role: "viewer",
+      canReview: false,
+    });
+    expect(cancellableCode.response.status).toBe(201);
+    const cancelled = await apiJson<{ revoked: boolean }>(
+      owner,
+      `/instant-share-codes/revoke/${cancellableCode.payload.codeId}`,
+      undefined,
+      "DELETE",
+    );
+    expect(cancelled.response.status).toBe(200);
+    const cancelledPreview = await apiJson(pending, "/instant-share-codes/preview", { code: cancellableCode.payload.code });
+    expect(cancelledPreview.response.status).toBe(404);
+
+    const expiredCode = await apiJson<{ codeId: string; code: string }>(
+      owner,
+      "/instant-share-codes",
+      {
+        scopeType: "private_shared_plan",
+        resourceId: plan.id,
+        childId: child.id,
+        role: "viewer",
+        canReview: false,
+      },
+    );
+    expect(expiredCode.response.status).toBe(201);
+    await servicePatch("instant_share_codes", `id=eq.${expiredCode.payload.codeId}`, {
+      expires_at: "2000-01-01T00:00:00.000Z",
+    });
+    const expiredPreview = await apiJson(pending, "/instant-share-codes/preview", { code: expiredCode.payload.code });
+    expect(expiredPreview.response.status).toBe(404);
+    const expiredRedemption = await apiJson(pending, "/instant-share-codes/redeem", { code: expiredCode.payload.code });
+    expect(expiredRedemption.response.status).toBe(404);
+
+    const report = await serviceInsert("ai_reports", {
+      child_id: child.id,
+      therapist_id: owner.id,
+      type: "summary",
+      title: "מסמך בדיקת שיתוף",
+      content: { test: true },
+      ai_model: "test",
+    });
+    const reportId = String(report.id);
+    const reportCode = await apiJson<{ codeId: string; code: string }>(owner, "/instant-share-codes", {
+      scopeType: "report_view",
+      resourceId: reportId,
+      childId: child.id,
+      role: "viewer",
+      canReview: false,
+    });
+    expect(reportCode.response.status).toBe(201);
+    const reportRedemption = await apiJson<{ accessId: string; role: string }>(
+      pending,
+      "/instant-share-codes/redeem",
+      { code: reportCode.payload.code },
+    );
+    expect(reportRedemption.response.status).toBe(200);
+    expect(reportRedemption.payload.role).toBe("viewer");
+    const receivedReports = await apiJson<{
+      shares: Array<{ share: { id: string; recipient_email: string | null; share_source: string }; report: { id: string } }>;
+    }>(pending, "/report-shares/received", undefined, "GET");
+    expect(receivedReports.response.status).toBe(200);
+    expect(receivedReports.payload.shares).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        share: expect.objectContaining({
+          id: reportRedemption.payload.accessId,
+          recipient_email: null,
+          share_source: "instant_code",
+        }),
+        report: expect.objectContaining({ id: reportId }),
+      }),
+    ]));
+    const removeReportAccess = await apiJson(owner, `/report-shares/${reportRedemption.payload.accessId}/revoke`, {});
+    expect(removeReportAccess.response.status).toBe(200);
+    const removedReport = await apiJson<{ share: { status: string }; report: { content?: unknown } }>(
+      pending,
+      `/report-shares/received/${reportRedemption.payload.accessId}`,
+      undefined,
+      "GET",
+    );
+    expect(removedReport.response.status).toBe(200);
+    expect(removedReport.payload.share.status).toBe("revoked");
+    expect(removedReport.payload.report).not.toHaveProperty("content");
+
+    const invalidCode = "STP-00000000-00000000-00000000-00000000";
+    const rateLimitedStatuses: number[] = [];
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const result = await apiJson(viewer, "/instant-share-codes/redeem", { code: invalidCode });
+      rateLimitedStatuses.push(result.response.status);
+    }
+    expect(rateLimitedStatuses.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
+    expect(rateLimitedStatuses[5]).toBe(429);
+  }, 120_000);
 });

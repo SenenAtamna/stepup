@@ -10,6 +10,7 @@ import { buildExportFilename } from "@/lib/export-filename";
 import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { formatAppDate } from "@/lib/utils";
 import { showError, showSuccess } from "@/utils/toast";
+import { InstantShareCodeManager } from "@/components/InstantShareCodeManager";
 import {
   isNestedSection,
   isRepeatSection,
@@ -18,7 +19,6 @@ import {
   type PlanDocumentContent,
   type PlanFieldSchema,
   type PlanNestedRow,
-  type PlanSectionSchema,
 } from "@workspace/stepup-catalog/plan-documents";
 import {
   EDUCATIONAL_SETTINGS,
@@ -52,6 +52,7 @@ type PlanRow = {
   reviewStatus?: "approved" | "returned" | null;
   reviewer?: { full_name?: string | null; profession?: string | null } | null;
   reviewHistory?: PlanReview[];
+  canReview?: boolean;
   canEdit: boolean;
   canManage: boolean;
   contributors: Array<{ contributor_id: string; profile: { full_name?: string; profession?: string } | null }>;
@@ -61,7 +62,11 @@ type AccessRow = {
   permission: "viewer" | "contributor";
   can_review: boolean;
   status: "pending" | "accepted" | "declined" | "revoked";
+  plan_id?: string | null;
+  grant_source?: "invitation" | "instant_code";
+  accepted_at?: string | null;
   collaborator: { full_name?: string; profession?: string } | null;
+  plan?: { plan_type: PlanType; school_year: string; period: Period } | null;
 };
 type TeamMember = { id: string; profile: { full_name?: string; profession?: string } | null };
 type PlanContentRow = NonNullable<PlanDocumentContent["repeatSections"]>[string][number];
@@ -303,11 +308,13 @@ export function PrivateSharedPlansPanel({
   childName,
   therapistProfession,
   initialSchoolYear,
+  initialPlanId,
 }: {
   childId: string;
   childName: string;
   therapistProfession?: string | null;
   initialSchoolYear?: string;
+  initialPlanId?: string | null;
 }) {
   const [schoolYear, setSchoolYear] = useState(initialSchoolYear || defaultSchoolYear);
   const [period, setPeriod] = useState<Period>("beginning");
@@ -317,7 +324,7 @@ export function PrivateSharedPlansPanel({
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [isOwner, setIsOwner] = useState(false);
   const [permission, setPermission] = useState<string | null>(null);
-  const [canReview, setCanReview] = useState(false);
+  const [canCreate, setCanCreate] = useState(false);
   const [planType, setPlanType] = useState<PlanType | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState<PlanDocumentContent>({ values: {} });
@@ -337,7 +344,6 @@ export function PrivateSharedPlansPanel({
   const selectedSetting = settings.find((setting) => setting.school_year === schoolYear);
   const selectedPlan = plans.find((plan) => plan.id === selectedId) ?? null;
   const professionCanLead = isTeacher(therapistProfession);
-  const canContribute = isOwner || permission === "contributor";
   const supportedPlanType: PlanType | null = selectedSetting?.setting_type.startsWith("mainstream_")
     ? "shared_tahi"
     : selectedSetting?.setting_type === "special_ed_kindergarten" ? "shared_tala" : null;
@@ -360,14 +366,14 @@ export function PrivateSharedPlansPanel({
       });
       if (!settingsResult.error) setSettings(settingsResult.data?.settings ?? []);
       const planResult = await invokeApi("private-plans", {}, {
-        method: "GET", query: { childId, schoolYear }, cache: "no-store",
+        method: "GET", query: { childId, schoolYear, planId: initialPlanId ?? undefined }, cache: "no-store",
       });
       if (planResult.error) throw planResult.error;
       const nextPlans: PlanRow[] = planResult.data?.plans ?? [];
       setPlans(nextPlans);
       setIsOwner(planResult.data?.owner === true);
       setPermission(planResult.data?.permission ?? null);
-      setCanReview(planResult.data?.canReview === true);
+      setCanCreate(planResult.data?.canCreate === true);
       setTeamMembers(planResult.data?.teamMembers ?? []);
       if (planResult.data?.setting) {
         setSettings((current) => [
@@ -383,7 +389,13 @@ export function PrivateSharedPlansPanel({
         ? "shared_tahi"
         : nextSetting === "special_ed_kindergarten" ? "shared_tala" : null;
       setPlanType((current) => chosenType ?? current);
-      setSelectedId((current) => nextPlans.some((plan) => plan.id === current) ? current : null);
+       if (initialPlanId && nextPlans.some((plan) => plan.id === initialPlanId)) {
+         const scopedPlan = nextPlans.find((plan) => plan.id === initialPlanId);
+         if (scopedPlan) setPeriod(scopedPlan.period);
+         setSelectedId(initialPlanId);
+       } else {
+         setSelectedId((current) => nextPlans.some((plan) => plan.id === current) ? current : null);
+       }
       if (planResult.data?.owner) {
         const accessResult = await invokeApi("private-plans/access", {}, {
           method: "GET", query: { childId }, cache: "no-store",
@@ -398,7 +410,7 @@ export function PrivateSharedPlansPanel({
     } finally {
       setLoading(false);
     }
-  }, [childId, schoolYear]);
+  }, [childId, initialPlanId, schoolYear]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -415,9 +427,11 @@ export function PrivateSharedPlansPanel({
   }, [selectedPlan, creating]);
 
   useEffect(() => {
-    setSelectedId(null);
-    setCreating(false);
-  }, [schoolYear, period]);
+    if (!initialPlanId) {
+      setSelectedId(null);
+      setCreating(false);
+    }
+  }, [initialPlanId, schoolYear, period]);
 
   const saveSetting = async () => {
     if (!isOwner || !schoolYear.trim()) return;
@@ -612,7 +626,7 @@ export function PrivateSharedPlansPanel({
       </p>
     </div>}
 
-    <div className="grid gap-3 sm:grid-cols-2">
+    {!initialPlanId && <div className="grid gap-3 sm:grid-cols-2">
       <div className="space-y-2">
         <Label htmlFor="private-plan-year">צפייה לפי שנת לימודים</Label>
         <Input id="private-plan-year" value={schoolYear} maxLength={30} onChange={(event) => setSchoolYear(event.target.value)} />
@@ -624,7 +638,10 @@ export function PrivateSharedPlansPanel({
           <SelectContent dir="rtl">{PERIODS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-    </div>
+    </div>}
+    {initialPlanId && <p className="rounded-lg border bg-white p-3 text-sm text-slate-600">
+      השיתוף מוגבל לתוכנית אחת: {schoolYear} · {PERIODS.find((item) => item.value === period)?.label}
+    </p>}
     <div className="rounded-lg border bg-white p-3 text-sm">
       <strong>מסגרת שנשמרה:</strong> {settingLabel}
     </div>
@@ -648,6 +665,9 @@ export function PrivateSharedPlansPanel({
           <Button type="button" variant="outline" size="sm" onClick={() => { setSelectedId(plan.id); setCreating(false); setConflictDraft(null); setPlanType(plan.plan_type); }}>פתיחה לקריאה</Button>
           <Button type="button" variant="outline" size="sm" onClick={() => void download(plan)}><Download className="ml-1 h-4 w-4" />הורדת Word</Button>
         </div>
+        {isOwner && <div className="w-full">
+          <InstantShareCodeManager scopeType="private_shared_plan" resourceId={plan.id} childId={childId} allowPlanPermissions />
+        </div>}
       </div>)}
     </section>}
 
@@ -661,7 +681,7 @@ export function PrivateSharedPlansPanel({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-bold">{supportedPlanType === "shared_tahi" ? "תח״י" : "תל״א משותפת"} · {schoolYear} · {PERIODS.find((item) => item.value === period)?.label}</h3>
-          {canContribute && professionCanLead && !activePlan && !creating && <Button type="button" size="sm" onClick={() => startDraft(supportedPlanType)}>
+          {canCreate && professionCanLead && !activePlan && !creating && <Button type="button" size="sm" onClick={() => startDraft(supportedPlanType)}>
             <Plus className="ml-1 h-4 w-4" />יצירת טיוטה
           </Button>}
         </div>
@@ -669,7 +689,7 @@ export function PrivateSharedPlansPanel({
           יצירה ושליחה אפשריות רק לגננת או למחנכת כיתה מוסמכת. בעלות על התיק לבדה אינה מספיקה.
         </p>}
         {currentPlans.filter((plan) => plan.plan_type === supportedPlanType && plan.setting_type === selectedSetting.setting_type).map((plan) => (
-          <div key={plan.id} className="flex flex-col gap-3 rounded-xl border bg-white p-3 sm:flex-row sm:items-start sm:justify-between" data-testid={`card-private-plan-${plan.id}`}>
+          <div key={plan.id} className="flex flex-col gap-3 rounded-xl border bg-white p-3" data-testid={`card-private-plan-${plan.id}`}>
             <div className="min-w-0">
               <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
                 <strong>{plan.status === "approved" ? "אושרה" : plan.status === "submitted" ? "ממתינה לבדיקה" : plan.status === "returned" ? "הוחזרה לתיקון" : plan.status === "locked" ? "נעולה" : "טיוטה"} · גרסה {plan.version}</strong>
@@ -707,6 +727,7 @@ export function PrivateSharedPlansPanel({
                 <Download className="ml-1 h-4 w-4" />הורדת Word
               </Button>
             </div>
+            {isOwner && <InstantShareCodeManager scopeType="private_shared_plan" resourceId={plan.id} childId={childId} allowPlanPermissions />}
           </div>
         ))}
       </div>
@@ -740,7 +761,7 @@ export function PrivateSharedPlansPanel({
           {(creating || selectedPlan?.canEdit) && professionCanLead && <Button type="button" onClick={() => void persist("submitted")} disabled={busy || conflict}>
             <Send className="ml-2 h-4 w-4" />שליחה לבדיקה
           </Button>}
-          {selectedPlan && selectedPlan.status === "submitted" && (canReview || professionCanLead) && <div className="w-full space-y-2 border-t pt-3">
+          {selectedPlan && selectedPlan.status === "submitted" && (selectedPlan.canReview || (isOwner && professionCanLead)) && <div className="w-full space-y-2 border-t pt-3">
             <Label htmlFor="private-plan-review-note">הערת תיקון (חובה רק בהחזרה)</Label>
             <Textarea id="private-plan-review-note" value={reviewNote} onChange={(event) => setReviewNote(event.target.value)} rows={2} placeholder="כתבו מה נדרש לתקן" />
             <div className="flex flex-wrap gap-2">
@@ -760,8 +781,10 @@ export function PrivateSharedPlansPanel({
         </div>
       </section>}
 
-      {isOwner && <section className="space-y-3 rounded-xl border bg-white p-4">
-        <h3 className="flex items-center gap-2 font-bold"><Shield className="h-4 w-4" />שיתוף הרשאות לתוכניות בלבד</h3>
+      {isOwner && <details className="rounded-xl border bg-white p-4">
+        <summary className="cursor-pointer font-semibold">אפשרות קיימת: ניהול הזמנות אימייל לכל התוכניות הפרטיות</summary>
+        <section className="mt-3 space-y-3">
+        <h3 className="flex items-center gap-2 font-bold"><Shield className="h-4 w-4" />שיתוף רחב לכל התוכניות הפרטיות</h3>
         <div className="grid gap-3 sm:grid-cols-[1fr_180px_auto] sm:items-end">
           <div className="space-y-2">
             <Label htmlFor="private-plan-share-email">דוא״ל של משתמש/ת StepUp</Label>
@@ -787,15 +810,24 @@ export function PrivateSharedPlansPanel({
           <input type="checkbox" checked={shareCanReview} onChange={(event) => setShareCanReview(event.target.checked)} />
           הרשאת בדיקה ואישור מפורשת
         </label>}
-        <p className="text-xs text-slate-500">השיתוף מופרד משיתוף תיק המטופל. לא נשלח דוא״ל; המשתתף/ת צריך/ה לאשר מתוך ״תוכניות ששיתפו איתי״.</p>
+        <p className="text-xs text-slate-500">השיתוף נשאר נפרד מתיק הילד. אפשר להשתמש בקודים המיידיים שבכרטיס של כל תוכנית כדי להגביל גישה לפריט אחד.</p>
         <div className="space-y-2">
           {accessRows.length === 0 && <p className="text-sm text-slate-500">אין שיתופים רשומים.</p>}
           {accessRows.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 p-3 text-sm">
-            <span>{row.collaborator?.full_name || "משתמש/ת"} · {row.permission === "viewer" ? "צפייה בלבד" : "תרומה ועריכה"}{row.can_review ? " · רשאי/ת לבדוק" : ""} · {row.status === "pending" ? "ממתין לאישור" : row.status === "accepted" ? "פעיל" : row.status === "declined" ? "ההזמנה נדחתה" : "הוסר"}</span>
+            <span className="min-w-0 flex-1">
+              {row.collaborator?.full_name || "משתמש/ת"}
+              {row.plan ? ` · ${row.plan.plan_type === "shared_tahi" ? "תח״י" : "תל״א"} ${row.plan.school_year} · ${PERIODS.find((item) => item.value === row.plan?.period)?.label ?? ""}` : " · כל התוכניות הפרטיות"}
+              {row.grant_source === "instant_code" ? " · קוד מיידי" : " · הזמנה"}
+              {" · "}{row.permission === "viewer" ? "צפייה בלבד" : "תרומה ועריכה"}
+              {row.can_review ? " · רשאי/ת לבדוק" : ""}
+              {" · "}{row.status === "pending" ? "ממתין לאישור" : row.status === "accepted" ? "פעיל" : row.status === "declined" ? "ההזמנה נדחתה" : "הוסר"}
+              {row.accepted_at ? ` · הצטרף/ה ${formatAppDate(row.accepted_at)}` : ""}
+            </span>
             {["pending", "accepted"].includes(row.status) && <Button type="button" variant="ghost" size="sm" onClick={() => void revoke(row.id)} disabled={busy}>הסרת גישה</Button>}
           </div>)}
         </div>
-      </section>}
+        </section>
+      </details>}
     </>}
 
     {selectedPlan && (

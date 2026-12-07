@@ -13,6 +13,53 @@ type AuthContext = {
   admin: any;
 };
 type PlanType = "shared_tahi" | "shared_tala";
+type PrivatePlanAccessRow = {
+  id: string;
+  child_id: string;
+  collaborator_id: string;
+  permission: "viewer" | "contributor";
+  can_review: boolean;
+  status: string;
+  plan_id: string | null;
+  invited_by?: string;
+  created_at?: string;
+  accepted_at?: string | null;
+  declined_at?: string | null;
+  revoked_at?: string | null;
+  grant_source?: "invitation" | "instant_code";
+};
+type PrivatePlanRow = {
+  [key: string]: unknown;
+  id: string;
+  child_id: string;
+  school_year: string;
+  plan_type: PlanType;
+  period: string;
+  status: string;
+  setting_type: string;
+  version: number;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  review_note: string | null;
+  content: PlanDocumentContent;
+  created_at?: string;
+  updated_at?: string;
+};
+type PlanScopeRow = Pick<PrivatePlanRow, "id" | "school_year" | "plan_type" | "period" | "status">;
+type PrivatePlanSettingRow = { school_year: string; setting_type: string; updated_at?: string };
+type PrivatePlanContributionRow = { plan_id: string; contributor_id: string; plan_version?: number; updated_at?: string };
+type PrivatePlanReviewHistoryRow = {
+  id: string;
+  plan_id: string;
+  decision: string;
+  reviewer_id: string;
+  reviewer_name: string;
+  reviewer_profession: string;
+  note: string | null;
+  reviewed_at: string;
+};
+type PrivatePlanProfileRow = { id: string; full_name: string | null; profession: string | null };
+type PrivatePlanLockSnapshotRow = { plan_id: string; version: number; status: string };
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 async function authenticate(req: any): Promise<AuthContext | null> {
@@ -33,19 +80,30 @@ async function authenticate(req: any): Promise<AuthContext | null> {
   return { user: data.user, caller, admin };
 }
 
-async function childAccess(auth: AuthContext, childId: string) {
+async function childAccess(auth: AuthContext, childId: string, planId?: string) {
   const [{ data: child, error: childError }, { data: grant, error: grantError }] = await Promise.all([
     auth.admin.from("children").select("id, therapist_id, organization_id, name")
       .eq("id", childId).maybeSingle(),
     auth.admin.from("private_child_plan_access")
-      .select("id, permission, can_review, status")
-      .eq("child_id", childId).eq("collaborator_id", auth.user.id).maybeSingle(),
+      .select("id, collaborator_id, permission, can_review, status, plan_id")
+      .eq("child_id", childId).eq("collaborator_id", auth.user.id),
   ]);
   if (childError || grantError) throw new Error("private_plan_unavailable");
   if (!child || child.organization_id !== null) return null;
   const owner = child.therapist_id === auth.user.id;
-  const accepted = grant?.status === "accepted";
-  return { child, owner, grant: accepted ? grant : null, canRead: owner || accepted };
+  const grants = (grant ?? []) as PrivatePlanAccessRow[];
+  const applicable = grants.filter((row) => row.status === "accepted"
+    && (row.plan_id === null || (planId !== undefined && row.plan_id === planId)));
+  const selectedGrant = (planId
+    ? applicable.find((row) => row.plan_id === planId)
+    : null) ?? applicable.find((row) => row.plan_id === null) ?? applicable[0] ?? null;
+  return {
+    child,
+    owner,
+    grant: selectedGrant,
+    grants,
+    canRead: owner || applicable.length > 0,
+  };
 }
 
 function mapError(error: any) {
@@ -84,7 +142,7 @@ async function loadPlanForAuthorizedUser(auth: AuthContext, planId: string) {
     .select("*").eq("id", planId).maybeSingle();
   if (error) throw error;
   if (!plan) return null;
-  const access = await childAccess(auth, plan.child_id);
+  const access = await childAccess(auth, plan.child_id, plan.id);
   if (!access?.canRead) return null;
   return { plan, access };
 }
@@ -136,18 +194,31 @@ router.get("/private-plans/access", async (req, res) => {
     const access = await childAccess(auth, childId);
     if (!access?.owner) return res.status(404).json({ error: "תיק הילד/ה לא נמצא." });
     const { data: rows, error } = await auth.admin.from("private_child_plan_access")
-      .select("id, collaborator_id, permission, can_review, status, created_at, accepted_at, declined_at, revoked_at")
+      .select("id, collaborator_id, plan_id, permission, can_review, status, created_at, accepted_at, declined_at, revoked_at, grant_source")
       .eq("child_id", childId).order("created_at", { ascending: false });
     if (error) throw error;
-    const ids = (rows ?? []).map((row: any) => row.collaborator_id);
-    const { data: profiles, error: profileError } = ids.length
-      ? await auth.admin.from("profiles").select("id, full_name, profession").in("id", ids)
-      : { data: [], error: null };
-    if (profileError) throw profileError;
-    const profileMap = new Map((profiles ?? []).map((profile: any) => [profile.id, profile]));
-    return res.json({ access: (rows ?? []).map((row: any) => ({
+    const accessRows = (rows ?? []) as PrivatePlanAccessRow[];
+    const ids = accessRows.map((row) => row.collaborator_id);
+    const planIds = [...new Set(accessRows
+      .map((row) => row.plan_id)
+      .filter((planId): planId is string => typeof planId === "string"))];
+    const [{ data: profiles, error: profileError }, { data: plans, error: plansError }] = await Promise.all([
+      ids.length
+        ? auth.admin.from("profiles").select("id, full_name, profession").in("id", ids)
+        : Promise.resolve({ data: [], error: null }),
+      planIds.length
+        ? auth.admin.from("private_shared_plans").select("id, plan_type, school_year, period").in("id", planIds)
+        : Promise.resolve({ data: [], error: null }),
+    ]);
+    if (profileError || plansError) throw profileError ?? plansError;
+    const profileRows = (profiles ?? []) as PrivatePlanProfileRow[];
+    const planRows = (plans ?? []) as Array<Pick<PrivatePlanRow, "id" | "plan_type" | "school_year" | "period">>;
+    const profileMap = new Map(profileRows.map((profile) => [profile.id, profile]));
+    const planMap = new Map(planRows.map((plan) => [plan.id, plan]));
+    return res.json({ access: accessRows.map((row) => ({
       ...row,
       collaborator: profileMap.get(row.collaborator_id) ?? null,
+      plan: row.plan_id ? planMap.get(row.plan_id) ?? null : null,
     })) });
   } catch (error) {
     const rawCode = typeof error === "object" && error !== null && "code" in error
@@ -258,39 +329,58 @@ router.get("/private-plans/shared", async (req, res) => {
   if (!auth) return res.status(401).json({ error: "יש להתחבר מחדש." });
   try {
     const { data: rows, error } = await auth.admin.from("private_child_plan_access")
-      .select("id, child_id, permission, can_review, status, invited_by, created_at, accepted_at, revoked_at")
+      .select("id, child_id, plan_id, permission, can_review, status, invited_by, created_at, accepted_at, revoked_at, grant_source")
       .eq("collaborator_id", auth.user.id).in("status", ["pending", "accepted"])
       .order("created_at", { ascending: false });
     if (error) throw error;
-    const childIds = [...new Set((rows ?? []).map((row: any) => row.child_id))];
-    const ownerIds = [...new Set((rows ?? []).map((row: any) => row.invited_by))];
+    const sharedRows = (rows ?? []) as PrivatePlanAccessRow[];
+    const childIds = [...new Set(sharedRows.map((row) => row.child_id))];
+    const ownerIds = [...new Set(sharedRows.map((row) => row.invited_by).filter((id): id is string => Boolean(id)))];
     const [{ data: children }, { data: owners }] = await Promise.all([
       childIds.length ? auth.admin.from("children").select("id, name, therapist_id, organization_id").in("id", childIds) : Promise.resolve({ data: [] }),
       ownerIds.length ? auth.admin.from("profiles").select("id, full_name, profession").in("id", ownerIds) : Promise.resolve({ data: [] }),
     ]);
-    const childMap = new Map<string, any>((children ?? []).map((child: any) => [child.id, child]));
-    const ownerMap = new Map<string, any>((owners ?? []).map((owner: any) => [owner.id, owner]));
+    const childRows = (children ?? []) as Array<{ id: string; name: string; therapist_id: string; organization_id: string | null }>;
+    const ownerRows = (owners ?? []) as PrivatePlanProfileRow[];
+    const childMap = new Map(childRows.map((child) => [child.id, child]));
+    const ownerMap = new Map(ownerRows.map((owner) => [owner.id, owner]));
     const shares = [];
-    for (const row of rows ?? []) {
+    for (const row of sharedRows) {
       const child = childMap.get(row.child_id);
       if (!child || child.organization_id !== null || child.therapist_id !== row.invited_by) continue;
       const [{ data: settings, error: settingsError }, { data: planScopes, error: planScopeError }] = row.status === "accepted"
         ? await Promise.all([
             auth.admin.from("private_child_educational_settings").select("school_year, setting_type")
               .eq("child_id", child.id).order("school_year", { ascending: false }),
-            auth.admin.from("private_shared_plans").select("school_year")
+            auth.admin.from("private_shared_plans").select("id, school_year, plan_type, period, status")
               .eq("child_id", child.id).neq("status", "archived"),
           ])
         : [{ data: [], error: null }, { data: [], error: null }];
       if (settingsError || planScopeError) throw settingsError ?? planScopeError;
+      const settingRows = (settings ?? []) as PrivatePlanSettingRow[];
+      const planScopeRows = ((planScopes ?? []) as PlanScopeRow[])
+        .filter((plan) => !row.plan_id || plan.id === row.plan_id);
+      const scopedPlan = row.plan_id
+        ? planScopeRows.find((plan) => plan.id === row.plan_id) ?? null
+        : null;
+      if (row.plan_id && !scopedPlan) continue;
+      const allowedYears = row.plan_id
+        ? [scopedPlan?.school_year].filter((year): year is string => Boolean(year))
+        : [
+            ...settingRows.map((setting) => setting.school_year),
+            ...planScopeRows.map((plan) => plan.school_year),
+          ];
       shares.push({
         ...row,
         child: { id: child.id, name: child.name },
         inviter: ownerMap.get(row.invited_by) ?? null,
-        schoolYears: [...new Set([
-          ...(settings ?? []).map((setting: any) => setting.school_year),
-          ...(planScopes ?? []).map((plan: any) => plan.school_year),
-        ])].sort().reverse(),
+        sharedPlan: scopedPlan ? {
+          id: scopedPlan.id,
+          planType: scopedPlan.plan_type,
+          schoolYear: scopedPlan.school_year,
+          period: scopedPlan.period,
+        } : null,
+        schoolYears: [...new Set(allowedYears)].sort().reverse(),
       });
     }
     return res.json({ shares });
@@ -303,12 +393,16 @@ router.get("/private-plans", async (req, res) => {
   const auth = await authenticate(req);
   const childId = typeof req.query.childId === "string" ? req.query.childId : "";
   const schoolYear = typeof req.query.schoolYear === "string" ? req.query.schoolYear.trim() : "";
+  const requestedPlanId = typeof req.query.planId === "string" ? req.query.planId : "";
   if (!auth) return res.status(401).json({ error: "יש להתחבר מחדש." });
   if (!uuidPattern.test(childId) || !schoolYear || schoolYear.length > 30) {
     return res.status(400).json({ error: "יש לבחור ילד/ה ושנת לימודים תקינים." });
   }
+  if (requestedPlanId && !uuidPattern.test(requestedPlanId)) {
+    return res.status(400).json({ error: "מזהה תוכנית אינו תקין." });
+  }
   try {
-    const access = await childAccess(auth, childId);
+    const access = await childAccess(auth, childId, requestedPlanId || undefined);
     if (!access?.canRead) return res.status(404).json({ error: "אין גישה לתוכניות של הילד/ה הזה/ו." });
     const [{ data: settings, error: settingsError }, { data: plans, error: plansError }] = await Promise.all([
       auth.admin.from("private_child_educational_settings").select("school_year, setting_type, updated_at")
@@ -318,23 +412,37 @@ router.get("/private-plans", async (req, res) => {
         .order("period", { ascending: true }).order("created_at", { ascending: true }),
     ]);
     if (settingsError || plansError) throw settingsError ?? plansError;
-    const planIds = (plans ?? []).map((plan: any) => plan.id);
-    const lockedPlanIds = (plans ?? [])
-      .filter((plan: any) => plan.status === "locked")
-      .map((plan: any) => plan.id);
+    const planRows = ((plans ?? []) as PrivatePlanRow[])
+      .filter((plan) => !requestedPlanId || plan.id === requestedPlanId);
+    const grantRows = access.grants as PrivatePlanAccessRow[];
+    const visiblePlans = planRows.filter((plan) => access.owner || grantRows.some((grant) =>
+      grant.status === "accepted" && grant.collaborator_id === auth.user.id
+        && (grant.plan_id === null || grant.plan_id === plan.id),
+    ));
+    if (requestedPlanId && !visiblePlans.some((plan) => plan.id === requestedPlanId)) {
+      return res.status(404).json({ error: "התוכנית אינה זמינה או שהגישה אליה הוסרה." });
+    }
+    if (!access.owner && visiblePlans.length === 0) {
+      return res.status(404).json({ error: "אין גישה לתוכניות של הילד/ה הזה/ו." });
+    }
+    const planIds = visiblePlans.map((plan) => plan.id);
+    const lockedPlanIds = visiblePlans
+      .filter((plan) => plan.status === "locked")
+      .map((plan) => plan.id);
     const { data: lockSnapshots, error: lockSnapshotsError } = lockedPlanIds.length
       ? await auth.admin.from("private_shared_plan_versions")
           .select("plan_id, version, status").in("plan_id", lockedPlanIds)
       : { data: [], error: null };
     if (lockSnapshotsError) throw lockSnapshotsError;
+    const snapshotRows = (lockSnapshots ?? []) as PrivatePlanLockSnapshotRow[];
     const previousStatusByVersion = new Map(
-      (lockSnapshots ?? []).map((snapshot: any) => [`${snapshot.plan_id}:${snapshot.version}`, snapshot.status]),
+      snapshotRows.map((snapshot) => [`${snapshot.plan_id}:${snapshot.version}`, snapshot.status]),
     );
-    const reviewStatusByPlanId = new Map((plans ?? []).map((plan: any) => {
+    const reviewStatusByPlanId = new Map(visiblePlans.map((plan) => {
       const status = plan.status === "locked"
         ? previousStatusByVersion.get(`${plan.id}:${plan.version - 1}`)
         : plan.status;
-      return [plan.id, ["approved", "returned"].includes(status) ? status : null];
+      return [plan.id, ["approved", "returned"].includes(status ?? "") ? status : null];
     }));
     const { data: contributionRows, error: contributionsError } = planIds.length
       ? await auth.admin.from("private_shared_plan_contributions")
@@ -348,46 +456,66 @@ router.get("/private-plans", async (req, res) => {
           .order("id", { ascending: false })
       : { data: [], error: null };
     if (contributionsError || reviewHistoryError) throw contributionsError ?? reviewHistoryError;
-    const contributors = [...new Set((contributionRows ?? []).map((row: any) => row.contributor_id))];
-    const { data: acceptedTeam, error: teamError } = await auth.admin.from("private_child_plan_access")
-      .select("collaborator_id").eq("child_id", childId).eq("status", "accepted").eq("permission", "contributor");
+    const contributorRows = (contributionRows ?? []) as PrivatePlanContributionRow[];
+    const reviewRows = (reviewHistoryRows ?? []) as PrivatePlanReviewHistoryRow[];
+    const contributors = [...new Set(contributorRows.map((row) => row.contributor_id))];
+    const { data: allAcceptedTeam, error: teamError } = await auth.admin.from("private_child_plan_access")
+      .select("collaborator_id, plan_id").eq("child_id", childId).eq("status", "accepted").eq("permission", "contributor");
     if (teamError) throw teamError;
+    const acceptedTeam = ((allAcceptedTeam ?? []) as Array<{ collaborator_id: string; plan_id: string | null }>).filter((row) =>
+      row.plan_id === null || planIds.includes(row.plan_id),
+    );
     const teamIds = [...new Set([
       access.child.therapist_id,
-      ...(acceptedTeam ?? []).map((row: any) => row.collaborator_id),
+      ...acceptedTeam.map((row) => row.collaborator_id),
     ])];
-    const reviewerIds = (plans ?? [])
-      .filter((plan: any) => reviewStatusByPlanId.get(plan.id) && plan.reviewed_by)
-      .map((plan: any) => plan.reviewed_by);
+    const reviewerIds = visiblePlans
+      .filter((plan) => reviewStatusByPlanId.get(plan.id) && plan.reviewed_by)
+      .map((plan) => plan.reviewed_by);
     const profileIds = [...new Set([...contributors, ...teamIds, ...reviewerIds])];
     const { data: profiles, error: profilesError } = profileIds.length
       ? await auth.admin.from("profiles").select("id, full_name, profession").in("id", profileIds)
       : { data: [], error: null };
     if (profilesError) throw profilesError;
-    const byId = new Map((profiles ?? []).map((profile: any) => [profile.id, profile]));
+    const profileRows = (profiles ?? []) as PrivatePlanProfileRow[];
+    const byId = new Map(profileRows.map((profile) => [profile.id, profile]));
+    const grantForPlan = (planId: string) => grantRows.find((grant) =>
+      grant.status === "accepted" && grant.collaborator_id === auth.user.id && grant.plan_id === planId,
+    ) ?? grantRows.find((grant) =>
+      grant.status === "accepted" && grant.collaborator_id === auth.user.id && grant.plan_id === null,
+    ) ?? null;
+    const selectedGrant = requestedPlanId ? grantForPlan(requestedPlanId) : access.grant;
     return res.json({
       child: { id: access.child.id, name: access.child.name },
       owner: access.owner,
-      permission: access.owner ? "owner" : access.grant?.permission,
-      canReview: access.owner ? false : access.grant?.can_review === true,
+      permission: access.owner ? "owner" : selectedGrant?.permission,
+      canReview: access.owner ? false : selectedGrant?.can_review === true,
+      canCreate: access.owner || grantRows.some((grant) =>
+        grant.status === "accepted" && grant.collaborator_id === auth.user.id
+          && grant.plan_id === null && grant.permission === "contributor",
+      ),
       teamMembers: teamIds.map((id) => ({
         id,
         profile: byId.get(id) ?? null,
       })),
       setting: settings ?? null,
-      plans: (plans ?? []).map((plan: any) => ({
+      plans: visiblePlans.map((plan) => {
+        const planGrant = grantForPlan(plan.id);
+        return ({
         ...plan,
-        canEdit: (access.owner || access.grant?.permission === "contributor")
+        canEdit: (access.owner || planGrant?.permission === "contributor")
           && ["draft", "returned"].includes(plan.status)
           && plan.setting_type === settings?.setting_type,
         canManage: access.owner,
+        canReview: !access.owner && planGrant?.permission === "contributor"
+          && planGrant.can_review === true,
         reviewStatus: reviewStatusByPlanId.get(plan.id) ?? null,
         reviewer: reviewStatusByPlanId.get(plan.id) && plan.reviewed_by
           ? byId.get(plan.reviewed_by) ?? null
           : null,
-        reviewHistory: (reviewHistoryRows ?? [])
-          .filter((row: any) => row.plan_id === plan.id)
-          .map((row: any) => ({
+        reviewHistory: reviewRows
+          .filter((row) => row.plan_id === plan.id)
+          .map((row) => ({
             ...row,
             reviewer: {
               id: row.reviewer_id,
@@ -395,10 +523,10 @@ router.get("/private-plans", async (req, res) => {
               profession: row.reviewer_profession,
             },
           })),
-        contributors: (contributionRows ?? [])
-          .filter((row: any) => row.plan_id === plan.id)
-          .map((row: any) => ({ ...row, profile: byId.get(row.contributor_id) ?? null })),
-      })),
+        contributors: contributorRows
+          .filter((row) => row.plan_id === plan.id)
+          .map((row) => ({ ...row, profile: byId.get(row.contributor_id) ?? null })),
+      }); }),
     });
   } catch {
     return res.status(503).json({ error: "לא ניתן לטעון את התוכניות כרגע." });
@@ -494,11 +622,17 @@ router.get("/private-plans/:planId/docx", async (req, res) => {
     const { plan, access } = loaded;
     const [{ data: contributionRows }, { data: acceptedTeam }] = await Promise.all([
       auth.admin.from("private_shared_plan_contributions").select("contributor_id").eq("plan_id", plan.id),
-      auth.admin.from("private_child_plan_access").select("collaborator_id")
+      auth.admin.from("private_child_plan_access").select("collaborator_id, plan_id")
         .eq("child_id", plan.child_id).eq("status", "accepted").eq("permission", "contributor"),
     ]);
     const contributorIds = [...new Set((contributionRows ?? []).map((row: any) => row.contributor_id))];
-    const teamIds = [...new Set([access.child.therapist_id, ...(acceptedTeam ?? []).map((row: any) => row.collaborator_id)])];
+    const scopedTeamRows = (acceptedTeam ?? []) as Array<{ collaborator_id: string; plan_id: string | null }>;
+    const teamIds = [...new Set([
+      access.child.therapist_id,
+      ...scopedTeamRows
+        .filter((row) => row.plan_id === null || row.plan_id === plan.id)
+        .map((row) => row.collaborator_id),
+    ])];
     const shouldIncludeReview = ["approved", "returned"].includes(plan.status) && Boolean(plan.reviewed_by);
     const profileIds = [...new Set([
       ...contributorIds,

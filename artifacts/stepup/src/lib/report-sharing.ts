@@ -5,7 +5,10 @@ export type ReportShareStatus = "pending" | "accepted" | "declined" | "cancelled
 export interface ReportShare {
   id: string;
   report_id?: string;
-  recipient_email: string;
+  recipient_email: string | null;
+  share_source?: "email" | "instant_code";
+  accepted_by?: string | null;
+  recipient?: { full_name?: string | null; profession?: string | null } | null;
   status: ReportShareStatus;
   expires_at?: string;
   sent_at?: string | null;

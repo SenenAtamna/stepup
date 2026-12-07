@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { FileText, Loader2, Share2 } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { InstantShareRedeemer } from "@/components/InstantShareRedeemer";
 
 const SharedWithMe = lazy(() => import("./SharedWithMe"));
 const PrivateSharedPlans = lazy(() => import("./PrivateSharedPlans"));
@@ -25,6 +26,8 @@ export default function SharedWorkspace() {
           בשני האזורים אין גישה לתיק הילד עצמו.
         </p>
       </header>
+
+      <InstantShareRedeemer />
 
       <Tabs key={initialTab} defaultValue={initialTab} dir="rtl" className="space-y-4">
         <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl bg-slate-100 p-1">

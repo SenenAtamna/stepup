@@ -6,6 +6,7 @@ import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { useTherapist } from "@/hooks/use-therapist";
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
+import { useSearchParams } from "react-router-dom";
 
 type SharedPlanAccess = {
   id: string;
@@ -15,10 +16,17 @@ type SharedPlanAccess = {
   status: "pending" | "accepted";
   inviter: { full_name?: string; profession?: string } | null;
   schoolYears: string[];
+  sharedPlan?: {
+    id: string;
+    planType: "shared_tahi" | "shared_tala";
+    schoolYear: string;
+    period: "beginning" | "mid" | "end";
+  } | null;
 };
 
 export default function PrivateSharedPlans() {
   const { therapist } = useTherapist();
+  const [searchParams] = useSearchParams();
   const [shares, setShares] = useState<SharedPlanAccess[]>([]);
   const [selected, setSelected] = useState<SharedPlanAccess | null>(null);
   const [loading, setLoading] = useState(true);
@@ -36,9 +44,15 @@ export default function PrivateSharedPlans() {
     }
     const rows: SharedPlanAccess[] = result.data?.shares ?? [];
     setShares(rows);
-    setSelected((current) => current ? rows.find((row) => row.id === current.id && row.status === "accepted") ?? null : null);
+    const requestedAccessId = searchParams.get("accessId");
+    setSelected((current) => {
+      const requested = requestedAccessId
+        ? rows.find((row) => row.id === requestedAccessId && row.status === "accepted")
+        : null;
+      return requested ?? (current ? rows.find((row) => row.id === current.id && row.status === "accepted") ?? null : null);
+    });
     setLoading(false);
-  }, []);
+  }, [searchParams]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -79,6 +93,7 @@ export default function PrivateSharedPlans() {
             childName={selected.child.name}
             therapistProfession={therapist?.profession}
             initialSchoolYear={year}
+            initialPlanId={selected.sharedPlan?.id}
           />
         : <Card><CardContent className="p-6 text-sm text-slate-600">
             השיתוף אושר, אך עדיין לא הוגדרה מסגרת לימודית לשנה כלשהי. בעל/ת התיק יוכל/תוכל להגדיר אותה.
@@ -101,7 +116,7 @@ export default function PrivateSharedPlans() {
       <h2 className="font-bold">הזמנות ממתינות</h2>
       {pending.map((share) => <Card key={share.id}><CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div>
-          <strong>{share.child.name}</strong>
+            <strong>{share.child.name}{share.sharedPlan ? ` · ${share.sharedPlan.planType === "shared_tahi" ? "תח״י" : "תל״א"} לשנת ${share.sharedPlan.schoolYear}` : ""}</strong>
           <p className="mt-1 flex items-center gap-1 text-sm text-slate-500">
             <UserRound className="h-4 w-4" />{share.inviter?.full_name || "משתמש/ת StepUp"} · {share.permission === "contributor" ? "תרומה ועריכה" : "צפייה וייצוא"}
             {share.can_review ? " · כולל בדיקה מקצועית" : ""}
