@@ -113,6 +113,10 @@ describe("organization path isolation", () => {
     render(<App />);
     expect(await screen.findByText("ילד של ארגון א")).toBeTruthy();
     expect(screen.getByText("הנה תמונת המצב של ארגון א.")).toBeTruthy();
+    expect(screen.getByTestId("link-nav-ילדים")).toHaveAttribute(
+      "href",
+      "/org/org-a/children",
+    );
     expect(fixture.getWorkspace).toHaveBeenCalledWith("org-a");
     cleanup();
     window.history.replaceState({}, "", "/org/org-a");

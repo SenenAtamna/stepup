@@ -59,9 +59,11 @@ function withOrganization(location: string, path: string) {
     : `/org/${encodeURIComponent(organizationId)}${path}`;
 }
 
-function OrgLink({ href, ...props }: React.ComponentProps<typeof WouterLink>) {
+type OrgLinkProps = React.ComponentPropsWithoutRef<"a"> & { href: string };
+
+function OrgLink({ href, ...props }: OrgLinkProps) {
   const [location] = useLocation();
-  const nextHref = typeof href === "string" ? withOrganization(location, href) : href;
+  const nextHref = withOrganization(location, href);
   return <WouterLink {...props} href={nextHref} />;
 }
 import {
