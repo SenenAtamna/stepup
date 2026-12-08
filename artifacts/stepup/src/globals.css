@@ -1022,3 +1022,95 @@ img {
     box-shadow: none !important;
   }
 }
+
+.stepup-loader {
+  --stepup-loader-cycle: 2600ms;
+  --stepup-loader-phase: 0ms;
+}
+
+.stepup-loader-mark-wrap {
+  isolation: isolate;
+  width: 7.5rem;
+  height: 7.5rem;
+}
+
+.stepup-loader-mark {
+  transform-origin: center;
+  animation: stepup-loader-heartbeat var(--stepup-loader-cycle) ease-in-out infinite;
+  animation-delay: var(--stepup-loader-phase);
+}
+
+.stepup-loader-pulse-track {
+  opacity: 0.28;
+}
+
+.stepup-loader-pulse-line {
+  stroke-dasharray: 360 640;
+  stroke-dashoffset: 1000;
+  filter: drop-shadow(0 0 8px rgb(96 165 250 / 75%));
+  animation: stepup-loader-pulse-line var(--stepup-loader-cycle) linear infinite;
+  animation-delay: var(--stepup-loader-phase);
+}
+
+.stepup-loader-aura {
+  position: absolute;
+  z-index: 0;
+  inset: 0.5rem;
+  border: 1px solid rgb(37 99 235 / 20%);
+  border-radius: 1.8rem;
+  background: radial-gradient(circle, rgb(96 165 250 / 12%), transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  animation: stepup-loader-ripple var(--stepup-loader-cycle) ease-out infinite;
+  animation-delay: var(--stepup-loader-phase);
+}
+
+.stepup-loader-aura--inner {
+  inset: 1rem;
+  border-color: rgb(96 165 250 / 24%);
+  animation-delay: calc(var(--stepup-loader-phase) - 650ms);
+}
+
+.stepup-loader--contained .stepup-loader-mark-wrap {
+  width: 6.5rem;
+  height: 6.5rem;
+}
+
+.stepup-loader--contained .stepup-loader-mark {
+  width: 4.5rem;
+  height: 4.5rem;
+}
+
+@keyframes stepup-loader-heartbeat {
+  0%, 13%, 34%, 100% { transform: scale(1); }
+  20% { transform: scale(1.045); }
+  27% { transform: scale(1); }
+  41% { transform: scale(1.025); }
+  48% { transform: scale(1); }
+}
+
+@keyframes stepup-loader-pulse-line {
+  0% { stroke-dashoffset: 1000; }
+  100% { stroke-dashoffset: 0; }
+}
+
+@keyframes stepup-loader-ripple {
+  0%, 12% { transform: scale(0.82); opacity: 0; }
+  28% { opacity: 0.62; }
+  76% { opacity: 0.12; }
+  100% { transform: scale(1.18); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stepup-loader-mark,
+  .stepup-loader-pulse-line,
+  .stepup-loader-aura {
+    animation: none;
+  }
+
+  .stepup-loader-pulse-line {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}

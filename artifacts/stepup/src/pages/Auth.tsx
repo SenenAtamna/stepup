@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 
 import { Lock, CreditCard, WifiOff } from 'lucide-react';
 import { BrandMark } from "@/components/BrandMark";
+import PageLoader from "@/components/PageLoader";
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
 import { isConnectionError, DB_WAKING_UP_MSG } from '@/utils/db-error';
@@ -386,33 +387,7 @@ const Auth = () => {
   };
 
   if (isLoading && !id && !password) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 p-3 md:p-4 font-sans" dir="rtl">
-        <div className="w-full max-w-md space-y-6 md:space-y-8 animate-pulse">
-          <div className="text-center space-y-3">
-            <div className="flex justify-center">
-              <div className="bg-slate-200 w-16 h-16 rounded-2xl" />
-            </div>
-            <div className="bg-slate-200 h-8 w-24 mx-auto rounded-lg" />
-            <div className="bg-slate-200 h-4 w-48 mx-auto rounded-lg" />
-          </div>
-          <Card className="border-none shadow-xl overflow-hidden">
-            <div className="bg-slate-100 h-16 w-full" />
-            <CardContent className="space-y-4 md:space-y-6 pt-4 p-4 md:p-6">
-              <div className="space-y-2">
-                <div className="bg-slate-200 h-4 w-20 rounded" />
-                <div className="bg-slate-200 h-11 w-full rounded-xl" />
-              </div>
-              <div className="space-y-2">
-                <div className="bg-slate-200 h-4 w-16 rounded" />
-                <div className="bg-slate-200 h-11 w-full rounded-xl" />
-              </div>
-              <div className="bg-slate-200 h-12 w-full rounded-xl" />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    );
+    return <PageLoader />;
   }
 
   return (

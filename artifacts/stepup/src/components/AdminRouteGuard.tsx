@@ -2,8 +2,9 @@ import React from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/components/AuthProvider";
 import { useTherapist } from "@/hooks/use-therapist";
-import { AlertCircle, Loader2, RefreshCw } from "lucide-react";
+import { AlertCircle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import PageLoader from "@/components/PageLoader";
 
 export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => {
   const { user, loading: authLoading } = useAuth();
@@ -11,13 +12,7 @@ export const AdminRouteGuard = ({ children }: { children: React.ReactNode }) => 
   const [retryError, setRetryError] = React.useState(false);
   const [retryBusy, setRetryBusy] = React.useState(false);
 
-  if (authLoading || therapistLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50" dir="rtl">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </div>
-    );
-  }
+  if (authLoading || therapistLoading) return <PageLoader />;
 
   if (!user) return <Navigate to="/auth" replace />;
 

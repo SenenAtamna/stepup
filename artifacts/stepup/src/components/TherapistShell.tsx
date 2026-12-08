@@ -2,7 +2,7 @@ import React, { Suspense } from "react";
 import { Outlet } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
-import { ContentLoader } from "@/components/PageLoader";
+import PageLoader, { ContentLoader } from "@/components/PageLoader";
 import { useTherapist } from "@/hooks/use-therapist";
 import { AlertCircle, LogOut, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,13 @@ import { withTimeout } from "@/lib/async-timeout";
 import TrialWelcomeDialog from "@/components/TrialWelcomeDialog";
 import { needsProfessionalProfileCompletion } from "@/lib/profile-completion";
 import { TherapistSystemMessagesRealtimeSync } from "@/hooks/use-therapist-system-messages";
+
+function InitialRouteReady({ onReady }: { onReady: () => void }) {
+  React.useEffect(() => {
+    onReady();
+  }, [onReady]);
+  return null;
+}
 
 /**
  * Persistent therapist chrome. Child routes render through <Outlet /> so
@@ -21,6 +28,10 @@ export default function TherapistShell() {
   const { therapist, loading, refreshing, error, refetch } = useTherapist();
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const [initialRouteReady, setInitialRouteReady] = React.useState(false);
+  const markInitialRouteReady = React.useCallback(() => {
+    setInitialRouteReady(true);
+  }, []);
 
   const retry = async () => {
     setAction("retry");
@@ -52,7 +63,7 @@ export default function TherapistShell() {
     }
   };
 
-  if (loading) return <ContentLoader />;
+  if (loading) return <PageLoader />;
 
   if (error || !therapist) {
     return (
@@ -82,8 +93,11 @@ export default function TherapistShell() {
       <TherapistSystemMessagesRealtimeSync userId={therapist.id} />
       <DashboardLayout therapist={therapist} onProfileUpdate={refetch}>
         <RouteErrorBoundary>
-          <Suspense fallback={<ContentLoader />}>
-            <Outlet />
+          <Suspense fallback={initialRouteReady ? <ContentLoader /> : <PageLoader />}>
+            <>
+              <Outlet />
+              {!initialRouteReady && <InitialRouteReady onReady={markInitialRouteReady} />}
+            </>
           </Suspense>
         </RouteErrorBoundary>
       </DashboardLayout>
