@@ -1098,9 +1098,12 @@ describe("authenticated therapist routes at responsive viewports", () => {
       fireEvent.click(screen.getByTestId("private-dashboard-card-tools"));
       expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
       expect(screen.queryByTestId("private-dashboard-quick-summary")).toBeNull();
-      expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /בניית תל״א/);
-      expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /עדכון הורים/);
-      expectUsableControlWithin(screen.getByTestId("dashboard-quick-actions"), /מרכז הפרטיות/);
+      const quickActions = screen.getByTestId("dashboard-quick-actions");
+      expectUsableControlWithin(quickActions, /בניית תל״א/);
+      expectUsableControlWithin(quickActions, /עדכון הורים/);
+      expectUsableControlWithin(quickActions, /תיעוד מקצועי/);
+      expectUsableControlWithin(quickActions, /מרכז הפרטיות/);
+      expect(within(quickActions).queryByText(/מתחילים לעבוד|3 מתוך 4 הושלמו|רשימת ההתחלה היא המלצה בלבד/)).toBeNull();
       fireEvent.click(screen.getByTestId("private-dashboard-card-patients"));
       expect(screen.getByPlaceholderText("חיפוש לפי שם...")).toBeTruthy();
       expectNoDocumentOverflow(width);
