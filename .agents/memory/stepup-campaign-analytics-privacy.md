@@ -21,17 +21,17 @@ Keep StepUp's own signup totals separate from Meta-attributed conversions. The i
 
 **How to apply:** Label app-side signup totals distinctly from Meta results, and never make the app's internal count depend on Meta Pixel consent.
 
-Meta tracking must be opt-in and limited to public marketing routes. PageView may be sent through both browser Pixel and CAPI with the same event ID after consent; the server may include only browser user-agent and `_fbp`/`_fbc` identifiers. Keep automatic advanced matching disabled, and keep the existing completed-signup sender unchanged unless its source is separately verified.
+Meta tracking must be opt-in and limited to public marketing routes. After explicit consent, PageView and successful-signup CompleteRegistration may each be sent through the browser Pixel and the app's CAPI route with the same event ID. CAPI may include only the fixed public URL, browser user-agent, and `_fbp`/`_fbc` identifiers; never send identity, IP, organization, form, or clinical fields. Keep automatic advanced matching disabled, and do not add another server sender without checking for an external Gateway or legacy source.
 
-**Why:** StepUp handles sensitive clinical data. CAPI requires a `user_data` object and deduplication depends on the matching event name and ID, but sharing names, contact details, IP addresses, or clinical fields is unnecessary for PageView deduplication.
+**Why:** StepUp handles sensitive clinical data. The current request explicitly required consented Pixel/CAPI registration events with matching IDs, while a second independent sender could duplicate conversions.
 
-**How to apply:** Load Pixel/CAPI only after explicit consent and only on public routes, share the same generated ID between browser `eventID` and server `event_id`, and never send form, identity, organization, IP, or clinical fields.
+**How to apply:** Load Pixel/CAPI only after explicit consent and only on public routes, share the same generated ID between browser `eventID` and server `event_id`, and inspect external Meta sources before adding any additional sender.
 
-For Meta deduplication, verify the active Conversions API Gateway's website origin and domain alias before routing the Pixel through it or adding another server sender. An active Gateway or a Business Manager dataset connection alone does not prove the Pixel is sending through the Gateway endpoint. Only add a direct PageView sender after confirming no Gateway endpoint is configured and Meta confirms PageView is browser-only; leave an existing server-side registration sender untouched.
+For Meta deduplication, verify the active Conversions API Gateway's website origin and domain alias before routing the Pixel through it or adding another server sender. An active Gateway or a Business Manager dataset connection alone does not prove the Pixel is sending through the Gateway endpoint.
 
-**Why:** Meta's Gateway can generate and propagate matching event IDs only when browser events use its configured endpoint; a second direct server sender can create unmatched or duplicate events. Restricting a replacement to the known-missing PageView avoids duplicating the existing registration stream.
+**Why:** Meta's Gateway can generate and propagate matching event IDs only when browser events use its configured endpoint; a second independent server sender can create unmatched or duplicate events.
 
-**How to apply:** Inspect the Gateway's own setup/admin configuration for its endpoint and allowed website domain. Do not infer that endpoint from the separate Business Manager CAPI dataset-connection page.
+**How to apply:** Before adding a sender beyond the app's paired Pixel/CAPI events, inspect the Gateway's own setup/admin configuration for its endpoint and allowed website domain. Do not infer that endpoint from the separate Business Manager CAPI dataset-connection page.
 
 In Meta Events Manager, the Event Deduplication table's overlap rate is distinct from key presence: 100% per source means that source includes the key, while overlap measures the events with that key received across both Pixel and CAPI. Event coverage (CAPI volume compared with unique browser events) is a separate metric.
 

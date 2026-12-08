@@ -705,6 +705,12 @@ export interface MetaPageViewInput {
   consentAccepted: true;
 }
 
+export interface MetaCompleteRegistrationInput {
+  /** @pattern ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$ */
+  eventId: string;
+  consentAccepted: true;
+}
+
 export interface MetaPageViewResponse {
   accepted: true;
 }

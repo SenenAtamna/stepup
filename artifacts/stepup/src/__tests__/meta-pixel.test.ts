@@ -87,7 +87,7 @@ describe("Meta Pixel consent and route guard", () => {
       "track",
       "CompleteRegistration",
       {},
-      { eventID: expect.any(String) },
+      { eventID: expect.stringMatching(/^[0-9a-f-]{36}$/i) },
     ]);
     expect(serverRegistration).toHaveBeenCalledWith(
       "/api/meta/complete-registration",
@@ -105,11 +105,30 @@ describe("Meta Pixel consent and route guard", () => {
     const track = vi.fn();
     window.fbq = track;
     window.__stepupMetaPixelInitialized = true;
+    const serverRegistration = vi.spyOn(globalThis, "fetch");
 
     trackMetaRegistration("/join", "stepupapp.co");
 
     expect(track).not.toHaveBeenCalled();
-    expect(fetch).not.toHaveBeenCalled();
+    expect(serverRegistration).not.toHaveBeenCalled();
+    serverRegistration.mockRestore();
+  });
+
+  it("still sends consented CAPI registration if the browser Pixel is unavailable", () => {
+    setMetaTrackingConsent("accepted");
+    const serverRegistration = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+    } as Response);
+
+    trackMetaRegistration("/join", "stepupapp.co");
+
+    expect(serverRegistration).toHaveBeenCalledTimes(1);
+    const request = serverRegistration.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(request.body as string)).toMatchObject({
+      eventId: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      consentAccepted: true,
+    });
+    serverRegistration.mockRestore();
   });
 
   it("revokes Meta tracking when an accepted visitor enters a private route", () => {

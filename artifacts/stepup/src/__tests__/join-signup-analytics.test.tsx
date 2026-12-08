@@ -9,16 +9,24 @@ import {
   getBoundedElapsedSeconds,
 } from "@/lib/analytics";
 
-const { invokeApi, showError, showSuccess, trackGoogleAdsLeadConversion } = vi.hoisted(() => ({
+const {
+  invokeApi,
+  showError,
+  showSuccess,
+  trackGoogleAdsLeadConversion,
+  trackMetaRegistration,
+} = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   showError: vi.fn(),
   showSuccess: vi.fn(),
   trackGoogleAdsLeadConversion: vi.fn(),
+  trackMetaRegistration: vi.fn(),
 }));
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 vi.mock("@/lib/google-ads", () => ({ trackGoogleAdsLeadConversion }));
+vi.mock("@/lib/meta-pixel", () => ({ trackMetaRegistration }));
 
 class ResizeObserverMock {
   observe() {}
@@ -159,7 +167,7 @@ describe("signup campaign analytics", () => {
     expect(serializedEvents).not.toContain("secure-password");
   });
 
-  it("requests the Google Ads conversion only after signup is confirmed", async () => {
+  it("requests Google and Meta conversions only after signup is confirmed", async () => {
     invokeApi.mockResolvedValue({
       data: { emailConfirmationRequired: true },
       error: null,
@@ -171,6 +179,8 @@ describe("signup campaign analytics", () => {
     await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" });
     expect(trackGoogleAdsLeadConversion).toHaveBeenCalledTimes(1);
     expect(trackGoogleAdsLeadConversion).toHaveBeenCalledWith("/join");
+    expect(trackMetaRegistration).toHaveBeenCalledTimes(1);
+    expect(trackMetaRegistration).toHaveBeenCalledWith("/join");
 
     invokeApi.mockResolvedValueOnce({
       data: { error: "signup failed" },
@@ -178,11 +188,13 @@ describe("signup campaign analytics", () => {
     });
     cleanup();
     trackGoogleAdsLeadConversion.mockClear();
+    trackMetaRegistration.mockClear();
     renderJoin();
     await fillValidSignupForm();
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
     await waitFor(() => expect(showError).toHaveBeenCalled());
     expect(trackGoogleAdsLeadConversion).not.toHaveBeenCalled();
+    expect(trackMetaRegistration).not.toHaveBeenCalled();
   });
 
   it("tells the new user verification is the only required step and initially blocks resend", async () => {

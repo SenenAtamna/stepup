@@ -31,6 +31,7 @@ describe("PrivacyCenter public preferences", () => {
 
     expect(screen.getByRole("heading", { name: "עדכונים במייל" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "מדידת פרסום של Google Ads" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "מדידת פרסום של Meta" })).toBeTruthy();
     expect(screen.getByText(/רק לאחר אישור נשלחת מדידת צפייה בדף הבית/)).toBeTruthy();
     expect(screen.getByText(/לא נשלחים ערכי טופס, פרטי זהות או מידע רפואי וקליני/)).toBeTruthy();
     expect(

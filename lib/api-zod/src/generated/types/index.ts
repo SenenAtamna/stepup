@@ -88,6 +88,7 @@ export * from './instantShareCodeRevoked';
 export * from './listInstantShareCodesParams';
 export * from './listInstantShareCodesScopeType';
 export * from './listSchoolClinicClassesParams';
+export * from './metaCompleteRegistrationInput';
 export * from './metaPageViewInput';
 export * from './metaPageViewInputPath';
 export * from './metaPageViewResponse';

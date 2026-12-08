@@ -837,6 +837,23 @@ export const SendConsentedMetaPageViewResponse = zod.object({
 
 
 /**
+ * Sends only the fixed CompleteRegistration event after explicit consent. No signup, contact, identity, or clinical data is accepted.
+ * @summary Send a consented successful public signup to Meta Conversions API
+ */
+export const sendConsentedMetaCompleteRegistrationBodyEventIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+
+
+export const SendConsentedMetaCompleteRegistrationBody = zod.object({
+  "eventId": zod.string().regex(sendConsentedMetaCompleteRegistrationBodyEventIdRegExp),
+  "consentAccepted": zod.literal(true)
+})
+
+export const SendConsentedMetaCompleteRegistrationResponse = zod.object({
+  "accepted": zod.literal(true)
+})
+
+
+/**
  * @summary Get the authenticated user's optional StepUp email-update preference
  */
 export const GetEmailMarketingPreferencesResponse = zod.object({

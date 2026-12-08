@@ -138,6 +138,11 @@ function hasAllowedOrigin(req: Request, res: Response): boolean {
   return true;
 }
 
+function hasOnlyAllowedBodyKeys(body: unknown, allowedKeys: readonly string[]): boolean {
+  if (typeof body !== "object" || body === null || Array.isArray(body)) return false;
+  return Object.keys(body).every((key) => allowedKeys.includes(key));
+}
+
 async function deliverMetaEvent(req: Request, res: Response, event: MetaEvent): Promise<void> {
   if (isRateLimited(requestIp(req))) {
     res.setHeader("Retry-After", String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
@@ -169,7 +174,11 @@ async function deliverMetaEvent(req: Request, res: Response, event: MetaEvent): 
 router.post("/meta/page-view", async (req, res): Promise<void> => {
   if (!hasAllowedOrigin(req, res)) return;
   const parsed = SendConsentedMetaPageViewBody.safeParse(req.body);
-  if (!parsed.success || !parsed.data.consentAccepted) {
+  if (
+    !parsed.success ||
+    !parsed.data.consentAccepted ||
+    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "path", "consentAccepted"])
+  ) {
     res.status(400).json({ error: "Invalid Meta PageView request" });
     return;
   }
@@ -198,7 +207,11 @@ router.post("/meta/page-view", async (req, res): Promise<void> => {
 router.post("/meta/complete-registration", async (req, res): Promise<void> => {
   if (!hasAllowedOrigin(req, res)) return;
   const parsed = SendConsentedMetaCompleteRegistrationBody.safeParse(req.body);
-  if (!parsed.success || !parsed.data.consentAccepted) {
+  if (
+    !parsed.success ||
+    !parsed.data.consentAccepted ||
+    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "consentAccepted"])
+  ) {
     res.status(400).json({ error: "Invalid Meta registration request" });
     return;
   }

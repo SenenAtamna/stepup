@@ -112,7 +112,7 @@ function initializeGoogleAdsTag(): void {
     window.gtag("consent", "update", GRANTED_AD_CONSENT);
     window.__stepupGoogleAdsConsentStatus = "granted";
     // Disable automatic page views and ad personalization. StepUp sends only
-    // explicitly constructed public-page views and no conversion events.
+    // explicitly constructed public-page views and a consented signup event.
     window.gtag("config", GOOGLE_ADS_ID, {
       send_page_view: false,
       allow_google_signals: false,
@@ -153,12 +153,8 @@ export function syncGoogleAdsForRoute(
 
   if (consent !== "accepted") {
     window.__stepupGoogleAdsLastPage = undefined;
-    if (
-      window.__stepupGoogleAdsInitialized &&
-      window.__stepupGoogleAdsConsentStatus !== "denied"
-    ) {
-      denyGoogleAdsConsent();
-    }
+    denyGoogleAdsConsent();
+    document.getElementById("stepup-google-ads-script")?.remove();
     return;
   }
 

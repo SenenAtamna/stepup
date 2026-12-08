@@ -219,9 +219,7 @@ export function trackMetaRegistration(
   if (
     typeof window === "undefined" ||
     pathname !== COMPLETE_REGISTRATION_ROUTE ||
-    !canTrackMetaPage(pathname, getMetaTrackingConsent(), hostname) ||
-    !window.fbq ||
-    !window.__stepupMetaPixelInitialized
+    !canTrackMetaPage(pathname, getMetaTrackingConsent(), hostname)
   ) {
     return;
   }
@@ -230,7 +228,11 @@ export function trackMetaRegistration(
     // Use one opaque event ID for browser/CAPI deduplication without sending
     // account, contact, organization, or clinical data.
     const eventId = window.crypto.randomUUID();
-    window.fbq("track", "CompleteRegistration", {}, { eventID: eventId });
+    try {
+      window.fbq?.("track", "CompleteRegistration", {}, { eventID: eventId });
+    } catch {
+      // A browser Pixel failure must not suppress the consented CAPI event.
+    }
     sendMetaServerCompleteRegistration(eventId);
   } catch {
     // Meta tracking is optional and must never affect the completed signup.

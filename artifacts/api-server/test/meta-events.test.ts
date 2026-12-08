@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import { createServer, request as httpRequest, type Server } from "node:http";
-import router, { buildMetaPageViewEvent } from "../src/routes/meta-events";
+import router, {
+  buildMetaCompleteRegistrationEvent,
+  buildMetaPageViewEvent,
+} from "../src/routes/meta-events";
 
 const TEST_EVENT_ID = "a210fd58-7912-4a6c-bba7-40a4db8b5589";
 
@@ -120,6 +123,39 @@ describe("Meta PageView CAPI", () => {
     expect(payload.data[0].user_data).not.toHaveProperty("client_ip_address");
   });
 
+  it("sends a consented CompleteRegistration with a fixed join URL and no signup data", async () => {
+    const result = await post("/meta/complete-registration", {
+      eventId: TEST_EVENT_ID,
+      consentAccepted: true,
+    }, {
+      Cookie: "_fbp=fb.1.1730000000000.456789",
+    });
+
+    expect(result.status).toBe(202);
+    expect(result.body).toEqual({ accepted: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const init = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    const payload = JSON.parse(init.body as string);
+    expect(payload.data).toEqual([
+      buildMetaCompleteRegistrationEvent(
+        { eventId: TEST_EVENT_ID },
+        {
+          userAgent: "StepUp test browser",
+          fbp: "fb.1.1730000000000.456789",
+        },
+      ),
+    ]);
+    expect(payload.data[0]).toMatchObject({
+      event_name: "CompleteRegistration",
+      event_id: TEST_EVENT_ID,
+      event_source_url: "https://stepupapp.co/join",
+    });
+    expect(payload.data[0].user_data).not.toHaveProperty("em");
+    expect(payload.data[0].user_data).not.toHaveProperty("ph");
+    expect(payload.data[0].user_data).not.toHaveProperty("client_ip_address");
+    expect(payload.data[0]).not.toHaveProperty("custom_data");
+  });
+
   it("rejects non-production origins and invalid request data without contacting Meta", async () => {
     const invalidOrigin = await post("/meta/page-view", {
       eventId: TEST_EVENT_ID,
@@ -136,10 +172,21 @@ describe("Meta PageView CAPI", () => {
       path: "/join",
       consentAccepted: false,
     });
+    const registrationWithExtraData = await post("/meta/complete-registration", {
+      eventId: TEST_EVENT_ID,
+      consentAccepted: true,
+      email: "not-accepted@example.test",
+    });
+    const registrationWithoutConsent = await post("/meta/complete-registration", {
+      eventId: TEST_EVENT_ID,
+      consentAccepted: false,
+    });
 
     expect(invalidOrigin.status).toBe(403);
     expect(unapprovedPath.status).toBe(400);
     expect(noConsent.status).toBe(400);
+    expect(registrationWithExtraData.status).toBe(400);
+    expect(registrationWithoutConsent.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
