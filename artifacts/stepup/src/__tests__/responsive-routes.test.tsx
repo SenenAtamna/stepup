@@ -1605,6 +1605,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       expect(screen.getByRole("heading", { name: "יומן פגישות" })).toBeTruthy();
       expectUsableControl("אירוע חדש");
+      expect(screen.getByTestId("button-calendar-add-event").parentElement?.className).toContain("grid-cols-2");
+      expect(screen.getByTestId("button-calendar-recurring")).toBeTruthy();
       expect(screen.getByTestId("button-calendar-previous").getAttribute("aria-label")).toMatch(/יום קודם|שבוע קודם/);
       expect(screen.getByTestId("button-calendar-next").getAttribute("aria-label")).toMatch(/יום הבא|שבוע הבא/);
       const today = expectUsableControl("היום");
@@ -1616,15 +1618,73 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.getByTestId("select-calendar-filter-status")).toBeTruthy();
       fireEvent.click(screen.getByTestId("button-calendar-view-day"));
       expect(screen.getByTestId("calendar-view-day")).toBeTruthy();
+      expect(screen.queryByTestId("calendar-day-header")).toBeNull();
       fireEvent.click(screen.getByTestId("button-calendar-view-list"));
       expect(screen.getByTestId("calendar-view-list")).toBeTruthy();
       fireEvent.click(screen.getByTestId("button-calendar-view-week"));
+      expect(screen.getAllByTestId("calendar-day-header").length).toBeGreaterThan(0);
       expectUsableControl("שבוע קודם");
       expectUsableControl("שבוע הבא");
       fireEvent.click(screen.getByTestId("button-calendar-next"));
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("opens compact calendar filters and the event legend on a phone", () => {
+    setViewport(390);
+    renderRoute("/calendar", "/calendar", <CalendarPage />);
+
+    const filterToggle = screen.getByTestId("button-calendar-filter-toggle");
+    const filterPanel = screen.getByTestId("calendar-filter-panel");
+    expect(filterToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(filterPanel.className).toContain("hidden");
+    fireEvent.click(filterToggle);
+    expect(filterToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(filterPanel.className).toContain("grid");
+
+    fireEvent.change(screen.getByTestId("select-calendar-filter-status"), {
+      target: { value: "missing" },
+    });
+    expect(screen.getByTestId("calendar-active-filter-count").textContent).toBe("1");
+
+    const legendToggle = screen.getByTestId("button-calendar-legend-toggle");
+    expect(legendToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("calendar-legend-content")).toBeNull();
+    fireEvent.click(legendToggle);
+    expect(legendToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("calendar-legend-content")).toBeTruthy();
+    fireEvent.click(legendToggle);
+    expect(screen.queryByTestId("calendar-legend-content")).toBeNull();
+  });
+
+  it("opens both calendar creation dialogs from the compact action row", async () => {
+    setViewport(390);
+    renderRoute("/calendar", "/calendar", <CalendarPage />);
+
+    fireEvent.click(screen.getByTestId("button-calendar-add-event"));
+    expect(await screen.findByText("הוספת אירוע ליומן")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => {
+      expect(screen.queryByText("הוספת אירוע ליומן")).toBeNull();
+    });
+
+    fireEvent.click(screen.getByTestId("button-calendar-recurring"));
+    expect(await screen.findByText("הוספת טיפול חוזר")).toBeTruthy();
+  });
+
+  it("prefills the selected day from the empty-calendar meeting action", async () => {
+    setViewport(390);
+    renderRoute("/calendar", "/calendar", <CalendarPage />);
+    fireEvent.click(screen.getByTestId("button-calendar-view-day"));
+
+    expect(screen.getByText("אין פגישות ליום זה")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-calendar-empty-create-event"));
+
+    await waitFor(() => {
+      expect((screen.getByTestId("input-calendar-event-date") as HTMLInputElement).value)
+        .toBe(localDateInput(new Date()));
+    });
+  });
 
   it("returns to the previous calendar route and falls back to the dashboard", () => {
     const queryClient = new QueryClient({

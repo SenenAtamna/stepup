@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Clock, Users, ChevronRight, ChevronLeft, ArrowRight, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy } from 'lucide-react';
+import { Clock, Users, ChevronRight, ChevronLeft, ChevronDown, ArrowRight, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy, Filter } from 'lucide-react';
 import { useCalendarChildren } from '@/hooks/use-calendar-children';
 import { useTherapistSessions } from '@/hooks/use-sessions';
 import { useCalendarEvents, useCalendarTreatmentOccurrences } from '@/hooks/use-calendar-events';
@@ -72,10 +72,14 @@ const CalendarPage = () => {
     () => searchParams.get("organizationId") || undefined,
   );
   const [selectedDate, setSelectedDate] = useState(() => parseCalendarDate(searchParams.get("calendarDate")) || new Date());
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [calendarLegendOpen, setCalendarLegendOpen] = useState(
+    () => typeof window === "undefined" || window.innerWidth >= 640,
+  );
   const [calendarEventOpen, setCalendarEventOpen] = useState(false);
   const [calendarEventPrefill, setCalendarEventPrefill] = useState<{
-    childId: string;
-    childType: "private" | "organization";
+    childId?: string;
+    childType?: "private" | "organization";
     organizationId?: string;
     date?: string;
     mode: "meeting" | "date";
@@ -141,6 +145,8 @@ const CalendarPage = () => {
   const selectedChild = selectedChildId === "all"
     ? null
     : children.find((child) => childCalendarKey(child) === selectedChildId) ?? null;
+  const activeFilterCount =
+    Number(selectedChildId !== "all") + Number(selectedStatus !== "all");
 
   useEffect(() => {
     if (selectedChildId === "all" || childrenLoading) return;
@@ -565,10 +571,23 @@ const CalendarPage = () => {
   const calendarRangeLabel = viewMode === "day"
     ? format(selectedDate, "EEEE, d MMMM", { locale: he })
     : `${format(weekDays[0], "d MMM", { locale: he })} – ${format(weekDays[6], "d MMM", { locale: he })}`;
+  const openEventForDate = (date: Date) => {
+    setCalendarEventPrefill({
+      ...(selectedChild ? {
+        childId: selectedChild.id,
+        childType: selectedChild.isOrganizationChild ? "organization" : "private",
+        organizationId: selectedChild.isOrganizationChild ? selectedChild.organizationId : undefined,
+      } : {}),
+      date: occurrenceDateKey(date),
+      mode: "meeting",
+    });
+    setSelectedDate(date);
+    setCalendarEventOpen(true);
+  };
 
   return (
-      <div className="min-w-0 space-y-6 md:space-y-8">
-        <header className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between md:gap-4">
+      <div className="min-w-0 space-y-4 md:space-y-6">
+        <header className="flex min-w-0 flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-4">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Button
@@ -583,74 +602,91 @@ const CalendarPage = () => {
               </Button>
               <h1 className="text-xl font-bold text-slate-900 md:text-2xl lg:text-3xl">יומן פגישות</h1>
             </div>
-            <p className="text-slate-500 text-sm">ניהול טיפולים, תיעוד ופגישות כלליות.</p>
+            <p className="hidden text-sm text-slate-500 sm:block">ניהול טיפולים, תיעוד ופגישות כלליות.</p>
           </div>
-          <div className="grid w-full grid-cols-1 gap-2 sm:grid-cols-2 md:w-auto">
-            <div>
-              <RecurringScheduleDialog
-                children={privateChildren}
-                onSuccess={() => {
-                  void refetchChildren();
-                }}
-              />
-            </div>
-            <div>
-              <AddEventDialog
-                children={children}
-                onSuccess={() => void refetchEvents()}
-                onOrganizationAccessDenied={() => void refetchChildren()}
-                open={calendarEventOpen}
-                onOpenChange={(nextOpen) => {
-                  setCalendarEventOpen(nextOpen);
-                  if (!nextOpen) setCalendarEventPrefill(null);
-                }}
-                initialChildId={calendarEventPrefill?.childId}
-                initialChildType={calendarEventPrefill?.childType}
-                initialOrganizationId={calendarEventPrefill?.organizationId}
-                initialDate={calendarEventPrefill?.date}
-                initialMode={calendarEventPrefill?.mode}
-                initialDateType={calendarEventPrefill?.dateType}
-              />
-            </div>
-            <div className="flex items-center justify-between gap-1 rounded-xl border border-slate-100 bg-white p-1 shadow-sm sm:col-span-2 md:min-w-[330px]">
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 min-w-11 px-2"
-                onClick={() => changeCalendarPeriod(-1)}
-                aria-label={viewMode === "day" ? "יום קודם" : "שבוע קודם"}
-                data-testid="button-calendar-previous"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </Button>
-              <span className="min-w-0 flex-1 px-2 text-center text-sm font-bold" data-testid="text-calendar-range">
-                {calendarRangeLabel}
-              </span>
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-11 min-w-11 px-2"
-                onClick={() => changeCalendarPeriod(1)}
-                aria-label={viewMode === "day" ? "יום הבא" : "שבוע הבא"}
-                data-testid="button-calendar-next"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                className="h-11 shrink-0 px-3 text-sm"
-                onClick={() => setSelectedDate(new Date())}
-                data-testid="button-calendar-today"
-              >
-                היום
-              </Button>
-            </div>
+          <div className="grid w-full grid-cols-2 gap-2 md:w-auto">
+            <AddEventDialog
+              children={children}
+              onSuccess={() => void refetchEvents()}
+              onOrganizationAccessDenied={() => void refetchChildren()}
+              open={calendarEventOpen}
+              onOpenChange={(nextOpen) => {
+                setCalendarEventOpen(nextOpen);
+                if (!nextOpen) setCalendarEventPrefill(null);
+              }}
+              initialChildId={calendarEventPrefill?.childId}
+              initialChildType={calendarEventPrefill?.childType}
+              initialOrganizationId={calendarEventPrefill?.organizationId}
+              initialDate={calendarEventPrefill?.date}
+              initialMode={calendarEventPrefill?.mode}
+              initialDateType={calendarEventPrefill?.dateType}
+              trigger={
+                <Button
+                  type="button"
+                  className="min-h-11 w-full gap-2 rounded-xl text-sm font-bold"
+                  data-testid="button-calendar-add-event"
+                >
+                  <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                  אירוע חדש
+                </Button>
+              }
+            />
+            <RecurringScheduleDialog
+              children={privateChildren}
+              onSuccess={() => void refetchChildren()}
+              trigger={
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 w-full gap-2 rounded-xl border-slate-200 bg-white text-sm font-bold text-slate-700"
+                  data-testid="button-calendar-recurring"
+                >
+                  <CalendarClock className="h-4 w-4" aria-hidden="true" />
+                  טיפול חוזר
+                </Button>
+              }
+            />
           </div>
         </header>
 
-        <section className="grid grid-cols-1 gap-3 rounded-2xl border border-slate-100 bg-white p-3 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center" dir="rtl" aria-label="תצוגה וסינון היומן">
-          <div className="grid grid-cols-3 gap-2" role="group" aria-label="תצוגת יומן">
+        <div className="flex w-full items-center justify-between gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm md:min-w-[330px]">
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 min-w-11 px-2"
+            onClick={() => changeCalendarPeriod(-1)}
+            aria-label={viewMode === "day" ? "יום קודם" : "שבוע קודם"}
+            data-testid="button-calendar-previous"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </Button>
+          <span className="min-w-0 flex-1 px-2 text-center text-sm font-bold" data-testid="text-calendar-range">
+            {calendarRangeLabel}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 min-w-11 px-2"
+            onClick={() => changeCalendarPeriod(1)}
+            aria-label={viewMode === "day" ? "יום הבא" : "שבוע הבא"}
+            data-testid="button-calendar-next"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 shrink-0 border-slate-200 bg-slate-50 px-3 text-sm font-bold text-slate-700 hover:bg-slate-100"
+            onClick={() => setSelectedDate(new Date())}
+            data-testid="button-calendar-today"
+          >
+            היום
+          </Button>
+        </div>
+
+        <section className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center" dir="rtl" aria-label="תצוגה וסינון היומן">
+          <div className="flex min-w-0 items-center gap-2 sm:contents">
+            <div className="grid min-w-0 flex-1 grid-cols-3 gap-1 sm:flex sm:flex-none sm:gap-2" role="group" aria-label="תצוגת יומן">
             {([
               ["day", "יום", CalendarDays],
               ["week", "שבוע", CalendarClock],
@@ -659,8 +695,12 @@ const CalendarPage = () => {
               <Button
                 key={mode}
                 type="button"
-                variant={viewMode === mode ? "default" : "outline"}
-                className="min-h-11 gap-2 px-2 text-sm"
+                variant="outline"
+                className={`min-h-11 gap-1 px-2 text-sm font-bold sm:gap-2 ${
+                  viewMode === mode
+                    ? "border-sky-200 bg-sky-100 text-sky-900 hover:bg-sky-100"
+                    : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                }`}
                 aria-pressed={viewMode === mode}
                 onClick={() => setViewMode(mode)}
                 data-testid={`button-calendar-view-${mode}`}
@@ -668,8 +708,35 @@ const CalendarPage = () => {
                 <Icon className="h-4 w-4" />{label}
               </Button>
             ))}
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className={`min-h-11 shrink-0 gap-1.5 px-2 font-bold sm:hidden ${
+                activeFilterCount > 0
+                  ? "border-sky-200 bg-sky-50 text-sky-900"
+                  : "border-slate-200 bg-white text-slate-700"
+              }`}
+              aria-expanded={filtersOpen}
+              aria-controls="calendar-filter-panel"
+              onClick={() => setFiltersOpen((open) => !open)}
+              data-testid="button-calendar-filter-toggle"
+            >
+              <Filter className="h-4 w-4" aria-hidden="true" />
+              סינון
+              {activeFilterCount > 0 && (
+                <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-700 px-1 text-[10px] text-white" data-testid="calendar-active-filter-count">
+                  {activeFilterCount}
+                </span>
+              )}
+              <ChevronDown className={`h-4 w-4 transition-transform ${filtersOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+            </Button>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div
+            id="calendar-filter-panel"
+            className={`${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-2 sm:grid sm:col-start-2 sm:row-start-1`}
+            data-testid="calendar-filter-panel"
+          >
             <label className="sr-only" htmlFor="calendar-filter-child">סינון לפי ילד או ילדה</label>
             <select
               id="calendar-filter-child"
@@ -805,11 +872,17 @@ const CalendarPage = () => {
             const isToday = isSameDay(day, new Date());
             
             return (
-               <Card key={`${occurrenceDateKey(day)}-${idx}`} className={`border-none shadow-sm overflow-hidden transition-all ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
-                <CardHeader className={`p-2 md:p-3 text-center ${isToday ? 'bg-primary text-white' : 'bg-slate-50'}`}>
-                  <p className="text-[9px] md:text-[10px] font-bold opacity-80 uppercase">{daysOfWeek[day.getDay()]}</p>
-                  <p className="text-lg md:text-xl font-black">{format(day, 'd')}</p>
-                </CardHeader>
+               <Card key={`${occurrenceDateKey(day)}-${idx}`} className={`overflow-hidden border border-slate-200 shadow-sm transition-all ${isToday ? 'ring-2 ring-primary ring-inset' : ''}`}>
+                {viewMode === "week" && (
+                  <CardHeader className={`border-b p-2 text-center md:p-3 ${
+                    isToday
+                      ? "border-sky-200 bg-sky-100 text-sky-900"
+                      : "border-slate-100 bg-slate-50 text-slate-700"
+                  }`} data-testid="calendar-day-header">
+                    <p className="text-[9px] font-bold uppercase opacity-80 md:text-[10px]">{daysOfWeek[day.getDay()]}</p>
+                    <p className="text-lg font-black md:text-xl">{format(day, 'd')}</p>
+                  </CardHeader>
+                )}
                 <CardContent className="p-1.5 md:p-2 space-y-1.5 md:space-y-2 min-h-[120px] md:min-h-[300px]">
                    {events.length > 0 ? (
                     events.map((event, eIdx) => (
@@ -1275,10 +1348,29 @@ const CalendarPage = () => {
                           )}
                       </div>
                     ))
+                  ) : viewMode === "day" ? (
+                    <div className="flex min-h-[200px] flex-col items-center justify-center gap-3 px-4 py-8 text-center" data-testid="calendar-empty-day">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-50 text-sky-700">
+                        <CalendarDays className="h-6 w-6" aria-hidden="true" />
+                      </div>
+                      <div className="space-y-1">
+                        <h2 className="text-base font-bold text-slate-800">אין פגישות ליום זה</h2>
+                        <p className="text-sm text-slate-500">אפשר לקבוע פגישה חדשה לתאריך הזה.</p>
+                      </div>
+                      <Button
+                        type="button"
+                        className="min-h-11 gap-2 rounded-xl px-4 font-bold"
+                        onClick={() => openEventForDate(day)}
+                        data-testid="button-calendar-empty-create-event"
+                      >
+                        <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+                        + קביעת פגישה
+                      </Button>
+                    </div>
                   ) : (
-                    <div className="h-full flex items-center justify-center text-[9px] md:text-[10px] text-slate-300 italic text-center px-2 py-6 md:py-8">
+                    <div className="flex h-full items-center justify-center px-2 py-6 text-center text-[9px] italic text-slate-400 md:py-8 md:text-[10px]">
                       אין פגישות
-                   </div>
+                    </div>
                  )}
                 </CardContent>
               </Card>
@@ -1296,14 +1388,27 @@ const CalendarPage = () => {
         )}
 
         <section className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4 lg:gap-6">
-          <Card className="border-none shadow-sm">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm md:text-lg flex items-center gap-2">
+          <Card className="border border-slate-200 shadow-sm">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm md:text-lg">
                 <CalendarDays className="text-primary w-4 h-4 md:w-5 md:h-5" />
                 מקרא אירועים
               </CardTitle>
+              <Button
+                type="button"
+                variant="ghost"
+                className="min-h-11 gap-1 px-2 text-sm font-bold text-slate-700"
+                aria-expanded={calendarLegendOpen}
+                aria-controls="calendar-legend-content"
+                onClick={() => setCalendarLegendOpen((open) => !open)}
+                data-testid="button-calendar-legend-toggle"
+              >
+                {calendarLegendOpen ? "הסתרה" : "הצגה"}
+                <ChevronDown className={`h-4 w-4 transition-transform ${calendarLegendOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </Button>
             </CardHeader>
-            <CardContent className="grid grid-cols-2 gap-2">
+            {calendarLegendOpen && (
+            <CardContent id="calendar-legend-content" className="grid grid-cols-2 gap-2" data-testid="calendar-legend-content">
                <div className="flex items-center gap-2 p-2 rounded-lg bg-blue-50 text-blue-700 text-[9px] md:text-[10px] font-bold">
                  <Users className="w-3 h-3" /> טיפול חוזר
               </div>
@@ -1317,14 +1422,15 @@ const CalendarPage = () => {
                 <Users className="w-3 h-3" /> טיפול שתועד
               </div>
             </CardContent>
+            )}
           </Card>
 
-          <Card className="border-none shadow-sm bg-slate-900 text-white overflow-hidden relative">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/20 rounded-full -mr-16 -mt-16 blur-2xl" />
+          <Card className="relative overflow-hidden border border-sky-100 bg-gradient-to-br from-white to-sky-50 text-slate-900 shadow-sm">
+            <div className="absolute -mr-16 -mt-16 h-32 w-32 rounded-full bg-sky-100 blur-2xl right-0 top-0" />
             <CardContent className="p-4 md:p-6 lg:p-8 flex flex-col items-center justify-center text-center space-y-3 md:space-y-4 h-full relative z-10">
               <h3 className="text-base md:text-lg font-bold">היומן שלך מסונכרן</h3>
-              <p className="text-slate-400 text-[10px] md:text-xs">כל שינוי בלו"ז המטופלים או הוספת אירוע כללי יופיעו כאן מיד, גם בנייד.</p>
-              <Button variant="secondary" size="sm" onClick={() => navigate('/dashboard')} className="rounded-xl h-9 md:h-10 px-4 md:px-6 text-xs md:text-sm">
+              <p className="text-slate-600 text-[10px] md:text-xs">כל שינוי בלו"ז המטופלים או הוספת אירוע כללי יופיעו כאן מיד, גם בנייד.</p>
+              <Button variant="outline" size="sm" onClick={() => navigate('/dashboard')} className="h-9 rounded-xl border-sky-200 bg-white px-4 text-xs text-slate-700 hover:bg-sky-50 md:h-10 md:px-6 md:text-sm">
                 חזרה למטופלים
               </Button>
             </CardContent>
