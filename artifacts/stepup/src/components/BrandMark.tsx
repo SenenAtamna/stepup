@@ -4,7 +4,7 @@ type BrandMarkProps = {
   className?: string;
 };
 
-export const STEPUP_LOGO_SRC = `${import.meta.env.BASE_URL}favicon.png?v=stepup-heart-v4`;
+export const STEPUP_LOGO_SRC = `${import.meta.env.BASE_URL}favicon-512.png?v=stepup-heart-v5`;
 
 /**
  * The single StepUp brand mark used across application screens.

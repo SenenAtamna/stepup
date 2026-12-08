@@ -1,10 +1,9 @@
-const CACHE_NAME = 'stepup-v9';
+const CACHE_NAME = 'stepup-v10';
 const ASSET_PATHS = [
   './',
   'index.html',
   'manifest.json',
-  'favicon.png',
-  'favicon.png?v=stepup-heart-v4',
+  'favicon-512.png?v=stepup-heart-v5',
   'apple-touch-icon.png',
   'favicon-192.png',
   'favicon-512.png',
