@@ -8,7 +8,7 @@ import { DEFAULT_FREE_CHILD_LIMIT } from "@workspace/stepup-catalog/free-limits"
 
 test("loading fallback uses the current StepUp app logo", async () => {
   const indexHtml = await readFile(new URL("../index.html", import.meta.url), "utf8");
-  assert.match(indexHtml, /class="stepup-fallback-mark"[\s\S]*?src="\/favicon\.png\?v=stepup-heart-v3"/);
+  assert.match(indexHtml, /class="stepup-fallback-mark"[\s\S]*?src="\/favicon\.png\?v=stepup-heart-v4"/);
   assert.doesNotMatch(indexHtml, /class="stepup-fallback-mark"[^>]*>♥/);
 });
 
