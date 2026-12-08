@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState, type FormEvent, type React
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
 import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
 import { Link as WouterLink, Route, Router as WouterRouter, Switch, useLocation, useParams } from 'wouter';
+import type { LinkProps as WouterLinkProps } from 'wouter';
 import {
   Activity,
   ArrowLeft,
@@ -59,7 +60,7 @@ function withOrganization(location: string, path: string) {
     : `/org/${encodeURIComponent(organizationId)}${path}`;
 }
 
-type OrgLinkProps = React.ComponentPropsWithoutRef<"a"> & { href: string };
+type OrgLinkProps = Omit<Extract<WouterLinkProps, { asChild?: false }>, "href" | "to"> & { href: string };
 
 function OrgLink({ href, ...props }: OrgLinkProps) {
   const [location] = useLocation();
