@@ -5,6 +5,7 @@ import { createRoot } from "react-dom/client";
 import { EcologicalPanel } from "@workspace/stepup-catalog/ecological-panel";
 import { ECO_QUESTIONNAIRES, KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
 import { emptyEcoContext, type EcoContribution, type EcoPlan, type EcoTransport, type EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
+import { STEPUP_LOGO_SRC } from "../src/components/BrandMark";
 
 const records: EcoContribution[] = [];
 const plans: EcoPlan[] = [];
@@ -79,7 +80,7 @@ function App() {
     <label>תפקיד בדיקה <select value={actor} onChange={(event) => setActor(event.target.value)}>
       <option value="teacher">גננת</option><option value="therapist">מרפאה בעיסוק</option><option value="manager">מנהלת</option>
     </select></label>
-    <EcologicalPanel key={actor} organizationId="fixture" childId="fixture-child" transport={transport} logoSrc="/favicon.png" />
+    <EcologicalPanel key={actor} organizationId="fixture" childId="fixture-child" transport={transport} logoSrc={STEPUP_LOGO_SRC} />
   </main>;
 }
 createRoot(document.getElementById("root")!).render(<App />);

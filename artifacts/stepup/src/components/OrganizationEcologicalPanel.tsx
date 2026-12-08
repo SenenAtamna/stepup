@@ -7,6 +7,7 @@ import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { useAuth } from "./AuthProvider";
 import { EcologicalLeaveGuard } from "./EcologicalLeaveGuard";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import { STEPUP_LOGO_SRC } from "@/components/BrandMark";
 
 function fail(error: any, data: any): never {
   const err = new Error(data?.error || error?.message || "הבקשה נכשלה") as Error & { status?: number };
@@ -73,7 +74,7 @@ export function OrganizationEcologicalPanel({
   );
   return <div className="space-y-3">
     <ClinicalWorkDisclaimer />
-    <EcologicalPanel userId={user?.id} organizationId={organizationId} childId={childId} transport={transport} logoSrc={`${import.meta.env.BASE_URL}favicon.png`}
+    <EcologicalPanel userId={user?.id} organizationId={organizationId} childId={childId} transport={transport} logoSrc={STEPUP_LOGO_SRC}
       guardBridge={(guard) => <EcologicalLeaveGuard guard={guard} />} />
   </div>;
 }
