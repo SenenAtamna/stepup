@@ -1317,10 +1317,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(moreActions.open).toBe(false);
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expectUsableControlWithin(quickActions, "ייצוא תיק ילד מלא");
-      expect(screen.getByTestId("child-mobile-sticky-session-bar")).toBeTruthy();
-      expect(screen.getByTestId("button-mobile-quick-session").textContent).toContain("תיעוד מפגש מהיר");
-      expect(screen.getByTestId("child-mobile-sticky-session-bar").parentElement?.className)
-        .toMatch(/safe-area-inset-bottom/);
+      expect(screen.getByTestId("button-context-mobile-fab").textContent).toContain("תיעוד מפגש");
       fireEvent.click(moreActions.querySelector("summary")!);
       expectUsableControlWithin(quickActions, "הוספה ליומן");
       expectUsableControlWithin(quickActions, "שיתוף מטופל");
@@ -1335,16 +1332,14 @@ describe("authenticated therapist routes at responsive viewports", () => {
       const sectionPickerContainer = screen.getByTestId("child-section-picker-container");
       expect(sectionPickerContainer.className).not.toMatch(/overflow-x-(auto|scroll)/);
       const sectionPicker = screen.getByTestId("child-section-picker");
-      expect(sectionPicker.className).toMatch(/grid-cols-2/);
-      expect(sectionPicker.className).toContain("md:grid-cols-[repeat(var(--tab-count),minmax(0,1fr))]");
+      expect(sectionPicker.className).toMatch(/grid-cols-3/);
       expect(sectionPicker.className).not.toMatch(/overflow-x-(auto|scroll)/);
       const sectionTabIds = [
         "child-section-sessions",
-        "child-section-reports",
-        "child-section-annual-plan",
-        "child-section-smart-area",
+        "child-section-programs",
+        "child-section-documents",
       ];
-      expect(within(sectionPicker).getAllByRole("tab")).toHaveLength(4);
+      expect(within(sectionPicker).getAllByRole("tab")).toHaveLength(3);
       for (const tabId of sectionTabIds) {
         const tab = within(sectionPicker).getByTestId(tabId);
         expect((tab as HTMLButtonElement).disabled).toBe(false);
@@ -1353,12 +1348,11 @@ describe("authenticated therapist routes at responsive viewports", () => {
         expect(tab.className).toContain("min-h-11");
         expect(tab.className).toContain("w-full");
       }
-      expect(within(sectionPicker).getByTestId("child-section-sessions").textContent).toContain("מפגשים ותיעוד");
-      expect(within(sectionPicker).getByTestId("child-section-reports").textContent).toContain("תל״א ומסמכים");
-      expect(within(sectionPicker).getByTestId("child-section-annual-plan").textContent).toContain("תוכנית שנתית");
-      expect(within(sectionPicker).getByTestId("child-section-smart-area").textContent).toContain("אזור חכם");
-      expect(within(sectionPicker).getByTestId("child-section-smart-area").textContent).toContain("בקרוב");
-       expect(within(screen.getByTestId("private-sessions-tab")).queryByTestId("adaptive-session-log-workspace-private")).toBeNull();
+      expect(within(sectionPicker).getByTestId("child-section-sessions").textContent).toContain("מפגשים");
+      expect(within(sectionPicker).getByTestId("child-section-programs").textContent).toContain("תוכניות");
+      expect(within(sectionPicker).getByTestId("child-section-documents").textContent).toContain("מסמכים");
+      expect(screen.queryByText("אזור חכם בקרוב")).toBeNull();
+      expect(within(screen.getByTestId("private-sessions-tab")).getByTestId("adaptive-session-log-workspace-private")).toBeTruthy();
       expect(screen.getByRole("heading", { name: child.name })).toBeTruthy();
       expect(screen.getByRole("heading", { name: "תיעוד מפגשים" })).toBeTruthy();
       expect(screen.queryByTestId("annual-work-plan-workspace")).toBeNull();
@@ -1375,47 +1369,41 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expect(screen.queryByText("טרם הוגדרו מטרות שנתיות.")).toBeNull();
       expectNoDocumentOverflow(width);
 
-      fireEvent.click(screen.getByTestId("child-section-annual-plan"));
+      fireEvent.click(screen.getByTestId("child-section-programs"));
+      fireEvent.click(screen.getByTestId("program-tab-annual"));
       await screen.findByTestId("annual-work-plan-workspace");
-       expect(within(screen.getByTestId("private-annual-plan-tab")).getByTestId("adaptive-session-log-workspace-private")).toBeTruthy();
-      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByTestId("child-section-programs").getAttribute("aria-selected")).toBe("true");
       expectUsableControlWithin(quickActions, "עריכת פרטי מטופל");
       expect(screen.queryByRole("heading", { name: "תיעוד מפגשים" })).toBeNull();
       expectNoDocumentOverflow(width);
 
-      fireEvent.click(screen.getByTestId("child-section-annual-plan"));
+      fireEvent.click(screen.getByTestId("program-tab-annual"));
       expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
       expect(screen.getByTestId("child-section-picker")).toBeTruthy();
-      expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByTestId("program-tab-annual").getAttribute("aria-selected")).toBe("true");
       expectNoDocumentOverflow(width);
 
-      fireEvent.click(screen.getByTestId("child-section-reports"));
-      expect(screen.getByTestId("child-section-reports").getAttribute("aria-selected")).toBe("true");
-      expect(screen.getByRole("heading", { name: 'תל"א' })).toBeTruthy();
+      fireEvent.click(screen.getByTestId("child-section-documents"));
+      expect(screen.getByTestId("child-section-documents").getAttribute("aria-selected")).toBe("true");
+      expect(screen.getByRole("heading", { name: "מסמכים קודמים" })).toBeTruthy();
+      expect(screen.getByTestId("document-filters")).toBeTruthy();
       expectNoDocumentOverflow(width);
 
-      fireEvent.click(screen.getByTestId("child-section-annual-plan"));
-      fireEvent.click(screen.getByTestId("child-section-smart-area"));
-      expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-selected")).toBe("true");
-      const smartArea = await screen.findByTestId("child-smart-area-tab");
-      expect(within(smartArea).getByRole("heading", { name: "אזור חכם — מותאם אישית לכל ילד" })).toBeTruthy();
-      expect(within(smartArea).getByText("בקרוב ב-STEPUP")).toBeTruthy();
-      expect(within(smartArea).getByText("הצעות עבודה מותאמות לילד על בסיס הפרופיל, המטרות והמפגשים")).toBeTruthy();
-      expect(within(smartArea).getByText("הפיצ׳ר נמצא בפיתוח ויעלה בקרוב — אין צורך בפעולה מצדכם.")).toBeTruthy();
-      expect(within(smartArea).queryByRole("button")).toBeNull();
+      expect(screen.queryByTestId("child-smart-area-tab")).toBeNull();
       expectNoDocumentOverflow(width);
     },
   );
 
-  it("opens the smart area from the child section URL parameter", async () => {
+  it("maps legacy private section links and removes the smart-area placeholder", async () => {
     renderRoute(
       `/child/${child.id}?section=smart_area`,
       "/child/:id",
       <ChildProfile />,
     );
 
-    expect(await screen.findByTestId("child-smart-area-tab")).toBeTruthy();
-    expect(screen.getByTestId("child-section-smart-area").getAttribute("aria-selected")).toBe("true");
+    expect(await screen.findByTestId("private-sessions-tab")).toBeTruthy();
+    expect(screen.getAllByRole("tab")).toHaveLength(3);
+    expect(screen.queryByTestId("child-smart-area-tab")).toBeNull();
   });
 
   it("keeps the trend panel hidden until a child has at least two saved sessions", async () => {
@@ -1439,10 +1427,11 @@ describe("authenticated therapist routes at responsive viewports", () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
     expect(screen.getByTestId("child-section-sessions").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("button-export-child-dossier")).toBeTruthy();
-    fireEvent.click(screen.getByTestId("child-section-annual-plan"));
+    fireEvent.click(screen.getByTestId("child-section-programs"));
+    fireEvent.click(screen.getByTestId("program-tab-annual"));
     await screen.findByTestId("annual-work-plan-workspace");
     expect(screen.getByTestId("annual-work-plan-workspace")).toBeTruthy();
-    expect(screen.getByTestId("child-section-annual-plan").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("child-section-programs").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("עריכת פרטי מטופל")).toBeTruthy();
   });
 
@@ -1508,17 +1497,67 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("shows the current plan expanded and older documents as compact rows", () => {
+  it("routes report=1 to the active plan and keeps documents limited to history", () => {
     renderRoute(`/child/${child.id}?report=1`, "/child/:id", <ChildProfile />);
 
-    const currentPlan = screen.getByTestId("report-card-current-iep");
-    const olderSummary = screen.getByTestId("report-row-older-summary");
-    expect(screen.getByRole("heading", { name: 'תל"א' })).toBeTruthy();
+    expect(screen.getByTestId("child-section-programs").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("report-card-current-iep")).toBeTruthy();
+    expect(screen.getByTestId("program-tab-active").getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByTestId("child-section-documents"));
+    expect(screen.queryByTestId("report-card-current-iep")).toBeNull();
+    expect(screen.getByTestId("report-row-older-summary")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "מסמכים קודמים" })).toBeTruthy();
-    expect(currentPlan.compareDocumentPosition(olderSummary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByRole("button", { name: /עדכון להורים/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /סיכום טיפול/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: 'תל"א חדש' })).toBeTruthy();
+    expect(screen.getByTestId("document-filters")).toBeTruthy();
+    expect(screen.getByTestId("professional-document-actions").textContent).toContain("עדכון להורים");
+    expect(screen.getByTestId("professional-document-actions").textContent).toContain("סיכום טיפול");
+    expect(screen.getByTestId("button-create-new-iep")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("document-filter-parent"));
+    expect(screen.getByTestId("documents-filter-empty")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("document-filter-all"));
+    expect(screen.getByTestId("report-row-older-summary")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-view-active-iep"));
+    expect(screen.getByTestId("program-tab-active").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps document filters and a composed empty state when there are no prior documents", () => {
+    profileReports.current = [profileReports.current[0]];
+    renderRoute(`/child/${child.id}?section=documents`, "/child/:id", <ChildProfile />);
+
+    expect(screen.getByTestId("document-filters")).toBeTruthy();
+    expect(screen.getByTestId("documents-filter-empty")).toBeTruthy();
+    expect(screen.queryByTestId("report-card-current-iep")).toBeNull();
+    expect(screen.getByTestId("button-view-active-iep")).toBeTruthy();
+  });
+
+  it("opens context settings and the professional assistant in accessible sheets", async () => {
+    renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
+    await waitFor(() => expect(screen.getByTestId("private-profile-framework-year").textContent).toMatch(/\d{4}-\d{4}/));
+    fireEvent.click(screen.getByTestId("button-open-private-settings"));
+    expect(await screen.findByRole("dialog", { name: "מסגרת ותוכניות משותפות" })).toBeTruthy();
+    expect(screen.getByTestId("private-shared-plans")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "מסגרת ותוכניות משותפות" })).toBeNull());
+    fireEvent.click(screen.getByTestId("button-open-professional-assistant"));
+    expect(await screen.findByRole("dialog", { name: "עוזר מקצועי" })).toBeTruthy();
+  });
+
+  it("selects one program panel at a time and follows a direct active-plan link", async () => {
+    renderRoute(`/child/${child.id}?report=current-iep`, "/child/:id", <ChildProfile />);
+    expect(screen.getByTestId("child-section-programs").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("program-tab-active").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("private-active-iep-program")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("program-tab-ecological"));
+    expect(screen.getByTestId("program-tab-ecological").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("button-open-private-ecological")).toBeTruthy();
+  });
+
+  it("keeps a direct historical report ID in Documents", () => {
+    renderRoute(`/child/${child.id}?report=older-summary`, "/child/:id", <ChildProfile />);
+
+    expect(screen.getByTestId("child-section-documents").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("report-row-older-summary")).toBeTruthy();
+    expect(screen.queryByTestId("private-active-iep-program")).toBeNull();
   });
 
   it("passes prior IEP goal descriptions verbatim into the renewal wizard", async () => {
@@ -1540,8 +1579,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
     ];
 
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
-    fireEvent.click(screen.getByTestId("child-section-reports"));
-    fireEvent.click(await screen.findByRole("button", { name: 'תל"א חדש' }));
+    fireEvent.click(screen.getByTestId("child-section-documents"));
+    fireEvent.click(await screen.findByTestId("button-create-new-iep"));
 
     expect(wizardProps.current).toEqual(
       expect.objectContaining({

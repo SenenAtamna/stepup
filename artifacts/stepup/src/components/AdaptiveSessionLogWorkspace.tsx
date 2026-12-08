@@ -39,6 +39,7 @@ import { downloadAdaptiveSessionBundle } from "@/lib/session-preparations";
 import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { VisualWorksheetCanvas } from "@/components/VisualWorksheetCanvas";
 import { startAIGenerationJob } from "@/lib/smartContent";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 
 type Goal = { id: string; description: string; category?: string };
 type Props = {
@@ -81,6 +82,18 @@ const difficultyLabels: Record<AdaptiveSessionStep["difficultyLevel"], string> =
 const localDate = () => {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+};
+const toHebrewDate = (value: string) => {
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : "";
+};
+const fromHebrewDate = (value: string) => {
+  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if (!match) return null;
+  const [, day, month, year] = match;
+  const parsed = new Date(Number(year), Number(month) - 1, Number(day));
+  if (parsed.getFullYear() !== Number(year) || parsed.getMonth() !== Number(month) - 1 || parsed.getDate() !== Number(day)) return null;
+  return `${year}-${month}-${day}`;
 };
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -149,6 +162,7 @@ export default function AdaptiveSessionLogWorkspace({
   const cycle = response?.cycle ?? null;
   const currentStep = cycle?.steps.find((step) => step.stepNumber === cycle.currentStep) ?? null;
   const [sessionDate, setSessionDate] = useState(localDate);
+  const [sessionDateDraft, setSessionDateDraft] = useState(() => toHebrewDate(localDate()));
   const [outcome, setOutcome] = useState<AdaptiveSessionRecordInput["outcome"]>("in_progress");
   const [support, setSupport] = useState<AdaptiveSessionRecordInput["actualSupportLevel"]>("partial");
   const [note, setNote] = useState("");
@@ -162,10 +176,15 @@ export default function AdaptiveSessionLogWorkspace({
   const [preparation, setPreparation] = useState<{ stepId: string; content: Record<string, unknown> } | null>(null);
   const [preparationDraft, setPreparationDraft] = useState<AdaptiveSessionPreparationEditInput | null>(null);
   const [preparationEditError, setPreparationEditError] = useState("");
+  const [planSheetOpen, setPlanSheetOpen] = useState(false);
   const resolveAdaptation = useResolveAdaptiveSessionStepAdaptation({ request });
   const autoPrepareAttempt = useRef("");
   const printSessionPageRef = useRef<HTMLElement>(null);
   const printWorksheetPageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSessionDateDraft(toHebrewDate(sessionDate));
+  }, [sessionDate]);
 
   const activeGoal = useMemo(
     () => approvedGoals.find((goal) => goal.id === currentStep?.goalId),
@@ -530,7 +549,85 @@ export default function AdaptiveSessionLogWorkspace({
               </div>
 
               <div className="space-y-5 p-4 sm:p-5">
-                <section className="rounded-xl border border-[#d7e7df] bg-[#f5faf7] p-4" data-testid="adaptive-session-plan">
+                {scope === "private" && (
+                  <>
+                    <article className="rounded-xl border border-[#d7e7df] bg-[#f5faf7] p-4" data-testid="adaptive-session-plan-summary">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-bold text-[#263e3b]">צעד {currentStep.stepNumber} · מה עושים במפגש</h4>
+                            <span className="rounded-full bg-[#e4efea] px-2 py-1 text-[11px] font-semibold text-[#41635d]" data-testid="badge-preparation-ready-summary">{preparationExists ? "מוכן לביצוע" : statusLabels[currentStep.status]}</span>
+                          </div>
+                          <p className="mt-1 line-clamp-2 text-sm font-semibold text-slate-800">{activeGoal?.description || currentStep.goalTitle}</p>
+                          <p className="mt-1 line-clamp-2 text-xs text-slate-600">
+                            {["opening", "core", "closing"].map((key) => text(content[key])).filter(Boolean).join(" · ") || currentStep.plannedActivity}
+                          </p>
+                        </div>
+                        <button type="button" onClick={() => setPlanSheetOpen(true)} className="min-h-11 shrink-0 rounded-lg bg-[#35675f] px-3 text-xs font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35675f]" data-testid="button-open-full-session-plan">
+                          פתח מערך מפגש מלא
+                        </button>
+                      </div>
+                    </article>
+                    <Sheet open={planSheetOpen} onOpenChange={setPlanSheetOpen}>
+                      <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-[#f7faf8] p-4 sm:p-6" data-testid="full-session-plan-sheet">
+                        <SheetHeader className="mb-4 text-right">
+                          <SheetTitle>מערך מפגש מלא · צעד {currentStep.stepNumber}</SheetTitle>
+                          <SheetDescription>מטרה מאושרת: {activeGoal?.description || currentStep.goalTitle}. אפשר לעיין, לערוך ולהפיק להדפסה.</SheetDescription>
+                        </SheetHeader>
+                        <div className="space-y-4" dir="rtl">
+                          <div className="grid gap-3 sm:grid-cols-3">
+                            {[
+                              { key: "opening", label: "פתיחה" },
+                              { key: "core", label: "פעילות ליבה" },
+                              { key: "closing", label: "סגירה והכללה" },
+                            ].map(({ key, label }) => <section key={key} className="rounded-xl border bg-white p-3">
+                              <h4 className="text-sm font-bold text-[#52746d]">{label}</h4>
+                              {preparationDraft ? <textarea
+                                value={String(preparationDraft[key as keyof AdaptiveSessionPreparationEditInput] || "")}
+                                onChange={(event) => setPreparationDraft((draft) => draft ? { ...draft, [key]: event.target.value } : draft)}
+                                maxLength={key === "core" ? 1000 : 500}
+                                rows={4}
+                                className="mt-2 min-h-24 w-full rounded-lg border p-2 text-sm leading-6"
+                                data-testid={`sheet-preparation-${key}`}
+                              /> : <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-700">{text(content[key]) || "לא נמסר פירוט לשלב זה."}</p>}
+                            </section>)}
+                          </div>
+                          <div className="grid gap-3 sm:grid-cols-2">
+                            <section className="rounded-xl border bg-white p-3">
+                              <h4 className="text-sm font-bold">ציוד וחומרים</h4>
+                              {preparationDraft ? <textarea value={preparationDraft.materials.join("\n")} onChange={(event) => setPreparationDraft((draft) => draft ? { ...draft, materials: event.target.value.split("\n").slice(0, 10) } : draft)} rows={3} className="mt-2 min-h-20 w-full rounded-lg border p-2 text-sm" data-testid="sheet-preparation-materials" /> : <p className="mt-1 text-sm leading-6 text-slate-700">{list(content.materials).join(" · ") || text(content.materials) || "לא צוינו חומרים."}</p>}
+                            </section>
+                            <section className="rounded-xl border bg-white p-3">
+                              <h4 className="text-sm font-bold">אופן התיווך</h4>
+                              <p className="mt-1 text-sm leading-6 text-slate-700">{text(content.supportDescription) || `רמת תיווך: ${supportLabels[currentStep.targetSupportLevel]}`}</p>
+                            </section>
+                          </div>
+                          <p className="text-xs text-slate-500" data-testid="text-sheet-worksheet-notice">
+                            {worksheetTemplate && worksheetProfileComplete
+                              ? `התבנית ״${worksheetTemplate.title}״ תצורף לקובץ ההדפסה.`
+                              : worksheetProfileComplete
+                                ? "לא נמצאה תבנית מתאימה למטרה, למקצוע ולגיל; קובץ ההורדה יכלול את מערך המפגש בלבד."
+                                : "דף עבודה ייכלל רק לאחר השלמת הפרופיל המקצועי."}
+                          </p>
+                          {prepareError && <p className="text-sm text-rose-700" role="alert">{prepareError}</p>}
+                          {preparationEditError && <p className="text-sm text-rose-700" role="alert">{preparationEditError}</p>}
+                          <div className="flex flex-wrap gap-2">
+                            {!preparationDraft ? <button type="button" onClick={() => setPreparationDraft({
+                              opening: text(content.opening), core: text(content.core), closing: text(content.closing), materials: list(content.materials),
+                            })} className="min-h-11 rounded-lg border bg-white px-3 text-sm font-semibold" data-testid="button-sheet-edit-preparation">עריכת ההכנה</button> : <>
+                              <button type="button" onClick={savePreparationEdits} disabled={updatePreparation.isPending} className="min-h-11 rounded-lg bg-[#35675f] px-3 text-sm font-bold text-white" data-testid="button-sheet-save-preparation">שמירת העריכה</button>
+                              <button type="button" onClick={() => { setPreparationDraft(null); setPreparationEditError(""); }} className="min-h-11 rounded-lg border bg-white px-3 text-sm" data-testid="button-sheet-cancel-preparation">ביטול עריכה</button>
+                            </>}
+                            <button type="button" onClick={() => void downloadPreparation()} disabled={!preparationExists || bundleDownloading || Boolean(preparationDraft)} className="min-h-11 rounded-lg bg-[#35675f] px-3 text-sm font-bold text-white disabled:opacity-50" data-testid="button-sheet-download-preparation">{bundleDownloading ? "מכינים קובץ..." : "הורדת מערך המפגש"}</button>
+                            <button type="button" onClick={printSessionBundle} disabled={!preparationExists || Boolean(preparationDraft)} className="min-h-11 rounded-lg border bg-white px-3 text-sm font-semibold disabled:opacity-50" data-testid="button-sheet-print-preparation">תצוגת הדפסה</button>
+                            {!preparationExists && <button type="button" onClick={() => prepareCurrentStep(true)} disabled={isBackgroundPreparing || !sessionDate} className="min-h-11 rounded-lg border bg-white px-3 text-sm font-semibold" data-testid="button-sheet-refresh-preparation">רענון הכנה</button>}
+                          </div>
+                        </div>
+                      </SheetContent>
+                    </Sheet>
+                  </>
+                )}
+                <section className={`${scope === "private" ? "hidden" : ""} rounded-xl border border-[#d7e7df] bg-[#f5faf7] p-4`} data-testid="adaptive-session-plan">
                   <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -699,15 +796,41 @@ export default function AdaptiveSessionLogWorkspace({
                   <form onSubmit={recordCurrentStep} className="space-y-4 rounded-xl border-2 border-[#d6e4e0] bg-[#f7faf9] p-4 sm:p-5" data-testid="form-record-adaptive-step">
                     <div>
                       <h4 className="text-base font-bold text-[#304a46]" data-testid="adaptive-documentation-heading">2. תיעוד לאחר המפגש</h4>
-                      <p className="mt-1 text-sm leading-5 text-slate-600">סמני איך הלך המפגש כדי שהמערכת תתאים את הצעד הבא. התיעוד נשמר {scope === "organization" ? "בתיק הארגוני בלבד" : "בתיק הפרטי בלבד"}.</p>
+                      <p className="mt-1 text-sm leading-5 text-slate-600">יש לסמן איך הלך המפגש כדי שהמערכת תתאים את הצעד הבא. התיעוד נשמר {scope === "organization" ? "בתיק הארגוני בלבד" : "בתיק הפרטי בלבד"}.</p>
                     </div>
                     <label className="block text-xs font-bold text-slate-700">
                       תאריך המפגש
-                      <span className="relative mt-1.5 block max-w-xs">
+                      <span className="relative mt-1.5 block w-full min-w-0 max-w-xs">
                         <CalendarDays className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                        <input type="date" value={sessionDate} onChange={(event) => setSessionDate(event.target.value)} className="min-h-11 w-full rounded-lg border border-slate-200 bg-white pr-10 pl-3 text-sm font-normal text-slate-800 focus:border-[#709b91] focus:outline-none focus:ring-2 focus:ring-[#709b91]/20" data-testid="input-adaptive-session-date" />
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          dir="ltr"
+                          value={sessionDateDraft}
+                          placeholder="DD/MM/YYYY"
+                          aria-label="תאריך המפגש בפורמט יום/חודש/שנה"
+                          onChange={(event) => {
+                            const value = event.target.value.replace(/[^\d/]/g, "").slice(0, 10);
+                            setSessionDateDraft(value);
+                            const parsed = fromHebrewDate(value);
+                            if (parsed) setSessionDate(parsed);
+                          }}
+                          className="box-border min-h-11 w-full min-w-0 max-w-full rounded-lg border border-slate-200 bg-white pr-10 pl-3 text-center text-base font-normal text-slate-800 focus:border-[#709b91] focus:outline-none focus:ring-2 focus:ring-[#709b91]/20 sm:text-sm"
+                          data-testid="input-adaptive-session-date"
+                        />
+                        <input
+                          type="date"
+                          value={sessionDate}
+                          aria-label="בחירת תאריך המפגש בלוח שנה"
+                          onChange={(event) => {
+                            if (event.target.value) setSessionDate(event.target.value);
+                          }}
+                          className="absolute right-0 top-0 z-10 h-11 w-11 cursor-pointer opacity-0"
+                          data-testid="input-adaptive-session-date-picker"
+                        />
                       </span>
                     </label>
+                    {sessionDateDraft && !fromHebrewDate(sessionDateDraft) && <p className="text-xs text-rose-700" role="alert">יש להזין תאריך תקין בפורמט DD/MM/YYYY.</p>}
                     <div className="grid gap-3 sm:grid-cols-2">
                       <fieldset>
                         <legend className="mb-1.5 text-xs font-bold text-slate-700">תוצאה</legend>
@@ -732,7 +855,7 @@ export default function AdaptiveSessionLogWorkspace({
                       <span className="mt-1 block text-left text-[11px] font-normal text-slate-400" data-testid="text-note-character-count">{note.length}/2000</span>
                     </label>
                     {recordError && <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800" role="alert" data-testid="error-record-adaptive-step">{recordError}</p>}
-                    <button type="submit" disabled={recordStep.isPending || !sessionDate} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#35675f] px-4 text-sm font-bold text-white transition hover:bg-[#2b5751] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35675f] focus-visible:ring-offset-2" data-testid="button-record-adaptive-step">
+                    <button type="submit" disabled={recordStep.isPending || !sessionDate || !fromHebrewDate(sessionDateDraft)} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#35675f] px-4 text-sm font-bold text-white transition hover:bg-[#2b5751] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35675f] focus-visible:ring-offset-2" data-testid="button-record-adaptive-step">
                       {recordStep.isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                       {recordStep.isPending ? "שומר תיעוד..." : "שמירת תיעוד ועדכון המפגש הבא"}
                     </button>
@@ -757,9 +880,9 @@ export default function AdaptiveSessionLogWorkspace({
         </>
       )}
 
-      <p className="text-center text-[11px] leading-5 text-slate-500" data-testid="text-adaptive-clinical-note">
+      {scope === "organization" && <p className="text-center text-[11px] leading-5 text-slate-500" data-testid="text-adaptive-clinical-note">
         התכנון וההתאמות הם כלי עזר לעבודה מקצועית. שיקול הדעת הקליני נשאר בידי המטפל/ת.
-      </p>
+      </p>}
     </section>
     {cycle && currentStep && preparationExists && (
       <div

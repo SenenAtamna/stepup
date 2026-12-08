@@ -42,7 +42,7 @@ import {
   retryDocumentDelivery,
   startOneClickReport,
 } from '@/lib/smartContent';
-import { downloadChildDossier, openReportDocx } from '@/utils/iepDocx';
+import { downloadChildDossier } from '@/utils/iepDocx';
 import { DocxPreviewDialog } from '@/components/DocxPreviewDialog';
 import type { DocxPreviewDocument } from '@/lib/docx-preview';
 import { showError, showSuccess } from '@/utils/toast';
@@ -90,10 +90,14 @@ import { AnnualWorkPlanWorkspace } from '@/components/AnnualWorkPlanWorkspace';
 import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
-import { ChildSmartAreaTab } from "@/components/ChildSmartAreaTab";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ChildProfileTabSwitcher } from "@/components/child-profile/ChildProfileTabSwitcher";
 import { HomePracticeWeeklySummary } from "@/components/HomePracticeWeeklySummary";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Settings2 } from "lucide-react";
+import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
+import { invokeApi } from "@/lib/apiClient";
+import { getEducationalSetting, type EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -115,20 +119,48 @@ const ChildProfile = () => {
   const requestedSection = searchParams.get("section");
   const initialSection = searchParams.get("sessionId")
     ? "sessions"
-    : requestedSection === "iep_summaries"
-      ? requestedSection
-      : requestedSection === "annual_plan" || requestedSection === "profile"
-        ? "annual_plan"
-        : requestedSection === "smart_area"
-          ? requestedSection
+    : requestedSection === "iep_summaries" || requestedSection === "documents"
+      ? "documents"
+      : requestedSection === "annual_plan" || requestedSection === "profile" || requestedSection === "programs"
+        ? "programs"
         : "sessions";
-  const [activeTab, setActiveTab] = useState(searchParams.get("report") ? "iep_summaries" : initialSection);
+  const [activeTab, setActiveTab] = useState(searchParams.get("report") ? "documents" : initialSection);
+  const [programTab, setProgramTab] = useState(searchParams.get("program") || "active");
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const [planContext, setPlanContext] = useState({ schoolYear: "", settingLabel: "", periodLabel: "" });
+  const handlePlanContextChange = React.useCallback((context: { schoolYear: string; settingLabel: string; periodLabel: string }) => {
+    setPlanContext(context);
+  }, []);
+  const [documentFilter, setDocumentFilter] = useState("all");
+  const [quickFabVisible, setQuickFabVisible] = useState(true);
   const reportsEnabled = true;
-  const { reports, loading: reportsLoading } = useAIReports(id, reportsEnabled);
+  const { reports, loading: reportsLoading, unreadInsights = [] } = useAIReports(id, reportsEnabled);
+  const contextSchoolYear = React.useMemo(() => {
+    const now = new Date();
+    const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
+    return `${start}-${start + 1}`;
+  }, []);
+  const { data: savedPlanSettings } = useQuery({
+    queryKey: ["private-plan-settings-context", id],
+    queryFn: async () => {
+      const result = await invokeApi("private-plans/settings", {}, {
+        method: "GET",
+        query: { childId: id },
+        cache: "no-store",
+      });
+      if (result.error) throw result.error;
+      const payload = result.data as { settings?: Array<{ school_year: string; setting_type: EducationalSettingType }> } | null;
+      return payload?.settings ?? [];
+    },
+    enabled: Boolean(id && user),
+    staleTime: 60_000,
+  });
+  const currentPlanSetting = savedPlanSettings?.find((setting) => setting.school_year === contextSchoolYear);
   const { data: deliveries = [] } = useQuery({
     queryKey: ["document-deliveries", id],
     queryFn: () => listDocumentDeliveries(id!),
-    enabled: Boolean(id && user && activeTab === 'iep_summaries'),
+    enabled: Boolean(id && user && activeTab === 'documents'),
   });
   const deliveriesByReportId = React.useMemo(
     () => new Map(deliveries.map((delivery) => [delivery.reportId, delivery])),
@@ -181,7 +213,6 @@ const ChildProfile = () => {
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [deletingSession, setDeletingSession] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
-  const [openingIepDocx, setOpeningIepDocx] = useState(false);
   const [exportingDossier, setExportingDossier] = useState(false);
   const [docxPreviewDocument, setDocxPreviewDocument] = useState<DocxPreviewDocument | null>(null);
   const invalidateDeliveries = () =>
@@ -211,16 +242,65 @@ const ChildProfile = () => {
   }, [wizardOpen]);
 
   useEffect(() => {
-    if (searchParams.get("report") || searchParams.get("section") === "iep_summaries") {
-      setActiveTab("iep_summaries");
+    if (searchParams.get("report") || ["iep_summaries", "documents"].includes(searchParams.get("section") || "")) {
+      setActiveTab("documents");
     } else if (searchParams.get("sessionId")) {
       setActiveTab("sessions");
-    } else if (searchParams.get("section") === "profile" || searchParams.get("section") === "annual_plan") {
-      setActiveTab("annual_plan");
+    } else if (["profile", "annual_plan", "programs"].includes(searchParams.get("section") || "")) {
+      setActiveTab("programs");
+      if (["profile", "annual_plan"].includes(searchParams.get("section") || "") || searchParams.get("program") === "annual") setProgramTab("annual");
+      else if (searchParams.get("program") === "ecological") setProgramTab("ecological");
+      else if (searchParams.get("program") === "active") setProgramTab("active");
     } else if (searchParams.get("section") === "sessions") {
       setActiveTab("sessions");
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    const reportId = searchParams.get("report");
+    if (!reportId || !existingIep || (reportId !== existingIep.id && reportId !== "1")) return;
+    setActiveTab("programs");
+    setProgramTab("active");
+    const params = new URLSearchParams(searchParams);
+    params.delete("report");
+    params.set("section", "programs");
+    params.set("program", "active");
+    setSearchParams(params, { replace: true });
+  }, [existingIep?.id, searchParams, setSearchParams]);
+
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") {
+      setQuickFabVisible(true);
+      return;
+    }
+    const observedElements = new WeakSet<Element>();
+    const intersection = new IntersectionObserver(([entry]) => {
+      setQuickFabVisible(!entry.isIntersecting);
+    }, { threshold: 0.08 });
+    const attachForm = () => {
+      const form = document.querySelector('[data-testid="form-record-adaptive-step"]');
+      if (form && !observedElements.has(form)) {
+        observedElements.add(form);
+        intersection.observe(form);
+      }
+    };
+    const mutation = new MutationObserver(attachForm);
+    mutation.observe(document.body, { subtree: true, childList: true });
+    attachForm();
+    return () => { mutation.disconnect(); intersection.disconnect(); };
+  }, [activeTab, programTab]);
+
+  useEffect(() => {
+    const update = () => {
+      const overlayOpen = Boolean(document.querySelector('[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]'));
+      if (overlayOpen) setQuickFabVisible(false);
+      else if (!document.querySelector('[data-testid="form-record-adaptive-step"]')) setQuickFabVisible(true);
+    };
+    const observer = new MutationObserver(update);
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] });
+    update();
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const requestedSessionId = searchParams.get("sessionId");
@@ -401,7 +481,7 @@ const ChildProfile = () => {
   const startOneClick = async (type: 'summary' | 'parent_snapshot') => {
     if (!child || creatingKind) return;
     setCreatingKind(type);
-    setActiveTab('iep_summaries');
+    setActiveTab('documents');
     try {
       const { error } = await startOneClickReport({
         type,
@@ -451,7 +531,7 @@ const ChildProfile = () => {
           .map((goal: any) => (typeof goal === 'string' ? goal : goal?.description))
           .filter((goal: unknown): goal is string => typeof goal === 'string' && goal.trim().length > 0);
     quickActionHandledRef.current = true;
-    setActiveTab('iep_summaries');
+    setActiveTab('documents');
     launchWizard(
       !child.isProfileComplete()
         ? 'profile'
@@ -514,6 +594,13 @@ const ChildProfile = () => {
   };
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
   const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
+  const priorDocumentReports = [...iepHistory.filter((report) => report.id !== existingIep?.id), ...summaryReports];
+  const visibleDocumentReports = priorDocumentReports.filter((report) => {
+    if (documentFilter === "iep") return report.type === "iep" || report.type === "iep_archive" || isArchivedIepReport(report);
+    if (documentFilter === "summary") return report.type === "progress" && (report.content as Record<string, unknown> | null)?.kind !== "parent_snapshot" || report.type === "summary";
+    if (documentFilter === "parent") return (report.content as Record<string, unknown> | null)?.kind === "parent_snapshot";
+    return true;
+  });
 
   // Most recent prior IEP (active, else newest archive) — used to pre-fill the
   // new annual plan's goal-approval step so continuity is preserved.
@@ -558,6 +645,30 @@ const ChildProfile = () => {
           ]}
           testId="private-child-identity"
         />
+
+        <div className="-mx-1 space-y-2 px-1 py-2" data-testid="private-child-context-strip">
+          <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-[#dce7e1] bg-white px-3 py-2 shadow-sm">
+            <button type="button" onClick={() => setSettingsOpen(true)} className="flex min-h-10 min-w-0 items-center gap-2 text-right" data-testid="button-open-private-settings">
+              <Settings2 className="h-4 w-4 shrink-0 text-[#54756a]" />
+              <span className="min-w-0">
+                <span className="block truncate text-xs font-bold text-slate-800" data-testid="private-profile-framework-year">
+                  {planContext.schoolYear
+                    ? `${planContext.settingLabel} · ${planContext.schoolYear}`
+                    : currentPlanSetting
+                      ? `${getEducationalSetting(currentPlanSetting.setting_type)?.label || "מסגרת חינוכית"} · ${contextSchoolYear}`
+                      : savedPlanSettings
+                        ? `לא הוגדרה מסגרת · ${contextSchoolYear}`
+                        : `מסגרת חינוכית · ${contextSchoolYear}`}
+                </span>
+                <span className="block truncate text-[11px] text-slate-500">{planContext.schoolYear ? planContext.periodLabel : "המסגרת לשנה הנוכחית"}</span>
+              </span>
+            </button>
+            <button type="button" onClick={() => setAssistantOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#d7e5df] bg-[#f1f7f4] px-3 text-xs font-bold text-[#315c50]" data-testid="button-open-professional-assistant">
+              <Sparkles className="h-4 w-4" />עוזר מקצועי
+              {unreadInsights.length > 0 && <span className="rounded-full bg-[#315c50] px-1.5 py-0.5 text-[10px] text-white" data-testid="badge-unread-insights">{unreadInsights.length}</span>}
+            </button>
+          </div>
+        </div>
 
         <Card className="border-none shadow-sm" data-testid="child-profile-actions">
           <CardContent className="space-y-3 p-3 md:p-4">
@@ -683,26 +794,35 @@ const ChildProfile = () => {
           value={activeTab}
           onValueChange={setActiveTab}
           dir="rtl"
-          className="w-full min-w-0 space-y-4"
+          className="w-full min-w-0 space-y-4 pb-24 md:pb-0"
           data-testid="private-child-record-tabs"
         >
-          <div className="w-full min-w-0 rounded-xl" data-testid="child-section-picker-container">
+          <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 -mx-1 w-full min-w-0 rounded-xl bg-[#f5f8f6]/95 px-1 py-2 shadow-sm backdrop-blur-sm xl:top-0" data-testid="child-section-picker-container">
             <ChildProfileTabSwitcher
               ariaLabel="בחירת תוכן בתיק"
               testId="child-section-picker"
+              layout="single-row"
               activeTab={activeTab}
               onSelect={setActiveTab}
               items={[
-                { id: "sessions", label: "מפגשים ותיעוד", icon: <ClipboardList className="h-4 w-4" />, testId: "child-section-sessions" },
-                { id: "iep_summaries", label: "תל״א ומסמכים", icon: <Target className="h-4 w-4" />, testId: "child-section-reports" },
-                { id: "annual_plan", label: "תוכנית שנתית", icon: <FileDown className="h-4 w-4" />, testId: "child-section-annual-plan" },
-                { id: "smart_area", label: "אזור חכם", icon: <Sparkles className="h-4 w-4" />, badge: "בקרוב", testId: "child-section-smart-area" },
+                { id: "sessions", label: "מפגשים", icon: <ClipboardList className="h-4 w-4" />, testId: "child-section-sessions" },
+                { id: "programs", label: "תוכניות", icon: <Target className="h-4 w-4" />, testId: "child-section-programs" },
+                { id: "documents", label: "מסמכים", icon: <FileDown className="h-4 w-4" />, testId: "child-section-documents" },
               ]}
             />
           </div>
 
           <TabsContent value="sessions" className="mt-0 outline-none">
           <div className="flex flex-col gap-8 outline-none" data-testid="private-sessions-tab">
+            {child.therapistId === user?.id && <AdaptiveSessionLogWorkspace
+              scope="private"
+              childId={child.id}
+              childName={child.name}
+              profession={therapist?.profession || ""}
+              approvedGoals={agreedGoals.map((goal) => ({ id: goal.id, description: goal.description, category: goal.category }))}
+              worksheetAge={typeof child.age === "number" ? child.age : undefined}
+              worksheetProfileComplete={isWorksheetProfileComplete(child)}
+            />}
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
@@ -879,75 +999,78 @@ const ChildProfile = () => {
           </div>
           </TabsContent>
 
-          <TabsContent value="annual_plan" className="mt-0 outline-none">
-            <div className="space-y-4 outline-none" data-testid="private-annual-plan-tab">
-              {child.therapistId === user?.id ? (
-                <>
-                  <AdaptiveSessionLogWorkspace
-                    scope="private"
-                    childId={child.id}
-                    childName={child.name}
-                    profession={therapist?.profession || ""}
-                    approvedGoals={agreedGoals.map((goal) => ({
-                      id: goal.id,
-                      description: goal.description,
-                      category: goal.category,
-                    }))}
-                    worksheetAge={typeof child.age === "number" ? child.age : undefined}
-                    worksheetProfileComplete={isWorksheetProfileComplete(child)}
-                  />
-                  <AnnualWorkPlanWorkspace
-                    scope="private"
-                    childId={child.id}
-                    childName={child.name}
-                    profession={therapist?.profession}
-                    approvedGoals={agreedGoals.map((goal) => ({
-                      id: goal.id,
-                      description: goal.description,
-                      category: goal.category,
-                    }))}
-                    ageBand={child.getAgeDisplay()}
-                    onCompleteProfile={() => launchWizard("profile")}
-                  />
-                  <Card className="border-teal-200 bg-teal-50/40">
-                    <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <h3 className="font-semibold text-slate-900">תל״א אקולוגית פרטית</h3>
-                        <p className="mt-1 text-sm text-slate-600">תצפיות נפרדות לפי מקצוע ותוכנית שבעל/ת התיק מרכיב/ה.</p>
-                      </div>
-                      <Button type="button" variant="outline" onClick={() => navigate(`/private-ecological/${encodeURIComponent(child.id)}?from=child`)}
-                        data-testid="button-open-private-ecological">
-                        פתיחת התל״א האקולוגית
-                      </Button>
-                    </CardContent>
-                  </Card>
-                </>
-              ) : (
-                <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">
-                  התוכנית השנתית זמינה לבעל/ת התיק בלבד. פרטי הילד ניתנים לעריכה דרך הכפתור בכותרת התיק.
-                </p>
+          <TabsContent value="programs" className="mt-0 outline-none">
+            <div className="space-y-4 outline-none" data-testid="private-programs-tab">
+              <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1" role="tablist" aria-label="בחירת תוכנית">
+                {[
+                  { id: "active", label: "תל״א פעילה" },
+                  { id: "annual", label: "תוכנית שנתית" },
+                  { id: "ecological", label: "תל״א אקולוגית" },
+                ].map((item) => <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={programTab === item.id}
+                  onClick={() => {
+                    setProgramTab(item.id);
+                    const params = new URLSearchParams(searchParams);
+                    params.set("section", "programs");
+                    params.set("program", item.id);
+                    setSearchParams(params, { replace: true });
+                  }}
+                  className={`min-h-11 rounded-lg px-1 text-xs font-semibold sm:text-sm ${programTab === item.id ? "bg-[#e8f1ed] text-[#315c50] shadow-sm" : "text-slate-600 hover:bg-slate-50"}`}
+                  data-testid={`program-tab-${item.id}`}
+                >{item.label}</button>)}
+              </div>
+              {programTab === "active" && (
+                <section className="space-y-3" data-testid="private-active-iep-program">
+                  <h2 className="text-lg font-bold">תל״א פעילה</h2>
+                  {existingIep ? <AIReportCard
+                    report={existingIep}
+                    child={{ name: child.name, age: child.age, diagnosis: child.diagnosis }}
+                    delivery={deliveriesByReportId.get(existingIep.id)}
+                    onRetryDelivery={handleRetryDelivery}
+                    canShare={user?.id === existingIep.therapist_id && existingIep.type !== "alert"}
+                    hideClinicalDisclaimer
+                    compactPrivateActions
+                    defaultExpanded
+                  /> : <p className="rounded-xl border border-dashed bg-white p-5 text-sm text-slate-600">עדיין לא נוצרה תל״א פעילה. אפשר להתחיל מתוך פעולות מקצועיות במסמכים.</p>}
+                </section>
+              )}
+              {programTab === "annual" && (child.therapistId === user?.id ? <AnnualWorkPlanWorkspace
+                scope="private"
+                childId={child.id}
+                childName={child.name}
+                profession={therapist?.profession}
+                approvedGoals={agreedGoals.map((goal) => ({ id: goal.id, description: goal.description, category: goal.category }))}
+                ageBand={child.getAgeDisplay()}
+                onCompleteProfile={() => launchWizard("profile")}
+              /> : <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">התוכנית השנתית זמינה לבעל/ת התיק בלבד. פרטי הילד ניתנים לעריכה דרך הכפתור בכותרת התיק.</p>)}
+              {programTab === "ecological" && child.therapistId === user?.id && (
+                <Card className="border-teal-200 bg-teal-50/40">
+                  <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div><h3 className="font-semibold text-slate-900">תל״א אקולוגית פרטית</h3><p className="mt-1 text-sm text-slate-600">תצפיות נפרדות לפי מקצוע ותוכנית שבעל/ת התיק מרכיב/ה.</p></div>
+                    <Button type="button" variant="outline" onClick={() => navigate(`/private-ecological/${encodeURIComponent(child.id)}?from=child`)} data-testid="button-open-private-ecological">פתיחת התל״א האקולוגית</Button>
+                  </CardContent>
+                </Card>
               )}
             </div>
           </TabsContent>
 
-          <TabsContent value="iep_summaries" className="mt-0 outline-none">
+          <TabsContent value="documents" className="mt-0 outline-none">
           <div className="space-y-6 outline-none">
-            <PrivateSharedPlansPanel
-              childId={child.id}
-              childName={child.name}
-              therapistProfession={therapist?.profession}
-            />
             <section className="space-y-3">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                 <Target className="text-primary" />
                 פעולות מקצועיות
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div id="professional-document-actions" className="grid grid-cols-2 gap-2 sm:gap-3" data-testid="professional-document-actions">
                 <Button
                   variant="outline"
                   className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-pink-200 text-pink-700 bg-pink-50/40"
                   disabled={creatingKind !== null}
                   onClick={() => startOneClick('parent_snapshot')}
+                  data-testid="button-create-parent-update"
                 >
                   {creatingKind === 'parent_snapshot' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Heart className="w-4 h-4" />}
                   <span className="text-right">
@@ -960,6 +1083,7 @@ const ChildProfile = () => {
                   className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-primary text-primary"
                   disabled={creatingKind !== null}
                   onClick={() => startOneClick('summary')}
+                  data-testid="button-create-treatment-summary"
                 >
                   {creatingKind === 'summary' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />}
                   <span className="text-right">
@@ -967,74 +1091,55 @@ const ChildProfile = () => {
                     <span className="block text-[11px] font-normal text-primary/70">נשמר כקובץ Word להורדה</span>
                   </span>
                 </Button>
-                {existingIep ? (
-                  <div className="flex flex-col gap-2">
-                    <Button variant="secondary" className="h-10 rounded-2xl gap-2" onClick={() => launchWizard(priorGoals.length > 0 ? 'generate' : 'goals')}>
-                      <Target className="w-4 h-4" />
-                      תל"א חדש
-                    </Button>
-                    <p className="text-[11px] text-amber-800 leading-snug px-1">
-                      כבר קיימת תל"א. להחלפה יש לאשר ולשלוח באשף.
-                    </p>
-                    <Button variant="default" className="h-10 rounded-2xl gap-2" disabled={openingIepDocx} onClick={async () => {
-                      if (!existingIep || openingIepDocx) return;
-                      setOpeningIepDocx(true);
-                      try {
-                        const preview = await openReportDocx(existingIep.id, child.name, "תל״א");
-                        if (preview) setDocxPreviewDocument(preview);
-                      } finally {
-                        setOpeningIepDocx(false);
-                      }
-                    }}>
-                      {openingIepDocx ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
-                      צפייה בתל"א
-                    </Button>
-                  </div>
-                ) : (
-                  <Button variant="default" className="h-auto py-4 px-4 rounded-2xl justify-start gap-3" onClick={() => {
-                    if (!isProfileComplete) launchWizard('profile');
-                    else if (priorGoals.length > 0) launchWizard('generate');
-                    else launchWizard('goals');
-                  }}>
+                <div className="flex flex-col gap-1">
+                  <Button variant="secondary" className="min-h-11 h-auto rounded-2xl gap-2" onClick={() => {
+                    if (!isProfileComplete) launchWizard("profile");
+                    else if (priorGoals.length > 0) launchWizard("generate");
+                    else launchWizard("goals");
+                  }} data-testid="button-create-new-iep">
                     <BrainCircuit className="w-4 h-4" />
-                    <span className="text-right">
-                      <span className="block text-sm font-bold">הקמת תל"א</span>
-                      <span className="block text-[11px] font-normal text-primary-foreground/80">לפי ההנחיות המקצועיות</span>
-                    </span>
+                    תל״א חדש
                   </Button>
-                )}
+                  {existingIep && <p className="px-1 text-[10px] leading-4 text-slate-500">החלפת תל״א תתבצע באישור באשף.</p>}
+                </div>
+                <Button
+                  variant={existingIep ? "default" : "outline"}
+                  className="min-h-11 h-auto rounded-2xl gap-2"
+                  disabled={!existingIep}
+                  onClick={() => {
+                    if (!existingIep) return;
+                    setProgramTab("active");
+                    setActiveTab("programs");
+                    const params = new URLSearchParams(searchParams);
+                    params.delete("report");
+                    params.set("section", "programs");
+                    params.set("program", "active");
+                    setSearchParams(params, { replace: true });
+                  }}
+                  data-testid="button-view-active-iep"
+                  aria-label={existingIep ? "צפייה בתל״א" : "אין תל״א פעילה לצפייה"}
+                >
+                  <Eye className="w-4 h-4" />
+                  צפייה בתל״א
+                </Button>
               </div>
             </section>
 
-            {existingIep && (
-              <section className="space-y-3">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <ClipboardList className="text-primary" />
-                  תל"א
-                </h2>
-                <AIReportCard
-                  report={existingIep}
-                  child={{
-                    name: child.name,
-                    age: child.age,
-                    diagnosis: child.diagnosis,
-                  }}
-                  delivery={deliveriesByReportId.get(existingIep.id)}
-                  onRetryDelivery={handleRetryDelivery}
-                  canShare={user?.id === existingIep.therapist_id && existingIep.type !== "alert"}
-                  defaultExpanded
-                />
-              </section>
-            )}
-
-            {(iepHistory.some((report) => report.id !== existingIep?.id) || summaryReports.length > 0) && (
-              <section className="space-y-3">
+              <section className="space-y-3" data-testid="historical-documents-section">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <FileDown className="text-primary" />
                   מסמכים קודמים
                 </h2>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="סינון מסמכים קודמים" data-testid="document-filters">
+                  {[
+                    { id: "all", label: "הכל" },
+                    { id: "iep", label: "תל״א" },
+                    { id: "summary", label: "סיכום טיפול" },
+                    { id: "parent", label: "עדכון להורים" },
+                  ].map((filter) => <button key={filter.id} type="button" aria-pressed={documentFilter === filter.id} onClick={() => setDocumentFilter(filter.id)} className={`min-h-10 rounded-full border px-3 text-xs font-semibold ${documentFilter === filter.id ? "border-[#628879] bg-[#eaf3ee] text-[#315c50]" : "border-slate-200 bg-white text-slate-600"}`} data-testid={`document-filter-${filter.id}`}>{filter.label}</button>)}
+                </div>
                 <div className="space-y-2">
-                  {iepHistory.filter((report) => report.id !== existingIep?.id).map((report) => (
+                  {visibleDocumentReports.map((report, index) => (
                     <AIReportCard
                       key={report.id}
                       report={report}
@@ -1047,56 +1152,37 @@ const ChildProfile = () => {
                       delivery={deliveriesByReportId.get(report.id)}
                       onRetryDelivery={handleRetryDelivery}
                       canShare={user?.id === report.therapist_id && report.type !== "alert"}
-                      defaultExpanded={searchParams.get("report") === report.id}
-                    />
-                  ))}
-                  {summaryReports.map((report, index) => (
-                    <AIReportCard
-                      key={report.id}
-                      report={report}
-                      compact
-                      child={{
-                        name: child.name,
-                        age: child.age,
-                        diagnosis: child.diagnosis,
-                      }}
-                      delivery={deliveriesByReportId.get(report.id)}
-                      onRetryDelivery={handleRetryDelivery}
-                      canShare={user?.id === report.therapist_id && report.type !== "alert"}
+                      hideClinicalDisclaimer
+                      compactPrivateActions
                       defaultExpanded={
                         searchParams.get("report") === report.id ||
                         (searchParams.get("report") === "1" && index === 0)
                       }
                     />
                   ))}
+                  {visibleDocumentReports.length === 0 && <p className="rounded-xl border border-dashed bg-white p-4 text-sm text-slate-500" data-testid="documents-filter-empty">אין מסמכים מהסוג הזה.</p>}
                 </div>
               </section>
-            )}
-
-            <section className="space-y-3 md:space-y-4">
-              <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                <Sparkles className="text-primary" />
-                עוזר מקצועי
-              </h2>
-              <AIAgentPanel
-                childId={child.id}
-                childName={child.name}
-                profession={therapist?.profession}
-                gender={child.gender}
-                reportShareAuthorId={user?.id}
-                child={{
-                  name: child.name,
-                  age: child.age,
-                  diagnosis: child.diagnosis,
-                }}
-              />
-            </section>
           </div>
           </TabsContent>
-          <TabsContent value="smart_area" className="mt-0 outline-none">
-            <ChildSmartAreaTab childId={child.id} />
-          </TabsContent>
         </Tabs>
+
+        <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
+          <SheetContent side="bottom" className="max-h-[90dvh] overflow-y-auto rounded-t-2xl border-[#dce7e1] bg-[#f7faf8] p-4 sm:p-6" data-testid="private-profile-settings-sheet">
+            <SheetHeader className="mb-4 text-right">
+              <SheetTitle>מסגרת ותוכניות משותפות</SheetTitle>
+              <SheetDescription>שנת לימודים, תקופה והגדרות המסגרת נשמרות בנפרד לכל ילד/ה.</SheetDescription>
+            </SheetHeader>
+            <PrivateSharedPlansPanel childId={child.id} childName={child.name} therapistProfession={therapist?.profession} onContextChange={handlePlanContextChange} />
+          </SheetContent>
+        </Sheet>
+        <Sheet open={assistantOpen} onOpenChange={setAssistantOpen}>
+          <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-[#f7faf8] p-4 sm:p-6" data-testid="professional-assistant-sheet">
+            <SheetHeader className="mb-4 text-right"><SheetTitle>עוזר מקצועי</SheetTitle><SheetDescription>תובנות והמסמכים שנוצרו בתיק. כל הצעה נבחנת לפי שיקול הדעת המקצועי.</SheetDescription></SheetHeader>
+            <AIAgentPanel childId={child.id} childName={child.name} profession={therapist?.profession} gender={child.gender} reportShareAuthorId={user?.id} child={{ name: child.name, age: child.age, diagnosis: child.diagnosis }} hideClinicalDisclaimer compactPrivateActions />
+          </SheetContent>
+        </Sheet>
+        <ClinicalWorkDisclaimer className="border-transparent bg-transparent px-1 py-1 text-[10px] leading-5 text-slate-500" />
 
 
 
@@ -1165,22 +1251,21 @@ const ChildProfile = () => {
           initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
           lastSessionContext={lastSessionContext}
         />
-        <div
-          className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-8px_24px_rgba(15,23,42,0.12)] backdrop-blur md:hidden"
-          dir="rtl"
-          data-testid="child-mobile-sticky-session-bar"
-        >
+        {quickFabVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab !== "programs" && (
           <Button
             type="button"
-            className="h-12 w-full gap-2 rounded-xl text-base font-bold shadow-sm"
-            onClick={() => openQuickSession()}
-            aria-label="פתח תיעוד מפגש מהיר"
-            data-testid="button-mobile-quick-session"
+            className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 min-h-11 rounded-full bg-[#315c50] px-4 text-sm font-bold text-white shadow-lg md:hidden"
+            onClick={() => {
+              if (activeTab === "sessions") openQuickSession();
+              else document.getElementById("professional-document-actions")?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}
+            aria-label={activeTab === "sessions" ? "פתיחת תיעוד מפגש" : "מעבר להפקת מסמך"}
+            data-testid="button-context-mobile-fab"
           >
-            <Plus className="h-5 w-5" />
-            תיעוד מפגש מהיר
+            <Plus className="ml-1 h-4 w-4" />
+            {activeTab === "sessions" ? "תיעוד מפגש" : "הפקת מסמך"}
           </Button>
-        </div>
+        )}
         <DocxPreviewDialog
           document={docxPreviewDocument}
           onClose={() => setDocxPreviewDocument(null)}

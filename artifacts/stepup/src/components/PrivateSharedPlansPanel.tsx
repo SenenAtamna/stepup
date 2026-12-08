@@ -309,12 +309,14 @@ export function PrivateSharedPlansPanel({
   therapistProfession,
   initialSchoolYear,
   initialPlanId,
+  onContextChange,
 }: {
   childId: string;
   childName: string;
   therapistProfession?: string | null;
   initialSchoolYear?: string;
   initialPlanId?: string | null;
+  onContextChange?: (context: { schoolYear: string; settingLabel: string; periodLabel: string }) => void;
 }) {
   const [schoolYear, setSchoolYear] = useState(initialSchoolYear || defaultSchoolYear);
   const [period, setPeriod] = useState<Period>("beginning");
@@ -587,6 +589,14 @@ export function PrivateSharedPlansPanel({
     [selectedSetting],
   );
   const selectedSchema = planType ? organizationPlanSchemas[PLAN_SCHEMA[planType]] : null;
+
+  useEffect(() => {
+    onContextChange?.({
+      schoolYear,
+      settingLabel,
+      periodLabel: PERIODS.find((item) => item.value === period)?.label ?? PERIODS[0].label,
+    });
+  }, [onContextChange, schoolYear, settingLabel, period]);
 
   return <section className="space-y-4 rounded-2xl border border-blue-100 bg-blue-50/40 p-4 md:p-6" dir="rtl" data-testid="private-shared-plans">
     <div className="flex flex-wrap items-start justify-between gap-3">

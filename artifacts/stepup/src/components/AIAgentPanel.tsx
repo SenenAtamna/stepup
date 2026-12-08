@@ -34,6 +34,8 @@ interface AIAgentPanelProps {
   gender?: string;
   reportShareAuthorId?: string;
   child?: IepPdfChild;
+  hideClinicalDisclaimer?: boolean;
+  compactPrivateActions?: boolean;
 }
 
 const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
@@ -42,6 +44,8 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   profession,
   reportShareAuthorId,
   child,
+  hideClinicalDisclaimer = false,
+  compactPrivateActions = false,
 }) => {
   const {
     reports,
@@ -300,6 +304,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                   key={insight.id}
                   insight={insight}
                   onMarkAsRead={markInsightAsRead}
+                  hideUnreadDot={compactPrivateActions}
                 />
               ))}
               {reports.slice(0, 3).map((report) => (
@@ -309,6 +314,8 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                   child={child}
                   onMarkAsRead={markReportAsRead}
                   canShare={report.therapist_id === reportShareAuthorId && report.type !== "alert"}
+                  hideClinicalDisclaimer={hideClinicalDisclaimer}
+                  compactPrivateActions={compactPrivateActions}
                 />
               ))}
             </>
@@ -331,6 +338,8 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                     child={child}
                     onMarkAsRead={markReportAsRead}
                     canShare={report.therapist_id === reportShareAuthorId && report.type !== "alert"}
+                    hideClinicalDisclaimer={hideClinicalDisclaimer}
+                    compactPrivateActions={compactPrivateActions}
                   />
                 ))}
               </div>
@@ -355,6 +364,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
                     key={insight.id}
                     insight={insight}
                     onMarkAsRead={markInsightAsRead}
+                    hideUnreadDot={compactPrivateActions}
                   />
                 ))}
               </div>

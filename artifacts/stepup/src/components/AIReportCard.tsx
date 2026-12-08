@@ -17,7 +17,14 @@ import {
   Printer,
   Sparkles,
   Share2,
+  MoreHorizontal,
 } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { AIReport } from "@/hooks/use-ai-reports";
 import { formatAppDate } from "@/lib/utils";
 import { openReportDocx } from "@/utils/iepDocx";
@@ -31,6 +38,7 @@ import { normalizeAutismWording } from "@/utils/diagnosis";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
 import { DocxPreviewDialog } from "@/components/DocxPreviewDialog";
 import type { DocxPreviewDocument } from "@/lib/docx-preview";
+import { showError } from "@/utils/toast";
 
 interface AIReportCardProps {
   report: AIReport;
@@ -43,6 +51,8 @@ interface AIReportCardProps {
   readOnly?: boolean;
   child?: IepPdfChild;
   compact?: boolean;
+  hideClinicalDisclaimer?: boolean;
+  compactPrivateActions?: boolean;
 }
 
 function asList(value: unknown): any[] {
@@ -87,6 +97,8 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
   readOnly = false,
   child,
   compact = false,
+  hideClinicalDisclaimer = false,
+  compactPrivateActions = false,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [downloadingDocx, setDownloadingDocx] = useState(false);
@@ -106,6 +118,8 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     report.type === "progress" ||
     report.type === "summary";
   const canPrintPdf = !readOnly && isIepReport && Boolean(child?.name);
+  const listItemClass = compactPrivateActions ? "mr-4 list-disc marker:text-current" : "";
+  const listItemText = (value: string) => compactPrivateActions ? value : `• ${value}`;
 
   const handleOpenDocx = async (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -119,8 +133,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     }
   };
 
-  const handlePrintPdf = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const printPdf = async () => {
     if (!child || printingPdf) return;
     setPrintingPdf(true);
     try {
@@ -130,17 +143,20 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
         "תל״א",
         child.name,
       );
+    } catch {
+      showError("לא ניתן להפיק PDF כרגע.");
     } finally {
       setPrintingPdf(false);
     }
   };
 
-  const handleRetryDelivery = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const retryDelivery = async () => {
     if (!onRetryDelivery || retryingDelivery) return;
     setRetryingDelivery(true);
     try {
       await onRetryDelivery(report.id);
+    } catch {
+      // The owning delivery handler already reports the failure to the user.
     } finally {
       setRetryingDelivery(false);
     }
@@ -191,7 +207,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
                 {strengths.map((s: string, i: number) => (
-                  <li key={i}>• {s}</li>
+                  <li key={i} className={listItemClass}>{listItemText(s)}</li>
                 ))}
               </ul>
             </div>
@@ -252,7 +268,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
                 {recommendations.map((r: string, i: number) => (
-                  <li key={i}>• {r}</li>
+                  <li key={i} className={listItemClass}>{listItemText(r)}</li>
                 ))}
               </ul>
             </div>
@@ -264,7 +280,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
                 {parentRecommendations.map((r: string, i: number) => (
-                  <li key={i}>• {r}</li>
+                  <li key={i} className={listItemClass}>{listItemText(r)}</li>
                 ))}
               </ul>
             </div>
@@ -302,7 +318,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
                 {strengths.map((s: string, i: number) => (
-                  <li key={i}>• {s}</li>
+                  <li key={i} className={listItemClass}>{listItemText(s)}</li>
                 ))}
               </ul>
             </div>
@@ -340,7 +356,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-emerald-700 space-y-0.5">
                 {strengths.map((s: string, i: number) => (
-                  <li key={i}>• {s}</li>
+                  <li key={i} className={listItemClass}>{listItemText(s)}</li>
                 ))}
               </ul>
             </div>
@@ -418,7 +434,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
                 {possibleCauses.map((c: string, i: number) => (
-                  <li key={i}>• {c}</li>
+                  <li key={i} className={listItemClass}>{listItemText(c)}</li>
                 ))}
               </ul>
             </div>
@@ -447,7 +463,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               </p>
               <ul className="text-[10px] md:text-xs text-slate-600 space-y-0.5">
                 {adaptations.map((a: string, i: number) => (
-                  <li key={i}>• {a}</li>
+                  <li key={i} className={listItemClass}>{listItemText(a)}</li>
                 ))}
               </ul>
             </div>
@@ -463,81 +479,109 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
     );
   };
 
-  const actionButtons = (
-    <div className="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end">
-      {!report.is_read && (
-        <span className="w-2 h-2 bg-primary rounded-full" />
-      )}
-      {!readOnly && canShare && (
-        <ReportShareDialog
-          reportId={report.id}
-          childId={report.child_id}
-          reportTitle={report.title}
-          trigger={<Button variant="outline" size="sm" className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs" onClick={(e) => e.stopPropagation()}><Share2 className="w-3 h-3" />שיתוף</Button>}
-        />
-      )}
-      {!readOnly && canDownloadDocx && (
+  const shareAction = !readOnly && canShare ? (
+    <ReportShareDialog
+      reportId={report.id}
+      childId={report.child_id}
+      reportTitle={report.title}
+      trigger={<Button variant="outline" size="sm" className="min-h-10 min-w-0 whitespace-normal text-center leading-tight gap-1 px-2 text-[10px] md:text-xs" onClick={(event) => event.stopPropagation()} data-testid={`button-share-report-${report.id}`}><Share2 className="w-3 h-3" />שיתוף</Button>}
+    />
+  ) : null;
+  const wordAction = !readOnly && canDownloadDocx ? (
+    <Button
+      variant="outline"
+      size="sm"
+      className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
+      onClick={handleOpenDocx}
+      disabled={downloadingDocx}
+      title="הורדת קובץ Word"
+      data-testid={`button-download-report-word-${report.id}`}
+    >
+      {downloadingDocx ? <Loader2 className="w-3 h-3 animate-spin" /> : <FileDown className="w-3 h-3" />}
+      הורדת Word
+    </Button>
+  ) : null;
+  const canRetry = !readOnly && canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && Boolean(onRetryDelivery);
+  const moreActions = canPrintPdf || canRetry;
+  const overflowAction = moreActions ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          size="sm"
-          className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
-          onClick={handleOpenDocx}
-          disabled={downloadingDocx}
-          title="הורדת קובץ Word"
+          size="icon"
+          className="h-9 w-9 shrink-0"
+          aria-label="פעולות נוספות למסמך"
+          data-testid={`button-report-more-${report.id}`}
+          onClick={(event) => event.stopPropagation()}
         >
-          {downloadingDocx ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
-          ) : (
-            <FileDown className="w-3 h-3" />
-          )}
-          הורדת Word
+          <MoreHorizontal className="h-4 w-4" />
         </Button>
-      )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="text-right" onClick={(event) => event.stopPropagation()}>
+        {canPrintPdf && <DropdownMenuItem onSelect={() => void printPdf()} disabled={printingPdf}>
+          <Printer className="ml-2 h-4 w-4" />{printingPdf ? "מכינים PDF..." : "הדפסת PDF"}
+        </DropdownMenuItem>}
+        {canRetry && <DropdownMenuItem onSelect={() => void retryDelivery()} disabled={retryingDelivery}>
+          {retryingDelivery ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : null}שליחה מחדש
+        </DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : null;
+  const expandAction = (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="h-7 w-7 text-slate-400"
+      onClick={(event) => {
+        event.stopPropagation();
+        setExpanded(!expanded);
+      }}
+      aria-label={expanded ? "סגירת המסמך" : "פתיחת המסמך"}
+    >
+      {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+    </Button>
+  );
+  const unreadMarker = !report.is_read ? (
+    <span className="h-2 w-2 shrink-0 rounded-full bg-primary" aria-label="מסמך לא נקרא" data-testid={`report-unread-marker-${report.id}`} />
+  ) : null;
+
+  const actionButtons = compactPrivateActions ? (
+    <div className="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end" data-testid={`report-actions-private-${report.id}`}>
+      {shareAction}
+      {wordAction}
+      {overflowAction}
+    </div>
+  ) : (
+    <div className="flex w-full flex-wrap items-center justify-start gap-1 sm:w-auto sm:justify-end">
+      {unreadMarker}
+      {shareAction}
+      {wordAction}
       {canPrintPdf && (
         <Button
           variant="outline"
           size="sm"
           className="min-w-0 whitespace-normal text-center leading-tight h-9 gap-1 px-2 text-[10px] md:text-xs text-primary border-primary/30 hover:bg-primary/5"
-          onClick={handlePrintPdf}
+          onClick={(event) => { event.stopPropagation(); void printPdf(); }}
           disabled={printingPdf}
           title="הדפסת או הורדת PDF"
           aria-label="הדפסת או הורדת PDF"
         >
-          {printingPdf ? (
-            <Loader2 className="w-3 h-3 animate-spin" />
-          ) : (
-            <Printer className="w-3 h-3" />
-          )}
+          {printingPdf ? <Loader2 className="w-3 h-3 animate-spin" /> : <Printer className="w-3 h-3" />}
           הדפסת PDF
         </Button>
       )}
-      {!readOnly && canDownloadDocx && delivery && canRetryDocumentDelivery(delivery.status) && onRetryDelivery && (
+      {canRetry && (
         <Button
           variant="outline"
           size="sm"
           className="min-w-0 whitespace-normal text-center leading-tight h-9 px-2 text-[10px] md:text-xs"
-          onClick={handleRetryDelivery}
+          onClick={(event) => { event.stopPropagation(); void retryDelivery(); }}
           disabled={retryingDelivery}
         >
           {retryingDelivery ? <Loader2 className="w-3 h-3 animate-spin" /> : "שליחה מחדש"}
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon"
-        className="h-7 w-7 text-slate-400"
-        onClick={(e) => {
-          e.stopPropagation();
-          setExpanded(!expanded);
-        }}
-        aria-label={expanded ? "סגירת המסמך" : "פתיחת המסמך"}
-      >
-        {expanded ? (
-          <ChevronUp className="w-4 h-4" />
-        ) : (
-          <ChevronDown className="w-4 h-4" />
-        )}
-      </Button>
+      {expandAction}
     </div>
   );
 
@@ -546,7 +590,10 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
       <div className="rounded-xl border bg-white text-right" dir="rtl" data-testid={`report-row-${report.id}`}>
         <div className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
           <button type="button" className="min-w-0 flex-1 text-right" onClick={() => setExpanded(!expanded)}>
-            <p className="truncate text-sm font-semibold text-slate-900">{report.title}</p>
+            <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-900">
+              {compactPrivateActions && unreadMarker}
+              <span className="truncate">{report.title}</span>
+            </p>
             <p className="text-[11px] text-slate-500">{kindLabel} · {formatAppDate(report.created_at)}</p>
           </button>
           {actionButtons}
@@ -581,8 +628,9 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
               {config.icon}
             </div>
             <div className="min-w-0">
-              <CardTitle className="break-words text-xs md:text-sm font-bold text-slate-900 sm:truncate">
-                {report.title}
+              <CardTitle className="flex items-center gap-2 break-words text-xs md:text-sm font-bold text-slate-900 sm:truncate">
+                {compactPrivateActions && unreadMarker}
+                <span className="min-w-0 truncate">{report.title}</span>
               </CardTitle>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <Badge variant="outline" className="text-[9px] md:text-[10px] h-5">
@@ -613,7 +661,7 @@ const AIReportCard: React.FC<AIReportCardProps> = ({
           <ScrollArea className="max-h-[400px]">
             {renderContent()}
           </ScrollArea>
-          <ClinicalWorkDisclaimer className="mt-3" />
+          {!hideClinicalDisclaimer && <ClinicalWorkDisclaimer className="mt-3" />}
           {!readOnly && !report.is_read && onMarkAsRead && (
             <Button
               variant="ghost"

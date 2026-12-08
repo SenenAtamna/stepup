@@ -16,6 +16,7 @@ import { AIInsight } from "@/hooks/use-ai-reports";
 interface AIInsightAlertProps {
   insight: AIInsight;
   onMarkAsRead?: (id: string) => void;
+  hideUnreadDot?: boolean;
 }
 
 const severityConfig = {
@@ -61,6 +62,7 @@ const typeConfig = {
 const AIInsightAlert: React.FC<AIInsightAlertProps> = ({
   insight,
   onMarkAsRead,
+  hideUnreadDot = false,
 }) => {
   const config = severityConfig[insight.severity];
   const typeInfo = typeConfig[insight.insight_type];
@@ -84,8 +86,8 @@ const AIInsightAlert: React.FC<AIInsightAlertProps> = ({
                 {typeInfo.icon}
                 {typeInfo.label}
               </Badge>
-              {!insight.is_read && (
-                <span className="w-2 h-2 bg-primary rounded-full" />
+              {!hideUnreadDot && !insight.is_read && (
+                <span className="w-2 h-2 bg-primary rounded-full" data-testid={`insight-unread-dot-${insight.id}`} />
               )}
             </div>
             <p className="text-xs md:text-sm leading-relaxed">{insight.message}</p>
