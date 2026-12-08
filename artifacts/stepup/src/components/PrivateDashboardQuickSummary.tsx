@@ -70,8 +70,8 @@ export default function PrivateDashboardQuickSummary({
       data-testid="private-dashboard-quick-summary"
     >
       <div className="mb-1 flex items-center justify-between gap-2">
-        <h2 className="text-xs font-bold text-[#14324a]">סיכום מהיר</h2>
-        <span className="truncate text-[10px] text-slate-500" data-testid="summary-today-date">
+        <h2 className="text-sm font-bold text-[#14324a]">סיכום מהיר</h2>
+        <span className="whitespace-nowrap text-[10px] font-bold text-slate-600 sm:text-xs" data-testid="summary-today-date">
           {todayLabel}
         </span>
       </div>
@@ -86,13 +86,13 @@ export default function PrivateDashboardQuickSummary({
           >
             <Icon className="h-3.5 w-3.5 shrink-0 text-[#176b68]" aria-hidden="true" />
             <span className="min-w-0">
-              <span className="block text-sm font-bold leading-4 tabular-nums text-[#14324a]">{value}</span>
-              <span className="block truncate text-[9px] leading-3 text-slate-600">{label}</span>
+              <span className="block text-base font-bold leading-4 tabular-nums text-[#14324a]">{value}</span>
+              <span className="block text-[10px] font-bold leading-3 text-slate-700 sm:text-xs">{label}</span>
             </span>
           </button>
         ))}
       </div>
-      <p className="mt-1 truncate text-[10px] leading-4 text-slate-600" data-testid="summary-status-line">
+      <p className="mt-1 text-[10px] font-bold leading-4 text-slate-700 sm:text-xs" data-testid="summary-status-line">
         {summaryLine}
       </p>
     </section>

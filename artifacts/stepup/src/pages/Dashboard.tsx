@@ -531,7 +531,7 @@ const Dashboard = () => {
         <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
           <Button
             type="button"
-            className="h-9 gap-1 rounded-xl bg-[#176b68] px-2 text-[11px] font-bold text-white hover:bg-[#125b59] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
+            className="h-10 whitespace-nowrap rounded-xl bg-[#176b68] px-2 text-xs font-bold text-white hover:bg-[#125b59] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
             disabled={loading || children.length === 0}
             onClick={() => {
               if (children.length === 1) {
@@ -549,7 +549,7 @@ const Dashboard = () => {
           <Button
             type="button"
             variant="outline"
-            className="h-9 gap-1 rounded-xl border-[#14324a]/20 px-2 text-[11px] font-bold text-[#14324a] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
+            className="h-10 whitespace-nowrap rounded-xl border-[#14324a]/20 px-2 text-xs font-bold text-[#14324a] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
             onClick={() => navigate("/calendar")}
             data-testid="button-dashboard-calendar"
           >
@@ -564,7 +564,7 @@ const Dashboard = () => {
                 type="button"
                 variant="outline"
                 disabled={isLimitReached}
-                className="col-span-2 h-9 w-full gap-1 rounded-xl border-[#176b68]/30 px-3 text-[11px] font-bold text-[#176b68] sm:col-span-1 sm:h-11 sm:w-auto sm:gap-1.5 sm:text-sm"
+                className="col-span-2 h-10 w-full gap-1 rounded-xl border-[#176b68]/30 px-3 text-xs font-bold text-[#176b68] sm:col-span-1 sm:h-11 sm:w-auto sm:gap-1.5 sm:text-sm"
                 data-testid="button-dashboard-add-child"
               >
                 <UserRoundPlus className="h-4 w-4" aria-hidden="true" />

@@ -1070,16 +1070,31 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
       expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" })).toBeTruthy();
       expect(screen.getByTestId("text-private-welcome").textContent).toBe("ברוכים הבאים, מטפלת");
+      expect(screen.getByRole("heading", { name: "לוח העבודה הפרטי" }).className).toContain("font-bold");
+      expect(screen.getByTestId("text-private-welcome").className).toContain("font-bold");
       expectUsableControl(/רישום מפגש מהיר/);
       expectUsableControl("לוח זמנים");
       expectUsableControl("+ מטופל חדש");
+      for (const action of [
+        screen.getByTestId("button-quick-session-log"),
+        screen.getByTestId("button-dashboard-calendar"),
+        screen.getByTestId("button-dashboard-add-child"),
+      ]) {
+        expect(action.className).toContain("font-bold");
+      }
       for (const section of ["attention", "patients", "tools", "activity"]) {
         const card = screen.getByTestId(`private-dashboard-card-${section}`);
         expect(card.getAttribute("aria-expanded")).toBe("false");
+        expect(card.querySelector(".font-bold")).toBeTruthy();
       }
       expect(screen.queryByPlaceholderText("חיפוש לפי שם...")).toBeNull();
       expect(screen.getByTestId("private-dashboard-quick-summary")).toBeTruthy();
       expect(screen.getByTestId("summary-today-date").textContent).toBeTruthy();
+      expect(screen.getByTestId("summary-today-date").className).toContain("font-bold");
+      expect(screen.getByTestId("summary-status-line").className).toContain("font-bold");
+      for (const metric of ["summary-treatments-today", "summary-open-documentation", "summary-plans-due"]) {
+        expect(screen.getByTestId(metric).querySelectorAll(".font-bold")).toHaveLength(2);
+      }
       fireEvent.click(screen.getByTestId("private-dashboard-card-tools"));
       expect(screen.getByRole("heading", { name: "מה תרצו לעשות עכשיו?" })).toBeTruthy();
       expect(screen.queryByTestId("private-dashboard-quick-summary")).toBeNull();

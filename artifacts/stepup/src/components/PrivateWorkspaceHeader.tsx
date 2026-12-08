@@ -22,11 +22,11 @@ export default function PrivateWorkspaceHeader({ hasOrganization, userName }: Pr
               <Lock className="h-3 w-3" aria-hidden="true" />
               מרחב פרטי
             </span>
-            <h1 id="private-workspace-title" className="truncate text-sm font-bold sm:text-lg">
+            <h1 id="private-workspace-title" className="truncate text-base font-bold sm:text-xl">
               לוח העבודה הפרטי
             </h1>
           </div>
-          <p className="mt-0.5 truncate text-[11px] leading-4 text-white/80 sm:text-xs" data-testid="text-private-welcome">
+          <p className="mt-0.5 truncate text-[11px] font-bold leading-4 text-white/90 sm:text-sm" data-testid="text-private-welcome">
             {userName ? `ברוכים הבאים, ${userName}` : "ברוכים הבאים"}
           </p>
         </div>
@@ -34,7 +34,7 @@ export default function PrivateWorkspaceHeader({ hasOrganization, userName }: Pr
           <button
             type="button"
             onClick={() => navigate("/organization")}
-            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 px-2.5 text-[11px] font-semibold text-white/90 transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f2a65a] sm:px-3 sm:text-xs"
+            className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg border border-white/25 px-2.5 text-[11px] font-bold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f2a65a] sm:px-3 sm:text-sm"
             data-testid="button-switch-to-organizations"
           >
             <Building2 className="h-3.5 w-3.5" aria-hidden="true" />

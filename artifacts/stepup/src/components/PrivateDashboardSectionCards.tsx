@@ -77,12 +77,12 @@ export default function PrivateDashboardSectionCards({
               }`}>
                 <Icon className="h-3.5 w-3.5" aria-hidden="true" />
               </span>
-              <span className="truncate text-[11px] font-bold text-[#14324a] sm:text-sm">{title}</span>
+              <span className="truncate text-xs font-bold text-[#14324a] sm:text-sm">{title}</span>
             </span>
             <span className="flex shrink-0 items-center gap-1.5">
               {badge !== null ? (
                 <span
-                  className="min-w-6 rounded-full bg-[#14324a]/5 px-1.5 py-0.5 text-center text-[11px] font-bold tabular-nums text-[#14324a]"
+                  className="min-w-6 rounded-full bg-[#14324a]/5 px-1.5 py-0.5 text-center text-xs font-bold tabular-nums text-[#14324a]"
                   data-testid={`private-dashboard-count-${id}`}
                 >
                   {badge}
