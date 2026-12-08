@@ -99,6 +99,7 @@ type AnnualWorkPlanResult = {
 };
 
 type AnnualWorkPlanWorkspaceProps = {
+  compactHeader?: boolean;
   childId: string;
   childName?: string | null;
   profession?: string;
@@ -244,6 +245,7 @@ function AnnualPlanDisclosure({
 }
 
 export function AnnualWorkPlanWorkspace({
+  compactHeader = false,
   childId,
   childName,
   profession,
@@ -475,18 +477,44 @@ export function AnnualWorkPlanWorkspace({
           </div>
           <div className="min-w-0 flex-1">
             <CardTitle className="text-lg font-bold text-slate-900">תוכנית עבודה שנתית</CardTitle>
-            <p className="mt-1 text-sm leading-6 text-slate-600">
-              {scope === "organization"
-                ? "הפקה מלאה באמצעות AI מתוך הפרופיל המקצועי והמטרות המאושרות בארגון, ללא גישה לתיק הפרטי."
-                : "הצעה מקצועית המבוססת על הפרופיל, המטרות המאושרות והתמיכות שבתיק. אין צורך במפגש מתוזמן."}
-            </p>
+            {compactHeader ? (
+              <p className="mt-1 text-sm leading-5 text-slate-600" data-testid="annual-plan-compact-status">
+                {planQuery.isLoading
+                  ? "טוענים את התוכנית…"
+                  : backgroundJobId
+                    ? "התוכנית נוצרת ברקע"
+                    : planIsBasicDraft
+                      ? "טיוטת בסיס ממתינה להשלמה מקצועית"
+                      : hasExistingPlan
+                        ? "תוכנית שנתית שמורה בתיק"
+                        : plan
+                          ? "טיוטה מוכנה לבדיקה"
+                          : "עדיין לא נשמרה תוכנית"}
+              </p>
+            ) : (
+              <p className="mt-1 text-sm leading-6 text-slate-600">
+                {scope === "organization"
+                  ? "הפקה מלאה באמצעות AI מתוך הפרופיל המקצועי והמטרות המאושרות בארגון, ללא גישה לתיק הפרטי."
+                  : "הצעה מקצועית המבוססת על הפרופיל, המטרות המאושרות והתמיכות שבתיק. אין צורך במפגש מתוזמן."}
+              </p>
+            )}
           </div>
         </div>
-        <div className="rounded-xl border border-blue-100 bg-white/80 px-3 py-2 text-xs leading-5 text-slate-600">
-          מקצוע נוכחי: <span className="font-semibold text-slate-800">{profession || "לא הוגדר"}</span>
-          <span className="mx-2 text-slate-300" aria-hidden="true">|</span>
-          ההפקה משתמשת רק במטרות המאושרות המתאימות למקצוע שלך.
-        </div>
+        {compactHeader ? (
+          <details className="rounded-lg border border-blue-100 bg-white/70 px-3 py-2 text-xs text-slate-600" data-testid="annual-plan-source-details">
+            <summary className="min-h-8 cursor-pointer font-semibold">מקור התוכנית ופרטיות</summary>
+            <p className="leading-5">
+              מקצוע נוכחי: <span className="font-semibold text-slate-800">{profession || "לא הוגדר"}</span>. ההפקה משתמשת רק במטרות המאושרות המתאימות למקצוע שלך
+              {scope === "organization" ? " ובנתונים הארגוניים, ללא גישה לתיק הפרטי." : " ובמידע שבתיק הפרטי."}
+            </p>
+          </details>
+        ) : (
+          <div className="rounded-xl border border-blue-100 bg-white/80 px-3 py-2 text-xs leading-5 text-slate-600">
+            מקצוע נוכחי: <span className="font-semibold text-slate-800">{profession || "לא הוגדר"}</span>
+            <span className="mx-2 text-slate-300" aria-hidden="true">|</span>
+            ההפקה משתמשת רק במטרות המאושרות המתאימות למקצוע שלך.
+          </div>
+        )}
       </CardHeader>
 
       <CardContent className="space-y-4">

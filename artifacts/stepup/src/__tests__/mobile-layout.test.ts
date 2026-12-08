@@ -33,7 +33,12 @@ describe("session and child-profile mobile layout contracts", () => {
     expect(switcher).toContain("min-h-11");
     expect(switcher).not.toMatch(/\b(?:invokeApi|supabase|useQuery)\b/);
     expect(organizationProfile).toContain("canRecordSession");
-    expect(organizationProfile).toContain('id: "smart_area"');
+    expect(organizationProfile).not.toContain('id: "smart_area"');
+    expect(organizationProfile).toContain('id: "programs"');
+    expect(organizationProfile).toContain('id: "documents"');
+    expect(organizationProfile).toContain('id: "team"');
+    expect(organizationProfile).toContain('compact');
+    expect(organizationProfile).toContain('organization-program-tab-');
   });
 
   it("reserves the mobile sticky action bar and safe area on both child profiles", () => {
@@ -92,10 +97,10 @@ describe("session and child-profile mobile layout contracts", () => {
     const sidebar = source("../components/DashboardLayout.tsx");
     expect(privateProfile).toContain('searchParams.get("report") ? "documents" : initialSection');
     expect(privateProfile).toContain('requestedSection === "annual_plan" || requestedSection === "profile"');
-    expect(privateProfile).toContain("private-child-identity");
-    expect(organizationProfile).toContain("organization-child-identity");
-    expect(organizationProfile).toContain("תל״א והפרופיל המקצועי שלי");
-    expect(organizationProfile).toContain("תצפיות / סיכומים");
+    expect(privateProfile).toContain("private-child-profile-header");
+    expect(organizationProfile).toContain("organization-child-profile-header");
+    expect(organizationProfile).toContain("עריכת פרופיל מקצועי");
+    expect(organizationProfile).toContain("תצפיות");
     expect(organizationProfile).toContain("organization-agreed-goals-count");
     expect(organizationProfile).not.toContain("text-organization-child-name");
     expect((sidebar.match(/label: 'מסמכים'/g) || []).length).toBe(1);

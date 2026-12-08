@@ -44,6 +44,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 type Goal = { id: string; description: string; category?: string };
 type Props = {
   scope: "private" | "organization";
+  compact?: boolean;
   childId: string;
   organizationId?: string;
   childName?: string;
@@ -135,6 +136,7 @@ function SkeletonWorkspace() {
 
 export default function AdaptiveSessionLogWorkspace({
   scope,
+  compact = false,
   childId,
   organizationId,
   profession,
@@ -428,6 +430,36 @@ export default function AdaptiveSessionLogWorkspace({
 
   return (
     <>
+    <details
+      open={!compact}
+      className={compact ? "rounded-xl border border-[#d9e5e6] bg-white shadow-sm" : "contents"}
+      data-testid={compact ? "adaptive-session-compact-disclosure" : undefined}
+    >
+      <summary className={compact
+        ? "flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-2 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35675f] [&::-webkit-details-marker]:hidden"
+        : "hidden"}
+      >
+        <span className="min-w-0">
+          <span className="block text-sm font-bold text-[#263e3b]">רצף מפגשים מסתגל</span>
+          <span className="block truncate text-xs text-slate-600" data-testid="adaptive-session-compact-current-goal">
+            {currentStep ? `צעד ${currentStep.stepNumber}: ${currentStep.goalTitle}` : cycle ? "המחזור הושלם" : "עדיין לא נוצר מחזור"}
+          </span>
+        </span>
+        {scope === "private" && currentStep && preparationExists && (
+          <button
+            type="button"
+            className="min-h-10 shrink-0 rounded-lg border border-[#cbdcd7] bg-[#f4f8f6] px-3 text-xs font-semibold text-[#315c50]"
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              setPlanSheetOpen(true);
+            }}
+            data-testid="button-open-compact-session-plan"
+          >
+            מערך מלא
+          </button>
+        )}
+      </summary>
     <section dir="rtl" className="space-y-5 text-right print:hidden" data-testid="adaptive-session-log-workspace">
       <header className="overflow-hidden rounded-2xl border border-[#d9e5e6] bg-[#f3f8f7]">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -453,6 +485,8 @@ export default function AdaptiveSessionLogWorkspace({
           </div>
         </div>
       </header>
+
+      {compact && <p className="text-xs leading-5 text-slate-500" data-testid="adaptive-step-recording-distinction">כאן מתעדים צעד ברצף; מפגש מלא נשמר בנפרד בהיסטוריית המפגשים.</p>}
 
       {!cycle && (
         <div className="rounded-2xl border border-dashed border-[#b9ceca] bg-white p-6 text-center sm:p-8" data-testid="adaptive-cycle-empty">
@@ -884,6 +918,7 @@ export default function AdaptiveSessionLogWorkspace({
         התכנון וההתאמות הם כלי עזר לעבודה מקצועית. שיקול הדעת הקליני נשאר בידי המטפל/ת.
       </p>}
     </section>
+    </details>
     {cycle && currentStep && preparationExists && (
       <div
         className="adaptive-print-layout"

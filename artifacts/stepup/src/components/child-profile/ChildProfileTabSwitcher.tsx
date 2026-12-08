@@ -32,7 +32,7 @@ export function ChildProfileTabSwitcher({
     <TabsList
       aria-label={ariaLabel}
       className={layout === "single-row"
-        ? "grid h-auto w-full min-w-0 grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white/95 p-1.5 shadow-sm backdrop-blur"
+        ? "grid h-auto w-full min-w-0 grid-cols-[repeat(var(--tab-count),minmax(0,1fr))] gap-1 rounded-xl border border-slate-200 bg-white/95 p-1 shadow-sm backdrop-blur"
         : "grid h-auto w-full min-w-0 auto-rows-fr grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-slate-50 p-1.5 md:grid-cols-[repeat(var(--tab-count),minmax(0,1fr))]"}
       style={{ "--tab-count": tabCount } as CSSProperties}
       data-testid={testId}

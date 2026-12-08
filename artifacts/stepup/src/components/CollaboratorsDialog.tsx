@@ -10,6 +10,7 @@ interface CollaboratorsDialogProps {
   childName: string;
   reportId?: string;
   reportTitle?: string;
+  trigger?: React.ReactNode;
 }
 
 /**
@@ -22,18 +23,21 @@ const CollaboratorsDialog = ({
   childName,
   reportId,
   reportTitle = `תל"א של ${childName}`,
+  trigger: customTrigger,
 }: CollaboratorsDialogProps) => {
   const trigger = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="gap-2 text-slate-500 hover:text-primary text-xs md:text-sm"
-      disabled={!reportId}
-      title={!reportId ? 'יש ליצור תל"א לפני שיתוף' : 'שיתוף תל"א לצפייה בלבד'}
-    >
-      <Share2 className="w-4 h-4" />
-      שיתוף תל"א
-    </Button>
+    customTrigger || (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="gap-2 text-slate-500 hover:text-primary text-xs md:text-sm"
+        disabled={!reportId}
+        title={!reportId ? 'יש ליצור תל"א לפני שיתוף' : 'שיתוף תל"א לצפייה בלבד'}
+      >
+        <Share2 className="w-4 h-4" />
+        שיתוף תל"א
+      </Button>
+    )
   );
 
   if (!reportId) return trigger;

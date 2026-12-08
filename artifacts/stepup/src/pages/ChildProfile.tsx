@@ -17,7 +17,6 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import {
-  ArrowRight,
   ClipboardList,
   BrainCircuit,
   Target,
@@ -33,6 +32,7 @@ import {
   Sparkles,
   Loader2,
   Plus,
+  MoreHorizontal,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
@@ -57,7 +57,6 @@ import AddEventDialog from '@/components/AddEventDialog';
 import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
-import { ChildIdentityBar } from '@/components/ChildIdentityBar';
 import { GoalSessionProgress } from '@/components/GoalSessionProgress';
 import { getPrivateLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
 import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
@@ -84,20 +83,18 @@ import { useChild } from '@/hooks/use-children';
 import { useChildSessions } from '@/hooks/use-sessions';
 import { useAuth } from '@/components/AuthProvider';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, Copy, Check, Eye } from 'lucide-react';
+import { Search, Copy, Check } from 'lucide-react';
 import { Input } from "@/components/ui/input";
 import { AnnualWorkPlanWorkspace } from '@/components/AnnualWorkPlanWorkspace';
-import { normalizeDiagnosisForDisplay } from '@/utils/diagnosis';
 import { deleteUnlockedChildSession } from '@/utils/delete-child-session';
 import { PrivateSharedPlansPanel } from "@/components/PrivateSharedPlansPanel";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { ChildProfileTabSwitcher } from "@/components/child-profile/ChildProfileTabSwitcher";
 import { HomePracticeWeeklySummary } from "@/components/HomePracticeWeeklySummary";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Settings2 } from "lucide-react";
 import { ClinicalWorkDisclaimer } from "@/components/ClinicalWorkDisclaimer";
-import { invokeApi } from "@/lib/apiClient";
-import { getEducationalSetting, type EducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ChildProfileHeader } from "@/components/child-profile/ChildProfileHeader";
 
 const ChildProfile = () => {
   const { id } = useParams();
@@ -128,35 +125,11 @@ const ChildProfile = () => {
   const [programTab, setProgramTab] = useState(searchParams.get("program") || "active");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
-  const [planContext, setPlanContext] = useState({ schoolYear: "", settingLabel: "", periodLabel: "" });
-  const handlePlanContextChange = React.useCallback((context: { schoolYear: string; settingLabel: string; periodLabel: string }) => {
-    setPlanContext(context);
-  }, []);
+  const [assistantOverviewTab, setAssistantOverviewTab] = useState("insights");
   const [documentFilter, setDocumentFilter] = useState("all");
   const [quickFabVisible, setQuickFabVisible] = useState(true);
   const reportsEnabled = true;
   const { reports, loading: reportsLoading, unreadInsights = [] } = useAIReports(id, reportsEnabled);
-  const contextSchoolYear = React.useMemo(() => {
-    const now = new Date();
-    const start = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
-    return `${start}-${start + 1}`;
-  }, []);
-  const { data: savedPlanSettings } = useQuery({
-    queryKey: ["private-plan-settings-context", id],
-    queryFn: async () => {
-      const result = await invokeApi("private-plans/settings", {}, {
-        method: "GET",
-        query: { childId: id },
-        cache: "no-store",
-      });
-      if (result.error) throw result.error;
-      const payload = result.data as { settings?: Array<{ school_year: string; setting_type: EducationalSettingType }> } | null;
-      return payload?.settings ?? [];
-    },
-    enabled: Boolean(id && user),
-    staleTime: 60_000,
-  });
-  const currentPlanSetting = savedPlanSettings?.find((setting) => setting.school_year === contextSchoolYear);
   const { data: deliveries = [] } = useQuery({
     queryKey: ["document-deliveries", id],
     queryFn: () => listDocumentDeliveries(id!),
@@ -627,168 +600,90 @@ const ChildProfile = () => {
 
   return (
       <div className="min-w-0 space-y-5 pb-[calc(7rem+env(safe-area-inset-bottom))] md:pb-20">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 md:gap-4">
-          <Button variant="ghost" onClick={() => navigate('/dashboard')} className="gap-2 -mr-2 text-xs md:text-sm" data-testid="button-back-to-child-list">
-            <ArrowRight className="w-4 h-4" />
-            חזרה לרשימת המטופלים
-          </Button>
-        </div>
-
-        <ChildIdentityBar
+        <ChildProfileHeader
           name={child.name}
-          details={`${child.getAgeDisplay()} · ${normalizeDiagnosisForDisplay(child.diagnosis) || "ללא אבחנה פורמלית"}`}
-          tags={[
-            "תיק פרטי",
-            child.isLocked ? "התיק נעול" : "תיק פעיל",
-            ...(therapist?.id ? [child.therapistId === therapist.id ? "מטפל/ת אחראי/ת" : "גישה משותפת"] : []),
-            therapist?.profession || "מטפל/ת",
-          ]}
-          testId="private-child-identity"
-        />
-
-        <div className="-mx-1 space-y-2 px-1 py-2" data-testid="private-child-context-strip">
-          <div className="flex min-w-0 items-center justify-between gap-2 rounded-xl border border-[#dce7e1] bg-white px-3 py-2 shadow-sm">
-            <button type="button" onClick={() => setSettingsOpen(true)} className="flex min-h-10 min-w-0 items-center gap-2 text-right" data-testid="button-open-private-settings">
-              <Settings2 className="h-4 w-4 shrink-0 text-[#54756a]" />
-              <span className="min-w-0">
-                <span className="block truncate text-xs font-bold text-slate-800" data-testid="private-profile-framework-year">
-                  {planContext.schoolYear
-                    ? `${planContext.settingLabel} · ${planContext.schoolYear}`
-                    : currentPlanSetting
-                      ? `${getEducationalSetting(currentPlanSetting.setting_type)?.label || "מסגרת חינוכית"} · ${contextSchoolYear}`
-                      : savedPlanSettings
-                        ? `לא הוגדרה מסגרת · ${contextSchoolYear}`
-                        : `מסגרת חינוכית · ${contextSchoolYear}`}
-                </span>
-                <span className="block truncate text-[11px] text-slate-500">{planContext.schoolYear ? planContext.periodLabel : "המסגרת לשנה הנוכחית"}</span>
-              </span>
-            </button>
-            <button type="button" onClick={() => setAssistantOpen(true)} className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#d7e5df] bg-[#f1f7f4] px-3 text-xs font-bold text-[#315c50]" data-testid="button-open-professional-assistant">
-              <Sparkles className="h-4 w-4" />עוזר מקצועי
-              {unreadInsights.length > 0 && <span className="rounded-full bg-[#315c50] px-1.5 py-0.5 text-[10px] text-white" data-testid="badge-unread-insights">{unreadInsights.length}</span>}
-            </button>
-          </div>
-        </div>
-
-        <Card className="border-none shadow-sm" data-testid="child-profile-actions">
-          <CardContent className="space-y-3 p-3 md:p-4">
-            <h2 className="sr-only">פעולות בתיק</h2>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <EditChildDialog
-                child={child}
-                onSuccess={invalidateChild}
-                therapistProfession={therapist?.profession}
-                trigger={
-                  <Button variant="outline" className="min-h-11 w-full whitespace-normal px-3">
-                    עריכת פרטי מטופל
-                  </Button>
-                }
-              />
+          subtitle={`${child.getAgeDisplay()} · ${therapist?.profession || "מטפל/ת"}${child.isLocked ? " · תיק נעול" : ""}`}
+          backLabel="חזרה לרשימת המטופלים"
+          onBack={() => navigate("/dashboard")}
+          testId="private-child-profile-header"
+          actions={
+            <>
               <Button
                 type="button"
-                variant="outline"
-                className="min-h-11 w-full whitespace-normal px-3"
-                disabled={exportingDossier}
-                onClick={async () => {
-                  if (exportingDossier) return;
-                  setExportingDossier(true);
-                  try {
-                    const preview = await downloadChildDossier(child.id, child.name);
-                    if (preview) setDocxPreviewDocument(preview);
-                  } finally {
-                    setExportingDossier(false);
-                  }
-                }}
-                data-testid="button-export-child-dossier"
+                variant="ghost"
+                size="icon"
+                className="relative h-10 w-10 rounded-full text-[#315c50]"
+                aria-label="מבט על ותובנות"
+                title="מבט על ותובנות"
+                onClick={() => setAssistantOpen(true)}
+                data-testid="button-open-professional-assistant"
               >
-                {exportingDossier ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
-                ייצוא תיק ילד מלא
+                <Sparkles className="h-5 w-5" aria-hidden="true" />
+                {unreadInsights.length > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#315c50] px-1 text-[9px] font-bold text-white" data-testid="badge-unread-insights">{unreadInsights.length}</span>}
               </Button>
-            </div>
-            <details className="rounded-xl border border-slate-200 bg-slate-50/70 px-3" data-testid="child-profile-more-actions">
-              <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-slate-700">
-                פעולות נוספות
-                <span className="text-[11px] font-normal text-slate-500">יומן, תצפיות, שיתוף ושיחת הורים</span>
-              </summary>
-              <div className="grid grid-cols-1 gap-2 pb-3 sm:grid-cols-2 lg:grid-cols-4">
-                {user?.id === child.therapistId ? (
-                  <AddEventDialog
-                    children={[child]}
-                    initialChildId={child.id}
-                    initialChildType="private"
-                    onSuccess={() => void queryClient.invalidateQueries({ queryKey: ["calendar_events"] })}
-                    trigger={
-                      <Button type="button" variant="outline" className="min-h-11 w-full whitespace-normal px-3" data-testid="button-add-child-calendar-event">
-                        <CalendarPlus className="h-4 w-4 shrink-0" />
-                        הוספה ליומן
-                      </Button>
-                    }
-                  />
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="min-h-11 w-full whitespace-normal px-3"
-                    disabled
-                    title="רק בעל/ת התיק יכול/ה לשייך את הילד/ה ליומן הפרטי"
-                    data-testid="button-add-child-calendar-event-disabled"
-                  >
-                    <CalendarPlus className="h-4 w-4 shrink-0" />
-                    אין הרשאת יומן
+              <DropdownMenu dir="rtl">
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="פעולות נוספות" data-testid="button-private-profile-menu">
+                    <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
                   </Button>
-                )}
-                <InitialObservationDialog
-                  child={child}
-                  agreedGoals={reportsLoading ? undefined : agreedGoals}
-                  onSuccess={invalidateChild}
-                  trigger={
-                    <Button variant="outline" className="min-h-11 w-full whitespace-normal px-3">
-                      תצפיות
-                    </Button>
-                  }
-                />
-                <ParentConversationDialog
-                  child={child}
-                  onSuccess={invalidateChild}
-                  trigger={
-                    <Button variant="outline" className="min-h-11 w-full whitespace-normal px-3">
-                      שיחת הורים
-                    </Button>
-                  }
-                />
-                {user?.id === child.therapistId && (
-                  <CollaboratorsDialog
-                    childId={id}
-                    childName={child.name}
-                    reportId={existingIep?.id}
-                    reportTitle={existingIep?.title}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                  <EditChildDialog
+                    child={child}
+                    onSuccess={invalidateChild}
+                    therapistProfession={therapist?.profession}
+                    trigger={<DropdownMenuItem data-testid="menu-edit-child">עריכת פרטי ילד</DropdownMenuItem>}
                   />
-                )}
-              </div>
-            </details>
-          </CardContent>
-        </Card>
-
-        <details className="rounded-xl border border-slate-200 bg-white px-3 shadow-sm" data-testid="child-goals-disclosure">
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-slate-800">
-            מטרות מאושרות
-            <span className="text-xs font-normal text-slate-500">
-              {reportsLoading ? "טוען…" : `${agreedGoals.length} מטרות`}
-            </span>
-          </summary>
-          <div className="pb-3">
-            <AgreedGoalsSummary
-              goals={agreedGoals}
-              loading={reportsLoading}
-              privateMode
-              goalStatuses={agreedGoalStatuses}
-              lastPracticedAt={lastPracticedAt}
-              onQuickRecordGoal={openQuickSession}
-            />
-          </div>
-        </details>
-
-        {user?.id === child.therapistId && <HomePracticeWeeklySummary childId={child.id} />}
+                  <DropdownMenuItem onSelect={() => setSettingsOpen(true)} data-testid="menu-private-shared-plans">מסגרת ותוכניות משותפות</DropdownMenuItem>
+                  {user?.id === child.therapistId ? (
+                    <AddEventDialog
+                      children={[child]}
+                      initialChildId={child.id}
+                      initialChildType="private"
+                      onSuccess={() => void queryClient.invalidateQueries({ queryKey: ["calendar_events"] })}
+                      trigger={<DropdownMenuItem data-testid="menu-add-child-calendar-event">הוספה ליומן</DropdownMenuItem>}
+                    />
+                  ) : (
+                    <DropdownMenuItem disabled title="רק בעל/ת התיק יכול/ה לשייך את הילד/ה ליומן הפרטי">אין הרשאת יומן</DropdownMenuItem>
+                  )}
+                  <InitialObservationDialog
+                    child={child}
+                    agreedGoals={reportsLoading ? undefined : agreedGoals}
+                    onSuccess={invalidateChild}
+                    trigger={<DropdownMenuItem data-testid="menu-initial-observation">תצפית ראשונית</DropdownMenuItem>}
+                  />
+                  <ParentConversationDialog
+                    child={child}
+                    onSuccess={invalidateChild}
+                    trigger={<DropdownMenuItem data-testid="menu-parent-conversation">שיחת הורים</DropdownMenuItem>}
+                  />
+                  {user?.id === child.therapistId && (
+                    <CollaboratorsDialog
+                      childId={id}
+                      childName={child.name}
+                      reportId={existingIep?.id}
+                      reportTitle={existingIep?.title}
+                      trigger={<DropdownMenuItem disabled={!existingIep?.id} data-testid="menu-share-iep">שיתוף תל״א</DropdownMenuItem>}
+                    />
+                  )}
+                  <DropdownMenuItem
+                    disabled={exportingDossier}
+                    onSelect={() => {
+                      if (exportingDossier) return;
+                      setExportingDossier(true);
+                      void downloadChildDossier(child.id, child.name)
+                        .then((preview) => { if (preview) setDocxPreviewDocument(preview); })
+                        .finally(() => setExportingDossier(false));
+                    }}
+                    data-testid="button-export-child-dossier"
+                  >
+                    {exportingDossier ? "מייצא תיק…" : "ייצוא תיק ילד מלא"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </>
+          }
+        />
 
         <Tabs
           value={activeTab}
@@ -816,6 +711,7 @@ const ChildProfile = () => {
           <div className="flex flex-col gap-8 outline-none" data-testid="private-sessions-tab">
             {child.therapistId === user?.id && <AdaptiveSessionLogWorkspace
               scope="private"
+              compact
               childId={child.id}
               childName={child.name}
               profession={therapist?.profession || ""}
@@ -827,7 +723,7 @@ const ChildProfile = () => {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">
                 <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                   <ClipboardList className="text-primary" />
-                  תיעוד מפגשים
+                  היסטוריית מפגשים
                 </h2>
                 <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
                   <div className="relative w-full sm:w-64">
@@ -945,65 +841,57 @@ const ChildProfile = () => {
                 </p>
               )}
             </div>
-            {!sessionsLoading && sessions.length >= 2 && (
-              <section className="space-y-3 md:space-y-4" data-testid="session-progress-section">
-                <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
-                  <TrendingUp className="text-primary" />
-                  מגמות התקדמות
-                </h2>
-                <Card className="border-none shadow-sm bg-white">
-                  <CardContent className="p-4 md:p-6">
-                    <React.Suspense fallback={<Skeleton className="h-[280px] md:h-[350px] w-full rounded-2xl animate-pulse" />}>
-                      <SessionProgressChart sessions={sessions} />
-                    </React.Suspense>
-                  </CardContent>
-                </Card>
-              </section>
-            )}
-            <ClinicalInsights sessions={sessions} />
-            {agreedGoals.length > 0 && sessions.length > 0 && (
-              <details className="rounded-xl border border-slate-200 bg-white px-3 shadow-sm" data-testid="goal-session-progress-disclosure">
-                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-700">
-                  התקדמות מטרות מתוך מפגשים
-                </summary>
-                <div className="pb-3">
-                  <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="private" />
-                </div>
-              </details>
-            )}
-
-            {yearlyGoals.length > 0 && (
-              <details className="rounded-xl border border-slate-200 bg-white px-3 shadow-sm" data-testid="annual-goal-status-disclosure">
-                <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-slate-700">
-                  ניהול סטטוס מטרות שנתיות
-                  <span className="text-xs font-normal text-slate-500">{yearlyGoals.length} מטרות</span>
-                </summary>
-                <div className="grid grid-cols-1 gap-2 pb-3 md:grid-cols-2">
-                  {yearlyGoals.map((goal) => (
-                    <article key={goal.id} className="flex min-w-0 items-center gap-3 rounded-lg bg-slate-50 p-3">
-                      <button
-                        type="button"
-                        aria-label={`${goal.status === "achieved" ? "סמן בתהליך" : "סמן כהושגה"}: ${goal.description}`}
-                        onClick={() => updateGoalStatus(goal.id, goal.status === "achieved" ? "in_progress" : "achieved")}
-                        className={`shrink-0 transition-colors ${goal.status === "achieved" ? "text-green-600" : "text-slate-400 hover:text-primary"}`}
-                      >
-                        {goal.status === "achieved" ? <CheckCircle2 className="h-6 w-6" /> : <Circle className="h-6 w-6" />}
-                      </button>
-                      <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === "achieved" ? "text-slate-400 line-through" : "text-slate-700"}`}>{goal.description}</p>
-                    </article>
-                  ))}
-                </div>
-              </details>
-            )}
-
           </div>
           </TabsContent>
 
           <TabsContent value="programs" className="mt-0 outline-none">
             <div className="space-y-4 outline-none" data-testid="private-programs-tab">
+              <details className="rounded-xl border border-slate-200 bg-white px-3 shadow-sm" data-testid="child-goals-disclosure">
+                <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-slate-800">
+                  מטרות מאושרות וסטטוס
+                  <span className="text-xs font-normal text-slate-500">{reportsLoading ? "טוען…" : `${agreedGoals.length} מטרות`}</span>
+                </summary>
+                <div className="space-y-3 pb-3">
+                  <AgreedGoalsSummary
+                    goals={agreedGoals}
+                    loading={reportsLoading}
+                    privateMode
+                    goalStatuses={agreedGoalStatuses}
+                    lastPracticedAt={lastPracticedAt}
+                    onQuickRecordGoal={openQuickSession}
+                  />
+                  {agreedGoals.length > 0 && sessions.length > 0 && (
+                    <section data-testid="goal-session-progress-section">
+                      <h3 className="mb-2 text-sm font-semibold text-slate-700">התקדמות מתוך מפגשים</h3>
+                      <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="private" />
+                    </section>
+                  )}
+                  {yearlyGoals.length > 0 && (
+                    <section className="space-y-2" data-testid="annual-goal-status-section">
+                      <h3 className="text-sm font-semibold text-slate-700">סטטוס מטרות שנתיות</h3>
+                      {yearlyGoals.map((goal) => (
+                        <article key={goal.id} className="flex min-w-0 items-center gap-3 rounded-lg bg-slate-50 p-3">
+                          <button
+                            type="button"
+                            aria-label={`${goal.status === "achieved" ? "סמן בתהליך" : "סמן כהושגה"}: ${goal.description}`}
+                            onClick={() => updateGoalStatus(goal.id, goal.status === "achieved" ? "in_progress" : "achieved")}
+                            className={`shrink-0 transition-colors ${goal.status === "achieved" ? "text-green-600" : "text-slate-400 hover:text-primary"}`}
+                          >
+                            {goal.status === "achieved" ? <CheckCircle2 className="h-6 w-6" /> : <Circle className="h-6 w-6" />}
+                          </button>
+                          <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === "achieved" ? "text-slate-400 line-through" : "text-slate-700"}`}>{goal.description}</p>
+                        </article>
+                      ))}
+                    </section>
+                  )}
+                </div>
+              </details>
+              <button type="button" onClick={() => setSettingsOpen(true)} className="min-h-10 text-xs font-semibold text-[#315c50] underline underline-offset-2" data-testid="button-open-shared-plans-from-programs">
+                תוכניות משותפות למסגרת ולשנה
+              </button>
               <div className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1" role="tablist" aria-label="בחירת תוכנית">
                 {[
-                  { id: "active", label: "תל״א פעילה" },
+                  { id: "active", label: "תל״א אישית" },
                   { id: "annual", label: "תוכנית שנתית" },
                   { id: "ecological", label: "תל״א אקולוגית" },
                 ].map((item) => <button
@@ -1033,11 +921,11 @@ const ChildProfile = () => {
                     canShare={user?.id === existingIep.therapist_id && existingIep.type !== "alert"}
                     hideClinicalDisclaimer
                     compactPrivateActions
-                    defaultExpanded
                   /> : <p className="rounded-xl border border-dashed bg-white p-5 text-sm text-slate-600">עדיין לא נוצרה תל״א פעילה. אפשר להתחיל מתוך פעולות מקצועיות במסמכים.</p>}
                 </section>
               )}
               {programTab === "annual" && (child.therapistId === user?.id ? <AnnualWorkPlanWorkspace
+                compactHeader
                 scope="private"
                 childId={child.id}
                 childName={child.name}
@@ -1062,8 +950,9 @@ const ChildProfile = () => {
             <section className="space-y-3">
               <h2 className="text-lg md:text-xl font-bold flex items-center gap-2">
                 <Target className="text-primary" />
-                פעולות מקצועיות
+                יצירת מסמך
               </h2>
+              <p className="text-xs leading-5 text-slate-500">כאן יוצרים מסמכים לשיתוף ולהורדה. תצפיות ושיחות הורים נמצאות בתפריט ⋯.</p>
               <div id="professional-document-actions" className="grid grid-cols-2 gap-2 sm:gap-3" data-testid="professional-document-actions">
                 <Button
                   variant="outline"
@@ -1102,26 +991,6 @@ const ChildProfile = () => {
                   </Button>
                   {existingIep && <p className="px-1 text-[10px] leading-4 text-slate-500">החלפת תל״א תתבצע באישור באשף.</p>}
                 </div>
-                <Button
-                  variant={existingIep ? "default" : "outline"}
-                  className="min-h-11 h-auto rounded-2xl gap-2"
-                  disabled={!existingIep}
-                  onClick={() => {
-                    if (!existingIep) return;
-                    setProgramTab("active");
-                    setActiveTab("programs");
-                    const params = new URLSearchParams(searchParams);
-                    params.delete("report");
-                    params.set("section", "programs");
-                    params.set("program", "active");
-                    setSearchParams(params, { replace: true });
-                  }}
-                  data-testid="button-view-active-iep"
-                  aria-label={existingIep ? "צפייה בתל״א" : "אין תל״א פעילה לצפייה"}
-                >
-                  <Eye className="w-4 h-4" />
-                  צפייה בתל״א
-                </Button>
               </div>
             </section>
 
@@ -1173,13 +1042,38 @@ const ChildProfile = () => {
               <SheetTitle>מסגרת ותוכניות משותפות</SheetTitle>
               <SheetDescription>שנת לימודים, תקופה והגדרות המסגרת נשמרות בנפרד לכל ילד/ה.</SheetDescription>
             </SheetHeader>
-            <PrivateSharedPlansPanel childId={child.id} childName={child.name} therapistProfession={therapist?.profession} onContextChange={handlePlanContextChange} />
+            <PrivateSharedPlansPanel childId={child.id} childName={child.name} therapistProfession={therapist?.profession} />
           </SheetContent>
         </Sheet>
         <Sheet open={assistantOpen} onOpenChange={setAssistantOpen}>
           <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto rounded-t-2xl bg-[#f7faf8] p-4 sm:p-6" data-testid="professional-assistant-sheet">
-            <SheetHeader className="mb-4 text-right"><SheetTitle>עוזר מקצועי</SheetTitle><SheetDescription>תובנות והמסמכים שנוצרו בתיק. כל הצעה נבחנת לפי שיקול הדעת המקצועי.</SheetDescription></SheetHeader>
-            <AIAgentPanel childId={child.id} childName={child.name} profession={therapist?.profession} gender={child.gender} reportShareAuthorId={user?.id} child={{ name: child.name, age: child.age, diagnosis: child.diagnosis }} hideClinicalDisclaimer compactPrivateActions />
+            <SheetHeader className="mb-4 text-right"><SheetTitle>מבט על ותובנות</SheetTitle><SheetDescription>תובנות, התראות, מגמות ותרגול ביתי. יש לבחון הצעות לפי שיקול הדעת המקצועי.</SheetDescription></SheetHeader>
+            <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl border border-slate-200 bg-white p-1" role="tablist" aria-label="תוכן מבט העל">
+              <button type="button" role="tab" aria-selected={assistantOverviewTab === "insights"} onClick={() => setAssistantOverviewTab("insights")} className={`min-h-10 rounded-lg px-2 text-xs font-semibold ${assistantOverviewTab === "insights" ? "bg-[#e8f1ed] text-[#315c50]" : "text-slate-600"}`} data-testid="overview-tab-insights">תובנות והתראות</button>
+              <button type="button" role="tab" aria-selected={assistantOverviewTab === "trends"} onClick={() => setAssistantOverviewTab("trends")} className={`min-h-10 rounded-lg px-2 text-xs font-semibold ${assistantOverviewTab === "trends" ? "bg-[#e8f1ed] text-[#315c50]" : "text-slate-600"}`} data-testid="overview-tab-trends">מגמות ותרגול ביתי</button>
+            </div>
+            {assistantOverviewTab === "insights" ? (
+              <div role="tabpanel" data-testid="overview-panel-insights">
+                <AIAgentPanel childId={child.id} childName={child.name} profession={therapist?.profession} gender={child.gender} reportShareAuthorId={user?.id} child={{ name: child.name, age: child.age, diagnosis: child.diagnosis }} hideClinicalDisclaimer compactPrivateActions />
+              </div>
+            ) : (
+              <div role="tabpanel" className="space-y-5" data-testid="overview-panel-trends">
+                {!sessionsLoading && sessions.length >= 2 && (
+                  <section className="space-y-3" data-testid="session-progress-section">
+                    <h2 className="flex items-center gap-2 text-lg font-bold"><TrendingUp className="text-primary" />מגמות התקדמות</h2>
+                    <Card className="border-none bg-white shadow-sm">
+                      <CardContent className="p-4 md:p-6">
+                        <React.Suspense fallback={<Skeleton className="h-[280px] w-full animate-pulse rounded-2xl md:h-[350px]" />}>
+                          <SessionProgressChart sessions={sessions} />
+                        </React.Suspense>
+                      </CardContent>
+                    </Card>
+                  </section>
+                )}
+                <ClinicalInsights sessions={sessions} />
+                {user?.id === child.therapistId && <HomePracticeWeeklySummary childId={child.id} />}
+              </div>
+            )}
           </SheetContent>
         </Sheet>
         <ClinicalWorkDisclaimer className="border-transparent bg-transparent px-1 py-1 text-[10px] leading-5 text-slate-500" />
@@ -1251,19 +1145,16 @@ const ChildProfile = () => {
           initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
           lastSessionContext={lastSessionContext}
         />
-        {quickFabVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab !== "programs" && (
+        {quickFabVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab === "documents" && (
           <Button
             type="button"
             className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 min-h-11 rounded-full bg-[#315c50] px-4 text-sm font-bold text-white shadow-lg md:hidden"
-            onClick={() => {
-              if (activeTab === "sessions") openQuickSession();
-              else document.getElementById("professional-document-actions")?.scrollIntoView({ behavior: "smooth", block: "center" });
-            }}
-            aria-label={activeTab === "sessions" ? "פתיחת תיעוד מפגש" : "מעבר להפקת מסמך"}
+            onClick={() => document.getElementById("professional-document-actions")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            aria-label="מעבר להפקת מסמך"
             data-testid="button-context-mobile-fab"
           >
             <Plus className="ml-1 h-4 w-4" />
-            {activeTab === "sessions" ? "תיעוד מפגש" : "הפקת מסמך"}
+            הפקת מסמך
           </Button>
         )}
         <DocxPreviewDialog

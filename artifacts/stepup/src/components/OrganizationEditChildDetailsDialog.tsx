@@ -39,13 +39,14 @@ type Props = {
   child: ChildDetails;
   organizationId: string;
   onSaved: () => Promise<void> | void;
+  trigger?: React.ReactNode;
 };
 
 function isChildStatus(value: string | undefined): value is ChildStatus {
   return CHILD_STATUSES.includes(value as ChildStatus);
 }
 
-export function OrganizationEditChildDetailsDialog({ child, organizationId, onSaved }: Props) {
+export function OrganizationEditChildDetailsDialog({ child, organizationId, onSaved, trigger }: Props) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(child.name);
   const [age, setAge] = useState(child.age === undefined ? "" : String(child.age));
@@ -158,15 +159,17 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 gap-2 whitespace-normal"
-          data-testid="button-edit-organization-child-details"
-        >
-          <Pencil className="h-4 w-4" aria-hidden="true" />
-          עריכת פרטי הילד/ה
-        </Button>
+        {trigger || (
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11 gap-2 whitespace-normal"
+            data-testid="button-edit-organization-child-details"
+          >
+            <Pencil className="h-4 w-4" aria-hidden="true" />
+            עריכת פרטי הילד/ה
+          </Button>
+        )}
       </DialogTrigger>
       <DialogContent dir="rtl" data-testid="dialog-edit-organization-child-details">
         <DialogHeader>
