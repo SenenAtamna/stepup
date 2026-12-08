@@ -13,6 +13,7 @@ export const PUBLIC_ROUTE_ALLOWLIST = [
   "GET /health",
   "GET /openapi.json",
   "POST /meta/page-view",
+  "POST /meta/complete-registration",
   "POST /join-request",
   "POST /resend-confirmation",
   "POST /email-marketing-unsubscribe",

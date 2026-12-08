@@ -94,11 +94,19 @@ describe("Google Ads consent and route guard", () => {
 
     syncGoogleAdsForRoute("/dashboard", "accepted", "stepupapp.co", "https:");
     expect((window.dataLayer ?? []).filter((args) => args[0] === "event")).toHaveLength(1);
+    expect((window.dataLayer ?? []).filter(
+      (args) => args[0] === "consent" && args[1] === "update",
+    ).at(-1)).toEqual([
+      "consent",
+      "update",
+      { ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" },
+    ]);
+    expect(document.getElementById("stepup-google-ads-script")).toBeNull();
   });
 
   it("revokes and restores ad consent without duplicate initialization", () => {
     syncGoogleAdsForRoute("/join", "accepted", "stepupapp.co", "https:");
-    syncGoogleAdsForRoute("/join", "rejected", "stepupapp.co", "https:");
+    syncGoogleAdsForRoute("/dashboard", "accepted", "stepupapp.co", "https:");
     syncGoogleAdsForRoute("/join", "accepted", "stepupapp.co", "https:");
 
     const consentUpdates = (window.dataLayer ?? []).filter(
@@ -113,7 +121,7 @@ describe("Google Ads consent and route guard", () => {
     expect(consentUpdates[2]).toEqual([
       "consent",
       "update",
-      { ad_storage: "granted", ad_user_data: "denied", ad_personalization: "denied" },
+      { ad_storage: "granted", ad_user_data: "granted", ad_personalization: "denied" },
     ]);
     expect(document.querySelectorAll("#stepup-google-ads-script")).toHaveLength(1);
   });

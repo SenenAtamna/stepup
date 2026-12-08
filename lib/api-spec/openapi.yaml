@@ -712,6 +712,29 @@ paths:
         "429": { description: Too many events }
         "502": { description: Meta could not accept the event }
         "503": { description: Meta Conversions API is not configured }
+  /meta/complete-registration:
+    post:
+      operationId: sendConsentedMetaCompleteRegistration
+      summary: Send a consented successful public signup to Meta Conversions API
+      description: Sends only the fixed CompleteRegistration event after explicit consent. No signup, contact, identity, or clinical data is accepted.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MetaCompleteRegistrationInput"
+      responses:
+        "202":
+          description: Event accepted by Meta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetaPageViewResponse"
+        "400": { description: Invalid request }
+        "403": { description: Tracking consent or production origin is required }
+        "429": { description: Too many events }
+        "502": { description: Meta could not accept the event }
+        "503": { description: Meta Conversions API is not configured }
   /email-marketing-preferences:
     get:
       operationId: getEmailMarketingPreferences
@@ -2183,6 +2206,7 @@ components:
         - status
     MetaPageViewInput:
       type: object
+      additionalProperties: false
       properties:
         eventId:
           type: string
@@ -2194,6 +2218,17 @@ components:
           type: boolean
           enum: [true]
       required: [eventId, path, consentAccepted]
+    MetaCompleteRegistrationInput:
+      type: object
+      additionalProperties: false
+      properties:
+        eventId:
+          type: string
+          pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+        consentAccepted:
+          type: boolean
+          enum: [true]
+      required: [eventId, consentAccepted]
     MetaPageViewResponse:
       type: object
       properties:

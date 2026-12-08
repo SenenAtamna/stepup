@@ -1,5 +1,8 @@
-import { Router, type IRouter, type Request } from "express";
-import { SendConsentedMetaPageViewBody } from "@workspace/api-zod";
+import { Router, type IRouter, type Request, type Response } from "express";
+import {
+  SendConsentedMetaCompleteRegistrationBody,
+  SendConsentedMetaPageViewBody,
+} from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 
 const router: IRouter = Router();
@@ -12,8 +15,8 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const META_COOKIE_PATTERN = /^fb\.\d{1,2}\.\d{10,13}\.[A-Za-z0-9_-]{1,200}$/;
 
-type MetaPageViewEvent = {
-  event_name: "PageView";
+type MetaEvent = {
+  event_name: "PageView" | "CompleteRegistration";
   event_time: number;
   event_id: string;
   action_source: "website";
@@ -61,20 +64,37 @@ export function buildMetaPageViewEvent(
   input: { eventId: string; path: string },
   request: { userAgent: string; fbp?: string; fbc?: string },
   nowMs = Date.now(),
-): MetaPageViewEvent {
-  if (!ALLOWED_PATHS.has(input.path)) {
-    throw new Error("Unsupported Meta PageView path");
-  }
+): MetaEvent {
+  return buildMetaEvent("PageView", input.eventId, input.path, request, nowMs);
+}
 
+export function buildMetaCompleteRegistrationEvent(
+  input: { eventId: string },
+  request: { userAgent: string; fbp?: string; fbc?: string },
+  nowMs = Date.now(),
+): MetaEvent {
+  return buildMetaEvent("CompleteRegistration", input.eventId, "/join", request, nowMs);
+}
+
+function buildMetaEvent(
+  eventName: MetaEvent["event_name"],
+  eventId: string,
+  path: string,
+  request: { userAgent: string; fbp?: string; fbc?: string },
+  nowMs: number,
+): MetaEvent {
+  if (!ALLOWED_PATHS.has(path) || (eventName === "CompleteRegistration" && path !== "/join")) {
+    throw new Error("Unsupported Meta event path");
+  }
   const userAgent = request.userAgent.trim().slice(0, 500);
   if (!userAgent) throw new Error("A browser user agent is required");
 
   return {
-    event_name: "PageView",
+    event_name: eventName,
     event_time: Math.floor(nowMs / 1000),
-    event_id: input.eventId,
+    event_id: eventId,
     action_source: "website",
-    event_source_url: `https://stepupapp.co${input.path}`,
+    event_source_url: `https://stepupapp.co${path}`,
     user_data: {
       client_user_agent: userAgent,
       ...(request.fbp && META_COOKIE_PATTERN.test(request.fbp) ? { fbp: request.fbp } : {}),
@@ -84,7 +104,7 @@ export function buildMetaPageViewEvent(
 }
 
 async function postMetaEvent(
-  event: MetaPageViewEvent,
+  event: MetaEvent,
   token: string,
 ): Promise<boolean> {
   const response = await fetch(
@@ -109,30 +129,54 @@ async function postMetaEvent(
   }
 }
 
-router.post("/meta/page-view", async (req, res) => {
+function hasAllowedOrigin(req: Request, res: Response): boolean {
   const origin = req.get("origin");
   if (!origin || !ALLOWED_ORIGINS.has(origin)) {
-    return res.status(403).json({ error: "Production website origin required" });
+    res.status(403).json({ error: "Production website origin required" });
+    return false;
   }
+  return true;
+}
 
-  const parsed = SendConsentedMetaPageViewBody.safeParse(req.body);
-  if (!parsed.success || !parsed.data.consentAccepted) {
-    return res.status(400).json({ error: "Invalid Meta PageView request" });
-  }
-
-  if (!ALLOWED_PATHS.has(parsed.data.path)) {
-    return res.status(400).json({ error: "Unsupported Meta PageView path" });
-  }
-
+async function deliverMetaEvent(req: Request, res: Response, event: MetaEvent): Promise<void> {
   if (isRateLimited(requestIp(req))) {
     res.setHeader("Retry-After", String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
-    return res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב בעוד דקה." });
+    res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב בעוד דקה." });
+    return;
   }
 
   const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
   if (!token) {
-    logger.warn("[meta-capi] PageView skipped because the server token is not configured");
-    return res.status(503).json({ error: "Meta Conversions API is not configured" });
+    logger.warn("[meta-capi] Event skipped because the server token is not configured");
+    res.status(503).json({ error: "Meta Conversions API is not configured" });
+    return;
+  }
+
+  try {
+    const accepted = await postMetaEvent(event, token);
+    if (!accepted) {
+      logger.warn({ eventName: event.event_name }, "[meta-capi] Meta did not accept an event");
+      res.status(502).json({ error: "Meta did not accept the event" });
+      return;
+    }
+    res.status(202).json({ accepted: true });
+  } catch {
+    logger.warn({ eventName: event.event_name }, "[meta-capi] Event delivery failed");
+    res.status(502).json({ error: "Meta event delivery failed" });
+  }
+}
+
+router.post("/meta/page-view", async (req, res): Promise<void> => {
+  if (!hasAllowedOrigin(req, res)) return;
+  const parsed = SendConsentedMetaPageViewBody.safeParse(req.body);
+  if (!parsed.success || !parsed.data.consentAccepted) {
+    res.status(400).json({ error: "Invalid Meta PageView request" });
+    return;
+  }
+
+  if (!ALLOWED_PATHS.has(parsed.data.path)) {
+    res.status(400).json({ error: "Unsupported Meta PageView path" });
+    return;
   }
 
   try {
@@ -144,17 +188,34 @@ router.post("/meta/page-view", async (req, res) => {
         fbc: getCookie(req, "_fbc"),
       },
     );
-
-    const accepted = await postMetaEvent(event, token);
-    if (!accepted) {
-      logger.warn("[meta-capi] Meta did not accept a PageView event");
-      return res.status(502).json({ error: "Meta did not accept the event" });
-    }
-
-    return res.status(202).json({ accepted: true });
+    await deliverMetaEvent(req, res, event);
   } catch {
-    logger.warn("[meta-capi] PageView request failed");
-    return res.status(502).json({ error: "Meta event delivery failed" });
+    logger.warn("[meta-capi] PageView event construction failed");
+    res.status(400).json({ error: "Invalid Meta PageView request" });
+  }
+});
+
+router.post("/meta/complete-registration", async (req, res): Promise<void> => {
+  if (!hasAllowedOrigin(req, res)) return;
+  const parsed = SendConsentedMetaCompleteRegistrationBody.safeParse(req.body);
+  if (!parsed.success || !parsed.data.consentAccepted) {
+    res.status(400).json({ error: "Invalid Meta registration request" });
+    return;
+  }
+
+  try {
+    const event = buildMetaCompleteRegistrationEvent(
+      { eventId: parsed.data.eventId },
+      {
+        userAgent: req.get("user-agent") ?? "",
+        fbp: getCookie(req, "_fbp"),
+        fbc: getCookie(req, "_fbc"),
+      },
+    );
+    await deliverMetaEvent(req, res, event);
+  } catch {
+    logger.warn("[meta-capi] CompleteRegistration event construction failed");
+    res.status(400).json({ error: "Invalid Meta registration request" });
   }
 });
 

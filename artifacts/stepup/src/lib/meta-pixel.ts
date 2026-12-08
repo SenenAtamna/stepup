@@ -104,6 +104,25 @@ function sendMetaServerPageView(eventId: string, pathname: string): void {
   }
 }
 
+function sendMetaServerCompleteRegistration(eventId: string): void {
+  try {
+    void fetch(`${import.meta.env.BASE_URL}api/meta/complete-registration`, {
+      method: "POST",
+      credentials: "same-origin",
+      keepalive: true,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        eventId,
+        consentAccepted: true,
+      }),
+    }).catch(() => {
+      // Server-side measurement is optional and never blocks signup.
+    });
+  } catch {
+    // Tracking must never affect the completed signup flow.
+  }
+}
+
 /**
  * Count explicit marketing-tracking choices only on public consent surfaces.
  * The event contains fixed labels only; it never includes a URL, visitor data,
@@ -176,6 +195,9 @@ export function syncMetaPixelForRoute(
     } catch {
       // A blocked or unavailable tracker must never affect app navigation.
     }
+    if (typeof document !== "undefined") {
+      document.getElementById("stepup-meta-pixel-script")?.remove();
+    }
     return;
   }
 
@@ -205,9 +227,12 @@ export function trackMetaRegistration(
   }
 
   try {
-    // No user, profession, or clinical data is sent with this standard event.
-    window.fbq("track", "CompleteRegistration");
+    // Use one opaque event ID for browser/CAPI deduplication without sending
+    // account, contact, organization, or clinical data.
+    const eventId = window.crypto.randomUUID();
+    window.fbq("track", "CompleteRegistration", {}, { eventID: eventId });
+    sendMetaServerCompleteRegistration(eventId);
   } catch {
-    // Meta tracking is optional and must never affect the signup flow.
+    // Meta tracking is optional and must never affect the completed signup.
   }
 }

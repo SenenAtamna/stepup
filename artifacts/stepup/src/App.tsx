@@ -13,7 +13,8 @@ import { queryClient } from "./lib/query";
 import { getRouterBasename } from "./lib/router";
 import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { GoogleAdsRouteTracker } from "./components/GoogleAdsRouteTracker";
-import { GoogleAdsTrackingConsentBanner } from "./components/MetaTrackingConsent";
+import { MetaPixelRouteTracker } from "./components/MetaPixelRouteTracker";
+import { MarketingTrackingConsentBanner } from "./components/MetaTrackingConsent";
 import Index from "./pages/Index";
 import PwaHomeRoute from "./components/PwaHomeRoute";
 import { publicRoutes } from "./public-routes";
@@ -155,7 +156,8 @@ function AppRoutes() {
             <RouteRobots />
             <AuthCallbackErrorRedirect />
             <GoogleAdsRouteTracker />
-            <GoogleAdsTrackingConsentBanner />
+            <MetaPixelRouteTracker />
+            <MarketingTrackingConsentBanner />
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<PwaHomeRoute />} />

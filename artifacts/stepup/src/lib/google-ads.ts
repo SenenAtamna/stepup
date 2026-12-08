@@ -8,6 +8,16 @@ export const GOOGLE_ADS_CONSENT_CHANGE_EVENT = "stepup:google-ads-consent-change
 
 const GOOGLE_ADS_TRACKING_HOSTS = new Set(["stepupapp.co", "www.stepupapp.co"]);
 const GOOGLE_ADS_TRACKING_ROUTES = new Set(["/", "/join", "/pricing"]);
+const DENIED_AD_CONSENT = {
+  ad_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+} as const;
+const GRANTED_AD_CONSENT = {
+  ad_storage: "granted",
+  ad_user_data: "granted",
+  ad_personalization: "denied",
+} as const;
 
 type GoogleAdsFunction = (...args: unknown[]) => void;
 
@@ -98,16 +108,8 @@ function initializeGoogleAdsTag(): void {
 
   if (!window.__stepupGoogleAdsInitialized) {
     window.gtag("js", new Date());
-    window.gtag("consent", "default", {
-      ad_storage: "denied",
-      ad_user_data: "denied",
-      ad_personalization: "denied",
-    });
-    window.gtag("consent", "update", {
-      ad_storage: "granted",
-      ad_user_data: "denied",
-      ad_personalization: "denied",
-    });
+    window.gtag("consent", "default", DENIED_AD_CONSENT);
+    window.gtag("consent", "update", GRANTED_AD_CONSENT);
     window.__stepupGoogleAdsConsentStatus = "granted";
     // Disable automatic page views and ad personalization. StepUp sends only
     // explicitly constructed public-page views and no conversion events.
@@ -144,6 +146,8 @@ export function syncGoogleAdsForRoute(
 
   if (!isEligibleGoogleAdsPage(pathname, hostname, protocol)) {
     window.__stepupGoogleAdsLastPage = undefined;
+    denyGoogleAdsConsent();
+    document.getElementById("stepup-google-ads-script")?.remove();
     return;
   }
 
@@ -153,16 +157,7 @@ export function syncGoogleAdsForRoute(
       window.__stepupGoogleAdsInitialized &&
       window.__stepupGoogleAdsConsentStatus !== "denied"
     ) {
-      try {
-        window.gtag?.("consent", "update", {
-          ad_storage: "denied",
-          ad_user_data: "denied",
-          ad_personalization: "denied",
-        });
-        window.__stepupGoogleAdsConsentStatus = "denied";
-      } catch {
-        // Consent revocation must never affect navigation.
-      }
+      denyGoogleAdsConsent();
     }
     return;
   }
@@ -171,11 +166,7 @@ export function syncGoogleAdsForRoute(
     initializeGoogleAdsTag();
     if (!window.gtag || !window.__stepupGoogleAdsInitialized) return;
     if (window.__stepupGoogleAdsConsentStatus !== "granted") {
-      window.gtag("consent", "update", {
-        ad_storage: "granted",
-        ad_user_data: "denied",
-        ad_personalization: "denied",
-      });
+      window.gtag("consent", "update", GRANTED_AD_CONSENT);
       window.__stepupGoogleAdsConsentStatus = "granted";
     }
 
@@ -189,6 +180,24 @@ export function syncGoogleAdsForRoute(
     window.__stepupGoogleAdsLastPage = currentPage;
   } catch {
     // Optional advertising measurement must never affect navigation.
+  }
+}
+
+function denyGoogleAdsConsent(): void {
+  if (
+    typeof window === "undefined" ||
+    !window.__stepupGoogleAdsInitialized ||
+    !window.gtag ||
+    window.__stepupGoogleAdsConsentStatus === "denied"
+  ) {
+    return;
+  }
+
+  try {
+    window.gtag("consent", "update", DENIED_AD_CONSENT);
+    window.__stepupGoogleAdsConsentStatus = "denied";
+  } catch {
+    // Consent revocation must never affect navigation.
   }
 }
 

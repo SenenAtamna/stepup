@@ -69,17 +69,35 @@ describe("Meta Pixel consent and route guard", () => {
     serverPageView.mockRestore();
   });
 
-  it("sends CompleteRegistration only on the join route and without user data", () => {
+  it("sends matched browser and CAPI registration events only after success and consent", () => {
     setMetaTrackingConsent("accepted");
     const track = vi.fn();
     window.fbq = track;
     window.__stepupMetaPixelInitialized = true;
+    const serverRegistration = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+    } as Response);
 
     trackMetaRegistration("/dashboard", "stepupapp.co");
     trackMetaRegistration("/join", "stepupapp.co");
 
     expect(track).toHaveBeenCalledTimes(1);
-    expect(track).toHaveBeenCalledWith("track", "CompleteRegistration");
+    const eventId = (track.mock.calls[0]?.[3] as { eventID?: string } | undefined)?.eventID;
+    expect(track.mock.calls[0]).toEqual([
+      "track",
+      "CompleteRegistration",
+      {},
+      { eventID: expect.any(String) },
+    ]);
+    expect(serverRegistration).toHaveBeenCalledWith(
+      "/api/meta/complete-registration",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        body: JSON.stringify({ eventId, consentAccepted: true }),
+      }),
+    );
+    serverRegistration.mockRestore();
   });
 
   it("does not send registration events after consent is rejected", () => {
@@ -91,6 +109,7 @@ describe("Meta Pixel consent and route guard", () => {
     trackMetaRegistration("/join", "stepupapp.co");
 
     expect(track).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("revokes Meta tracking when an accepted visitor enters a private route", () => {
@@ -104,6 +123,7 @@ describe("Meta Pixel consent and route guard", () => {
     expect(track).toHaveBeenCalledWith("consent", "revoke");
     expect(track).not.toHaveBeenCalledWith("track", "PageView");
     expect(serverPageView).not.toHaveBeenCalled();
+    expect(document.getElementById("stepup-meta-pixel-script")).toBeNull();
     serverPageView.mockRestore();
   });
 
