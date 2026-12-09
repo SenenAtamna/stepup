@@ -29,6 +29,7 @@ interface InitialObservationDialogProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
+  hideTrigger?: boolean;
   agreedGoals?: readonly AgreedGoal[];
 }
 
@@ -93,6 +94,7 @@ const InitialObservationDialog = ({
   open: controlledOpen,
   onOpenChange,
   trigger,
+  hideTrigger = false,
   agreedGoals = [],
 }: InitialObservationDialogProps) => {
   const [internalOpen, setInternalOpen] = useState(false);
@@ -250,7 +252,7 @@ const InitialObservationDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {controlledOpen === undefined ? (
+      {controlledOpen === undefined && !hideTrigger ? (
         <DialogTrigger asChild>
           {trigger || (
             <Button

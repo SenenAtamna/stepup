@@ -60,6 +60,7 @@ type Props = {
   children?: CalendarChild[];
   event?: CalendarEvent;
   trigger?: ReactNode;
+  hideTrigger?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   initialChildId?: string;
@@ -125,6 +126,7 @@ const AddEventDialog = ({
   children = [],
   event,
   trigger,
+  hideTrigger = false,
   open,
   onOpenChange,
   initialChildId,
@@ -564,14 +566,16 @@ const AddEventDialog = ({
   return (
     <>
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogTrigger asChild>
-          {trigger || (
-            <Button type="button" className="min-h-11 w-full gap-2 rounded-xl shadow-lg shadow-primary/10 text-sm md:w-auto">
-              <CalendarPlus className="h-4 w-4" />
-              אירוע חדש
-            </Button>
-          )}
-        </DialogTrigger>
+        {!hideTrigger && (
+          <DialogTrigger asChild>
+            {trigger || (
+              <Button type="button" className="min-h-11 w-full gap-2 rounded-xl shadow-lg shadow-primary/10 text-sm md:w-auto">
+                <CalendarPlus className="h-4 w-4" />
+                אירוע חדש
+              </Button>
+            )}
+          </DialogTrigger>
+        )}
         <DialogContent className="w-[calc(100vw_-_1rem)] max-w-lg max-h-[90dvh] overflow-y-auto" dir="rtl">
           <DialogHeader>
             <DialogTitle className="text-right text-xl font-bold">

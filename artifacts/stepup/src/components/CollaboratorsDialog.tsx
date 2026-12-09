@@ -11,6 +11,9 @@ interface CollaboratorsDialogProps {
   reportId?: string;
   reportTitle?: string;
   trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }
 
 /**
@@ -24,6 +27,9 @@ const CollaboratorsDialog = ({
   reportId,
   reportTitle = `תל"א של ${childName}`,
   trigger: customTrigger,
+  open,
+  onOpenChange,
+  hideTrigger,
 }: CollaboratorsDialogProps) => {
   const trigger = (
     customTrigger || (
@@ -50,6 +56,9 @@ const CollaboratorsDialog = ({
       shareLabel='שיתוף תל"א'
       readOnlyDescription='ההזמנה מעניקה גישה לתל"א זה בלבד, לצפייה בלבד. לא ניתן לערוך את התל"א או את תיק המטופל.'
       trigger={trigger}
+      open={open}
+      onOpenChange={onOpenChange}
+      hideTrigger={hideTrigger}
     />
   );
 };

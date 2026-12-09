@@ -603,7 +603,7 @@ describe("assigned organization patient browser flow", () => {
       expect(tabSwitcher.className).not.toMatch(/overflow-x-(auto|scroll)/);
       expect(within(screen.getByTestId("organization-sessions-tab")).getByTestId("adaptive-session-log-workspace-organization")).toBeTruthy();
       expect(screen.queryByTestId("organization-tab-smart-area")).toBeNull();
-      expect(screen.queryByTestId("organization-annual-plan-tab")).toBeNull();
+      expect(screen.getByTestId("organization-annual-plan-tab").closest("[hidden]")).toBeTruthy();
       expect(screen.queryByTestId("organization-care-team-member-therapist-1")).toBeNull();
     });
     fireEvent.click(screen.getByRole("tab", { name: "צוות ומידע" }));

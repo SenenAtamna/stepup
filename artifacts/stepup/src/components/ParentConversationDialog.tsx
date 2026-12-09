@@ -26,6 +26,7 @@ interface ParentConversationDialogProps {
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   trigger?: React.ReactNode;
+  hideTrigger?: boolean;
 }
 
 const ParentConversationDialog = ({
@@ -34,6 +35,7 @@ const ParentConversationDialog = ({
   open: controlledOpen,
   onOpenChange,
   trigger,
+  hideTrigger = false,
 }: ParentConversationDialogProps) => {
   const [internalOpen, setInternalOpen] = useState(false);
   const [date, setDate] = useState("");
@@ -151,7 +153,7 @@ const ParentConversationDialog = ({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {controlledOpen === undefined ? (
+      {controlledOpen === undefined && !hideTrigger ? (
         <DialogTrigger asChild>
           {trigger || (
             <Button

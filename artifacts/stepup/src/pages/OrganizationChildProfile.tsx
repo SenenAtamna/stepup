@@ -208,6 +208,8 @@ function OrganizationChildRecord() {
   const [teamNote, setTeamNote] = useState("");
   const [teamNoteError, setTeamNoteError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState("sessions");
+  const [editChildDetailsOpen, setEditChildDetailsOpen] = useState(false);
+  const [parentConversationOpen, setParentConversationOpen] = useState(false);
   const [programTab, setProgramTab] = useState("organization_iep");
   const [agreedGoalsFilter, setAgreedGoalsFilter] = useState<"mine" | "all">("mine");
   const [moreSection, setMoreSection] = useState("");
@@ -571,12 +573,9 @@ function OrganizationChildRecord() {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-56">
                 {canEditChildDetails && organizationId && (
-                  <OrganizationEditChildDetailsDialog
-                    child={child}
-                    organizationId={organizationId}
-                    onSaved={loadWorkspace}
-                    trigger={<DropdownMenuItem data-testid="menu-edit-organization-child">עריכת פרטי ילד/ה</DropdownMenuItem>}
-                  />
+                  <DropdownMenuItem onSelect={() => setEditChildDetailsOpen(true)} data-testid="menu-edit-organization-child">
+                    עריכת פרטי ילד/ה
+                  </DropdownMenuItem>
                 )}
                 <DropdownMenuItem onSelect={openProfessionalProfile} disabled={!actions.canEditOwnProfile} data-testid="menu-item-organization-professional-profile">
                   עריכת פרופיל מקצועי
@@ -600,18 +599,33 @@ function OrganizationChildRecord() {
                     טופס מפגש לצפייה
                   </DropdownMenuItem>
                 )}
-                <OrganizationParentConversationDialog
-                  childId={id!}
-                  childName={child.name}
-                  organizationId={organizationId}
-                  canEdit={canRecordSession}
-                  onSaved={loadWorkspace}
-                  trigger={<DropdownMenuItem data-testid="menu-organization-parent-conversation">שיחת הורים</DropdownMenuItem>}
-                />
+                <DropdownMenuItem onSelect={() => setParentConversationOpen(true)} data-testid="menu-organization-parent-conversation">
+                  שיחת הורים
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </>
         }
+      />
+      {canEditChildDetails && organizationId && (
+        <OrganizationEditChildDetailsDialog
+          child={child}
+          organizationId={organizationId}
+          onSaved={loadWorkspace}
+          open={editChildDetailsOpen}
+          onOpenChange={setEditChildDetailsOpen}
+          hideTrigger
+        />
+      )}
+      <OrganizationParentConversationDialog
+        childId={id!}
+        childName={child.name}
+        organizationId={organizationId}
+        canEdit={canRecordSession}
+        onSaved={loadWorkspace}
+        open={parentConversationOpen}
+        onOpenChange={setParentConversationOpen}
+        hideTrigger
       />
 
       <Tabs value={activeTab} onValueChange={setActiveTab} dir="rtl" className="w-full min-w-0 space-y-4" data-testid="organization-child-record-tabs">

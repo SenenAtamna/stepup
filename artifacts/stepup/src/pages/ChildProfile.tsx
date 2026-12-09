@@ -125,6 +125,11 @@ const ChildProfile = () => {
   const [programTab, setProgramTab] = useState(searchParams.get("program") || "active");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [editChildOpen, setEditChildOpen] = useState(false);
+  const [calendarEventOpen, setCalendarEventOpen] = useState(false);
+  const [initialObservationOpen, setInitialObservationOpen] = useState(false);
+  const [parentConversationOpen, setParentConversationOpen] = useState(false);
+  const [reportShareOpen, setReportShareOpen] = useState(false);
   const [assistantOverviewTab, setAssistantOverviewTab] = useState("insights");
   const [documentFilter, setDocumentFilter] = useState("all");
   const [quickFabVisible, setQuickFabVisible] = useState(true);
@@ -628,43 +633,23 @@ const ChildProfile = () => {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-56">
-                  <EditChildDialog
-                    child={child}
-                    onSuccess={invalidateChild}
-                    therapistProfession={therapist?.profession}
-                    trigger={<DropdownMenuItem data-testid="menu-edit-child">עריכת פרטי ילד</DropdownMenuItem>}
-                  />
+                  <DropdownMenuItem onSelect={() => setEditChildOpen(true)} data-testid="menu-edit-child">עריכת פרטי ילד</DropdownMenuItem>
                   <DropdownMenuItem onSelect={() => setSettingsOpen(true)} data-testid="menu-private-shared-plans">מסגרת ותוכניות משותפות</DropdownMenuItem>
                   {user?.id === child.therapistId ? (
-                    <AddEventDialog
-                      children={[child]}
-                      initialChildId={child.id}
-                      initialChildType="private"
-                      onSuccess={() => void queryClient.invalidateQueries({ queryKey: ["calendar_events"] })}
-                      trigger={<DropdownMenuItem data-testid="menu-add-child-calendar-event">הוספה ליומן</DropdownMenuItem>}
-                    />
+                    <DropdownMenuItem onSelect={() => setCalendarEventOpen(true)} data-testid="menu-add-child-calendar-event">הוספה ליומן</DropdownMenuItem>
                   ) : (
                     <DropdownMenuItem disabled title="רק בעל/ת התיק יכול/ה לשייך את הילד/ה ליומן הפרטי">אין הרשאת יומן</DropdownMenuItem>
                   )}
-                  <InitialObservationDialog
-                    child={child}
-                    agreedGoals={reportsLoading ? undefined : agreedGoals}
-                    onSuccess={invalidateChild}
-                    trigger={<DropdownMenuItem data-testid="menu-initial-observation">תצפית ראשונית</DropdownMenuItem>}
-                  />
-                  <ParentConversationDialog
-                    child={child}
-                    onSuccess={invalidateChild}
-                    trigger={<DropdownMenuItem data-testid="menu-parent-conversation">שיחת הורים</DropdownMenuItem>}
-                  />
+                  <DropdownMenuItem onSelect={() => setInitialObservationOpen(true)} data-testid="menu-initial-observation">תצפית ראשונית</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setParentConversationOpen(true)} data-testid="menu-parent-conversation">שיחת הורים</DropdownMenuItem>
                   {user?.id === child.therapistId && (
-                    <CollaboratorsDialog
-                      childId={id}
-                      childName={child.name}
-                      reportId={existingIep?.id}
-                      reportTitle={existingIep?.title}
-                      trigger={<DropdownMenuItem disabled={!existingIep?.id} data-testid="menu-share-iep">שיתוף תל״א</DropdownMenuItem>}
-                    />
+                    <DropdownMenuItem
+                      onSelect={() => setReportShareOpen(true)}
+                      disabled={!existingIep?.id}
+                      data-testid="menu-share-iep"
+                    >
+                      שיתוף תל״א
+                    </DropdownMenuItem>
                   )}
                   <DropdownMenuItem
                     disabled={exportingDossier}
@@ -684,6 +669,49 @@ const ChildProfile = () => {
             </>
           }
         />
+        <EditChildDialog
+          child={child}
+          onSuccess={invalidateChild}
+          therapistProfession={therapist?.profession}
+          open={editChildOpen}
+          onOpenChange={setEditChildOpen}
+          hideTrigger
+        />
+        {user?.id === child.therapistId && (
+          <AddEventDialog
+            children={[child]}
+            initialChildId={child.id}
+            initialChildType="private"
+            onSuccess={() => void queryClient.invalidateQueries({ queryKey: ["calendar_events"] })}
+            open={calendarEventOpen}
+            onOpenChange={setCalendarEventOpen}
+            hideTrigger
+          />
+        )}
+        <InitialObservationDialog
+          child={child}
+          agreedGoals={reportsLoading ? undefined : agreedGoals}
+          onSuccess={invalidateChild}
+          open={initialObservationOpen}
+          onOpenChange={setInitialObservationOpen}
+        />
+        <ParentConversationDialog
+          child={child}
+          onSuccess={invalidateChild}
+          open={parentConversationOpen}
+          onOpenChange={setParentConversationOpen}
+        />
+        {user?.id === child.therapistId && existingIep?.id && (
+          <CollaboratorsDialog
+            childId={id}
+            childName={child.name}
+            reportId={existingIep.id}
+            reportTitle={existingIep.title}
+            open={reportShareOpen}
+            onOpenChange={setReportShareOpen}
+            hideTrigger
+          />
+        )}
 
         <Tabs
           value={activeTab}

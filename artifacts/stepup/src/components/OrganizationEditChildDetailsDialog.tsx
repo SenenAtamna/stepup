@@ -40,14 +40,30 @@ type Props = {
   organizationId: string;
   onSaved: () => Promise<void> | void;
   trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 };
 
 function isChildStatus(value: string | undefined): value is ChildStatus {
   return CHILD_STATUSES.includes(value as ChildStatus);
 }
 
-export function OrganizationEditChildDetailsDialog({ child, organizationId, onSaved, trigger }: Props) {
-  const [open, setOpen] = useState(false);
+export function OrganizationEditChildDetailsDialog({
+  child,
+  organizationId,
+  onSaved,
+  trigger,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}: Props) {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (nextOpen: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
   const [name, setName] = useState(child.name);
   const [age, setAge] = useState(child.age === undefined ? "" : String(child.age));
   const [className, setClassName] = useState(child.className || "");
@@ -158,19 +174,21 @@ export function OrganizationEditChildDetailsDialog({ child, organizationId, onSa
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || (
-          <Button
-            type="button"
-            variant="outline"
-            className="min-h-11 gap-2 whitespace-normal"
-            data-testid="button-edit-organization-child-details"
-          >
-            <Pencil className="h-4 w-4" aria-hidden="true" />
-            עריכת פרטי הילד/ה
-          </Button>
-        )}
-      </DialogTrigger>
+      {!hideTrigger && (
+        <DialogTrigger asChild>
+          {trigger || (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 gap-2 whitespace-normal"
+              data-testid="button-edit-organization-child-details"
+            >
+              <Pencil className="h-4 w-4" aria-hidden="true" />
+              עריכת פרטי הילד/ה
+            </Button>
+          )}
+        </DialogTrigger>
+      )}
       <DialogContent dir="rtl" data-testid="dialog-edit-organization-child-details">
         <DialogHeader>
           <DialogTitle>עריכת פרטי הילד/ה</DialogTitle>

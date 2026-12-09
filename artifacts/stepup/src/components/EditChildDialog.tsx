@@ -51,6 +51,9 @@ interface EditChildDialogProps {
   child: Child;
   onSuccess: () => void;
   trigger?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
   /** Therapist's profession — controls which form fields are shown */
   therapistProfession?: string | null;
 }
@@ -61,8 +64,21 @@ function currentSchoolYear() {
   return `${start}-${start + 1}`;
 }
 
-const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: EditChildDialogProps) => {
-  const [open, setOpen] = useState(false);
+const EditChildDialog = ({
+  child,
+  onSuccess,
+  trigger,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+  therapistProfession,
+}: EditChildDialogProps) => {
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (nextOpen: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     name: '', gender: 'זכר', age: '', diagnosis: '', background: '',
@@ -264,9 +280,11 @@ const EditChildDialog = ({ child, onSuccess, trigger, therapistProfession }: Edi
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        {trigger || <Button variant="outline" size="sm" className="gap-2 rounded-xl border-primary/20 text-primary hover:bg-primary/5 text-xs md:text-sm"><UserCog className="w-4 h-4" />מילוי פרופיל ילד</Button>}
-      </DialogTrigger>
+      {!hideTrigger && (
+        <DialogTrigger asChild>
+          {trigger || <Button variant="outline" size="sm" className="gap-2 rounded-xl border-primary/20 text-primary hover:bg-primary/5 text-xs md:text-sm"><UserCog className="w-4 h-4" />מילוי פרופיל ילד</Button>}
+        </DialogTrigger>
+      )}
       <DialogContent className="grid-cols-1 min-w-0 w-[95vw] max-w-[95vw] sm:max-w-[950px] max-h-[90dvh] overflow-x-hidden overflow-y-auto p-0" dir="rtl">
         <div className="w-full min-w-0 space-y-6 p-3 md:space-y-8 md:p-8">
           <DialogHeader>

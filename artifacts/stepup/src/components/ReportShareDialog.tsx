@@ -21,6 +21,9 @@ export function ReportShareDialog({
   trigger,
   shareLabel = "שיתוף דוח",
   readOnlyDescription = "הגישה למסמך המשותף היא לצפייה בלבד.",
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
 }: {
   childId?: string;
   reportId: string;
@@ -28,8 +31,17 @@ export function ReportShareDialog({
   trigger?: React.ReactNode;
   shareLabel?: string;
   readOnlyDescription?: string;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  hideTrigger?: boolean;
 }) {
-  const [open, setOpen] = useState(false); const [email, setEmail] = useState("");
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = (nextOpen: boolean) => {
+    if (controlledOpen === undefined) setInternalOpen(nextOpen);
+    onOpenChange?.(nextOpen);
+  };
+  const [email, setEmail] = useState("");
   const [selectedLegacyReports, setSelectedLegacyReports] = useState<Record<string, string>>({});
   const { data: shares = [], isLoading } = useReportShares(reportId, open);
   const legacy = useLegacyChildShares(childId, open);
@@ -59,7 +71,7 @@ export function ReportShareDialog({
   };
   const action = (mutation: typeof resend, id: string, success: string) => mutation.mutate(id, { onSuccess: () => showSuccess(success), onError: (e: Error) => showError(e.message) });
   return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild>{trigger || <Button variant="outline" size="sm">שיתוף</Button>}</DialogTrigger>
+    {!hideTrigger && <DialogTrigger asChild>{trigger || <Button variant="outline" size="sm">שיתוף</Button>}</DialogTrigger>}
      <DialogContent dir="rtl" className="sm:max-w-lg">
        <DialogHeader><DialogTitle>{shareLabel}</DialogTitle><DialogDescription className="text-right">אפשר ליצור קוד מיידי לצפייה בלבד במסמך הזה. הזמנות אימייל קיימות נשארות זמינות למי שעדיין משתמש בהן.</DialogDescription></DialogHeader>
       {childId && <InstantShareCodeManager scopeType="report_view" resourceId={reportId} childId={childId} />}

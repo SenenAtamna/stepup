@@ -22,3 +22,9 @@ Use a calm, guided questionnaire for child profiles: show one functional domain 
 **Why:** The user said the private child profile UI is better and asked for recommendations.
 
 **How to apply:** Reuse its simple visual hierarchy and familiar navigation for clinic records, while keeping organization context, team information, and assignment-based permissions clear. For professional questionnaires, prefer a grouped guided flow over rendering every question at once or requiring one separate screen per question.
+
+When a compact profile action menu opens a modal, keep its menu entry a plain `DropdownMenuItem` and mount the controlled dialog outside the menu content. Nested `DialogTrigger` elements can disappear from the accessible menu or lose the dialog when the menu closes.
+
+**Why:** UI tests exposed that nested Radix menu/dialog triggers were not reliably available or opening in the compact private and organization profile menus.
+
+**How to apply:** Set dialog state from the menu item's `onSelect`, then pass `open` and `onOpenChange` to the sibling dialog; preserve the dialog's standalone trigger for other contexts.
