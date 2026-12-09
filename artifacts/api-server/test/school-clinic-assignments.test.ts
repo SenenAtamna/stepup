@@ -1008,6 +1008,51 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it.each([1, 2])(
+    "allows an organization summary with %i documented session(s) without longitudinal claims",
+    async (sessionCount) => {
+      await withServer(async (baseUrl) => {
+        const created = await request(baseUrl, "/school-clinic/children", {
+          method: "POST",
+          body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+        });
+        const childId = (await created.json()).child.id;
+        for (let index = 0; index < sessionCount; index += 1) {
+          sessions.push({
+            id: `organization-summary-session-${index + 1}`,
+            organization_id: organizationId,
+            child_id: childId,
+            therapist_id: mocks.userId,
+            session_date: `2026-11-${String(20 - index).padStart(2, "0")}`,
+            note: `תיעוד מפגש ${index + 1}`,
+            form_data: {},
+          });
+        }
+        mocks.callOpenAIWithRetry.mockResolvedValue({
+          summary: "סיכום קצר המבוסס על התיעוד",
+          progress: "תיאור המפגשים בלבד",
+          strengths_and_successes: [],
+          recommendations: [],
+        });
+
+        const response = await request(
+          baseUrl,
+          `/school-clinic/children/${childId}/reports`,
+          { method: "POST", body: JSON.stringify({ type: "summary" }) },
+        );
+
+        expect(response.status).toBe(201);
+        expect(mocks.callOpenAIWithRetry).toHaveBeenCalledTimes(1);
+        const [systemPrompt, userPrompt] = mocks.callOpenAIWithRetry.mock.calls[0];
+        expect(systemPrompt).toContain(
+          `Only ${sessionCount} documented session(s) are available.`,
+        );
+        expect(systemPrompt).toContain("Do not infer a longitudinal trend");
+        expect(userPrompt).toContain(`"documentedSessionCount":${sessionCount}`);
+      });
+    },
+  );
+
   it("records child-scoped usage for an organization parent update", async () => {
     await withServer(async (baseUrl) => {
       const created = await request(baseUrl, "/school-clinic/children", {

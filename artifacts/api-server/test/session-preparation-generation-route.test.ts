@@ -32,6 +32,7 @@ const fixtures = vi.hoisted(() => ({
   queryFilters: [] as Array<{ table: string; column: string; value: unknown }>,
   lastPrompt: "",
   lastSystemPrompt: "",
+  aiCallCount: 0,
   insertError: null as { message: string } | null,
   providerFailure: false,
   usageEvents: [] as Array<Record<string, unknown>>,
@@ -49,6 +50,7 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
     chat: {
       completions: {
         create: async (request: any) => {
+          fixtures.aiCallCount += 1;
           if (fixtures.providerFailure) throw new Error("simulated provider outage");
           fixtures.lastPrompt = String(request?.messages?.[1]?.content || "");
           fixtures.lastSystemPrompt = String(request?.messages?.[0]?.content || "");
@@ -108,6 +110,8 @@ function makeSupabaseFixture() {
         fixtures.queryFilters.push({ table, column, value });
         return query;
       };
+      query.in = () => query;
+      query.is = () => query;
       query.order = () => query;
       query.limit = (value: number) => {
         query.limitValue = value;
@@ -127,6 +131,12 @@ function makeSupabaseFixture() {
         count();
         if (table === "profiles") return { data: fixtures.profile, error: null };
         if (table === "system_settings") return { data: null, error: null };
+        if (table === "ai_reports") {
+          const report = fixtures.insertedRows.find((row) =>
+            query.filters.every((filter: any) => row[filter.column] === filter.value),
+          );
+          return { data: report ? { id: report.id, created_at: report.created_at } : null, error: null };
+        }
         if (table === "sessions") {
           const match = fixtures.sessions.find((row) =>
             query.filters.every((filter: any) => row[filter.column] === filter.value),
@@ -199,6 +209,7 @@ describe("session preparation generation route", () => {
     fixtures.queryFilters = [];
     fixtures.lastPrompt = "";
     fixtures.lastSystemPrompt = "";
+    fixtures.aiCallCount = 0;
     fixtures.insertError = null;
     fixtures.providerFailure = false;
     fixtures.usageEvents = [];
@@ -288,6 +299,109 @@ describe("session preparation generation route", () => {
     });
     expect(Object.keys(usage || {}).sort()).not.toContain("patientName");
     expect(JSON.stringify(usage)).not.toContain("Synthetic child");
+  });
+
+  it("rejects a private summary with no documented sessions before calling AI", async () => {
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      { type: "summary", childId: "child-1", profession: "occupational_therapy" },
+    );
+
+    expect(result.status).toBe(422);
+    expect(result.payload).toMatchObject({
+      code: "summary_requires_documented_session",
+      documentedSessionCount: 0,
+      minimumSessionCount: 1,
+    });
+    expect(fixtures.aiCallCount).toBe(0);
+  });
+
+  it.each([1, 2])(
+    "allows a private summary with %i documented session(s) without longitudinal claims",
+    async (sessionCount) => {
+      fixtures.sessions = Array.from({ length: sessionCount }, (_, index) => ({
+        id: `session-${index + 1}`,
+        child_id: "child-1",
+        date: `2026-11-${String(20 - index).padStart(2, "0")}`,
+        observations: `תיעוד מפגש ${index + 1}`,
+      }));
+      fixtures.aiContent = JSON.stringify({
+        title: "סיכום מבוסס תיעוד",
+        summary: "סיכום קצר",
+        alerts: [],
+      });
+
+      const result = await executeSmartContent(
+        makeSupabaseFixture(),
+        { id: "therapist-1" },
+        { type: "summary", childId: "child-1", profession: "occupational_therapy" },
+      );
+
+      expect(result.status).toBe(200);
+      expect(fixtures.aiCallCount).toBeGreaterThan(0);
+      expect(fixtures.lastPrompt).toContain("LIMITED SESSION EVIDENCE");
+      expect(fixtures.lastPrompt).not.toContain("Identify 2-3 trends");
+      expect(fixtures.lastPrompt).toContain("Do not infer a longitudinal trend");
+    },
+  );
+
+  it.each([0, 1, 2])(
+    "rejects private progress analysis with only %i documented session(s) before calling AI",
+    async (sessionCount) => {
+      fixtures.sessions = Array.from({ length: sessionCount }, (_, index) => ({
+        id: `session-${index + 1}`,
+        child_id: "child-1",
+        date: `2026-11-${String(20 - index).padStart(2, "0")}`,
+        observations: `תיעוד מפגש ${index + 1}`,
+      }));
+
+      const result = await executeSmartContent(
+        makeSupabaseFixture(),
+        { id: "therapist-1" },
+        { type: "progress_check", childId: "child-1", profession: "occupational_therapy" },
+      );
+
+      expect(result.status).toBe(422);
+      expect(result.payload).toMatchObject({
+        code: "progress_check_requires_three_sessions",
+        documentedSessionCount: sessionCount,
+        minimumSessionCount: 3,
+      });
+      expect(fixtures.aiCallCount).toBe(0);
+    },
+  );
+
+  it("keeps private IEP generation available without treatment sessions", async () => {
+    fixtures.aiContent = JSON.stringify({
+      title: "תל״א סינתטית",
+      summary: "תוכנית על סמך פרופיל ומטרות מאושרות",
+      goals: [{ description: "ישפר אחיזת מספריים", category: "מוטוריקה עדינה" }],
+      recommendations: [],
+      parent_recommendations: [],
+    });
+    const approvedGoal = "ישפר אחיזת מספריים";
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "iep",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        goalBank: [{
+          profession: "occupational_therapy",
+          category: "מוטוריקה עדינה",
+          base_goal: approvedGoal,
+          indicators: [],
+          strategies: [],
+        }],
+        approvedGoals: [approvedGoal],
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(fixtures.aiCallCount).toBeGreaterThan(0);
+    expect(fixtures.sessions).toEqual([]);
   });
 
   it("records goal recommendation usage with technical IDs only", async () => {

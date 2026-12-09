@@ -387,7 +387,7 @@ afterEach(() => {
 });
 
 describe("annual work plan API", () => {
-  it("generates and persists a plan without a scheduled session or required frequency and omits child identifiers", async () => {
+  it("generates and persists a plan without treatment sessions, schedule, or required frequency", async () => {
     const app = express();
     app.use(express.json());
     const routeErrors = vi.fn();
@@ -438,6 +438,7 @@ describe("annual work plan API", () => {
     expect(response.body).not.toHaveProperty("fileName");
     expect(response.body.docxBase64).toBeTruthy();
     expect(fixtures.tables).toEqual(["children", "profiles", "annual_work_plans", "annual_work_plans"]);
+    expect(fixtures.tables).not.toContain("sessions");
     expect(fixtures.persistedPlan).toMatchObject({
       scope: "private",
       organization_id: null,
