@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   buildSessionProgressData,
+  getInsufficientProgressMetrics,
   getRenderableProgressMetrics,
 } from "@/components/SessionProgressChart";
 import { analyzeClinicalTrend } from "@/components/ClinicalInsights";
-import { getMetricValue } from "@/utils/metrics";
+import { getMetricValue, getMetricValueDetails } from "@/utils/metrics";
 
 describe("session progress chart data", () => {
   it("sorts sessions chronologically and keeps missing metrics as gaps", () => {
@@ -21,6 +22,45 @@ describe("session progress chart data", () => {
     expect(getMetricValue("", "שיתוף פעולה")).toBeNull();
     expect(getMetricValue("**שיתוף פעולה:** לא צוין", "שיתוף פעולה")).toBeNull();
     expect(getMetricValue("**שיתוף פעולה:** ערך לא מוכר", "שיתוף פעולה")).toBeNull();
+  });
+
+  it("keeps an empty value separate from the next metric on the following line", () => {
+    expect(getMetricValueDetails(
+      "**שיתוף פעולה:**\n**מיקוד וריכוז:** גבוה",
+      "שיתוף פעולה",
+    )).toEqual({ value: null, status: "missing" });
+  });
+
+  it("distinguishes missing and unknown values and reports exact dates and counts", () => {
+    const data = buildSessionProgressData([
+      { date: "2026-08-23", observations: "**שיתוף פעולה:** טוב" },
+      { date: "2026-08-24", observations: "**שיתוף פעולה:** ערך לא מוכר" },
+      { date: "2026-08-25", observations: "**שיתוף פעולה:** לא צוין" },
+    ]);
+
+    expect(getInsufficientProgressMetrics(data)).toEqual([
+      {
+        key: "שיתוף פעולה",
+        validCount: 1,
+        totalCount: 3,
+        missingDates: ["25/08/2026"],
+        unknownDates: ["24/08/2026"],
+      },
+      {
+        key: "מיקוד",
+        validCount: 0,
+        totalCount: 3,
+        missingDates: ["23/08/2026", "24/08/2026", "25/08/2026"],
+        unknownDates: [],
+      },
+      {
+        key: "התקדמות",
+        validCount: 0,
+        totalCount: 3,
+        missingDates: ["23/08/2026", "24/08/2026", "25/08/2026"],
+        unknownDates: [],
+      },
+    ]);
   });
 
   it("uses independent scales for similarly named metric values", () => {

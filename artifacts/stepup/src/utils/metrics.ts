@@ -25,9 +25,23 @@ const METRIC_WEIGHTS: Record<string, Record<string, number>> = {
   },
 };
 
-export function getMetricValue(obs: string, label: string): number | null {
-  const match = String(obs || "").match(new RegExp(`\\*\\*${label}:\\*\\*\\s*([^\\n]+)`));
+export type MetricValueDetails = {
+  value: number | null;
+  status: "valid" | "missing" | "unknown";
+};
+
+export function getMetricValueDetails(obs: string, label: string): MetricValueDetails {
+  const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = String(obs || "").match(new RegExp(`\\*\\*${escapedLabel}:\\*\\*[ \\t]*([^\\n]*)`));
   const val = match?.[1]?.trim();
-  if (!val || val === "לא צוין") return null;
-  return METRIC_WEIGHTS[label]?.[val] ?? null;
+  if (!val || val === "לא צוין") return { value: null, status: "missing" };
+
+  const value = METRIC_WEIGHTS[label]?.[val];
+  return value === undefined
+    ? { value: null, status: "unknown" }
+    : { value, status: "valid" };
+}
+
+export function getMetricValue(obs: string, label: string): number | null {
+  return getMetricValueDetails(obs, label).value;
 }

@@ -12,7 +12,7 @@ import {
   Legend as RechartsLegend,
 } from 'recharts';
 import { formatAppDate } from '@/lib/utils';
-import { getMetricValue } from '@/utils/metrics';
+import { getMetricValueDetails, type MetricValueDetails } from '@/utils/metrics';
 
 // Recharts 2's class component declarations use a React 18 type identity.
 // Keep the runtime components and props unchanged while making them usable
@@ -31,7 +31,24 @@ interface SessionProgressChartProps {
 
 const metricKeys = ['שיתוף פעולה', 'מיקוד', 'התקדמות'] as const;
 type MetricKey = (typeof metricKeys)[number];
-type SessionProgressPoint = Record<MetricKey, number | null> & { date: string };
+type MetricSourceLabel = 'שיתוף פעולה' | 'מיקוד וריכוז' | 'התקדמות במפגש';
+type SessionProgressPoint = Record<MetricKey, number | null> & {
+  date: string;
+  metricDetails: Record<MetricKey, MetricValueDetails>;
+};
+type InsufficientMetricSummary = {
+  key: MetricKey;
+  validCount: number;
+  totalCount: number;
+  missingDates: string[];
+  unknownDates: string[];
+};
+
+const metricSourceLabels: Record<MetricKey, MetricSourceLabel> = {
+  'שיתוף פעולה': 'שיתוף פעולה',
+  'מיקוד': 'מיקוד וריכוז',
+  'התקדמות': 'התקדמות במפגש',
+};
 
 export function buildSessionProgressData(sessions: any[]) {
   return [...(sessions || [])]
@@ -39,17 +56,77 @@ export function buildSessionProgressData(sessions: any[]) {
     .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
     .map(session => {
       const obs = session.observations || "";
+      const metricDetails = Object.fromEntries(
+        metricKeys.map((key) => [key, getMetricValueDetails(obs, metricSourceLabels[key])]),
+      ) as Record<MetricKey, MetricValueDetails>;
       return {
         date: formatAppDate(session.date),
-        'שיתוף פעולה': getMetricValue(obs, 'שיתוף פעולה'),
-        'מיקוד': getMetricValue(obs, 'מיקוד וריכוז'),
-        'התקדמות': getMetricValue(obs, 'התקדמות במפגש'),
+        'שיתוף פעולה': metricDetails['שיתוף פעולה'].value,
+        'מיקוד': metricDetails['מיקוד'].value,
+        'התקדמות': metricDetails['התקדמות'].value,
+        metricDetails,
       };
     });
 }
 
 export function getRenderableProgressMetrics(data: readonly SessionProgressPoint[]): MetricKey[] {
   return metricKeys.filter((key) => data.filter((point) => point[key] !== null).length >= 2);
+}
+
+export function getInsufficientProgressMetrics(
+  data: readonly SessionProgressPoint[],
+): InsufficientMetricSummary[] {
+  return metricKeys.flatMap((key) => {
+    const validCount = data.filter((point) => point.metricDetails[key].status === 'valid').length;
+    if (validCount >= 2) return [];
+
+    return [{
+      key,
+      validCount,
+      totalCount: data.length,
+      missingDates: data
+        .filter((point) => point.metricDetails[key].status === 'missing')
+        .map((point) => point.date),
+      unknownDates: data
+        .filter((point) => point.metricDetails[key].status === 'unknown')
+        .map((point) => point.date),
+    }];
+  });
+}
+
+function MetricAvailabilityNotice({ summaries }: { summaries: InsufficientMetricSummary[] }) {
+  if (summaries.length === 0) return null;
+
+  return (
+    <section
+      className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 md:text-sm"
+      data-testid="session-progress-chart-unavailable-metrics"
+      aria-label="פרטי מדדים שאינם מוצגים"
+    >
+      <p className="font-medium">
+        המדדים הבאים אינם מוצגים בגרף כי עדיין אין בהם שתי נקודות תקינות.
+      </p>
+      <ul className="mt-2 space-y-2">
+        {summaries.map((summary) => (
+          <li key={summary.key} data-testid={`unavailable-metric-${summary.key}`}>
+            <p className="font-semibold text-slate-700">
+              {summary.key}: {summary.validCount} מתוך {summary.totalCount} מפגשים עם ערך תקין.
+            </p>
+            {summary.missingDates.length > 0 && (
+              <p className="mt-0.5">
+                לא תועד ערך ב-{summary.missingDates.length} מפגשים: {summary.missingDates.join(', ')}.
+              </p>
+            )}
+            {summary.unknownDates.length > 0 && (
+              <p className="mt-0.5">
+                ערך לא מזוהה ב-{summary.unknownDates.length} מפגשים: {summary.unknownDates.join(', ')}.
+              </p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionProgressChartProps) => {
@@ -70,11 +147,23 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
   }
 
   const data = buildSessionProgressData(sessions) as SessionProgressPoint[];
+  if (data.length === 0) {
+    return (
+      <div className="min-h-28 flex items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-6 text-center text-xs text-slate-500 md:text-sm">
+        אין מפגשים עם תאריך תקין להצגה בגרף.
+      </div>
+    );
+  }
+
   const visibleMetrics = getRenderableProgressMetrics(data);
+  const insufficientMetrics = getInsufficientProgressMetrics(data);
   if (visibleMetrics.length === 0) {
     return (
-      <div className="min-h-28 flex items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-6 text-center text-xs text-slate-500 md:text-sm" data-testid="session-progress-chart-empty">
-        יש לתעד לפחות שני ערכים באותו מדד כדי להציג מגמה.
+      <div className="space-y-3" data-testid="session-progress-chart-empty">
+        <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-6 text-center text-xs text-slate-500 md:text-sm">
+          עדיין אין מספיק נקודות תקינות להצגת מדד בגרף.
+        </p>
+        <MetricAvailabilityNotice summaries={insufficientMetrics} />
       </div>
     );
   }
@@ -134,6 +223,7 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
           </LineChart>
         </ResponsiveContainer>
       </div>
+      <MetricAvailabilityNotice summaries={insufficientMetrics} />
     </div>
   );
 };
