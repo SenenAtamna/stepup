@@ -32,6 +32,7 @@ import {
   selectFirstPreferredWorksheetTemplate,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { useAuth } from "@/components/AuthProvider";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
 import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
@@ -148,6 +149,7 @@ export default function AdaptiveSessionLogWorkspace({
   worksheetProfileComplete,
 }: Props) {
   const { session, loading: authLoading } = useAuth();
+  const queryClient = useQueryClient();
   const authReady = !authLoading && Boolean(session?.access_token);
   const request = orgRequest(scope, organizationId);
   const cycleKey = getGetAdaptiveSessionCycleQueryKey(scope, childId);
@@ -327,6 +329,13 @@ export default function AdaptiveSessionLogWorkspace({
           setNote("");
           setPreparation(null);
           refreshCycle();
+          window.dispatchEvent(new CustomEvent("stepup:adaptive-session-recorded", {
+            detail: { scope, childId, organizationId },
+          }));
+          if (scope === "private") {
+            void queryClient.invalidateQueries({ queryKey: ["sessions", "child", childId] });
+            void queryClient.invalidateQueries({ queryKey: ["adaptive-session-goal-evidence", childId] });
+          }
         },
         onError: (error) => setRecordError(errorMessage(error)),
       },

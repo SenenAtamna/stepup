@@ -60,7 +60,14 @@ import EditChildDialog from '@/components/EditChildDialog';
 import InitialObservationDialog from '@/components/InitialObservationDialog';
 import { AgreedGoalsSummary } from '@/components/AgreedGoalsSummary';
 import { GoalSessionProgress } from '@/components/GoalSessionProgress';
-import { getPrivateLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from '@/lib/session-loop';
+import {
+  countDocumentedSessions,
+  getPrivateLastSessionGoalContext,
+  latestGoalPracticeDates,
+  latestGoalStatuses,
+  toEditableGoalStatus,
+  type AdaptiveGoalSessionEvidence,
+} from '@/lib/session-loop';
 import { normalizeAgreedGoals, type AgreedGoal } from '@/lib/agreed-goals';
 import { resolveWorksheetProfession } from '@workspace/stepup-catalog/worksheet-professions';
 import { isWorksheetProfileComplete } from '@/lib/worksheet-recommendation';
@@ -150,8 +157,74 @@ const ChildProfile = () => {
   const { data: child = null, isLoading: childLoading, error: childError } = useChild(id);
   const { data: sessions = [], isLoading: sessionsLoading } = useChildSessions(
     id,
-    activeTab === 'sessions' || quickSessionOpen,
+    activeTab === 'sessions'
+      || activeTab === 'programs'
+      || activeTab === 'documents'
+      || assistantOpen
+      || quickSessionOpen,
   );
+  const adaptiveGoalEvidenceQuery = useQuery({
+    queryKey: ["adaptive-session-goal-evidence", id],
+    queryFn: async (): Promise<AdaptiveGoalSessionEvidence[]> => {
+      if (!id) return [];
+      const { data: cycles, error: cyclesError } = await supabase
+        .from("adaptive_session_cycles")
+        .select("id")
+        .eq("scope", "private")
+        .eq("child_id", id)
+        .is("organization_id", null);
+      if (cyclesError) throw cyclesError;
+      const cycleIds = (cycles || []).map((cycle) => cycle.id);
+      if (cycleIds.length === 0) return [];
+      const { data: steps, error: stepsError } = await supabase
+        .from("adaptive_session_steps")
+        .select("id,linked_private_session_id,goal_id,goal_title,outcome,actual_support_level,therapist_note,completed_at")
+        .in("cycle_id", cycleIds)
+        .eq("status", "completed")
+        .not("linked_private_session_id", "is", null);
+      if (stepsError) throw stepsError;
+      return (steps || []).flatMap((step) => {
+        if (
+          !step.linked_private_session_id
+          || (step.outcome !== "achieved" && step.outcome !== "in_progress" && step.outcome !== "needs_more_practice")
+        ) return [];
+        const support = step.actual_support_level === "full"
+          || step.actual_support_level === "partial"
+          || step.actual_support_level === "independent"
+          ? step.actual_support_level
+          : undefined;
+        return [{
+          id: step.id,
+          linkedPrivateSessionId: step.linked_private_session_id,
+          goalId: step.goal_id,
+          goalTitle: step.goal_title,
+          outcome: step.outcome,
+          actualSupportLevel: support,
+          completedAt: step.completed_at || undefined,
+          therapistNote: step.therapist_note || undefined,
+        }];
+      });
+    },
+    enabled: Boolean(
+      id
+      && user
+      && (
+        activeTab === "sessions"
+        || activeTab === "programs"
+        || activeTab === "documents"
+        || assistantOpen
+        || quickSessionOpen
+      ),
+    ),
+  });
+  const sessionDateById = new Map(sessions.map((session) => [session.id, session.date]));
+  const adaptiveGoalEvidence = (adaptiveGoalEvidenceQuery.data || []).map((step) => ({
+    ...step,
+    sessionDate: step.linkedPrivateSessionId
+      ? sessionDateById.get(step.linkedPrivateSessionId) || step.completedAt
+      : step.completedAt,
+  }));
+  const sessionCountLoading = sessionsLoading || adaptiveGoalEvidenceQuery.isLoading;
 
   const loading = authLoading || childLoading;
   const existingIep = reports.find(r => r.type === 'iep');
@@ -180,8 +253,8 @@ const ChildProfile = () => {
         });
   }, [existingIep?.content, existingIep?.id, existingIep?.therapist_profession, child?.id, child?.yearlyGoals, therapist?.profession, id]);
   const lastSessionContext = React.useMemo(
-    () => getPrivateLastSessionGoalContext(agreedGoals, sessions),
-    [agreedGoals, sessions],
+    () => getPrivateLastSessionGoalContext(agreedGoals, sessions, adaptiveGoalEvidence),
+    [agreedGoals, sessions, adaptiveGoalEvidence],
   );
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardStartStep, setWizardStartStep] = useState<'profile' | 'goals' | 'generate'>('profile');
@@ -461,6 +534,10 @@ const ChildProfile = () => {
 
   const startOneClick = async (type: 'summary' | 'parent_snapshot') => {
     if (!child || creatingKind) return;
+    if (sessionCountLoading || documentedSessionCount < 1) {
+      showError("יש לתעד לפחות מפגש אחד לפני הפקת המסמך");
+      return;
+    }
     setCreatingKind(type);
     setActiveTab('documents');
     try {
@@ -564,10 +641,13 @@ const ChildProfile = () => {
     normalizeApprovedGoals(yearlyGoals).map((goal) => [goal.id, goal.status]),
   );
   const agreedGoalStatuses = {
+    ...latestGoalStatuses(agreedGoals, sessions, "private", adaptiveGoalEvidence),
+    // The approved status saved on the child record remains authoritative;
+    // session and adaptive events add history without silently replacing it.
     ...storedGoalStatuses,
-    ...latestGoalStatuses(agreedGoals, sessions, "private"),
   };
-  const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "private");
+  const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "private", adaptiveGoalEvidence);
+  const documentedSessionCount = countDocumentedSessions(sessions, adaptiveGoalEvidence);
   const openQuickSession = (goal?: AgreedGoal) => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
@@ -778,7 +858,7 @@ const ChildProfile = () => {
                   </Button>
                 </div>
               </div>
-              {sessionsLoading ? (
+              {sessionCountLoading ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 md:gap-4" aria-label="טוען מפגשים">
                   <Skeleton className="h-20 w-full rounded-xl" />
                   <Skeleton className="h-20 w-full rounded-xl" />
@@ -912,10 +992,17 @@ const ChildProfile = () => {
                     lastPracticedAt={lastPracticedAt}
                     onQuickRecordGoal={openQuickSession}
                   />
-                  {agreedGoals.length > 0 && sessions.length > 0 && (
+                  {agreedGoals.length > 0 && (
                     <section data-testid="goal-session-progress-section">
                       <h3 className="mb-2 text-sm font-semibold text-slate-700">התקדמות מתוך מפגשים</h3>
-                      <GoalSessionProgress goals={agreedGoals} sessions={sessions} mode="private" />
+                      <GoalSessionProgress
+                        goals={agreedGoals}
+                        sessions={sessions}
+                        mode="private"
+                        adaptiveSteps={adaptiveGoalEvidence}
+                        adaptiveLoading={adaptiveGoalEvidenceQuery.isLoading}
+                        adaptiveUnavailable={Boolean(adaptiveGoalEvidenceQuery.error)}
+                      />
                     </section>
                   )}
                   {yearlyGoals.length > 0 && (
@@ -1005,11 +1092,24 @@ const ChildProfile = () => {
                 יצירת מסמך
               </h2>
               <p className="text-xs leading-5 text-slate-500">כאן יוצרים מסמכים לשיתוף ולהורדה. תצפיות ושיחות הורים נמצאות בתפריט ⋯.</p>
+              {sessionsLoading ? (
+                <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" role="status" data-testid="report-session-count-loading">
+                  טוען את מספר המפגשים המתועדים…
+                </p>
+              ) : documentedSessionCount === 0 ? (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900" role="status" data-testid="report-session-count-empty">
+                  כדי ליצור סיכום טיפול או עדכון להורים, יש לתעד קודם לפחות מפגש אחד.
+                </p>
+              ) : documentedSessionCount < 3 ? (
+                <p className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs leading-5 text-blue-900" role="status" data-testid="report-session-count-limited">
+                  המסמך יתבסס על {documentedSessionCount} {documentedSessionCount === 1 ? "מפגש מתועד" : "מפגשים מתועדים"} בלבד; לא יוסקו מסקנות על מגמה לאורך זמן.
+                </p>
+              ) : null}
               <div id="professional-document-actions" className="grid grid-cols-2 gap-2 sm:gap-3" data-testid="professional-document-actions">
                 <Button
                   variant="outline"
                   className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-pink-200 text-pink-700 bg-pink-50/40"
-                  disabled={creatingKind !== null}
+                  disabled={creatingKind !== null || sessionCountLoading || documentedSessionCount < 1}
                   onClick={() => startOneClick('parent_snapshot')}
                   data-testid="button-create-parent-update"
                 >
@@ -1022,7 +1122,7 @@ const ChildProfile = () => {
                 <Button
                   variant="outline"
                   className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-primary text-primary"
-                  disabled={creatingKind !== null}
+                  disabled={creatingKind !== null || sessionCountLoading || documentedSessionCount < 1}
                   onClick={() => startOneClick('summary')}
                   data-testid="button-create-treatment-summary"
                 >
@@ -1106,7 +1206,18 @@ const ChildProfile = () => {
             </div>
             {assistantOverviewTab === "insights" ? (
               <div role="tabpanel" data-testid="overview-panel-insights">
-                <AIAgentPanel childId={child.id} childName={child.name} profession={therapist?.profession} gender={child.gender} reportShareAuthorId={user?.id} child={{ name: child.name, age: child.age, diagnosis: child.diagnosis }} hideClinicalDisclaimer compactPrivateActions />
+                <AIAgentPanel
+                  childId={child.id}
+                  childName={child.name}
+                  profession={therapist?.profession}
+                  gender={child.gender}
+                  reportShareAuthorId={user?.id}
+                  child={{ name: child.name, age: child.age, diagnosis: child.diagnosis }}
+                  hideClinicalDisclaimer
+                  compactPrivateActions
+                  documentedSessionCount={documentedSessionCount}
+                  sessionCountLoading={sessionCountLoading}
+                />
               </div>
             ) : (
               <div role="tabpanel" className="space-y-5" data-testid="overview-panel-trends">
@@ -1194,7 +1305,7 @@ const ChildProfile = () => {
           defaultTime={sessionPrefill?.time}
           calendarEventId={sessionPrefill?.calendarEventId}
           initialSelectedGoalId={quickSessionGoal?.id}
-          initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
+          initialGoalStatus={quickSessionGoal ? toEditableGoalStatus(agreedGoalStatuses[quickSessionGoal.id]) : undefined}
           lastSessionContext={lastSessionContext}
         />
         {quickFabVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab === "documents" && (

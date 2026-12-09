@@ -36,6 +36,8 @@ type Props = {
   childName: string;
   organizationId?: string;
   canGenerate: boolean;
+  documentedSessionCount?: number;
+  sessionCountLoading?: boolean;
 };
 
 function asText(value: unknown): string {
@@ -111,6 +113,8 @@ export function OrganizationReportsPanel({
   childName,
   organizationId,
   canGenerate,
+  documentedSessionCount = 0,
+  sessionCountLoading = false,
 }: Props) {
   const [reports, setReports] = useState<OrganizationReport[]>([]);
   const [loading, setLoading] = useState(true);
@@ -144,7 +148,13 @@ export function OrganizationReportsPanel({
   }, [loadReports]);
 
   const generate = async (type: ReportType) => {
-    if (!canGenerate || generating) return;
+    if (!canGenerate || generating || sessionCountLoading) return;
+    if (documentedSessionCount < 1) {
+      const message = "יש לתעד לפחות מפגש אחד לפני הפקת דוח";
+      setError(message);
+      showError(message);
+      return;
+    }
     setGenerating(type);
     setError(null);
     const result = await startAIGenerationJob({
@@ -234,12 +244,25 @@ export function OrganizationReportsPanel({
             יצירת דוח זמינה למטפל/ת עם שיוך פעיל ומקצוע מוגדר. ניתן לצפות בדוחות הקיימים.
           </div>
         )}
+        {sessionCountLoading ? (
+          <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600" role="status" data-testid="organization-report-session-count-loading">
+            טוען את מספר המפגשים המתועדים…
+          </p>
+        ) : documentedSessionCount === 0 ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" role="status" data-testid="organization-report-session-count-empty">
+            כדי ליצור סיכום טיפול או עדכון להורים, יש לתעד קודם לפחות מפגש אחד.
+          </p>
+        ) : documentedSessionCount < 3 ? (
+          <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm leading-6 text-blue-900" role="status" data-testid="organization-report-session-count-limited">
+            הדוח יתבסס על {documentedSessionCount} {documentedSessionCount === 1 ? "מפגש מתועד" : "מפגשים מתועדים"} בלבד, ללא מסקנות על מגמה לאורך זמן.
+          </p>
+        ) : null}
         <div className="grid gap-3 sm:grid-cols-2">
-          <Button type="button" onClick={() => void generate("summary")} disabled={!canGenerate || Boolean(generating)} data-testid="button-generate-organization-summary">
+          <Button type="button" onClick={() => void generate("summary")} disabled={!canGenerate || Boolean(generating) || sessionCountLoading || documentedSessionCount < 1} data-testid="button-generate-organization-summary">
             {generating === "summary" ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Sparkles className="ml-2 h-4 w-4" />}
             יצירת סיכום טיפול
           </Button>
-          <Button type="button" variant="outline" onClick={() => void generate("progress")} disabled={!canGenerate || Boolean(generating)} data-testid="button-generate-organization-parent-update">
+          <Button type="button" variant="outline" onClick={() => void generate("progress")} disabled={!canGenerate || Boolean(generating) || sessionCountLoading || documentedSessionCount < 1} data-testid="button-generate-organization-parent-update">
             {generating === "progress" ? <Loader2 className="ml-2 h-4 w-4 animate-spin" /> : <Sparkles className="ml-2 h-4 w-4" />}
             יצירת עדכון להורים
           </Button>

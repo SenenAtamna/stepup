@@ -12,6 +12,11 @@ export const GOAL_STATUS_LABELS: Record<GoalStatus, string> = {
   achieved: "הושג",
 };
 
+export const SESSION_GOAL_STATUS_LABELS: Record<SessionGoalStatus, string> = {
+  ...GOAL_STATUS_LABELS,
+  needs_practice: "נדרש תרגול נוסף",
+};
+
 export const SESSION_CHART_METRICS = [
   {
     id: "cooperation",
@@ -72,12 +77,35 @@ export type SessionChartMetricId = (typeof SESSION_CHART_METRICS)[number]["id"];
 export type SessionGoalProgressEvent = {
   sessionId: string;
   date: string;
-  status: GoalStatus;
+  status: SessionGoalStatus;
+  source?: "regular" | "adaptive";
+  actualSupportLevel?: "full" | "partial" | "independent";
+};
+
+export type SessionGoalStatus = GoalStatus | "needs_practice";
+
+export function toEditableGoalStatus(status: SessionGoalStatus | undefined): GoalStatus | undefined {
+  return status === "not_started" || status === "in_progress" || status === "achieved"
+    ? status
+    : undefined;
+}
+
+export type AdaptiveGoalSessionEvidence = {
+  id?: string;
+  linkedPrivateSessionId?: string | null;
+  linkedOrganizationSessionId?: string | null;
+  goalId?: string | null;
+  goalTitle?: string;
+  outcome?: "achieved" | "in_progress" | "needs_more_practice" | null;
+  actualSupportLevel?: "full" | "partial" | "independent" | null;
+  sessionDate?: string;
+  completedAt?: string;
+  therapistNote?: string;
 };
 
 export type LastSessionGoalContext = {
   goalDescription: string;
-  status: GoalStatus;
+  status: SessionGoalStatus;
   date: string;
 };
 
@@ -88,6 +116,7 @@ type SessionLike = {
   createdAt?: string;
   created_at?: string;
   observations?: string;
+  note?: string;
   formData?: Record<string, unknown>;
   form_data?: Record<string, unknown>;
 };
@@ -124,10 +153,50 @@ function sessionDate(session: SessionLike): string {
   return session.date || session.createdAt || session.created_at || session.session_date || "";
 }
 
+export function countDocumentedSessions(
+  sessions: readonly SessionLike[],
+  adaptiveSteps: readonly AdaptiveGoalSessionEvidence[] = [],
+): number {
+  const documented = new Set<string>();
+  sessions.forEach((session, index) => {
+    const hasNotes = Boolean(session.observations?.trim() || session.note?.trim());
+    const formData = sessionFormData(session);
+    const hasStructuredData = Object.entries(formData).some(([key, value]) =>
+      !["profession", "formTitle", "fieldLabels"].includes(key) && hasMeaningfulValue(value),
+    );
+    if (!hasNotes && !hasStructuredData) return;
+    const date = sessionDate(session);
+    documented.add(session.id || `${date}:${index}`);
+  });
+  adaptiveSteps.forEach((step) => {
+    const linkedSessionId = step.linkedPrivateSessionId || step.linkedOrganizationSessionId;
+    if (linkedSessionId) documented.add(linkedSessionId);
+  });
+  return documented.size;
+}
+
+function hasMeaningfulValue(value: unknown): boolean {
+  if (typeof value === "string") return Boolean(value.trim() && value.trim() !== "לא צוין");
+  if (typeof value === "number" || typeof value === "boolean") return true;
+  if (Array.isArray(value)) return value.some(hasMeaningfulValue);
+  if (!value || typeof value !== "object") return false;
+  return Object.entries(asRecord(value)).some(([key, item]) =>
+    !["fieldLabels", "formTitle"].includes(key) && hasMeaningfulValue(item),
+  );
+}
+
+function adaptiveSessionStatus(outcome: AdaptiveGoalSessionEvidence["outcome"]): SessionGoalStatus | null {
+  if (outcome === "achieved") return "achieved";
+  if (outcome === "in_progress") return "in_progress";
+  if (outcome === "needs_more_practice") return "needs_practice";
+  return null;
+}
+
 export function buildGoalProgressHistory(
   goals: readonly AgreedGoal[],
   sessions: readonly SessionLike[],
   mode: "private" | "organization",
+  adaptiveSteps: readonly AdaptiveGoalSessionEvidence[] = [],
 ): Record<string, SessionGoalProgressEvent[]> {
   const allowedIds = new Set(goals.map((goal) => goal.id));
   const events: Record<string, SessionGoalProgressEvent[]> = {};
@@ -151,7 +220,8 @@ export function buildGoalProgressHistory(
       continue;
     }
 
-    const workedGoals = sessionFormData(session).worked_goals;
+    const formData = sessionFormData(session);
+    const workedGoals = formData.worked_goals;
     if (!Array.isArray(workedGoals)) continue;
     for (const value of workedGoals) {
       const goal = asRecord(value);
@@ -160,12 +230,48 @@ export function buildGoalProgressHistory(
       if (!allowedIds.has(goalId) || (status !== "not_started" && status !== "in_progress" && status !== "achieved")) {
         continue;
       }
-      (events[goalId] ||= []).push({ sessionId, date, status });
+      const rawOutcome = formData.outcome ?? goal.outcome;
+      const adaptiveOutcome = rawOutcome === "achieved"
+        || rawOutcome === "in_progress"
+        || rawOutcome === "needs_more_practice"
+        ? rawOutcome
+        : null;
+      const adaptiveStatus = (adaptiveOutcome ? adaptiveSessionStatus(adaptiveOutcome) : null) || status;
+      const rawSupport = formData.actual_support_level ?? goal.actual_support_level;
+      const actualSupportLevel = rawSupport === "full" || rawSupport === "partial" || rawSupport === "independent"
+        ? rawSupport
+        : undefined;
+      (events[goalId] ||= []).push({
+        sessionId,
+        date,
+        status: adaptiveStatus,
+        ...(actualSupportLevel ? { actualSupportLevel } : {}),
+        source: adaptiveOutcome ? "adaptive" : "regular",
+      });
     }
   }
 
+  for (const step of adaptiveSteps) {
+    const goalId = step.goalId || "";
+    const sessionId = step.linkedPrivateSessionId || step.linkedOrganizationSessionId || "";
+    const status = adaptiveSessionStatus(step.outcome);
+    if (!goalId || !sessionId || !status || !allowedIds.has(goalId)) continue;
+    const date = step.sessionDate || step.completedAt || "";
+    (events[goalId] ||= []).push({
+      sessionId,
+      date,
+      status,
+      source: "adaptive",
+      ...(step.actualSupportLevel ? { actualSupportLevel: step.actualSupportLevel } : {}),
+    });
+  }
+
   for (const goalId of Object.keys(events)) {
-    events[goalId].sort((left, right) => new Date(left.date).getTime() - new Date(right.date).getTime());
+    const uniqueBySession = new Map<string, SessionGoalProgressEvent>();
+    for (const event of events[goalId]) uniqueBySession.set(event.sessionId, event);
+    events[goalId] = [...uniqueBySession.values()].sort(
+      (left, right) => new Date(left.date).getTime() - new Date(right.date).getTime(),
+    );
   }
   return events;
 }
@@ -174,9 +280,10 @@ export function latestGoalStatuses(
   goals: readonly AgreedGoal[],
   sessions: readonly SessionLike[],
   mode: "private" | "organization",
-): Record<string, GoalStatus> {
+  adaptiveSteps: readonly AdaptiveGoalSessionEvidence[] = [],
+): Record<string, SessionGoalStatus> {
   return Object.fromEntries(
-    Object.entries(buildGoalProgressHistory(goals, sessions, mode))
+    Object.entries(buildGoalProgressHistory(goals, sessions, mode, adaptiveSteps))
       .flatMap(([goalId, events]) => {
         const latest = events[events.length - 1];
         return latest ? [[goalId, latest.status]] : [];
@@ -188,9 +295,10 @@ export function latestGoalPracticeDates(
   goals: readonly AgreedGoal[],
   sessions: readonly SessionLike[],
   mode: "private" | "organization",
+  adaptiveSteps: readonly AdaptiveGoalSessionEvidence[] = [],
 ): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(buildGoalProgressHistory(goals, sessions, mode))
+    Object.entries(buildGoalProgressHistory(goals, sessions, mode, adaptiveSteps))
       .flatMap(([goalId, events]) => {
         const latest = events[events.length - 1];
         return latest?.date ? [[goalId, latest.date]] : [];
@@ -202,9 +310,10 @@ export function getLastSessionGoalContext(
   goals: readonly AgreedGoal[],
   sessions: readonly SessionLike[],
   mode: "private" | "organization",
+  adaptiveSteps: readonly AdaptiveGoalSessionEvidence[] = [],
 ): LastSessionGoalContext | null {
   const goalById = new Map(goals.map((goal) => [goal.id, goal]));
-  const latest = Object.entries(buildGoalProgressHistory(goals, sessions, mode))
+  const latest = Object.entries(buildGoalProgressHistory(goals, sessions, mode, adaptiveSteps))
     .flatMap(([goalId, events]) => events.map((event) => ({
       goal: goalById.get(goalId),
       ...event,
@@ -220,8 +329,9 @@ export function getLastSessionGoalContext(
 export function getPrivateLastSessionGoalContext(
   goals: readonly AgreedGoal[],
   sessions: readonly SessionLike[],
+  adaptiveSteps: readonly AdaptiveGoalSessionEvidence[] = [],
 ): LastSessionGoalContext | null {
-  return getLastSessionGoalContext(goals, sessions, "private");
+  return getLastSessionGoalContext(goals, sessions, "private", adaptiveSteps);
 }
 
 export const CLINICAL_QUICK_TAGS = [

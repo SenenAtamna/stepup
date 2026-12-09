@@ -125,12 +125,23 @@ describe("dashboard quick actions", () => {
   });
 
   it("sends the selected patient to the existing parent-summary flow", () => {
-    const { onParentSummary } = renderActions();
+    const { onParentSummary } = renderActions({
+      documentedSessionCounts: new Map([[child.id, 3]]),
+    });
 
     fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
     fireEvent.click(screen.getByTestId(`button-quick-action-child-${child.id}`));
 
     expect(onParentSummary).toHaveBeenCalledWith(child.id);
+  });
+
+  it("blocks parent summaries until a documented session exists", () => {
+    renderActions({ documentedSessionCounts: new Map([[child.id, 0]]) });
+
+    fireEvent.click(screen.getByTestId("button-quick-action-parent-summary"));
+
+    expect(screen.getByTestId(`button-quick-action-child-${child.id}`).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByText(/נדרש מפגש מתועד/)).toBeTruthy();
   });
 
   it("resumes the parent-summary flow with a patient added from an empty picker", async () => {

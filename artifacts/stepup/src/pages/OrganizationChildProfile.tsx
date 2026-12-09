@@ -36,7 +36,13 @@ import { getProfessionLabel } from "@/utils/profession-form-config";
 import { AgreedGoalsSummary } from "@/components/AgreedGoalsSummary";
 import { normalizeAgreedGoals, type AgreedGoal } from "@/lib/agreed-goals";
 import { GoalSessionProgress } from "@/components/GoalSessionProgress";
-import { getLastSessionGoalContext, latestGoalPracticeDates, latestGoalStatuses } from "@/lib/session-loop";
+import {
+  countDocumentedSessions,
+  getLastSessionGoalContext,
+  latestGoalPracticeDates,
+  latestGoalStatuses,
+  toEditableGoalStatus,
+} from "@/lib/session-loop";
 import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
 import AdaptiveSessionLogWorkspace from "@/components/AdaptiveSessionLogWorkspace";
 import { ChildProfileTabSwitcher } from "@/components/child-profile/ChildProfileTabSwitcher";
@@ -329,6 +335,25 @@ function OrganizationChildRecord() {
   useEffect(() => { void loadWorkspace(); return () => { ++requestGeneration.current; }; }, [loadWorkspace]);
 
   useEffect(() => {
+    const refreshAfterAdaptiveRecord = (event: Event) => {
+      const detail = (event as CustomEvent<{
+        scope?: string;
+        childId?: string;
+        organizationId?: string;
+      }>).detail;
+      if (
+        detail?.scope === "organization"
+        && detail.childId === id
+        && detail.organizationId === organizationId
+      ) {
+        void loadWorkspace({ background: true });
+      }
+    };
+    window.addEventListener("stepup:adaptive-session-recorded", refreshAfterAdaptiveRecord);
+    return () => window.removeEventListener("stepup:adaptive-session-recorded", refreshAfterAdaptiveRecord);
+  }, [id, organizationId, loadWorkspace]);
+
+  useEffect(() => {
     if (!id || workspace?.currentUserRole !== "manager") return;
     const refreshTimer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -340,6 +365,8 @@ function OrganizationChildRecord() {
 
   const child = useMemo(() => workspace?.children?.find((item) => item.id === id) || null, [workspace, id]);
   const sessions = useMemo(() => (workspace?.sessions || []).filter((session) => session.childId === id), [workspace, id]);
+  const documentedSessionCount = countDocumentedSessions(sessions);
+  const sessionCountLoading = loading;
   useEffect(() => {
     const requestedSessionId = searchParams.get("sessionId");
     if (!requestedSessionId) {
@@ -789,6 +816,8 @@ function OrganizationChildRecord() {
             childName={child.name}
             organizationId={organizationId}
             canGenerate={canRecordSession}
+            documentedSessionCount={documentedSessionCount}
+            sessionCountLoading={sessionCountLoading}
           />
         </TabsContent>
 
@@ -950,7 +979,7 @@ function OrganizationChildRecord() {
             initialTime={sessionPrefill?.time}
             calendarEventId={sessionPrefill?.calendarEventId}
             initialSelectedGoalId={quickSessionGoal?.id}
-            initialGoalStatus={quickSessionGoal ? agreedGoalStatuses[quickSessionGoal.id] : undefined}
+            initialGoalStatus={quickSessionGoal ? toEditableGoalStatus(agreedGoalStatuses[quickSessionGoal.id]) : undefined}
             lastSessionContext={lastSessionContext}
             onSaved={async () => {
               await loadWorkspace({ background: true });

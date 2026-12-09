@@ -29,6 +29,10 @@ interface SessionProgressChartProps {
   error?: unknown;
 }
 
+const metricKeys = ['שיתוף פעולה', 'מיקוד', 'התקדמות'] as const;
+type MetricKey = (typeof metricKeys)[number];
+type SessionProgressPoint = Record<MetricKey, number | null> & { date: string };
+
 export function buildSessionProgressData(sessions: any[]) {
   return [...(sessions || [])]
     .filter((session) => session?.date && !Number.isNaN(new Date(session.date).getTime()))
@@ -42,6 +46,10 @@ export function buildSessionProgressData(sessions: any[]) {
         'התקדמות': getMetricValue(obs, 'התקדמות במפגש'),
       };
     });
+}
+
+export function getRenderableProgressMetrics(data: readonly SessionProgressPoint[]): MetricKey[] {
+  return metricKeys.filter((key) => data.filter((point) => point[key] !== null).length >= 2);
 }
 
 const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionProgressChartProps) => {
@@ -61,30 +69,33 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
     );
   }
 
-  if (!sessions || sessions.length < 2) {
+  const data = buildSessionProgressData(sessions) as SessionProgressPoint[];
+  const visibleMetrics = getRenderableProgressMetrics(data);
+  if (visibleMetrics.length === 0) {
     return (
-      <div className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm">
-        יש לתעד לפחות שני מפגשים כדי להציג גרף התקדמות
+      <div className="min-h-28 flex items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-6 text-center text-xs text-slate-500 md:text-sm" data-testid="session-progress-chart-empty">
+        יש לתעד לפחות שני ערכים באותו מדד כדי להציג מגמה.
       </div>
     );
   }
 
-  const data = buildSessionProgressData(sessions);
-  const hasMetricData = data.some((point) =>
-    (['שיתוף פעולה', 'מיקוד', 'התקדמות'] as const).some((key) => point[key] !== null),
+  const observationCount = visibleMetrics.reduce(
+    (count, key) => count + data.filter((point) => point[key] !== null).length,
+    0,
   );
-  if (data.length < 2 || !hasMetricData) {
-    return (
-      <div className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200 text-slate-400 text-xs md:text-sm text-center px-6">
-        יש לתעד מדדים בשני מפגשים לפחות כדי להציג מגמה
-      </div>
-    );
-  }
+  const dateRange = data.length > 1
+    ? `${data[0].date}–${data[data.length - 1].date}`
+    : data[0]?.date || "לא זמין";
 
   return (
-    <div className="h-[280px] md:h-[350px] w-full pt-2 md:pt-4">
-      <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
+    <div className="w-full pt-2 md:pt-4" data-testid="session-progress-chart">
+      <div className="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[11px] text-slate-500" data-testid="session-progress-chart-data-range">
+        <span>התצפיות המוצגות: {observationCount}</span>
+        <span>טווח תאריכים: {dateRange}</span>
+      </div>
+      <div className="h-[250px] md:h-[320px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>
           <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
           <XAxis 
             dataKey="date" 
@@ -111,30 +122,18 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
             }} 
           />
           <Legend verticalAlign="top" height={36} iconType="circle" wrapperStyle={{ fontSize: '12px' }} />
-          <Line 
-            type="monotone" 
-            dataKey="שיתוף פעולה" 
-            stroke="#3b82f6" 
-            strokeWidth={2.5} 
-            dot={{ r: 3, fill: '#3b82f6', strokeWidth: 2, stroke: '#fff' }}
-            activeDot={{ r: 5 }}
-          />
-          <Line 
-            type="monotone" 
-            dataKey="מיקוד" 
-            stroke="#a855f7" 
-            strokeWidth={2.5} 
-            dot={{ r: 3, fill: '#a855f7', strokeWidth: 2, stroke: '#fff' }}
-          />
-          <Line 
-            type="monotone" 
-            dataKey="התקדמות" 
-            stroke="#10b981" 
-            strokeWidth={2.5} 
-            dot={{ r: 3, fill: '#10b981', strokeWidth: 2, stroke: '#fff' }}
-          />
-        </LineChart>
-      </ResponsiveContainer>
+          {visibleMetrics.includes("שיתוף פעולה") && (
+            <Line type="monotone" dataKey="שיתוף פעולה" stroke="#3b82f6" strokeWidth={2.5} dot={{ r: 3, fill: '#3b82f6', strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 5 }} />
+          )}
+          {visibleMetrics.includes("מיקוד") && (
+            <Line type="monotone" dataKey="מיקוד" stroke="#a855f7" strokeWidth={2.5} dot={{ r: 3, fill: '#a855f7', strokeWidth: 2, stroke: '#fff' }} />
+          )}
+          {visibleMetrics.includes("התקדמות") && (
+            <Line type="monotone" dataKey="התקדמות" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3, fill: '#10b981', strokeWidth: 2, stroke: '#fff' }} />
+          )}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 };

@@ -911,6 +911,15 @@ describe("school/clinic care-team regression coverage", () => {
         body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
       });
       const childId = (await created.json()).child.id;
+      sessions.push({
+        id: "summary-evidence-session",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: mocks.userId,
+        session_date: "2026-11-17",
+        note: "תיעוד מפגש",
+        form_data: {},
+      });
 
       let finishGeneration!: (value: Record<string, any>) => void;
       mocks.callOpenAIWithRetry.mockReturnValue(new Promise((resolve) => {
@@ -977,6 +986,28 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
+  it("blocks organization reports without documented sessions before calling AI", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/reports`,
+        { method: "POST", body: JSON.stringify({ type: "summary" }) },
+      );
+
+      expect(response.status).toBe(422);
+      expect(await response.json()).toMatchObject({
+        code: "organization_summary_requires_documented_session",
+      });
+      expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+    });
+  });
+
   it("records child-scoped usage for an organization parent update", async () => {
     await withServer(async (baseUrl) => {
       const created = await request(baseUrl, "/school-clinic/children", {
@@ -984,6 +1015,15 @@ describe("school/clinic care-team regression coverage", () => {
         body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
       });
       const childId = (await created.json()).child.id;
+      sessions.push({
+        id: "parent-evidence-session",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: mocks.userId,
+        session_date: "2026-11-17",
+        note: "תיעוד מפגש",
+        form_data: {},
+      });
       mocks.callOpenAIWithRetry.mockResolvedValue({
         summary: "עדכון להורים",
         progress: "תוכן בדיקה",

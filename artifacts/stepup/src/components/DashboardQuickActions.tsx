@@ -31,6 +31,8 @@ interface DashboardQuickActionsProps {
   onRetryChildren?: () => void | Promise<unknown>;
   profession?: string | null;
   addChildDisabled?: boolean;
+  documentedSessionCounts?: ReadonlyMap<string, number>;
+  sessionCountLoading?: boolean;
   onChildAdded: () => void | Promise<void>;
   onParentSummary: (childId: string) => void;
   onDocumentationSuccess: () => void;
@@ -50,6 +52,8 @@ const DashboardQuickActions = ({
   onRetryChildren,
   profession,
   addChildDisabled = false,
+  documentedSessionCounts = new Map(),
+  sessionCountLoading = false,
   onChildAdded,
   onParentSummary,
   onDocumentationSuccess,
@@ -369,7 +373,9 @@ const DashboardQuickActions = ({
                   : "בחירת מטופל/ת לתיעוד"}
             </DialogTitle>
             <DialogDescription className="text-right text-sm leading-6">
-              בחר/י כרטיס כדי להמשיך. אפשר לחפש לפי שם.
+              {pickerMode === "parent-summary"
+                ? "יש לתעד לפחות מפגש אחד לפני הפקת עדכון להורים. אפשר לחפש לפי שם."
+                : "בחר/י כרטיס כדי להמשיך. אפשר לחפש לפי שם."}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -413,17 +419,32 @@ const DashboardQuickActions = ({
                 </div>
               ) : filteredChildren.length > 0 ? (
                 filteredChildren.map((child) => (
+                  (() => {
+                    const noDocumentedSessions = (documentedSessionCounts.get(child.id) || 0) < 1;
+                    const disabled = pickerMode === "parent-summary"
+                      && (sessionCountLoading || noDocumentedSessions);
+                    return (
                   <button
                     key={child.id}
                     type="button"
-                    className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-semibold text-[#173f49] transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    className="flex min-h-12 w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 text-right text-sm font-semibold text-[#173f49] transition-colors hover:border-primary/40 hover:bg-primary/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => selectChild(child.id)}
+                    disabled={disabled}
                     role="option"
                     data-testid={`button-quick-action-child-${child.id}`}
                   >
-                    <span>{child.name}</span>
+                    <span className="flex flex-col items-start">
+                      <span>{child.name}</span>
+                      {pickerMode === "parent-summary" && noDocumentedSessions && (
+                        <span className="text-[10px] font-normal text-slate-500">
+                          {sessionCountLoading ? "טוען תיעוד…" : "נדרש מפגש מתועד"}
+                        </span>
+                      )}
+                    </span>
                     <ArrowLeft className="h-4 w-4 text-slate-400" aria-hidden="true" />
                   </button>
+                    );
+                  })()
                 ))
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500" data-testid="empty-quick-action-children">

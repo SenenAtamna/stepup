@@ -1,7 +1,7 @@
 import React from "react";
 import { History } from "lucide-react";
 import type { LastSessionGoalContext } from "@/lib/session-loop";
-import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
+import { SESSION_GOAL_STATUS_LABELS } from "@/lib/session-loop";
 
 type Props = {
   context?: LastSessionGoalContext | null;
@@ -22,7 +22,7 @@ export function LastSessionContextHint({ context }: Props) {
         <span className="font-semibold">המשך מאיפה שעצרנו: </span>
         {context.goalDescription}
         <span className="mr-1.5 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-sky-800">
-          {context.status === "not_started" ? "טרם החל" : GOAL_STATUS_LABELS[context.status]}
+          {context.status === "not_started" ? "טרם התחיל" : SESSION_GOAL_STATUS_LABELS[context.status]}
         </span>
       </p>
     </div>

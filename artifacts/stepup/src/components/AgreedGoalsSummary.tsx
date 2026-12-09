@@ -4,8 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { shortenSuccessIndicator, type AgreedGoal } from "@/lib/agreed-goals";
-import type { GoalStatus } from "@/lib/goal-progress";
-import { GOAL_STATUS_LABELS } from "@/lib/session-loop";
+import type { SessionGoalStatus } from "@/lib/session-loop";
 import { formatAppDate } from "@/lib/utils";
 import { getProfessionLabel } from "@/utils/profession-form-config";
 
@@ -14,7 +13,7 @@ type Props = {
   loading?: boolean;
   unavailable?: boolean;
   privateMode?: boolean;
-  goalStatuses?: Record<string, GoalStatus>;
+  goalStatuses?: Record<string, SessionGoalStatus>;
   lastPracticedAt?: Record<string, string>;
   showTeamFilter?: boolean;
   currentProfession?: string;
@@ -162,15 +161,24 @@ export function AgreedGoalsSummary({
                 <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
                   {(() => {
                     const status = goalStatuses[goal.id] || "not_started";
+                    const statusLabel = status === "needs_practice"
+                      ? "נדרש תרגול נוסף"
+                      : status === "not_started"
+                        ? (lastPracticedAt[goal.id] ? "טרם התחיל" : "טרם תועד")
+                        : status === "in_progress"
+                          ? "בתהליך"
+                          : "הושג";
                     return (
                       <span className={`inline-flex min-h-11 items-center rounded-full px-3 py-1 text-[11px] font-semibold ${
                         status === "achieved"
                           ? "bg-emerald-100 text-emerald-800"
                           : status === "in_progress"
                             ? "bg-blue-100 text-blue-800"
-                            : "bg-amber-100 text-amber-800"
+                            : status === "needs_practice"
+                              ? "bg-amber-100 text-amber-900"
+                              : "bg-slate-100 text-slate-700"
                       }`}>
-                        {status === "not_started" ? "טרם החל" : GOAL_STATUS_LABELS[status]}
+                        {statusLabel}
                       </span>
                     );
                   })()}
@@ -180,7 +188,7 @@ export function AgreedGoalsSummary({
                   >
                     {lastPracticedAt[goal.id]
                       ? `תורגל לאחרונה · ${formatAppDate(lastPracticedAt[goal.id])}`
-                      : "טרם תורגל"}
+                      : "טרם תועד"}
                   </span>
                   {onQuickRecordGoal && (
                     <Button

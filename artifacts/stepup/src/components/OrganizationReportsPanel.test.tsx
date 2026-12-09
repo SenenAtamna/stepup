@@ -105,4 +105,35 @@ describe("OrganizationReportsPanel", () => {
     });
     expect(mocks.showSuccess).toHaveBeenCalledWith("נשלח קישור מאובטח לדוא״ל חשבון המטפל/ת");
   });
+
+  it("disables report creation without a documented session and explains the minimum", async () => {
+    render(
+      <OrganizationReportsPanel
+        childId="child-1"
+        childName="ילד בדיקה"
+        organizationId="org-1"
+        canGenerate
+        documentedSessionCount={0}
+      />,
+    );
+
+    expect(await screen.findByTestId("organization-report-session-count-empty")).toBeTruthy();
+    expect(screen.getByTestId("button-generate-organization-summary").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("button-generate-organization-parent-update").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("allows a short report with one or two sessions and displays its evidence limit", async () => {
+    render(
+      <OrganizationReportsPanel
+        childId="child-1"
+        childName="ילד בדיקה"
+        organizationId="org-1"
+        canGenerate
+        documentedSessionCount={2}
+      />,
+    );
+
+    expect(await screen.findByTestId("organization-report-session-count-limited")).toBeTruthy();
+    expect(screen.getByTestId("button-generate-organization-summary").hasAttribute("disabled")).toBe(false);
+  });
 });

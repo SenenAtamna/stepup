@@ -8,7 +8,6 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   BrainCircuit,
   AlertTriangle,
-  CheckCircle2,
   RefreshCw,
   FileText,
   Bell,
@@ -26,6 +25,7 @@ import { invokeSmartContent } from "@/lib/smartContent";
 import { showSuccess, showError, showInfo } from "@/utils/toast";
 import { GOAL_BANK } from "@/utils/goal-bank";
 import type { IepPdfChild } from "@/utils/iep-pdf";
+import { getProgressPanelState } from "@/lib/progress-panel-state";
 
 interface AIAgentPanelProps {
   childId: string;
@@ -36,6 +36,8 @@ interface AIAgentPanelProps {
   child?: IepPdfChild;
   hideClinicalDisclaimer?: boolean;
   compactPrivateActions?: boolean;
+  documentedSessionCount: number;
+  sessionCountLoading?: boolean;
 }
 
 const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
@@ -46,6 +48,8 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   child,
   hideClinicalDisclaimer = false,
   compactPrivateActions = false,
+  documentedSessionCount,
+  sessionCountLoading = false,
 }) => {
   const {
     reports,
@@ -55,15 +59,20 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
     fetchData,
     markInsightAsRead,
     markReportAsRead,
-    unreadInsights,
-    criticalInsights,
-    warningInsights,
-    overallStatus,
   } = useAIReports(childId);
 
   const [analyzing, setAnalyzing] = useState(false);
   const [activeTab, setActiveTab] = useState("status");
   const [pollCount, setPollCount] = useState(0);
+  const { latestProgressReport, activeInsights, status: progressStatus } = getProgressPanelState(
+    reports,
+    insights,
+    documentedSessionCount,
+    sessionCountLoading,
+  );
+  const unreadInsights = activeInsights.filter((insight) => !insight.is_read);
+  const criticalInsights = activeInsights.filter((insight) => insight.severity === "critical");
+  const warningInsights = activeInsights.filter((insight) => insight.severity === "warning");
 
   useEffect(() => {
     if (loading) return;
@@ -79,6 +88,10 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
   }, [loading, reports.length, insights.length, pollCount, fetchData]);
 
   const handleReanalyze = useCallback(async () => {
+    if (sessionCountLoading || documentedSessionCount < 3) {
+      showInfo("יש לתעד לפחות שלושה מפגשים לפני ניתוח התקדמות");
+      return;
+    }
     setAnalyzing(true);
     showInfo("הניתוח מתבצע ברקע... התוצאות יופיעו בעוד כדקה");
     try {
@@ -119,7 +132,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
     } finally {
       setAnalyzing(false);
     }
-  }, [childId, profession, fetchData]);
+  }, [childId, profession, fetchData, documentedSessionCount, sessionCountLoading]);
 
   const statusConfig = {
     good: {
@@ -140,10 +153,15 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
       title: "דורש התערבות",
       message: "זוהו קשיים המחייבים שינוי באסטרטגיה הטיפולית.",
     },
+    neutral: {
+      color: "bg-slate-50 border-slate-200 text-slate-800",
+      icon: <AlertCircle className="w-5 h-5 text-slate-500" />,
+      title: "אין עדיין בסיס לקביעת מצב",
+      message: "יש להסתמך על תיעוד המפגשים; היעדר התראה אינו מעיד כשלעצמו על התקדמות.",
+    },
   };
 
-  const status =
-    statusConfig[overallStatus as keyof typeof statusConfig] ?? statusConfig.good;
+  const status = statusConfig[progressStatus];
 
   if (loading) {
     return (
@@ -217,7 +235,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
               size="sm"
               className="shrink-0 gap-1 text-[10px] md:text-xs h-8"
               onClick={handleReanalyze}
-              disabled={analyzing}
+              disabled={analyzing || sessionCountLoading || documentedSessionCount < 3}
             >
               {analyzing ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -264,30 +282,34 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
           >
             <Bell className="w-3 h-3 md:w-3.5 md:h-3.5" />
             התראות
-            {insights.length > 0 && (
+          {activeInsights.length > 0 && (
               <span className="bg-slate-200 text-slate-600 text-[9px] px-1.5 py-0.5 rounded-full">
-                {insights.length}
+                {activeInsights.length}
               </span>
             )}
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="status" className="mt-4 space-y-4">
-          {insights.length === 0 && reports.length === 0 ? (
+          {latestProgressReport === undefined ? (
             <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
               <BrainCircuit className="w-10 h-10 text-slate-300 mx-auto mb-3" />
               <p className="text-sm text-slate-500 font-medium">
-                עדיין אין נתונים חכמים
+                {documentedSessionCount < 3
+                  ? "אין עדיין מספיק מפגשים לניתוח מגמות — נדרשים לפחות 3 מפגשים מתועדים"
+                  : "עדיין אין ניתוח התקדמות"}
               </p>
               <p className="text-xs text-slate-400 mt-1 max-w-xs mx-auto">
-                הניתוח הראשוני יתבצע אוטומטית לאחר הוספת מפגשים או נעילת תיעוד. זה עשוי לקחת כדקה.
+                {documentedSessionCount < 3
+                  ? `תועדו ${documentedSessionCount} מפגשים. אפשר להפיק סיכום קצר לאחר מפגש אחד, אך ניתוח מגמות זמין משלושה מפגשים.`
+                  : "אפשר להריץ ניתוח לאחר תיעוד של לפחות שלושה מפגשים."}
               </p>
               <Button
                 variant="outline"
                 size="sm"
                 className="mt-4 gap-1 text-xs"
                 onClick={handleReanalyze}
-                disabled={analyzing}
+                disabled={analyzing || sessionCountLoading || documentedSessionCount < 3}
               >
                 {analyzing ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -299,7 +321,7 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
             </div>
           ) : (
             <>
-              {insights.slice(0, 5).map((insight) => (
+              {activeInsights.slice(0, 5).map((insight) => (
                 <AIInsightAlert
                   key={insight.id}
                   insight={insight}
@@ -348,18 +370,18 @@ const AIAgentPanel: React.FC<AIAgentPanelProps> = ({
         </TabsContent>
 
         <TabsContent value="alerts" className="mt-4">
-          {insights.length === 0 ? (
+          {activeInsights.length === 0 ? (
             <div className="text-center py-10 md:py-12 bg-slate-50 rounded-3xl border-2 border-dashed border-slate-200">
-              <CheckCircle2 className="w-10 h-10 text-emerald-300 mx-auto mb-3" />
-              <p className="text-sm text-slate-500 font-medium">אין התראות פעילות</p>
+              <AlertCircle className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+              <p className="text-sm text-slate-500 font-medium">אין התראות מהניתוח האחרון</p>
               <p className="text-xs text-slate-400 mt-1">
-                כל הכבוד! אין כרגע תובנות הדורשות תשומת לב מיוחדת.
+                היעדר התראה אינו מעיד כשלעצמו על התקדמות; יש לעיין בתיעוד המקצועי.
               </p>
             </div>
           ) : (
             <ScrollArea className="h-[500px]">
               <div className="space-y-3">
-                {insights.map((insight) => (
+                {activeInsights.map((insight) => (
                   <AIInsightAlert
                     key={insight.id}
                     insight={insight}

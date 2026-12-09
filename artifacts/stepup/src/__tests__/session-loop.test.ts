@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AgreedGoal } from "@/lib/agreed-goals";
 import {
   buildGoalProgressHistory,
+  countDocumentedSessions,
   buildParentSessionMessage,
   buildWhatsAppShareUrl,
   getPrivateLastSessionGoalContext,
@@ -94,6 +95,93 @@ describe("60-second session loop helpers", () => {
     expect(latestGoalPracticeDates(goals, organizationSessions, "organization")).toEqual({
       "goal-1": "2026-11-15",
     });
+  });
+
+  it("merges private adaptive outcomes into goal history without duplicating the linked session", () => {
+    const history = buildGoalProgressHistory(
+      goals,
+      [{
+        id: "adaptive-session",
+        date: "2026-11-16T12:00:00Z",
+        observations: "**מטרות שנעבדו:** goal-1\n**התקדמות מטרות:** goal-1=achieved",
+      }],
+      "private",
+      [{
+        linkedPrivateSessionId: "adaptive-session",
+        goalId: "goal-1",
+        goalTitle: "השתתפות במשחק",
+        outcome: "needs_more_practice",
+        actualSupportLevel: "partial",
+        sessionDate: "2026-11-16T12:00:00Z",
+        therapistNote: "תיעוד בדיקה",
+      }],
+    );
+    expect(history["goal-1"]).toHaveLength(1);
+    expect(history["goal-1"][0]).toMatchObject({
+      sessionId: "adaptive-session",
+      status: "needs_practice",
+      source: "adaptive",
+      actualSupportLevel: "partial",
+    });
+    expect(latestGoalStatuses(goals, [{
+      id: "adaptive-session",
+      date: "2026-11-16T12:00:00Z",
+      observations: "",
+    }], "private", [{
+      linkedPrivateSessionId: "adaptive-session",
+      goalId: "goal-1",
+      outcome: "needs_more_practice",
+    }])["goal-1"]).toBe("needs_practice");
+  });
+
+  it("preserves organization needs-more-practice as a distinct state", () => {
+    const history = buildGoalProgressHistory(goals, [{
+      id: "org-adaptive-session",
+      session_date: "2026-11-17",
+      form_data: {
+        outcome: "needs_more_practice",
+        actual_support_level: "full",
+        worked_goals: [{ id: "goal-1", status: "not_started" }],
+      },
+    }], "organization");
+    expect(history["goal-1"][0]).toMatchObject({
+      status: "needs_practice",
+      source: "adaptive",
+      actualSupportLevel: "full",
+    });
+    const linkedHistory = buildGoalProgressHistory(goals, [{
+      id: "org-linked-session",
+      session_date: "2026-11-18",
+      form_data: {},
+    }], "organization", [{
+      linkedOrganizationSessionId: "org-linked-session",
+      goalId: "goal-1",
+      outcome: "needs_more_practice",
+      actualSupportLevel: "partial",
+      sessionDate: "2026-11-18",
+    }]);
+    expect(linkedHistory["goal-1"][0]).toMatchObject({
+      status: "needs_practice",
+      source: "adaptive",
+      actualSupportLevel: "partial",
+    });
+  });
+
+  it("counts only documented session rows and deduplicates by session ID", () => {
+    expect(countDocumentedSessions([
+      { id: "session-1", date: "2026-11-17", observations: "תיעוד" },
+      { id: "session-1", date: "2026-11-17", observations: "תיעוד נוסף" },
+      { id: "empty", date: "2026-11-18", formData: { profession: "גננת", fieldLabels: {} } },
+      { id: "structured", date: "2026-11-19", formData: { answers: { focus: "בינוני" } } },
+    ])).toBe(2);
+    expect(countDocumentedSessions([
+      { id: "session-1", date: "2026-11-17", observations: "תיעוד" },
+      { id: "structured", date: "2026-11-19", formData: { answers: { focus: "בינוני" } } },
+    ], [
+      { linkedPrivateSessionId: "session-1" },
+      { linkedOrganizationSessionId: "adaptive-only-session" },
+      { linkedOrganizationSessionId: "adaptive-only-session" },
+    ])).toBe(3);
   });
 
   it("returns the newest recorded goal and status for the session reminder", () => {

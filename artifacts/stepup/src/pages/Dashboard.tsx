@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -41,10 +42,10 @@ import PrivateDashboardQuickSummary from '@/components/PrivateDashboardQuickSumm
 import { useTherapist } from '@/hooks/use-therapist';
 import { useChildren } from '@/hooks/use-children';
 import { useRecentSessions, useTherapistSessions } from '@/hooks/use-sessions';
+import { countDocumentedSessions } from "@/lib/session-loop";
 import { useCalendarEvents } from '@/hooks/use-calendar-events';
 import { useTherapistIeps } from '@/hooks/use-ai-reports';
 import { useAuth } from '@/components/AuthProvider';
-import { useQueryClient } from '@tanstack/react-query';
 import { isMissingDatabaseError } from '@/lib/query';
 import { SQL_SETUP_SCRIPT } from '@/utils/sql-templates';
 import { formatAppDate } from '@/lib/utils';
@@ -137,6 +138,17 @@ const Dashboard = () => {
     () => scopeToPrivateChildren(rawRecentSessions as any[], privateChildIds),
     [rawRecentSessions, privateChildIds],
   );
+  const documentedSessionCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const child of children) {
+      counts.set(
+        child.id,
+        countDocumentedSessions(allSessions.filter((session) => session.child_id === child.id)),
+      );
+    }
+    return counts;
+  }, [children, allSessions]);
+  const sessionCountLoading = sessionsLoading;
   const iepReports = useMemo(
     () => scopeToPrivateChildren(rawIepReports, privateChildIds),
     [rawIepReports, privateChildIds],
@@ -326,6 +338,12 @@ const Dashboard = () => {
 
   const startReport = async (childId: string, type: "summary" | "parent_snapshot") => {
     if (creating) return;
+    if (sessionCountLoading || (documentedSessionCounts.get(childId) || 0) < 1) {
+      showError(sessionCountLoading
+        ? "טוען את תיעוד המפגשים. אפשר לנסות שוב בעוד רגע."
+        : "יש לתעד לפחות מפגש אחד לפני הפקת המסמך.");
+      return;
+    }
     setCreating({ childId, type });
     try {
       const { error } = await startOneClickReport({
@@ -789,7 +807,7 @@ const Dashboard = () => {
                                 size="sm"
                                 variant="outline"
                                 className="h-9 rounded-xl text-xs gap-1 border-pink-200 text-pink-700"
-                                disabled={creating?.childId === item.childId}
+                                disabled={creating?.childId === item.childId || sessionCountLoading || (documentedSessionCounts.get(item.childId) || 0) < 1}
                                 onClick={() => startReport(item.childId, "parent_snapshot")}
                               >
                                 {creating?.childId === item.childId && creating.type === "parent_snapshot"
@@ -802,7 +820,7 @@ const Dashboard = () => {
                                   size="sm"
                                   variant="outline"
                                   className="h-9 rounded-xl text-xs gap-1"
-                                  disabled={creating?.childId === item.childId}
+                                  disabled={creating?.childId === item.childId || sessionCountLoading || (documentedSessionCounts.get(item.childId) || 0) < 1}
                                   onClick={() => startReport(item.childId, "summary")}
                                 >
                                   {creating?.childId === item.childId && creating.type === "summary"
@@ -978,6 +996,8 @@ const Dashboard = () => {
                   childrenError={childrenError}
                   onRetryChildren={refetchChildren}
                   profession={therapist?.profession}
+                  documentedSessionCounts={documentedSessionCounts}
+                  sessionCountLoading={sessionCountLoading}
                   addChildDisabled={isLimitReached}
                   showAddChildAction={false}
                   onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}

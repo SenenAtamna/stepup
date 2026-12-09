@@ -71,6 +71,11 @@ import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
 import { enqueueDocumentDelivery } from "../../lib/document-deliveries";
 import type { AIUsageContext } from "../../lib/ai-usage";
 import { logger } from "../../lib/logger";
+import {
+  countUniqueDocumentedSessions,
+  normalizeAdaptiveSessionEvidence,
+  reconcileProgressAlerts,
+} from "../../lib/clinical-session-evidence";
 import { getLibraryProfessionGoalBank } from "./library";
 import {
   FAST_FALLBACK_AFTER_MS,
@@ -871,27 +876,28 @@ export async function executeSmartContent(
             .order("date", { ascending: false })
             .limit(12);
           if (sessionsError) {
-            console.warn(
-              "[generate-smart-content] Could not read external session observations:",
-              sessionsError.message,
-            );
-          } else {
-            sessionObservations = (sessionsData || [])
-              .filter(
-                (session: any) =>
-                  typeof session?.observations === "string" &&
-                  session.observations.trim(),
-              )
-              .map((session: any) => ({
-                date: typeof session.date === "string" ? session.date : "",
-                observations: session.observations,
-              }));
+            logger.error("IEP session evidence lookup failed", {
+              operation: "initial_iep",
+              errorCode: sessionsError.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
           }
+          sessionObservations = (sessionsData || [])
+            .filter(
+              (session: { observations?: unknown }): session is { observations: string; date?: unknown } =>
+                typeof session.observations === "string" &&
+                session.observations.trim(),
+            )
+            .map((session: { observations: string; date?: unknown }) => ({
+              date: typeof session.date === "string" ? session.date : "",
+              observations: session.observations,
+            }));
         } catch (error: any) {
-          console.warn(
-            "[generate-smart-content] Could not read external session observations:",
-            error?.message,
-          );
+          logger.error("IEP session evidence lookup threw", {
+            operation: "initial_iep",
+            errorCode: typeof error?.code === "string" ? error.code : "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }
 
         const userPrompt =
@@ -997,6 +1003,100 @@ export async function executeSmartContent(
           return { status: 400, payload: { error: "childId required for progress_check" } };
         }
 
+        const { data: sessionsData, error: sessionsError } = await supabaseClient
+          .from("sessions")
+          .select("*")
+          .eq("child_id", childId)
+          .order("date", { ascending: false })
+          .limit(8);
+        if (sessionsError) {
+          logger.error("Progress analysis session lookup failed", {
+            operation: "progress_check",
+            errorCode: sessionsError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+        }
+        const {
+          data: sessionEvidenceRows,
+          count: totalSessionCount,
+          error: sessionEvidenceError,
+        } = await supabaseClient
+          .from("sessions")
+          .select("id, date, observations, note, form_data", { count: "exact" })
+          .eq("child_id", childId)
+          .order("date", { ascending: false })
+          .limit(1000);
+        if (sessionEvidenceError) {
+          logger.error("Progress analysis session count failed", {
+            operation: "progress_check",
+            errorCode: sessionEvidenceError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
+        }
+        parentSessions = sessionsData || [];
+        const promptSessionIds = new Set(parentSessions
+          .map((session: { id?: unknown }) => session.id)
+          .filter((sessionId: unknown): sessionId is string => typeof sessionId === "string"));
+        const { data: adaptiveCycles, error: adaptiveCyclesError } = await supabaseClient
+          .from("adaptive_session_cycles")
+          .select("id")
+          .eq("scope", "private")
+          .eq("child_id", childId)
+          .is("organization_id", null);
+        if (adaptiveCyclesError) {
+          logger.error("Progress analysis adaptive cycle lookup failed", {
+            operation: "progress_check",
+            errorCode: adaptiveCyclesError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד הרצפים האדפטיביים כרגע", code: "adaptive_evidence_unavailable" } };
+        }
+        const adaptiveCycleIds = (adaptiveCycles || [])
+          .map((cycle: { id?: unknown }) => cycle.id)
+          .filter((cycleId: unknown): cycleId is string => typeof cycleId === "string");
+        let adaptiveRows: Record<string, unknown>[] = [];
+        if (adaptiveCycleIds.length > 0) {
+          const { data: adaptiveData, error: adaptiveError } = await supabaseClient
+            .from("adaptive_session_steps")
+            .select("id,status,linked_private_session_id,goal_id,goal_title,outcome,actual_support_level,therapist_note,completed_at")
+            .in("cycle_id", adaptiveCycleIds)
+            .eq("status", "completed");
+          if (adaptiveError) {
+            logger.error("Progress analysis adaptive evidence lookup failed", {
+              operation: "progress_check",
+              errorCode: adaptiveError.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד הרצפים האדפטיביים כרגע", code: "adaptive_evidence_unavailable" } };
+          }
+          adaptiveRows = adaptiveData || [];
+        }
+        const sessionDates = new Map<string, string>(
+          (sessionEvidenceRows || []).flatMap((session: { id?: unknown; date?: unknown }) =>
+            typeof session.id === "string"
+              ? [[session.id, typeof session.date === "string" ? session.date : ""]]
+              : [],
+          ),
+        );
+        const adaptiveSessionEvidence = normalizeAdaptiveSessionEvidence(adaptiveRows, sessionDates)
+          .filter((evidence) => promptSessionIds.has(evidence.sessionId));
+        const documentedSessionCount = countUniqueDocumentedSessions(sessionEvidenceRows || [], adaptiveRows);
+        if (documentedSessionCount < 3 && (totalSessionCount || 0) > (sessionEvidenceRows || []).length) {
+          return { status: 503, payload: { error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע", code: "session_evidence_incomplete" } };
+        }
+        const minimumSessionCount = type === "progress_check" ? 3 : 1;
+        if (documentedSessionCount < minimumSessionCount) {
+          return {
+            status: 422,
+            payload: {
+              error: minimumSessionCount === 3
+                ? "יש לתעד לפחות שלושה מפגשים לפני ניתוח התקדמות"
+                : "יש לתעד לפחות מפגש אחד לפני הפקת הסיכום",
+              code: minimumSessionCount === 3 ? "progress_check_requires_three_sessions" : "summary_requires_documented_session",
+              documentedSessionCount,
+              minimumSessionCount,
+            },
+          };
+        }
+
         const { data: prevData } = await supabaseClient
           .from("ai_reports")
           .select("content, created_at")
@@ -1005,14 +1105,6 @@ export async function executeSmartContent(
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle();
-
-        const { data: sessionsData } = await supabaseClient
-          .from("sessions")
-          .select("*")
-          .eq("child_id", childId)
-          .order("date", { ascending: false })
-          .limit(8);
-        parentSessions = sessionsData || [];
         const userPrompt =
           buildProgressPrompt(
             childProfile,
@@ -1022,6 +1114,10 @@ export async function executeSmartContent(
             effectiveNotes,
             chatContext,
             effectiveTemplateContent,
+            {
+              documentedSessionCount,
+              adaptiveSessions: adaptiveSessionEvidence,
+            },
           );
         result = await callOpenAIWithRetry(
           systemPrompt,
@@ -1039,9 +1135,25 @@ export async function executeSmartContent(
         result.kind = "treatment_summary";
         reportTitle = result.title || `סיכום טיפול - ${childData.name}`;
 
-        // Convert alerts to insights
-        if (result.alerts && Array.isArray(result.alerts)) {
-          insightsToInsert = result.alerts.map((alert: any) => ({
+        const approvedGoalIds = new Set<string>(
+          (Array.isArray(childProfile.yearly_goals) ? childProfile.yearly_goals : [])
+            .flatMap((goal: Record<string, unknown>, index: number) => {
+              const goalId = typeof goal?.id === "string" && goal.id
+                ? goal.id
+                : `legacy-goal-${index}`;
+              return [goalId];
+            }),
+        );
+        const reconciledAlerts = reconcileProgressAlerts(
+          Array.isArray(result.alerts) ? result.alerts : [],
+          approvedGoalIds,
+        );
+        result.alerts = reconciledAlerts.alerts;
+        if (reconciledAlerts.mixedEvidence) result.overall_status = "moderate";
+
+        // Convert only validated, goal-linked progress alerts to insights.
+        if (result.alerts.length > 0) {
+          insightsToInsert = result.alerts.map((alert: { type: string; message: string; severity: string }) => ({
             child_id: childId,
             insight_type: alert.type || "suggestion",
             message: alert.message,
@@ -1049,40 +1161,111 @@ export async function executeSmartContent(
             is_read: false,
           }));
         }
-
-        // Auto stagnation alert for 4+ sessions with concerning status
-        const { count: sessionCount } = await supabaseClient
-          .from("sessions")
-          .select("*", { count: "exact", head: true })
-          .eq("child_id", childId);
-
-        if ((sessionCount || 0) >= 4 && result.overall_status === "concerning") {
-          insightsToInsert.push({
-            child_id: childId,
-            insight_type: "stagnation",
-            message: `לאחר ${sessionCount} מפגשים נראה שאין התקדמות משמעותית. מומלץ לשקול שינוי באסטרטגיה הטיפולית.`,
-            severity: "critical",
-            is_read: false,
-          });
-        }
       } else if (normalizedType === "parent_snapshot") {
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for parent_snapshot" } };
         }
 
-        const { data: sessionsData } = await supabaseClient
+        const { data: sessionsData, error: sessionsError } = await supabaseClient
           .from("sessions")
           .select("*")
           .eq("child_id", childId)
           .order("date", { ascending: false })
           .limit(8);
+        if (sessionsError) {
+          logger.error("Parent snapshot session lookup failed", {
+            operation: "parent_snapshot",
+            errorCode: sessionsError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+        }
+        const {
+          data: sessionEvidenceRows,
+          count: totalSessionCount,
+          error: sessionEvidenceError,
+        } = await supabaseClient
+          .from("sessions")
+          .select("id, date, observations, note, form_data", { count: "exact" })
+          .eq("child_id", childId)
+          .order("date", { ascending: false })
+          .limit(1000);
+        if (sessionEvidenceError) {
+          logger.error("Parent snapshot session count failed", {
+            operation: "parent_snapshot",
+            errorCode: sessionEvidenceError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
+        }
         parentSessions = sessionsData || [];
+        const promptSessionIds = new Set(parentSessions
+          .map((session: { id?: unknown }) => session.id)
+          .filter((sessionId: unknown): sessionId is string => typeof sessionId === "string"));
+        const { data: adaptiveCycles, error: adaptiveCyclesError } = await supabaseClient
+          .from("adaptive_session_cycles")
+          .select("id")
+          .eq("scope", "private")
+          .eq("child_id", childId)
+          .is("organization_id", null);
+        if (adaptiveCyclesError) {
+          logger.error("Parent snapshot adaptive cycle lookup failed", {
+            operation: "parent_snapshot",
+            errorCode: adaptiveCyclesError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד הרצפים האדפטיביים כרגע", code: "adaptive_evidence_unavailable" } };
+        }
+        const adaptiveCycleIds = (adaptiveCycles || [])
+          .map((cycle: { id?: unknown }) => cycle.id)
+          .filter((cycleId: unknown): cycleId is string => typeof cycleId === "string");
+        let adaptiveRows: Record<string, unknown>[] = [];
+        if (adaptiveCycleIds.length > 0) {
+          const { data: adaptiveData, error: adaptiveError } = await supabaseClient
+            .from("adaptive_session_steps")
+            .select("id,status,linked_private_session_id,goal_id,goal_title,outcome,actual_support_level,therapist_note,completed_at")
+            .in("cycle_id", adaptiveCycleIds)
+            .eq("status", "completed");
+          if (adaptiveError) {
+            logger.error("Parent snapshot adaptive evidence lookup failed", {
+              operation: "parent_snapshot",
+              errorCode: adaptiveError.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד הרצפים האדפטיביים כרגע", code: "adaptive_evidence_unavailable" } };
+          }
+          adaptiveRows = adaptiveData || [];
+        }
+        const sessionDates = new Map<string, string>(
+          (sessionEvidenceRows || []).flatMap((session: { id?: unknown; date?: unknown }) =>
+            typeof session.id === "string"
+              ? [[session.id, typeof session.date === "string" ? session.date : ""]]
+              : [],
+          ),
+        );
+        const adaptiveSessionEvidence = normalizeAdaptiveSessionEvidence(adaptiveRows, sessionDates)
+          .filter((evidence) => promptSessionIds.has(evidence.sessionId));
+        const documentedSessionCount = countUniqueDocumentedSessions(sessionEvidenceRows || [], adaptiveRows);
+        if (documentedSessionCount < 1 && (totalSessionCount || 0) > (sessionEvidenceRows || []).length) {
+          return { status: 503, payload: { error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע", code: "session_evidence_incomplete" } };
+        }
+        if (documentedSessionCount < 1) {
+          return {
+            status: 422,
+            payload: {
+              error: "יש לתעד לפחות מפגש אחד לפני הפקת עדכון להורים",
+              code: "parent_snapshot_requires_documented_session",
+              documentedSessionCount,
+              minimumSessionCount: 1,
+            },
+          };
+        }
 
         const userPrompt = buildParentSnapshotPrompt(
           childProfile,
           therapistProfession,
           parentSessions,
           therapistNotes,
+          {
+            documentedSessionCount,
+            adaptiveSessions: adaptiveSessionEvidence,
+          },
         );
         result = await callOpenAIWithRetry(
           systemPrompt,
@@ -1114,18 +1297,32 @@ export async function executeSmartContent(
         let relevantSessions: any[] = [];
 
         if (relevantSessionIds && Array.isArray(relevantSessionIds)) {
-          const { data: rsData } = await supabaseClient
+          const { data: rsData, error: sessionsError } = await supabaseClient
             .from("sessions")
             .select("*")
             .in("id", relevantSessionIds);
+          if (sessionsError) {
+            logger.error("Intervention session lookup failed", {
+              operation: "intervention_alert",
+              errorCode: sessionsError.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+          }
           relevantSessions = rsData || [];
         } else {
-          const { data: rsData } = await supabaseClient
+          const { data: rsData, error: sessionsError } = await supabaseClient
             .from("sessions")
             .select("*")
             .eq("child_id", childId)
             .order("date", { ascending: false })
             .limit(4);
+          if (sessionsError) {
+            logger.error("Intervention session lookup failed", {
+              operation: "intervention_alert",
+              errorCode: sessionsError.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+          }
           relevantSessions = rsData || [];
         }
 
@@ -1338,15 +1535,22 @@ export async function executeSmartContent(
           return { status: 400, payload: { error: "בחירת קישור למטרה אינה תקינה" } };
         }
 
-        const { data: sessionsData } = await supabaseClient
+        const { data: sessionsData, error: sessionsError } = await supabaseClient
           .from("sessions")
           .select("*")
           .eq("child_id", childId)
           .eq("therapist_id", user.id)
           .order("date", { ascending: false })
           .limit(8);
+        if (sessionsError) {
+          logger.error("Session preparation session lookup failed", {
+            operation: "session_preparation",
+            errorCode: sessionsError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+        }
         parentSessions = sessionsData || [];
-        const { data: requestedSession } = typeof body.sessionId === "string"
+        const { data: requestedSession, error: requestedSessionError } = typeof body.sessionId === "string"
           ? await supabaseClient
               .from("sessions")
               .select("id")
@@ -1354,7 +1558,14 @@ export async function executeSmartContent(
               .eq("child_id", childId)
               .eq("therapist_id", user.id)
               .maybeSingle()
-          : { data: null };
+          : { data: null, error: null };
+        if (requestedSessionError) {
+          logger.error("Session preparation selected-session lookup failed", {
+            operation: "session_preparation",
+            errorCode: requestedSessionError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לאמת את המפגש שנבחר כרגע", code: "session_lookup_unavailable" } };
+        }
         requestedSessionId = requestedSession?.id || null;
         sessionPreparationApprovedGoals = await loadSessionPreparationGoals(
           supabaseClient,
@@ -1519,11 +1730,18 @@ export async function executeSmartContent(
         const twoWeeksAgo = new Date();
         twoWeeksAgo.setDate(twoWeeksAgo.getDate() - 14);
 
-        const { data: recentSessions } = await supabaseClient
+        const { data: recentSessions, error: recentSessionsError } = await supabaseClient
           .from("sessions")
           .select("child_id, date")
           .in("child_id", children?.map((c: any) => c.id) || [])
           .gte("date", twoWeeksAgo.toISOString());
+        if (recentSessionsError) {
+          logger.error("Daily briefing session lookup failed", {
+            operation: "briefing",
+            errorCode: recentSessionsError.code || "unknown",
+          });
+          return { status: 503, payload: { error: "לא ניתן לטעון פעילות מפגשים לתדריך כרגע", code: "session_evidence_unavailable" } };
+        }
 
         const seenChildIds = new Set(recentSessions?.map((s: any) => s.child_id));
         const missingPatients = children

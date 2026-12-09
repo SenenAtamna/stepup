@@ -2,7 +2,12 @@ import React from "react";
 import { Activity } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AgreedGoal } from "@/lib/agreed-goals";
-import { buildGoalProgressHistory, GOAL_STATUS_LABELS } from "@/lib/session-loop";
+import {
+  buildGoalProgressHistory,
+  GOAL_STATUS_LABELS,
+  type AdaptiveGoalSessionEvidence,
+  type SessionGoalStatus,
+} from "@/lib/session-loop";
 
 type SessionLike = {
   id?: string;
@@ -19,13 +24,22 @@ type Props = {
   goals: readonly AgreedGoal[];
   sessions: readonly SessionLike[];
   mode: "private" | "organization";
+  adaptiveSteps?: readonly AdaptiveGoalSessionEvidence[];
+  adaptiveLoading?: boolean;
+  adaptiveUnavailable?: boolean;
 };
 
 const statusStyles = {
   not_started: "bg-slate-100 text-slate-700",
   in_progress: "bg-blue-100 text-blue-800",
   achieved: "bg-emerald-100 text-emerald-800",
+  needs_practice: "bg-amber-100 text-amber-900",
 } as const;
+
+const sessionStatusLabels: Record<SessionGoalStatus, string> = {
+  ...GOAL_STATUS_LABELS,
+  needs_practice: "נדרש תרגול נוסף",
+};
 
 function formatDate(value: string): string {
   const date = new Date(value);
@@ -34,8 +48,15 @@ function formatDate(value: string): string {
     : new Intl.DateTimeFormat("he-IL", { day: "numeric", month: "short", year: "numeric" }).format(date);
 }
 
-export function GoalSessionProgress({ goals, sessions, mode }: Props) {
-  const history = buildGoalProgressHistory(goals, sessions, mode);
+export function GoalSessionProgress({
+  goals,
+  sessions,
+  mode,
+  adaptiveSteps = [],
+  adaptiveLoading = false,
+  adaptiveUnavailable = false,
+}: Props) {
+  const history = buildGoalProgressHistory(goals, sessions, mode, adaptiveSteps);
   const trackedGoals = goals.filter((goal) => history[goal.id]?.length);
 
   return (
@@ -50,6 +71,16 @@ export function GoalSessionProgress({ goals, sessions, mode }: Props) {
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
+        {adaptiveUnavailable && (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900" role="status" data-testid="adaptive-goal-history-unavailable">
+            לא ניתן לטעון כרגע את תיעוד הרצף האדפטיבי; ההיסטוריה עשויה להיות חלקית.
+          </p>
+        )}
+        {adaptiveLoading && (
+          <p className="text-xs text-slate-500" role="status" data-testid="adaptive-goal-history-loading">
+            טוען תיעוד של רצפים אדפטיביים…
+          </p>
+        )}
         {trackedGoals.length === 0 ? (
           <p className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-3 text-sm text-slate-600">
             עדיין לא נשמר סטטוס מטרה מתוך מפגש.
@@ -66,8 +97,17 @@ export function GoalSessionProgress({ goals, sessions, mode }: Props) {
                 <li key={`${goal.id}-${event.sessionId}`} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <time className="text-slate-500">{formatDate(event.date)}</time>
                   <span className={`rounded-full px-2.5 py-1 font-semibold ${statusStyles[event.status]}`}>
-                    {GOAL_STATUS_LABELS[event.status]}
+                    {sessionStatusLabels[event.status]}
                   </span>
+                  {event.actualSupportLevel && (
+                    <span className="text-slate-500">
+                      {event.actualSupportLevel === "full"
+                        ? "תיווך מלא"
+                        : event.actualSupportLevel === "partial"
+                          ? "תיווך חלקי"
+                          : "עצמאות"}
+                    </span>
+                  )}
                 </li>
               ))}
             </ol>

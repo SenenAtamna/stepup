@@ -2,6 +2,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 const { cycleQuery, recordMutation } = vi.hoisted(() => ({
   cycleQuery: { data: null as unknown, isLoading: false, isError: false, error: null, refetch: vi.fn() },
@@ -68,7 +69,12 @@ describe("private adaptive session compact plan and date", () => {
         steps: [step, { ...step, id: "step-2", stepNumber: 2 }, { ...step, id: "step-3", stepNumber: 3 }, { ...step, id: "step-4", stepNumber: 4 }],
       },
     };
-    render(<AdaptiveSessionLogWorkspace scope="private" childId="child-1" childName="ילד/ה" profession="ריפוי בעיסוק" approvedGoals={[{ id: "goal-1", description: "מתכנן רצף" }]} />);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <AdaptiveSessionLogWorkspace scope="private" childId="child-1" childName="ילד/ה" profession="ריפוי בעיסוק" approvedGoals={[{ id: "goal-1", description: "מתכנן רצף" }]} />
+      </QueryClientProvider>,
+    );
 
     expect(screen.getByTestId("adaptive-session-plan-summary")).toBeTruthy();
     expect(screen.getByTestId("badge-preparation-ready-summary").textContent).toBe("מוכן לביצוע");

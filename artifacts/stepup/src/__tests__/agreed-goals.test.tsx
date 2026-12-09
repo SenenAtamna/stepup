@@ -48,8 +48,7 @@ describe("agreed goals", () => {
       />,
     );
 
-    expect(screen.getByText("טרם החל")).toBeTruthy();
-    expect(screen.getAllByText("טרם החל")).toHaveLength(1);
+    expect(screen.getAllByText("טרם תועד")).toHaveLength(2);
     expect(screen.getByTestId("button-quick-record-goal-goal-quick-record").className)
       .toMatch(/min-h-11/);
     fireEvent.click(screen.getByTestId("button-quick-record-goal-goal-quick-record"));
@@ -93,7 +92,7 @@ describe("agreed goals", () => {
 
     fireEvent.click(screen.getByTestId("button-filter-all-team-goals"));
     expect(screen.getByTestId("agreed-goal-ot-goal")).toBeTruthy();
-    expect(screen.getByTestId("text-goal-last-practiced-ot-goal").textContent).toBe("טרם תורגל");
+    expect(screen.getByTestId("text-goal-last-practiced-ot-goal").textContent).toBe("טרם תועד");
   });
 
   it("lets the user mark and unmark an agreed goal with one press", () => {

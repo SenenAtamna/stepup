@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildSessionProgressData } from "@/components/SessionProgressChart";
+import {
+  buildSessionProgressData,
+  getRenderableProgressMetrics,
+} from "@/components/SessionProgressChart";
+import { analyzeClinicalTrend } from "@/components/ClinicalInsights";
 import { getMetricValue } from "@/utils/metrics";
 
 describe("session progress chart data", () => {
@@ -19,6 +23,29 @@ describe("session progress chart data", () => {
     expect(getMetricValue("**שיתוף פעולה:** ערך לא מוכר", "שיתוף פעולה")).toBeNull();
   });
 
+  it("uses independent scales for similarly named metric values", () => {
+    const mappings = [
+      ["שיתוף פעולה", "מצוין", 4],
+      ["שיתוף פעולה", "טוב", 3],
+      ["שיתוף פעולה", "חלקי", 2],
+      ["שיתוף פעולה", "נמוך", 1],
+      ["מיקוד", "גבוה", 4],
+      ["מיקוד וריכוז", "בינוני", 3],
+      ["מיקוד וריכוז", "נמוך", 2],
+      ["מיקוד", "מוסח", 1],
+      ["התקדמות במפגש", "משמעותית", 4],
+      ["התקדמות במפגש", "מתונה", 3],
+      ["התקדמות במפגש", "מינימלית", 2],
+      ["התקדמות במפגש", "ללא שינוי", 1],
+    ] as const;
+    for (const [label, value, score] of mappings) {
+      expect(getMetricValue(`**${label}:** ${value}`, label)).toBe(score);
+    }
+    expect(getMetricValue("**שיתוף פעולה:** נמוך", "שיתוף פעולה")).toBe(1);
+    expect(getMetricValue("**מיקוד וריכוז:** נמוך", "מיקוד וריכוז")).toBe(2);
+    expect(getMetricValue("**התקדמות במפגש:** נמוכה", "התקדמות במפגש")).toBeNull();
+  });
+
   it("reads the quick metric values saved by the free-text session flow", () => {
     const points = buildSessionProgressData([{
       date: "2026-11-15T10:00:00Z",
@@ -33,5 +60,41 @@ describe("session progress chart data", () => {
       "מיקוד": 3,
       "התקדמות": 3,
     });
+  });
+
+  it("renders only metric series with at least two valid observations", () => {
+    const data = buildSessionProgressData([
+      { date: "2026-08-23", observations: "**שיתוף פעולה:** טוב" },
+      { date: "2026-08-24", observations: "**מיקוד וריכוז:** בינוני" },
+      { date: "2026-08-25", observations: "**שיתוף פעולה:** מצוין" },
+    ]);
+    expect(getRenderableProgressMetrics(data)).toEqual(["שיתוף פעולה"]);
+  });
+
+  it("filters missing values before taking a chronological trend sample", () => {
+    const trend = analyzeClinicalTrend([
+      { date: "2026-01-04", observations: "**מיקוד וריכוז:** גבוה" },
+      { date: "2026-01-01", observations: "**מיקוד וריכוז:** נמוך" },
+      { date: "2026-01-06", observations: "**מיקוד וריכוז:** לא צוין" },
+      { date: "2026-01-03", observations: "**מיקוד וריכוז:** נמוך" },
+      { date: "2026-01-02", observations: "**מיקוד וריכוז:** נמוך" },
+      { date: "2026-01-05", observations: "**מיקוד וריכוז:** גבוה" },
+      { date: "2026-01-07", observations: "**מיקוד וריכוז:** לא צוין" },
+    ], "מיקוד וריכוז");
+    expect(trend).toMatchObject({ type: "improvement", sampleCount: 5 });
+  });
+
+  it("suppresses trends with large gaps or fewer than four valid points", () => {
+    expect(analyzeClinicalTrend([
+      { date: "2026-01-01", observations: "**שיתוף פעולה:** נמוך" },
+      { date: "2026-02-01", observations: "**שיתוף פעולה:** נמוך" },
+      { date: "2026-07-01", observations: "**שיתוף פעולה:** טוב" },
+      { date: "2026-08-01", observations: "**שיתוף פעולה:** מצוין" },
+    ], "שיתוף פעולה")).toBeNull();
+    expect(analyzeClinicalTrend([
+      { date: "2026-01-01", observations: "**שיתוף פעולה:** נמוך" },
+      { date: "2026-02-01", observations: "**שיתוף פעולה:** נמוך" },
+      { date: "2026-03-01", observations: "**שיתוף פעולה:** טוב" },
+    ], "שיתוף פעולה")).toBeNull();
   });
 });
