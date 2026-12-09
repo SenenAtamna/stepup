@@ -19,7 +19,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
  * Responsive checks must be repeatable and must never depend on production
  * accounts, RLS policies, or live clinical data.
  */
-const { fixture, organizationContext, profileReports, wizardProps, calendarFixture } = vi.hoisted(() => ({
+const { fixture, organizationContext, profileReports, wizardProps, calendarFixture, unreadInsights } = vi.hoisted(() => ({
   fixture: {
     role: "therapist" as "therapist" | "admin",
     organizationState: "unconnected" as "unconnected" | "pending" | "connected" | "manager",
@@ -38,6 +38,7 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
     error: null as string | null,
   },
   profileReports: { current: [] as any[] },
+  unreadInsights: [] as { id: string }[],
   wizardProps: { current: null as any },
   calendarFixture: {
     privateChildren: [] as any[],
@@ -197,6 +198,7 @@ vi.mock("@/hooks/use-ai-reports", () => ({
   useAIReports: () => ({
     reports: profileReports.current,
     insights: [],
+    unreadInsights,
     loading: false,
     refetchReports: vi.fn(),
     refetchInsights: vi.fn(),
@@ -590,6 +592,7 @@ beforeEach(() => {
     },
   ];
   wizardProps.current = null;
+  unreadInsights.length = 0;
   calendarFixture.privateChildren = [];
   calendarFixture.organizationChildren = [];
   calendarFixture.linkedCalendarEventIds = [];
@@ -1314,6 +1317,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectUsableControl("חזרה לרשימת המטופלים");
       const privateHeader = screen.getByTestId("private-child-profile-header");
       expect(privateHeader.textContent).toContain(child.name);
+      expect(screen.getByRole("button", { name: "תובנות" })).toBeTruthy();
+      expect(screen.getByRole("button", { name: "פעולות" })).toBeTruthy();
       expect(screen.getByTestId("button-open-professional-assistant")).toBeTruthy();
       expect(screen.getByTestId("button-private-profile-menu")).toBeTruthy();
       expect(screen.queryByTestId("button-context-mobile-fab")).toBeNull();
@@ -1426,6 +1431,72 @@ describe("authenticated therapist routes at responsive viewports", () => {
     fireEvent.click(screen.getByTestId("button-open-professional-assistant"));
     fireEvent.click(screen.getByTestId("overview-tab-trends"));
     expect(screen.queryByTestId("session-progress-section")).toBeNull();
+  });
+
+  it("labels the insights action and displays its unread count", async () => {
+    unreadInsights.push({ id: "insight-one" }, { id: "insight-two" });
+    renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
+
+    const insightsButton = screen.getByRole("button", { name: "תובנות, 2 שלא נקראו" });
+    expect(screen.getByTestId("badge-unread-insights").textContent).toBe("2");
+    fireEvent.click(insightsButton);
+    expect(await screen.findByRole("dialog", { name: "מבט על ותובנות" })).toBeTruthy();
+  });
+
+  it("groups private session actions in one menu and keeps every action available", async () => {
+    calendarFixture.childSessions = [{
+      id: "menu-session",
+      child_id: child.id,
+      therapist_id: therapist.id,
+      date: "2026-12-05T09:00:00.000Z",
+      observations: "תיעוד מפגש שניתן לקרוא",
+      is_locked: false,
+      worksheet_name: "",
+    }];
+    renderRoute(`/child/${child.id}?section=sessions`, "/child/:id", <ChildProfile />);
+
+    const card = await screen.findByTestId("private-session-menu-session");
+    expect(screen.getByTestId("private-session-summary-menu-session").className)
+      .toContain("text-sm");
+    expect(screen.getByTestId("private-session-summary-menu-session").className)
+      .toContain("leading-relaxed");
+    expect(within(card).getAllByRole("button")).toHaveLength(1);
+
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+
+    try {
+      fireEvent.pointerDown(screen.getByTestId("button-private-session-menu-menu-session"), { button: 0, ctrlKey: false });
+      expect(screen.getByTestId("menu-copy-private-session-menu-session")).toBeTruthy();
+      expect(screen.getByTestId("menu-edit-private-session-menu-session")).toBeTruthy();
+      expect(screen.getByTestId("menu-toggle-private-session-lock-menu-session")).toBeTruthy();
+      expect(screen.getByTestId("menu-delete-private-session-menu-session")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("menu-copy-private-session-menu-session"));
+      expect(writeText).toHaveBeenCalledOnce();
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, "clipboard", originalClipboard);
+      else Reflect.deleteProperty(navigator, "clipboard");
+    }
+
+    fireEvent.pointerDown(screen.getByTestId("button-private-session-menu-menu-session"), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByTestId("menu-edit-private-session-menu-session"));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    fireEvent.pointerDown(screen.getByTestId("button-private-session-menu-menu-session"), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByTestId("menu-toggle-private-session-lock-menu-session"));
+    expect(await screen.findByRole("alertdialog", { name: "נעילת תיעוד מפגש" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "ביטול" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    fireEvent.pointerDown(screen.getByTestId("button-private-session-menu-menu-session"), { button: 0, ctrlKey: false });
+    fireEvent.click(screen.getByTestId("menu-delete-private-session-menu-session"));
+    expect(await screen.findByRole("alertdialog", { name: "מחיקת מפגש" })).toBeTruthy();
   });
 
   it("keeps annual work plans in their own tab and leaves profile editing in the header", async () => {

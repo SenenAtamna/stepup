@@ -29,10 +29,12 @@ import {
   Lock,
   Unlock,
   Heart,
-  Sparkles,
+  Lightbulb,
   Loader2,
   Plus,
   MoreHorizontal,
+  ChevronDown,
+  Pencil,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import {
@@ -191,6 +193,7 @@ const ChildProfile = () => {
   const [deleteSessionDialogOpen, setDeleteSessionDialogOpen] = useState(false);
   const [deletingSession, setDeletingSession] = useState(false);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const [editingSessionId, setEditingSessionId] = useState<string | null>(null);
   const [exportingDossier, setExportingDossier] = useState(false);
   const [docxPreviewDocument, setDocxPreviewDocument] = useState<DocxPreviewDocument | null>(null);
   const invalidateDeliveries = () =>
@@ -615,21 +618,22 @@ const ChildProfile = () => {
             <>
               <Button
                 type="button"
-                variant="ghost"
-                size="icon"
-                className="relative h-10 w-10 rounded-full text-[#315c50]"
-                aria-label="מבט על ותובנות"
+                variant="outline"
+                className="relative h-9 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs font-semibold text-[#315c50]"
+                aria-label={unreadInsights.length > 0 ? `תובנות, ${unreadInsights.length} שלא נקראו` : "תובנות"}
                 title="מבט על ותובנות"
                 onClick={() => setAssistantOpen(true)}
                 data-testid="button-open-professional-assistant"
               >
-                <Sparkles className="h-5 w-5" aria-hidden="true" />
-                {unreadInsights.length > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-h-4 min-w-4 place-items-center rounded-full bg-[#315c50] px-1 text-[9px] font-bold text-white" data-testid="badge-unread-insights">{unreadInsights.length}</span>}
+                <Lightbulb className="h-4 w-4" aria-hidden="true" />
+                <span>תובנות</span>
+                {unreadInsights.length > 0 && <span className="grid min-h-4 min-w-4 place-items-center rounded-full bg-[#315c50] px-1 text-[9px] font-bold text-white" data-testid="badge-unread-insights">{unreadInsights.length}</span>}
               </Button>
               <DropdownMenu dir="rtl">
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="פעולות נוספות" data-testid="button-private-profile-menu">
-                    <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                  <Button type="button" variant="outline" className="h-9 shrink-0 gap-1 rounded-lg px-2.5 text-xs font-semibold" aria-label="פעולות" data-testid="button-private-profile-menu">
+                    פעולות
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="min-w-56">
@@ -789,66 +793,86 @@ const ChildProfile = () => {
                       className="border-none shadow-sm group hover:shadow-md transition-all"
                       data-testid={`private-session-${s.id}`}
                     >
-                      <CardContent className="p-3 md:p-4">
-                        <div className="flex justify-between items-start mb-2">
-                          <div className="flex items-center gap-2">
-                            <p className="text-[10px] md:text-xs font-bold text-primary">{formatAppDate(s.date)}</p>
-                            {s.is_locked && <Lock className="w-3 h-3 text-primary" />}
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-11 w-11 md:h-8 md:w-8 text-slate-500 md:text-slate-300 hover:text-primary opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity focus-visible:opacity-100"
-                              onClick={() => handleCopySession(s)}
-                              title="העתק תיעוד"
-                              aria-label="העתק תיעוד"
-                            >
-                              {copiedSessionId === s.id ? <Check className="w-3 h-3 text-green-500" /> : <Copy className="w-3 h-3" />}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className={`h-11 w-11 md:h-8 md:w-8 transition-opacity focus-visible:opacity-100 ${s.is_locked ? 'text-primary' : 'text-slate-500 md:text-slate-300 hover:text-primary opacity-100 md:opacity-0 md:group-hover:opacity-100'}`}
-                              onClick={() => { if (s.is_locked) { setSelectedSessionId(s.id); void handleToggleSessionLock(s.id); } else { setSelectedSessionId(s.id); setLockSessionDialogOpen(true); } }}
-                              title={s.is_locked ? "פתיחת נעילה" : "נעילת מפגש"}
-                              aria-label={s.is_locked ? "פתיחת נעילה" : "נעילת מפגש"}
-                            >
-                              {s.is_locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                            </Button>
-                            {!s.is_locked && (
-                              <>
-                                {searchParams.get("sessionId") === s.id ? (
-                                  <SessionDialog
-                                    session={s}
-                                    childId={child.id}
-                                    childName={child.name}
-                                    profession={therapist?.profession}
-                                    agreedGoals={agreedGoals}
-                                    onSuccess={invalidateSessions}
-                                    open
-                                    onOpenChange={closeLinkedSession}
-                                  />
-                                ) : (
-                                  <SessionDialog session={s} childId={child.id} childName={child.name} profession={therapist?.profession} agreedGoals={agreedGoals} onSuccess={invalidateSessions} />
-                                )}
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-11 w-11 md:h-8 md:w-8 text-slate-500 md:text-slate-300 hover:text-red-500 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity focus-visible:opacity-100"
-                                  onClick={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}
-                                  title="מחיקת מפגש"
-                                  aria-label="מחיקת מפגש"
-                                >
-                                  <Trash2 className="w-3 h-3" />
-                                </Button>
-                              </>
+                      <CardContent className="p-3.5 md:p-4">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-2">
+                            <p className="text-sm font-bold text-slate-900" data-testid={`private-session-date-${s.id}`}>{formatAppDate(s.date)}</p>
+                            {s.is_locked && (
+                              <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600" data-testid={`private-session-locked-${s.id}`}>
+                                <Lock className="h-3 w-3" aria-hidden="true" /> נעול
+                              </span>
                             )}
                           </div>
+                          <DropdownMenu dir="rtl">
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-10 w-10 shrink-0 rounded-lg text-slate-600"
+                                aria-label={`פעולות למפגש ${formatAppDate(s.date)}`}
+                                data-testid={`button-private-session-menu-${s.id}`}
+                              >
+                                <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="min-w-48">
+                              <DropdownMenuItem onSelect={() => handleCopySession(s)} data-testid={`menu-copy-private-session-${s.id}`}>
+                                {copiedSessionId === s.id ? <Check className="ml-2 h-4 w-4" aria-hidden="true" /> : <Copy className="ml-2 h-4 w-4" aria-hidden="true" />}
+                                {copiedSessionId === s.id ? "התיעוד הועתק" : "העתקת תיעוד"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={s.is_locked}
+                                onSelect={() => setEditingSessionId(s.id)}
+                                data-testid={`menu-edit-private-session-${s.id}`}
+                              >
+                                <Pencil className="ml-2 h-4 w-4" aria-hidden="true" />
+                                עריכת מפגש
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => {
+                                  setSelectedSessionId(s.id);
+                                  if (s.is_locked) void handleToggleSessionLock(s.id);
+                                  else setLockSessionDialogOpen(true);
+                                }}
+                                data-testid={`menu-toggle-private-session-lock-${s.id}`}
+                              >
+                                {s.is_locked ? <Unlock className="ml-2 h-4 w-4" aria-hidden="true" /> : <Lock className="ml-2 h-4 w-4" aria-hidden="true" />}
+                                {s.is_locked ? "ביטול נעילה" : "נעילת מפגש"}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={s.is_locked}
+                                className="text-red-700 focus:text-red-700"
+                                onSelect={() => { setSelectedSessionId(s.id); setDeleteSessionDialogOpen(true); }}
+                                data-testid={`menu-delete-private-session-${s.id}`}
+                              >
+                                <Trash2 className="ml-2 h-4 w-4" aria-hidden="true" />
+                                מחיקת מפגש
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                          {!s.is_locked && (
+                            <SessionDialog
+                              session={s}
+                              childId={child.id}
+                              childName={child.name}
+                              profession={therapist?.profession}
+                              agreedGoals={agreedGoals}
+                              onSuccess={invalidateSessions}
+                              open={editingSessionId === s.id || searchParams.get("sessionId") === s.id}
+                              onOpenChange={(open) => {
+                                if (open) setEditingSessionId(s.id);
+                                else {
+                                  setEditingSessionId(null);
+                                  if (searchParams.get("sessionId") === s.id) closeLinkedSession(false);
+                                }
+                              }}
+                            />
+                          )}
                         </div>
-                        <p className="text-[10px] md:text-xs text-slate-600 line-clamp-3 whitespace-pre-wrap">{formatSessionSummaryForDisplay(s.observations)}</p>
+                        <p className="line-clamp-3 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90" data-testid={`private-session-summary-${s.id}`}>{formatSessionSummaryForDisplay(s.observations)}</p>
                         {parseWorkedGoalIds(s.observations).length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
+                          <div className="mt-3 flex flex-wrap gap-1.5" data-testid={`private-session-goals-${s.id}`}>
                             {parseWorkedGoalIds(s.observations).map((goalId) => {
                               const goal = agreedGoals.find((item) => item.id === goalId);
                               return goal ? (

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { OrganizationCapabilityBoundary } from "@workspace/stepup-catalog/capability-boundary";
 import { capabilityAvailable, type CapabilityPolicy } from "@workspace/stepup-catalog/organization-capabilities";
-import { ArrowRight, CalendarDays, Check, ClipboardList, Eye, FileDown, Loader2, MessageSquareText, MoreHorizontal, Plus, Target, Users } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronDown, ClipboardList, Eye, FileDown, Loader2, MessageSquareText, Plus, Target, Users } from "lucide-react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -567,8 +567,9 @@ function OrganizationChildRecord() {
             )}
             <DropdownMenu dir="rtl">
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" className="h-10 w-10 rounded-full" aria-label="פעולות נוספות" data-testid="button-organization-profile-menu">
-                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                <Button type="button" variant="outline" className="h-9 shrink-0 gap-1 rounded-lg px-2.5 text-xs font-semibold" aria-label="פעולות" data-testid="button-organization-profile-menu">
+                  פעולות
+                  <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="min-w-56">

@@ -89,6 +89,7 @@ function renderWorkspace(props: {
   childId?: string;
   organizationId?: string;
   autoPrepare?: boolean;
+  compact?: boolean;
 } = {}) {
   const scope = props.scope ?? "private";
   const childId = props.childId ?? "child-private";
@@ -148,6 +149,7 @@ function renderWorkspace(props: {
   return render(
     <AdaptiveSessionLogWorkspace
       scope={scope}
+      compact={props.compact}
       childId={childId}
       organizationId={props.organizationId}
       childName="שם מטופל חסוי"
@@ -211,6 +213,28 @@ describe("adaptive session log workspace", () => {
     expect(request.data.actualSupportLevel).toBe("independent");
     expect(JSON.stringify(request)).not.toContain("שם מטופל חסוי");
     expect(JSON.stringify(request)).not.toContain("תרגול מוטוריקה עדינה");
+  });
+
+  it("shows clear compact expand, plan, and step-recording actions", async () => {
+    const view = renderWorkspace({ compact: true });
+    const compactCard = screen.getByTestId("adaptive-session-compact-disclosure");
+
+    expect(screen.getByTestId("adaptive-session-compact-progress").textContent).toBe("0/4");
+    expect(screen.getByTestId("adaptive-session-compact-current-goal").textContent)
+      .toContain("צעד 1: שיפור אחיזת עיפרון");
+    expect(screen.getByTestId("button-open-compact-session-plan").textContent).toContain("מערך מלא");
+    expect(screen.getByTestId("button-focus-adaptive-step-recording").textContent).toContain("תעד צעד");
+    expect(screen.getByTestId("adaptive-session-log-workspace").closest("[hidden]")).not.toBeNull();
+
+    fireEvent.click(screen.getByTestId("button-focus-adaptive-step-recording"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("button-expand-adaptive-sequence").getAttribute("aria-expanded")).toBe("true");
+      expect(screen.getByTestId("adaptive-session-log-workspace").closest("[hidden]")).toBeNull();
+    });
+    expect(screen.getByTestId("form-record-adaptive-step")).toBeTruthy();
+    expect(compactCard).toBeTruthy();
+    view.unmount();
   });
 
   it.each([

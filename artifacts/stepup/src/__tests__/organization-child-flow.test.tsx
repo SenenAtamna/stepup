@@ -321,6 +321,7 @@ describe("assigned organization patient browser flow", () => {
     );
 
     await screen.findByTestId("organization-child-profile-header");
+    expect(screen.getByRole("button", { name: "פעולות" })).toBeTruthy();
     fireEvent.pointerDown(screen.getByTestId("button-organization-profile-menu"), { button: 0, ctrlKey: false });
     fireEvent.click(screen.getByTestId("menu-edit-organization-child"));
     const dialog = await screen.findByRole("dialog", { name: "עריכת פרטי הילד/ה" });

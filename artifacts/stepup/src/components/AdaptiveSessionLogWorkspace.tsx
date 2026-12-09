@@ -4,6 +4,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   FileDown,
   LockKeyhole,
@@ -31,6 +32,7 @@ import {
   selectFirstPreferredWorksheetTemplate,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { useAuth } from "@/components/AuthProvider";
+import { Button } from "@/components/ui/button";
 import { VISUAL_WORKSHEET_TEMPLATES } from "@/lib/visual-worksheets";
 import { buildAdaptiveSessionPrintHtml } from "@/lib/adaptive-session-print";
 import { AdaptiveSessionPrintView } from "@/components/AdaptiveSessionPrintView";
@@ -179,14 +181,27 @@ export default function AdaptiveSessionLogWorkspace({
   const [preparationDraft, setPreparationDraft] = useState<AdaptiveSessionPreparationEditInput | null>(null);
   const [preparationEditError, setPreparationEditError] = useState("");
   const [planSheetOpen, setPlanSheetOpen] = useState(false);
+  const [compactExpanded, setCompactExpanded] = useState(false);
+  const [focusRecordForm, setFocusRecordForm] = useState(false);
   const resolveAdaptation = useResolveAdaptiveSessionStepAdaptation({ request });
   const autoPrepareAttempt = useRef("");
   const printSessionPageRef = useRef<HTMLElement>(null);
   const printWorksheetPageRef = useRef<HTMLDivElement>(null);
+  const recordFormRef = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     setSessionDateDraft(toHebrewDate(sessionDate));
   }, [sessionDate]);
+
+  useEffect(() => {
+    if (!compactExpanded || !focusRecordForm) return;
+    const form = recordFormRef.current;
+    if (form) {
+      form.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      form.querySelector<HTMLInputElement>('input[type="text"]')?.focus();
+    }
+    setFocusRecordForm(false);
+  }, [compactExpanded, focusRecordForm, currentStep?.id]);
 
   const activeGoal = useMemo(
     () => approvedGoals.find((goal) => goal.id === currentStep?.goalId),
@@ -430,36 +445,71 @@ export default function AdaptiveSessionLogWorkspace({
 
   return (
     <>
-    <details
-      open={!compact}
-      className={compact ? "rounded-xl border border-[#d9e5e6] bg-white shadow-sm" : "contents"}
-      data-testid={compact ? "adaptive-session-compact-disclosure" : undefined}
-    >
-      <summary className={compact
-        ? "flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-2 text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#35675f] [&::-webkit-details-marker]:hidden"
-        : "hidden"}
+    {compact && (
+      <section
+        className="space-y-2 rounded-xl border border-[#d9e5e6] bg-white p-3 shadow-sm"
+        data-testid="adaptive-session-compact-disclosure"
+        dir="rtl"
       >
-        <span className="min-w-0">
-          <span className="block text-sm font-bold text-[#263e3b]">רצף מפגשים מסתגל</span>
-          <span className="block truncate text-xs text-slate-600" data-testid="adaptive-session-compact-current-goal">
-            {currentStep ? `צעד ${currentStep.stepNumber}: ${currentStep.goalTitle}` : cycle ? "המחזור הושלם" : "עדיין לא נוצר מחזור"}
-          </span>
-        </span>
-        {scope === "private" && currentStep && preparationExists && (
-          <button
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-[#263e3b]">רצף מפגשים מסתגל</h3>
+              <span className="shrink-0 rounded-full bg-[#e8f2ef] px-2 py-0.5 text-[10px] font-bold text-[#315c50]" data-testid="adaptive-session-compact-progress">
+                {recordedCount}/{cycle?.steps.length ?? 4}
+              </span>
+            </div>
+            <p className="mt-1 line-clamp-2 text-xs font-medium leading-5 text-slate-700" data-testid="adaptive-session-compact-current-goal">
+              {currentStep ? `צעד ${currentStep.stepNumber}: ${currentStep.goalTitle}` : cycle ? "המחזור הושלם" : "עדיין לא נוצר מחזור"}
+            </p>
+          </div>
+          <Button
             type="button"
-            className="min-h-10 shrink-0 rounded-lg border border-[#cbdcd7] bg-[#f4f8f6] px-3 text-xs font-semibold text-[#315c50]"
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              setPlanSheetOpen(true);
-            }}
-            data-testid="button-open-compact-session-plan"
+            variant="outline"
+            className="h-9 shrink-0 gap-1 px-2.5 text-xs"
+            aria-expanded={compactExpanded}
+            aria-controls="adaptive-session-compact-content"
+            aria-label={compactExpanded ? "סגור רצף מפגשים" : "פתח רצף מפגשים"}
+            onClick={() => setCompactExpanded((expanded) => !expanded)}
+            data-testid="button-expand-adaptive-sequence"
           >
-            מערך מלא
-          </button>
-        )}
-      </summary>
+            {compactExpanded ? "סגור" : "פתח"}
+            <ChevronDown className={`h-4 w-4 transition-transform ${compactExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {scope === "private" && currentStep && preparationExists && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10 shrink-0 border-[#cbdcd7] bg-[#f4f8f6] px-3 text-xs font-semibold text-[#315c50]"
+              onClick={() => setPlanSheetOpen(true)}
+              data-testid="button-open-compact-session-plan"
+            >
+              מערך מלא
+            </Button>
+          )}
+          {currentStep && currentStep.status !== "completed" && (
+            <Button
+              type="button"
+              className="min-h-10 shrink-0 bg-[#35675f] px-3 text-xs font-semibold text-white hover:bg-[#2b5751]"
+              onClick={() => {
+                setCompactExpanded(true);
+                setFocusRecordForm(true);
+              }}
+              data-testid="button-focus-adaptive-step-recording"
+            >
+              תעד צעד
+            </Button>
+          )}
+        </div>
+      </section>
+    )}
+    <div
+      id={compact ? "adaptive-session-compact-content" : undefined}
+      hidden={compact && !compactExpanded}
+      className={compact ? "space-y-5" : "contents"}
+    >
     <section dir="rtl" className="space-y-5 text-right print:hidden" data-testid="adaptive-session-log-workspace">
       <header className="overflow-hidden rounded-2xl border border-[#d9e5e6] bg-[#f3f8f7]">
         <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -827,7 +877,7 @@ export default function AdaptiveSessionLogWorkspace({
                 </section>
 
                 {currentStep.status !== "completed" && (
-                  <form onSubmit={recordCurrentStep} className="space-y-4 rounded-xl border-2 border-[#d6e4e0] bg-[#f7faf9] p-4 sm:p-5" data-testid="form-record-adaptive-step">
+                  <form ref={recordFormRef} onSubmit={recordCurrentStep} className="space-y-4 rounded-xl border-2 border-[#d6e4e0] bg-[#f7faf9] p-4 sm:p-5" data-testid="form-record-adaptive-step">
                     <div>
                       <h4 className="text-base font-bold text-[#304a46]" data-testid="adaptive-documentation-heading">2. תיעוד לאחר המפגש</h4>
                       <p className="mt-1 text-sm leading-5 text-slate-600">יש לסמן איך הלך המפגש כדי שהמערכת תתאים את הצעד הבא. התיעוד נשמר {scope === "organization" ? "בתיק הארגוני בלבד" : "בתיק הפרטי בלבד"}.</p>
@@ -918,7 +968,7 @@ export default function AdaptiveSessionLogWorkspace({
         התכנון וההתאמות הם כלי עזר לעבודה מקצועית. שיקול הדעת הקליני נשאר בידי המטפל/ת.
       </p>}
     </section>
-    </details>
+    </div>
     {cycle && currentStep && preparationExists && (
       <div
         className="adaptive-print-layout"
