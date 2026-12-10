@@ -34,6 +34,9 @@ const fixtures = vi.hoisted(() => ({
   lastSystemPrompt: "",
   aiCallCount: 0,
   insertError: null as { message: string } | null,
+  sessionEvidenceError: null as { message: string; code?: string } | null,
+  sessionEvidenceReject: null as Error | null,
+  sessionEvidenceCount: null as number | null,
   providerFailure: false,
   usageEvents: [] as Array<Record<string, unknown>>,
   apiClient: null as any,
@@ -104,7 +107,11 @@ function makeSupabaseFixture() {
       const count = () => {
         fixtures.queryCounts[table] = (fixtures.queryCounts[table] || 0) + 1;
       };
-      query.select = () => query;
+      query.select = (columns?: string, options?: { count?: string }) => {
+        query.selectedColumns = columns;
+        query.countExact = options?.count === "exact";
+        return query;
+      };
       query.eq = (column: string, value: unknown) => {
         query.filters.push({ column, value });
         fixtures.queryFilters.push({ table, column, value });
@@ -160,6 +167,9 @@ function makeSupabaseFixture() {
             const matchingSessions = fixtures.sessions.filter((row) =>
               query.filters.every((filter: any) => row[filter.column] === filter.value),
             );
+            if (table === "sessions" && query.countExact && fixtures.sessionEvidenceReject) {
+              throw fixtures.sessionEvidenceReject;
+            }
             return resolve({
               data: table === "sessions"
                 ? matchingSessions.slice(0, query.limitValue)
@@ -170,7 +180,12 @@ function makeSupabaseFixture() {
                     : null,
               error: table === "session_preparations" && query.action === "insert"
                 ? fixtures.insertError
-                : null,
+                : table === "sessions" && query.countExact
+                  ? fixtures.sessionEvidenceError
+                  : null,
+              ...(table === "sessions" && query.countExact
+                ? { count: fixtures.sessionEvidenceCount ?? matchingSessions.length }
+                : {}),
             });
           })
           .catch(reject);
@@ -211,6 +226,9 @@ describe("session preparation generation route", () => {
     fixtures.lastSystemPrompt = "";
     fixtures.aiCallCount = 0;
     fixtures.insertError = null;
+    fixtures.sessionEvidenceError = null;
+    fixtures.sessionEvidenceReject = null;
+    fixtures.sessionEvidenceCount = null;
     fixtures.providerFailure = false;
     fixtures.usageEvents = [];
     fixtures.apiClient = null;
@@ -316,6 +334,75 @@ describe("session preparation generation route", () => {
     });
     expect(fixtures.aiCallCount).toBe(0);
   });
+
+  it.each(["summary", "parent_snapshot"] as const)(
+    "fails closed for a private %s when the session evidence query returns an error",
+    async (type) => {
+      fixtures.sessions = [{
+        id: "session-1",
+        child_id: "child-1",
+        date: "2026-11-20",
+        observations: "תיעוד מפגש",
+      }];
+      fixtures.sessionEvidenceError = { message: "simulated session evidence query failure", code: "XX000" };
+
+      const result = await executeSmartContent(
+        makeSupabaseFixture(),
+        { id: "therapist-1" },
+        { type, childId: "child-1", profession: "occupational_therapy" },
+      );
+
+      expect(result.status).toBe(503);
+      expect(result.payload).toMatchObject({ code: "session_count_unavailable" });
+      expect(fixtures.aiCallCount).toBe(0);
+    },
+  );
+
+  it.each(["summary", "parent_snapshot"] as const)(
+    "fails closed for a private %s when session evidence lookup throws",
+    async (type) => {
+      fixtures.sessions = [{
+        id: "session-1",
+        child_id: "child-1",
+        date: "2026-11-20",
+        observations: "תיעוד מפגש",
+      }];
+      fixtures.sessionEvidenceReject = new Error("simulated session evidence rejection");
+
+      const result = await executeSmartContent(
+        makeSupabaseFixture(),
+        { id: "therapist-1" },
+        { type, childId: "child-1", profession: "occupational_therapy" },
+      );
+
+      expect(result.status).toBe(503);
+      expect(result.payload).toMatchObject({ code: "session_evidence_unavailable" });
+      expect(fixtures.aiCallCount).toBe(0);
+    },
+  );
+
+  it.each(["summary", "parent_snapshot"] as const)(
+    "rejects an incomplete private %s evidence page before calling AI",
+    async (type) => {
+      fixtures.sessions = [{
+        id: "session-1",
+        child_id: "child-1",
+        date: "2026-11-20",
+        observations: "תיעוד מפגש",
+      }];
+      fixtures.sessionEvidenceCount = 1001;
+
+      const result = await executeSmartContent(
+        makeSupabaseFixture(),
+        { id: "therapist-1" },
+        { type, childId: "child-1", profession: "occupational_therapy" },
+      );
+
+      expect(result.status).toBe(503);
+      expect(result.payload).toMatchObject({ code: "session_evidence_incomplete" });
+      expect(fixtures.aiCallCount).toBe(0);
+    },
+  );
 
   it.each([1, 2])(
     "allows a private summary with %i documented session(s) without longitudinal claims",

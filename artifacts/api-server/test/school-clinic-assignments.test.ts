@@ -56,6 +56,9 @@ let calendarEventLinkColumnMissing = false;
 let calendarMembershipRevoked = false;
 let calendarManagerMembershipRevoked = false;
 let actorProfession = "ריפוי בעיסוק";
+let organizationSessionEvidenceError: { message: string; code?: string } | null = null;
+let organizationSessionEvidenceReject: Error | null = null;
+let organizationSessionEvidenceCount: number | null = null;
 
 function nextId(_prefix: string) {
   idCounter += 1;
@@ -75,10 +78,13 @@ function queryFor(table: string) {
   const filters: Array<[string, unknown]> = [];
   const inFilters: Array<[string, unknown[]]> = [];
   let selectedColumns: string | undefined;
+  let countExact = false;
+  let limitValue: number | undefined;
 
   const builder: any = {
-    select(columns = "*") {
+    select(columns = "*", options?: { count?: string }) {
       selectedColumns = columns;
+      countExact = options?.count === "exact";
       return builder;
     },
     eq(key: string, value: unknown) {
@@ -95,7 +101,8 @@ function queryFor(table: string) {
     order() {
       return builder;
     },
-    limit() {
+    limit(value: number) {
+      limitValue = value;
       return builder;
     },
     insert(value: Row | Row[]) {
@@ -116,7 +123,7 @@ function queryFor(table: string) {
     maybeSingle: async () => resolve(true),
     single: async () => resolve(true),
     then(onFulfilled: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
-      return Promise.resolve(resolve(false)).then(onFulfilled, onRejected);
+      return Promise.resolve().then(() => resolve(false)).then(onFulfilled, onRejected);
     },
   };
 
@@ -168,6 +175,12 @@ function queryFor(table: string) {
   }
 
   function resolve(single: boolean) {
+    if (table === "school_clinic_sessions" && countExact) {
+      if (organizationSessionEvidenceReject) throw organizationSessionEvidenceReject;
+      if (organizationSessionEvidenceError) {
+        return { data: null, count: null, error: organizationSessionEvidenceError };
+      }
+    }
     if (
       table === "school_clinic_sessions" &&
       operation === "select" &&
@@ -219,11 +232,18 @@ function queryFor(table: string) {
     }
 
     const filtered = rows.filter((row) => matches(row, filters, inFilters));
-    const data = selectedColumns && selectedColumns !== "*" ? filtered.map((row) => {
+    const limited = limitValue === undefined ? filtered : filtered.slice(0, limitValue);
+    const data = selectedColumns && selectedColumns !== "*" ? limited.map((row) => {
       const selected = selectedColumns!.split(",").map((column) => column.trim());
       return Object.fromEntries(selected.map((column) => [column, row[column]]));
-    }) : filtered;
-    return { data: single ? data[0] ?? null : data, error: null };
+    }) : limited;
+    return {
+      data: single ? data[0] ?? null : data,
+      ...(table === "school_clinic_sessions" && countExact
+        ? { count: organizationSessionEvidenceCount ?? filtered.length }
+        : {}),
+      error: null,
+    };
   }
 
   return builder;
@@ -253,6 +273,9 @@ function resetDatabase() {
   calendarMembershipRevoked = false;
   calendarManagerMembershipRevoked = false;
   actorProfession = "ריפוי בעיסוק";
+  organizationSessionEvidenceError = null;
+  organizationSessionEvidenceReject = null;
+  organizationSessionEvidenceCount = null;
   mocks.userId = "tm-1";
   mocks.callOpenAIWithRetry.mockReset();
   mocks.uploadOrganizationReport.mockReset().mockResolvedValue({ error: null });
@@ -1007,6 +1030,111 @@ describe("school/clinic care-team regression coverage", () => {
       expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
     });
   });
+
+  it.each(["summary", "parent_snapshot"] as const)(
+    "fails closed for an organization %s when its session evidence query returns an error",
+    async (type) => {
+      await withServer(async (baseUrl) => {
+        const created = await request(baseUrl, "/school-clinic/children", {
+          method: "POST",
+          body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+        });
+        const childId = (await created.json()).child.id;
+        sessions.push({
+          id: "organization-session-evidence-error",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: mocks.userId,
+          session_date: "2026-11-20",
+          note: "תיעוד מפגש",
+          form_data: {},
+        });
+        organizationSessionEvidenceError = {
+          message: "simulated session evidence query failure",
+          code: "XX000",
+        };
+
+        const response = await request(baseUrl, `/school-clinic/children/${childId}/reports`, {
+          method: "POST",
+          body: JSON.stringify({ type }),
+        });
+
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({
+          code: "organization_session_evidence_unavailable",
+        });
+        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+      });
+    },
+  );
+
+  it.each(["summary", "parent_snapshot"] as const)(
+    "fails closed for an organization %s when its session evidence query throws",
+    async (type) => {
+      await withServer(async (baseUrl) => {
+        const created = await request(baseUrl, "/school-clinic/children", {
+          method: "POST",
+          body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+        });
+        const childId = (await created.json()).child.id;
+        sessions.push({
+          id: "organization-session-evidence-rejection",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: mocks.userId,
+          session_date: "2026-11-20",
+          note: "תיעוד מפגש",
+          form_data: {},
+        });
+        organizationSessionEvidenceReject = new Error("simulated session evidence rejection");
+
+        const response = await request(baseUrl, `/school-clinic/children/${childId}/reports`, {
+          method: "POST",
+          body: JSON.stringify({ type }),
+        });
+
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({
+          code: "organization_session_evidence_unavailable",
+        });
+        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+      });
+    },
+  );
+
+  it.each(["summary", "parent_snapshot"] as const)(
+    "rejects an incomplete organization %s evidence page before calling AI",
+    async (type) => {
+      await withServer(async (baseUrl) => {
+        const created = await request(baseUrl, "/school-clinic/children", {
+          method: "POST",
+          body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+        });
+        const childId = (await created.json()).child.id;
+        sessions.push({
+          id: "organization-incomplete-session-evidence",
+          organization_id: organizationId,
+          child_id: childId,
+          therapist_id: mocks.userId,
+          session_date: "2026-11-20",
+          note: "תיעוד מפגש",
+          form_data: {},
+        });
+        organizationSessionEvidenceCount = 1001;
+
+        const response = await request(baseUrl, `/school-clinic/children/${childId}/reports`, {
+          method: "POST",
+          body: JSON.stringify({ type }),
+        });
+
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({
+          code: "organization_session_evidence_incomplete",
+        });
+        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it.each([1, 2])(
     "allows an organization summary with %i documented session(s) without longitudinal claims",

@@ -1003,35 +1003,51 @@ export async function executeSmartContent(
           return { status: 400, payload: { error: "childId required for progress_check" } };
         }
 
-        const { data: sessionsData, error: sessionsError } = await supabaseClient
-          .from("sessions")
-          .select("*")
-          .eq("child_id", childId)
-          .order("date", { ascending: false })
-          .limit(8);
-        if (sessionsError) {
-          logger.error("Progress analysis session lookup failed", {
+        let sessionsData: any[] = [];
+        let sessionEvidenceRows: any[] = [];
+        let totalSessionCount: number | null = null;
+        try {
+          const sessionsResult = await supabaseClient
+            .from("sessions")
+            .select("*")
+            .eq("child_id", childId)
+            .order("date", { ascending: false })
+            .limit(8);
+          if (sessionsResult.error) {
+            logger.error("Progress analysis session lookup failed", {
+              operation: "progress_check",
+              errorCode: sessionsResult.error.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+          }
+          sessionsData = sessionsResult.data || [];
+          const evidenceResult = await supabaseClient
+            .from("sessions")
+            .select("id, date, observations, note, form_data", { count: "exact" })
+            .eq("child_id", childId)
+            .order("date", { ascending: false })
+            .limit(1000);
+          if (evidenceResult.error) {
+            logger.error("Progress analysis session count failed", {
+              operation: "progress_check",
+              errorCode: evidenceResult.error.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
+          }
+          sessionEvidenceRows = evidenceResult.data || [];
+          totalSessionCount = evidenceResult.count ?? null;
+        } catch (error: any) {
+          logger.error("Progress analysis session evidence lookup threw", {
             operation: "progress_check",
-            errorCode: sessionsError.code || "unknown",
+            errorCode: typeof error?.code === "string" ? error.code : "unknown",
           });
-          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+          return { status: 503, payload: { error: "לא ניתן לאמת את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }
-        const {
-          data: sessionEvidenceRows,
-          count: totalSessionCount,
-          error: sessionEvidenceError,
-        } = await supabaseClient
-          .from("sessions")
-          .select("id, date, observations, note, form_data", { count: "exact" })
-          .eq("child_id", childId)
-          .order("date", { ascending: false })
-          .limit(1000);
-        if (sessionEvidenceError) {
-          logger.error("Progress analysis session count failed", {
-            operation: "progress_check",
-            errorCode: sessionEvidenceError.code || "unknown",
-          });
+        if (totalSessionCount === null) {
           return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
+        }
+        if (totalSessionCount > sessionEvidenceRows.length) {
+          return { status: 503, payload: { error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע", code: "session_evidence_incomplete" } };
         }
         parentSessions = sessionsData || [];
         const promptSessionIds = new Set(parentSessions
@@ -1079,9 +1095,6 @@ export async function executeSmartContent(
         const adaptiveSessionEvidence = normalizeAdaptiveSessionEvidence(adaptiveRows, sessionDates)
           .filter((evidence) => promptSessionIds.has(evidence.sessionId));
         const documentedSessionCount = countUniqueDocumentedSessions(sessionEvidenceRows || [], adaptiveRows);
-        if (documentedSessionCount < 3 && (totalSessionCount || 0) > (sessionEvidenceRows || []).length) {
-          return { status: 503, payload: { error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע", code: "session_evidence_incomplete" } };
-        }
         const minimumSessionCount = type === "progress_check" ? 3 : 1;
         if (documentedSessionCount < minimumSessionCount) {
           return {
@@ -1166,35 +1179,51 @@ export async function executeSmartContent(
           return { status: 400, payload: { error: "childId required for parent_snapshot" } };
         }
 
-        const { data: sessionsData, error: sessionsError } = await supabaseClient
-          .from("sessions")
-          .select("*")
-          .eq("child_id", childId)
-          .order("date", { ascending: false })
-          .limit(8);
-        if (sessionsError) {
-          logger.error("Parent snapshot session lookup failed", {
+        let sessionsData: any[] = [];
+        let sessionEvidenceRows: any[] = [];
+        let totalSessionCount: number | null = null;
+        try {
+          const sessionsResult = await supabaseClient
+            .from("sessions")
+            .select("*")
+            .eq("child_id", childId)
+            .order("date", { ascending: false })
+            .limit(8);
+          if (sessionsResult.error) {
+            logger.error("Parent snapshot session lookup failed", {
+              operation: "parent_snapshot",
+              errorCode: sessionsResult.error.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+          }
+          sessionsData = sessionsResult.data || [];
+          const evidenceResult = await supabaseClient
+            .from("sessions")
+            .select("id, date, observations, note, form_data", { count: "exact" })
+            .eq("child_id", childId)
+            .order("date", { ascending: false })
+            .limit(1000);
+          if (evidenceResult.error) {
+            logger.error("Parent snapshot session count failed", {
+              operation: "parent_snapshot",
+              errorCode: evidenceResult.error.code || "unknown",
+            });
+            return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
+          }
+          sessionEvidenceRows = evidenceResult.data || [];
+          totalSessionCount = evidenceResult.count ?? null;
+        } catch (error: any) {
+          logger.error("Parent snapshot session evidence lookup threw", {
             operation: "parent_snapshot",
-            errorCode: sessionsError.code || "unknown",
+            errorCode: typeof error?.code === "string" ? error.code : "unknown",
           });
-          return { status: 503, payload: { error: "לא ניתן לטעון את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
+          return { status: 503, payload: { error: "לא ניתן לאמת את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }
-        const {
-          data: sessionEvidenceRows,
-          count: totalSessionCount,
-          error: sessionEvidenceError,
-        } = await supabaseClient
-          .from("sessions")
-          .select("id, date, observations, note, form_data", { count: "exact" })
-          .eq("child_id", childId)
-          .order("date", { ascending: false })
-          .limit(1000);
-        if (sessionEvidenceError) {
-          logger.error("Parent snapshot session count failed", {
-            operation: "parent_snapshot",
-            errorCode: sessionEvidenceError.code || "unknown",
-          });
+        if (totalSessionCount === null) {
           return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
+        }
+        if (totalSessionCount > sessionEvidenceRows.length) {
+          return { status: 503, payload: { error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע", code: "session_evidence_incomplete" } };
         }
         parentSessions = sessionsData || [];
         const promptSessionIds = new Set(parentSessions
@@ -1242,9 +1271,6 @@ export async function executeSmartContent(
         const adaptiveSessionEvidence = normalizeAdaptiveSessionEvidence(adaptiveRows, sessionDates)
           .filter((evidence) => promptSessionIds.has(evidence.sessionId));
         const documentedSessionCount = countUniqueDocumentedSessions(sessionEvidenceRows || [], adaptiveRows);
-        if (documentedSessionCount < 1 && (totalSessionCount || 0) > (sessionEvidenceRows || []).length) {
-          return { status: 503, payload: { error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע", code: "session_evidence_incomplete" } };
-        }
         if (documentedSessionCount < 1) {
           return {
             status: 422,

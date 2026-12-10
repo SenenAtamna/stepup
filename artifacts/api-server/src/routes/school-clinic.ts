@@ -5113,8 +5113,8 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     ] = await Promise.all([
       auth.admin.from("school_clinic_children").select("id, name, age, class_name")
         .eq("organization_id", auth.organizationId).eq("id", childId).single(),
-      sessionsQuery,
-      sessionEvidenceQuery,
+      Promise.resolve(sessionsQuery).catch((error) => ({ data: null, count: null, error })),
+      Promise.resolve(sessionEvidenceQuery).catch((error) => ({ data: null, count: null, error })),
       auth.admin.from("school_clinic_goals").select("id, title, category, progress")
         .eq("organization_id", auth.organizationId).eq("child_id", childId)
         .order("updated_at", { ascending: false }).limit(30),
@@ -5156,6 +5156,20 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
       note: unknown;
       form_data: unknown;
     }>;
+    if (typeof sessionEvidenceResult.count !== "number") {
+      return res.status(503).json({
+        error: "לא ניתן לאמת את מספר המפגשים כרגע",
+        code: "organization_session_count_unavailable",
+      });
+    }
+    if (
+      sessionEvidenceResult.count > sessionEvidenceRows.length
+    ) {
+      return res.status(503).json({
+        error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע",
+        code: "organization_session_evidence_incomplete",
+      });
+    }
     const sessionIds = sessionRows
       .map((session) => session.id)
       .filter((sessionId: unknown): sessionId is string => typeof sessionId === "string");
@@ -5200,15 +5214,6 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     const adaptiveSessionEvidence = normalizeAdaptiveSessionEvidence(adaptiveRows, organizationSessionDates)
       .filter((evidence) => promptSessionIds.has(evidence.sessionId));
     const documentedSessionCount = countUniqueDocumentedSessions(sessionEvidenceRows, adaptiveRows);
-    if (
-      documentedSessionCount < 1
-      && (sessionEvidenceResult.count || 0) > sessionEvidenceRows.length
-    ) {
-      return res.status(503).json({
-        error: "לא ניתן לאמת את כל תיעוד המפגשים כרגע",
-        code: "organization_session_evidence_incomplete",
-      });
-    }
     if (documentedSessionCount < 1) {
       return res.status(422).json({
         error: isParentUpdate
