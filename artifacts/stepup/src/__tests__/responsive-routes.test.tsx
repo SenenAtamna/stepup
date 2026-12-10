@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Child, Therapist } from "@/lib/models";
+import { startOneClickReport } from "@/lib/smartContent";
 
 class ResizeObserverMock {
   observe() {}
@@ -1608,6 +1609,23 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.getByTestId("documents-filter-empty")).toBeTruthy();
     expect(screen.queryByTestId("report-card-current-iep")).toBeNull();
     expect(screen.queryByTestId("button-view-active-iep")).toBeNull();
+  });
+
+  it("shows the session prerequisite and blocks private report generation without a documented session", async () => {
+    vi.mocked(startOneClickReport).mockClear();
+    calendarFixture.childSessions = [];
+    renderRoute(`/child/${child.id}?section=documents`, "/child/:id", <ChildProfile />);
+
+    const prerequisite = await screen.findByTestId("report-session-count-empty");
+    expect(prerequisite.textContent).toContain("יש לתעד קודם לפחות מפגש אחד");
+    const parentUpdate = screen.getByTestId("button-create-parent-update") as HTMLButtonElement;
+    const treatmentSummary = screen.getByTestId("button-create-treatment-summary") as HTMLButtonElement;
+    expect(parentUpdate.disabled).toBe(true);
+    expect(treatmentSummary.disabled).toBe(true);
+
+    fireEvent.click(parentUpdate);
+    fireEvent.click(treatmentSummary);
+    expect(startOneClickReport).not.toHaveBeenCalled();
   });
 
   it("opens shared-plan settings and the overview in accessible sheets", async () => {

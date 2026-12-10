@@ -60,6 +60,7 @@ vi.mock("@/lib/smartContent", () => ({ startAIGenerationJob }));
 
 import Organizations from "@/pages/Organizations";
 import OrganizationChildProfile from "@/pages/OrganizationChildProfile";
+import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const organization = {
@@ -310,6 +311,29 @@ afterEach(() => {
 });
 
 describe("assigned organization patient browser flow", () => {
+  it("shows the session prerequisite and blocks organization report generation without a documented session", async () => {
+    render(
+      <OrganizationReportsPanel
+        childId={patient.id}
+        childName={patient.name}
+        organizationId={organization.id}
+        canGenerate
+        documentedSessionCount={0}
+      />,
+    );
+
+    const prerequisite = await screen.findByTestId("organization-report-session-count-empty");
+    expect(prerequisite.textContent).toContain("יש לתעד קודם לפחות מפגש אחד");
+    const summary = screen.getByTestId("button-generate-organization-summary") as HTMLButtonElement;
+    const parentUpdate = screen.getByTestId("button-generate-organization-parent-update") as HTMLButtonElement;
+    expect(summary.disabled).toBe(true);
+    expect(parentUpdate.disabled).toBe(true);
+
+    fireEvent.click(summary);
+    fireEvent.click(parentUpdate);
+    expect(startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
   it("lets organization managers edit child details without sending team assignments", async () => {
     childWorkspace.currentUserRole = "manager";
     render(
