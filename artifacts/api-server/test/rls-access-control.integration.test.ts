@@ -564,7 +564,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
     expect(Array.isArray(rows) ? rows.length : -1).toBe(0);
   });
 
-  it("ALLOWS a therapist to insert their own billing_history row", async () => {
+  it("BLOCKS a therapist from directly inserting their own billing_history row", async () => {
     const status = await userWrite("POST", `billing_history`, userB.token, {
       therapist_id: userB.id,
       action_type: "subscription_change",
@@ -572,7 +572,7 @@ describeIf("RLS access control (empirical, non-admin therapist)", () => {
       new_value: "active",
       notes: `RLS self-insert probe ${RUN_TAG}`,
     });
-    expect(status).toBe(201);
+    expect(status).toBe(403);
   });
 
   it("BLOCKS deleting another user's profile", async () => {

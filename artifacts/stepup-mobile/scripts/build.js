@@ -7,6 +7,9 @@ const { pipeline } = require("stream/promises");
 let metroProcess = null;
 
 const projectRoot = path.resolve(__dirname, "..");
+const staticBuildRoot = process.env.STEPUP_MOBILE_STATIC_BUILD_DIR
+  ? path.resolve(process.env.STEPUP_MOBILE_STATIC_BUILD_DIR)
+  : path.join(projectRoot, "static-build");
 
 function findWorkspaceRoot(startDir) {
   let dir = startDir;
@@ -84,7 +87,7 @@ function getDeploymentDomain() {
 function prepareDirectories(timestamp) {
   console.log("Preparing build directories...");
 
-  const staticBuild = path.join(projectRoot, "static-build");
+  const staticBuild = staticBuildRoot;
   if (fs.existsSync(staticBuild)) {
     fs.rmSync(staticBuild, { recursive: true });
   }
@@ -214,7 +217,7 @@ async function downloadFile(url, outputPath) {
       throw new Error(`HTTP ${response.status}`);
     }
 
-    const file = fs.createWriteStream(outputPath);
+  const file = fs.createWriteStream(outputPath);
     await pipeline(Readable.fromWeb(response.body), file);
 
     const fileSize = fs.statSync(outputPath).size;
@@ -248,7 +251,7 @@ async function downloadBundle(platform, timestamp) {
   url.searchParams.set("minify", "true");
 
   const output = path.join(
-    "static-build",
+    staticBuildRoot,
     timestamp,
     "_expo",
     "static",
@@ -315,7 +318,7 @@ async function downloadBundlesAndManifests(timestamp) {
 }
 
 function extractAssets(timestamp) {
-  const staticBuild = path.join(projectRoot, "static-build");
+  const staticBuild = staticBuildRoot;
   const bundles = {
     ios: fs.readFileSync(
       path.join(staticBuild, timestamp, "_expo", "static", "js", "ios", "bundle.js"),
@@ -388,8 +391,7 @@ async function downloadAssets(assets, timestamp) {
     const decodedPath = decodeURIComponent(unstablePath);
 
     const outputDir = path.join(
-      projectRoot,
-      "static-build",
+      staticBuildRoot,
       timestamp,
       "_expo",
       "static",
@@ -437,8 +439,7 @@ async function downloadAssets(assets, timestamp) {
 function updateBundleUrls(timestamp, baseUrl) {
   const updateForPlatform = (platform) => {
     const bundlePath = path.join(
-      projectRoot,
-      "static-build",
+      staticBuildRoot,
       timestamp,
       "_expo",
       "static",
@@ -505,7 +506,7 @@ function updateManifests(manifests, timestamp, baseUrl, assetsByHash) {
     }
 
     fs.writeFileSync(
-      path.join(projectRoot, "static-build", platform, "manifest.json"),
+      path.join(staticBuildRoot, platform, "manifest.json"),
       JSON.stringify(manifest, null, 2),
     );
   };

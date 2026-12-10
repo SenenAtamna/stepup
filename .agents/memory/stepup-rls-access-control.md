@@ -1,13 +1,13 @@
 ---
 name: StepUp RLS access-control (empirical)
-description: Which Supabase RLS protections are proven by tests and the one known gap (billing_history INSERT).
+description: Keep test-schema RLS checks aligned with repository security migrations while verifying production separately.
 ---
 
-StepUp's RLS policies live ONLY in the live Supabase project — there are NO
-SQL/migration files in the repo, so the access-control boundary can only be
-verified empirically (sign in as a non-admin therapist and probe). An automated
-probe lives at `artifacts/api-server/test/rls-access-control.integration.test.ts`
-(uses the service-role key for seed/verify/cleanup only, never to exercise the op).
+StepUp's RLS state is split between repository migrations and the live Supabase
+project. A test-schema migration does not prove that production has received the
+same change; verify production only through the authorized migration workflow.
+The integration probe uses test-project credentials for seed/verify/cleanup and
+a real user token for the operation under test.
 
 Empirically PROVEN blocked for a normal (non-admin) therapist:
 - self-promotion to admin (is_admin stays false — trigger-protected)
@@ -16,16 +16,18 @@ Empirically PROVEN blocked for a normal (non-admin) therapist:
 - minting a signed file URL for another therapist's document via
   POST /api/child-file-url (RLS-scoped child_files SELECT → 404; owner passes)
 
-`billing_history` INSERT is restricted to rows where `therapist_id = auth.uid()`
-or the caller is a DB-verified admin. The live empirical test must remain a
-normal passing test that proves cross-therapist inserts are rejected and
-self-inserts still work.
+Repository/test-schema hardening denies direct `INSERT` on `billing_history` to
+authenticated users, including self-attributed rows. Legitimate admin changes
+write billing history through the server's service-role client. Keep the RLS
+probe asserting that direct user inserts are rejected; do not restore a client
+insert policy. Production rollout status is separate and must not be inferred
+from the test schema.
 
-**Why:** privileged admin ops run client-side (AdminUsers delete,
-EditUserSubscriptionDialog update + billing_history insert), so RLS — not server
-code — is the real enforcement boundary for those paths.
-**How to apply:** preserve the owner-or-admin `WITH CHECK` whenever policies are
-changed, and keep exercising the operation with a real non-admin user token.
+**Why:** a client-controlled billing-history row can forge subscription
+transitions; privileged writes must stay behind server authorization.
+**How to apply:** retain the no-INSERT grant for authenticated users and test
+that user-token writes fail while authorized server-side admin updates still
+record their audit history.
 
 The admin deletion path is acceptance-tested with a real existing administrator
 session obtained through Supabase's one-use magic-link flow. The test deletes
@@ -38,10 +40,10 @@ database cleanup, or historical audit retention work together.
 **How to apply:** keep destructive acceptance probes disposable and verify both
 the deleted principal and the retained administrative history.
 
-**Remaining billing-history gap:** the live SELECT, UPDATE, and DELETE policies
-still use unconditional `true` expressions for authenticated users. Treat
-restricting those operations as separate security work; do not assume the fixed
-INSERT policy protects existing rows.
+**Production billing-history status:** historical live-project probes found
+broader SELECT, UPDATE, and DELETE access. The production migration state has
+not been rechecked here; treat those permissions as unverified until the
+authorized production workflow confirms the deployed policy set.
 
 **Storage gap (empirical, July 2026):** the `child-documents` storage bucket has
 NO storage.objects policies for authenticated users — user-token uploads AND

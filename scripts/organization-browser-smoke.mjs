@@ -1210,13 +1210,12 @@ async function dismissWhatsNewEmailPrompt(client) {
 
 async function openOrganizationProfessionalProfile(client, label) {
   await dismissWhatsNewEmailPrompt(client);
-  const profileTab = '[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מידע נוסף"]';
+  const profileTab = '[data-testid="organization-tab-team"]';
   const profileTrigger = '[data-testid="organization-more-profile-trigger"]';
   await clickBrowserSelector(client, profileTab, label);
   await waitForExpression(
     client,
-    `[...document.querySelectorAll(${JSON.stringify(profileTab)})]
-      .some((tab) => tab.getClientRects().length > 0 && tab.getAttribute("data-state") === "active")`,
+    `document.querySelector(${JSON.stringify(profileTab)})?.getAttribute("aria-selected") === "true"`,
     "the organization child additional-information tab",
   );
   await clickBrowserSelector(client, profileTrigger, label);
@@ -1229,30 +1228,21 @@ async function openOrganizationProfessionalProfile(client, label) {
 
 async function openOrganizationIepPanel(client, label) {
   await dismissWhatsNewEmailPrompt(client);
-  await waitForExpression(
+  await clickBrowserSelector(
     client,
-    `Boolean(document.querySelector('[data-testid="button-organization-quick-iep"]'))`,
-    `${label} summaries action`,
+    '[data-testid="organization-tab-programs"]',
+    `${label} programs tab`,
   );
   await clickBrowserSelector(
     client,
-    '[data-testid="button-organization-quick-iep"]',
-    `${label} summaries menu`,
-  );
-  await waitForExpression(
-    client,
-    `Boolean(document.querySelector('[data-testid="menu-item-organization-summaries"]'))`,
-    `${label} summaries menu options`,
-  );
-  await clickBrowserSelector(
-    client,
-    '[data-testid="menu-item-organization-summaries"]',
-    `${label} organization plans`,
+    '[data-testid="organization-program-tab-organization_iep"]',
+    `${label} organization IEP program`,
   );
   await waitForExpression(
     client,
     `document.querySelector('[data-testid="organization-iep-panel"]')?.getClientRects().length > 0`
-    + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="תל״א ומסמכים"][data-state="active"]'))`,
+      + ` && document.querySelector('[data-testid="organization-tab-programs"]')?.getAttribute("aria-selected") === "true"`
+      + ` && document.querySelector('[data-testid="organization-program-tab-organization_iep"]')?.getAttribute("aria-selected") === "true"`,
     `${label} IEP panel`,
   );
 }
@@ -1812,7 +1802,7 @@ async function runOrganizationProfileResumeSmoke(
   const organizationChildAfterReload =
     `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
     + ` && document.readyState === "complete"`
-    + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
+    + ` && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`;
   await reloadAndWaitForExpression(
     client,
     organizationChildAfterReload,
@@ -1967,7 +1957,10 @@ async function verifyPrivateDashboardPatientListScroll(baseUrl, browser, fixture
   await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="child-profile-actions"]'))`,
+    `window.location.pathname === "/child/${fixture.privateChild.id}"`
+      + ` && Boolean(document.querySelector('[data-testid="private-child-profile-header"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-open-professional-assistant"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-private-profile-menu"]'))`,
     "the private child profile after the dashboard scroll check",
   );
 }
@@ -2017,12 +2010,22 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname.startsWith("/child/") && Boolean(document.querySelector('[data-testid="private-child-identity"]')) && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && Boolean(document.querySelector('[data-testid="child-section-picker"]')) && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
+    `window.location.pathname.startsWith("/child/")`
+      + ` && Boolean(document.querySelector('[data-testid="private-child-profile-header"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-open-professional-assistant"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-private-profile-menu"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="child-section-picker"]'))`
+      + ` && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
     "the newly created private patient route",
   );
   await waitForExpression(
     browser,
-    `window.location.pathname.startsWith("/child/") && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true" && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
+    `window.location.pathname.startsWith("/child/")`
+      + ` && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true"`
+      + ` && Boolean(document.querySelector('[data-testid="private-child-profile-header"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-open-professional-assistant"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-private-profile-menu"]'))`
+      + ` && document.body.innerText.includes(${JSON.stringify(privateChildName)})`,
     "the newly created private patient profile",
   );
   const privateChildId = await browser.evaluate(
@@ -2069,7 +2072,13 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     "the private questionnaire advancing past a skipped domain",
   );
   const profileAfterReload =
-    `window.location.pathname === "/child/${privateChildId}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="private-child-identity"]')) && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true" && document.body.innerText.includes(${JSON.stringify(privateChildName)})`;
+    `window.location.pathname === "/child/${privateChildId}"`
+      + ` && document.readyState === "complete"`
+      + ` && Boolean(document.querySelector('[data-testid="private-child-profile-header"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-open-professional-assistant"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-private-profile-menu"]'))`
+      + ` && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true"`
+      + ` && document.body.innerText.includes(${JSON.stringify(privateChildName)})`;
   await reloadAndWaitForExpression(
     browser,
     profileAfterReload,
@@ -2401,7 +2410,11 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await browser.send("Page.navigate", { url: `${baseUrl}/child/${fixture.privateChild.id}` });
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="private-child-identity"]')) && Boolean(document.querySelector('[data-testid="child-profile-actions"]')) && Boolean(document.querySelector('[data-testid="child-section-picker"]'))`,
+    `window.location.pathname === "/child/${fixture.privateChild.id}"`
+      + ` && Boolean(document.querySelector('[data-testid="private-child-profile-header"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-open-professional-assistant"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="button-private-profile-menu"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="child-section-picker"]'))`,
     "the disposable child's profile section",
   );
   await waitForExpression(
@@ -2409,7 +2422,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     `window.location.pathname === "/child/${fixture.privateChild.id}"`
       + ` && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true"`
       + ` && document.body.innerText.includes(${JSON.stringify(fixture.privateChild.name)})`
-      + ` && Boolean(document.querySelector('[data-testid="child-profile-actions"]'))`,
+      + ` && Boolean(document.querySelector('[data-testid="button-private-profile-menu"]'))`,
     "the disposable child's profile quick actions",
   );
   await browser.evaluate(`(() => {
@@ -2883,12 +2896,18 @@ async function runEcologicalAgeThreeBrowserSmoke(baseUrl, fixture) {
     );
     await clickBrowserSelector(
       client,
-      '[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="תל״א ומסמכים"]',
-      "the child's TALA and documents tab",
+      '[data-testid="organization-tab-programs"]',
+      "the child's programs tab",
+    );
+    await clickBrowserSelector(
+      client,
+      '[data-testid="organization-program-tab-ecological"]',
+      "the child's ecological TALA program",
     );
     await waitForExpression(
       client,
-      `Boolean(document.querySelector('[data-testid="section-organization-ecological-iep"]'))`
+      `document.querySelector('[data-testid="organization-program-tab-ecological"]')?.getAttribute("aria-selected") === "true"`
+        + ` && document.querySelector('[data-testid="section-organization-ecological-iep"]')?.hidden === false`
         + ` && !document.querySelector('[data-testid="eco-loading"]')`
         + ` && Boolean(document.querySelector('[data-testid="tab-eco-plan"]'))`,
       "the age-three ecological plan controls",
@@ -3143,7 +3162,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       managerBrowser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && document.readyState === "complete" && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`,
       "the manager's open child profile before the therapist saves",
     );
     await openOrganizationProfessionalProfile(managerBrowser.client, "the manager's profile section");
@@ -3247,7 +3266,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const firstTherapistChildAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
+      + ` && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`;
     await reloadAndWaitForExpression(
       browser.client,
       firstTherapistChildAfterReload,
@@ -3372,7 +3391,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const secondTherapistChildAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
+      + ` && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`;
     await reloadAndWaitForExpression(
       browser.client,
       secondTherapistChildAfterReload,
@@ -3447,7 +3466,6 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const unassignedProfileUiVisible = await browser.client.evaluate(
       'Boolean(document.querySelector(\'[data-testid="organization-clinical-profile"]\'))'
       + ' || Boolean(document.querySelector(\'[data-testid="organization-iep-panel"]\'))'
-      + ' || Boolean(document.querySelector(\'[data-testid="button-organization-quick-iep"]\'))'
       + ' || Boolean(document.querySelector(\'[data-testid="button-open-organization-iep-ai"]\'))'
       + ' || Boolean(document.querySelector(\'[data-testid="organization-iep-editor"]\'))',
     );
@@ -3701,7 +3719,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       + ` && document.readyState === "complete"`
       + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
       + ` && document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][aria-label="מפגשים ותיעוד"][data-state="active"]'))`;
+      + ` && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`;
     await reloadAndWaitForExpression(
       browser.client,
       savedDraftChildAfterReload,

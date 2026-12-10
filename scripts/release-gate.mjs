@@ -1,6 +1,7 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { tmpdir } from "node:os";
 import process from "node:process";
 import { assertIsolatedTestProject } from "./sync-test-supabase-schema.mjs";
 
@@ -259,6 +260,54 @@ function runCleanArtifactBuilds() {
   }
 }
 
+function runMobileProductionBundle() {
+  let temporaryRoot;
+  try {
+    temporaryRoot = mkdtempSync(
+      path.join(tmpdir(), "stepup-release-mobile-build-"),
+    );
+  } catch (error) {
+    blockers.push("Mobile temporary output setup");
+    console.error(
+      `[release-gate] BLOCKER Mobile temporary output setup (${error.message})`,
+    );
+    return false;
+  }
+
+  let passed = false;
+  let cleanupPassed = true;
+  try {
+    passed = runCommand(
+      "Mobile production bundle",
+      "pnpm",
+      ["--filter", "@workspace/stepup-mobile", "run", "build"],
+      {
+        env: {
+          ...process.env,
+          METRO_PORT: "19876",
+          STEPUP_MOBILE_STATIC_BUILD_DIR: path.join(
+            temporaryRoot,
+            "static-build",
+          ),
+        },
+      },
+    );
+  } finally {
+    try {
+      rmSync(temporaryRoot, { recursive: true, force: true });
+      console.log("[release-gate] Removed temporary mobile build output");
+    } catch (error) {
+      cleanupPassed = false;
+      blockers.push("Mobile temporary output cleanup");
+      console.error(
+        `[release-gate] BLOCKER Mobile temporary output cleanup (${error.message})`,
+      );
+    }
+  }
+
+  return passed && cleanupPassed;
+}
+
 function runPublishedAnalyticsSmoke() {
   if (!process.env.STEPUP_PRODUCTION_URL) {
     warnings.push(
@@ -385,20 +434,7 @@ if (blockers.length === 0) {
     "build",
   ]);
   runCleanArtifactBuilds();
-  runCommand(
-    "Mobile production bundle",
-    "pnpm",
-    ["--filter", "@workspace/stepup-mobile", "run", "build"],
-    {
-      env: {
-        ...process.env,
-        // The managed mockup preview commonly occupies Expo's default 8081.
-        // Use an isolated port so Expo never enters its interactive "use another
-        // port?" prompt in a non-interactive release check.
-        METRO_PORT: "19876",
-      },
-    },
-  );
+  runMobileProductionBundle();
   runPublishedAnalyticsSmoke();
 } else {
   console.error(
