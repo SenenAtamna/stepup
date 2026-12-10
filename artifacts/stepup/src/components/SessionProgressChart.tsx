@@ -12,7 +12,11 @@ import {
   Legend as RechartsLegend,
 } from 'recharts';
 import { formatAppDate } from '@/lib/utils';
-import { getMetricValueDetails, type MetricValueDetails } from '@/utils/metrics';
+import {
+  getMetricSeriesSummary,
+  getMetricValueDetails,
+  type MetricValueDetails,
+} from '@/utils/metrics';
 
 // Recharts 2's class component declarations use a React 18 type identity.
 // Keep the runtime components and props unchanged while making them usable
@@ -168,20 +172,26 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
     );
   }
 
-  const observationCount = visibleMetrics.reduce(
-    (count, key) => count + data.filter((point) => point[key] !== null).length,
-    0,
-  );
-  const dateRange = data.length > 1
-    ? `${data[0].date}–${data[data.length - 1].date}`
-    : data[0]?.date || "לא זמין";
-
   return (
     <div className="w-full pt-2 md:pt-4" data-testid="session-progress-chart">
-      <div className="mb-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-[11px] text-slate-500" data-testid="session-progress-chart-data-range">
-        <span>התצפיות המוצגות: {observationCount}</span>
-        <span>טווח תאריכים: {dateRange}</span>
-      </div>
+      <ul
+        className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500"
+        data-testid="session-progress-chart-data-range"
+        aria-label="ספירת נקודות וטווח תאריכים לכל מדד"
+      >
+        {visibleMetrics.map((key) => {
+          const summary = getMetricSeriesSummary(data, key);
+          const dateRange = summary.startDate && summary.endDate
+            ? `${summary.startDate}–${summary.endDate}`
+            : "לא זמין";
+
+          return (
+            <li key={key} data-testid={`session-progress-chart-metric-summary-${key}`}>
+              {key}: {summary.validCount} נקודות תקינות · טווח תאריכים: {dateRange}
+            </li>
+          );
+        })}
+      </ul>
       <div className="h-[250px] md:h-[320px]">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 5, right: 5, left: -20, bottom: 5 }}>

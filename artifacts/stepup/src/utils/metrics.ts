@@ -30,6 +30,31 @@ export type MetricValueDetails = {
   status: "valid" | "missing" | "unknown";
 };
 
+export type MetricSeriesSummary = {
+  validCount: number;
+  startDate: string | null;
+  endDate: string | null;
+};
+
+export function getMetricSeriesSummary<Key extends string>(
+  points: readonly {
+    date: string;
+    metricDetails: Partial<Record<Key, MetricValueDetails>>;
+  }[],
+  metricKey: Key,
+): MetricSeriesSummary {
+  const validPoints = points.filter((point) => {
+    const details = point.metricDetails[metricKey];
+    return details?.status === "valid" && Number.isFinite(details.value);
+  });
+
+  return {
+    validCount: validPoints.length,
+    startDate: validPoints[0]?.date ?? null,
+    endDate: validPoints[validPoints.length - 1]?.date ?? null,
+  };
+}
+
 export function getMetricValueDetails(obs: string, label: string): MetricValueDetails {
   const escapedLabel = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = String(obs || "").match(new RegExp(`\\*\\*${escapedLabel}:\\*\\*[ \\t]*([^\\n]*)`));

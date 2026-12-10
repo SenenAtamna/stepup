@@ -1,11 +1,17 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import {
+import SessionProgressChart, {
   buildSessionProgressData,
   getInsufficientProgressMetrics,
   getRenderableProgressMetrics,
 } from "@/components/SessionProgressChart";
 import { analyzeClinicalTrend } from "@/components/ClinicalInsights";
-import { getMetricValue, getMetricValueDetails } from "@/utils/metrics";
+import {
+  getMetricSeriesSummary,
+  getMetricValue,
+  getMetricValueDetails,
+} from "@/utils/metrics";
 
 describe("session progress chart data", () => {
   it("sorts sessions chronologically and keeps missing metrics as gaps", () => {
@@ -109,6 +115,80 @@ describe("session progress chart data", () => {
       { date: "2026-08-25", observations: "**שיתוף פעולה:** מצוין" },
     ]);
     expect(getRenderableProgressMetrics(data)).toEqual(["שיתוף פעולה"]);
+  });
+
+  it("reports each visible metric's own valid-point count and exact date range", () => {
+    const sessions = [
+      {
+        date: "2026-08-20",
+        observations: [
+          "**שיתוף פעולה:** טוב",
+          "**מיקוד וריכוז:** לא צוין",
+        ].join("\n"),
+      },
+      {
+        date: "2026-08-21",
+        observations: [
+          "**מיקוד וריכוז:** גבוה",
+          "**התקדמות במפגש:** משמעותית",
+        ].join("\n"),
+      },
+      {
+        date: "2026-08-22",
+        observations: [
+          "**שיתוף פעולה:** ערך לא מוכר",
+          "**מיקוד וריכוז:** בינוני",
+          "**התקדמות במפגש:** ערך לא מוכר",
+        ].join("\n"),
+      },
+      {
+        date: "2026-08-24",
+        observations: [
+          "**שיתוף פעולה:** מצוין",
+          "**מיקוד וריכוז:** ערך לא מוכר",
+          "**התקדמות במפגש:** מתונה",
+        ].join("\n"),
+      },
+      {
+        date: "2026-08-26",
+        observations: "**שיתוף פעולה:** נמוך",
+      },
+    ];
+    const data = buildSessionProgressData(sessions);
+
+    expect(getRenderableProgressMetrics(data)).toEqual([
+      "שיתוף פעולה",
+      "מיקוד",
+      "התקדמות",
+    ]);
+    expect(getMetricSeriesSummary(data, "שיתוף פעולה")).toEqual({
+      validCount: 3,
+      startDate: "20/08/2026",
+      endDate: "26/08/2026",
+    });
+    expect(getMetricSeriesSummary(data, "מיקוד")).toEqual({
+      validCount: 2,
+      startDate: "21/08/2026",
+      endDate: "22/08/2026",
+    });
+    expect(getMetricSeriesSummary(data, "התקדמות")).toEqual({
+      validCount: 2,
+      startDate: "21/08/2026",
+      endDate: "24/08/2026",
+    });
+
+    const markup = renderToStaticMarkup(
+      React.createElement(SessionProgressChart, { sessions }),
+    );
+    expect(markup).toContain(
+      "שיתוף פעולה: 3 נקודות תקינות · טווח תאריכים: 20/08/2026–26/08/2026",
+    );
+    expect(markup).toContain(
+      "מיקוד: 2 נקודות תקינות · טווח תאריכים: 21/08/2026–22/08/2026",
+    );
+    expect(markup).toContain(
+      "התקדמות: 2 נקודות תקינות · טווח תאריכים: 21/08/2026–24/08/2026",
+    );
   });
 
   it("filters missing values before taking a chronological trend sample", () => {
