@@ -1233,6 +1233,12 @@ async function openOrganizationIepPanel(client, label) {
     '[data-testid="organization-tab-programs"]',
     `${label} programs tab`,
   );
+  await waitForExpression(
+    client,
+    `document.querySelector('[data-testid="organization-tab-programs"]')?.getAttribute("aria-selected") === "true"`
+      + ` && document.querySelector('[data-testid="organization-programs-tab"]')?.hidden === false`,
+    `${label} programs tab to become active`,
+  );
   await clickBrowserSelector(
     client,
     '[data-testid="organization-program-tab-organization_iep"]',
@@ -2038,8 +2044,21 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   await writeFixtureJournal(fixture);
   await verifyPrivateDashboardPatientListScroll(baseUrl, browser, fixture, account);
 
-  await browser.evaluate(
-    '([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("עריכת פרטי מטופל")))?.click()',
+  await dismissWhatsNewEmailPrompt(browser);
+  await clickBrowserSelector(
+    browser,
+    '[data-testid="button-private-profile-menu"]',
+    "the private child's actions menu",
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="menu-edit-child"]'))`,
+    "the private child edit action",
+  );
+  await clickBrowserSelector(
+    browser,
+    '[data-testid="menu-edit-child"]',
+    "the private child's edit profile form",
   );
   await waitForExpression(
     browser,
@@ -2090,8 +2109,21 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     "the private child profile after a browser reload",
     500,
   );
-  await browser.evaluate(
-    '([...document.querySelectorAll("button")].find((button) => button.textContent?.includes("עריכת פרטי מטופל")))?.click()',
+  await dismissWhatsNewEmailPrompt(browser);
+  await clickBrowserSelector(
+    browser,
+    '[data-testid="button-private-profile-menu"]',
+    "the private child's actions menu after reload",
+  );
+  await waitForExpression(
+    browser,
+    `Boolean(document.querySelector('[data-testid="menu-edit-child"]'))`,
+    "the private child edit action after reload",
+  );
+  await clickBrowserSelector(
+    browser,
+    '[data-testid="menu-edit-child"]',
+    "the private child's edit profile form after reload",
   );
   await waitForExpression(
     browser,
@@ -2180,7 +2212,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && document.querySelector('[data-testid="child-section-reports"]')?.getAttribute("aria-selected") === "true"`,
+    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1" && document.querySelector('[data-testid="child-section-documents"]')?.getAttribute("aria-selected") === "true"`,
     "the existing תל״א report view for the selected patient",
   );
 
@@ -2205,8 +2237,11 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    `window.location.pathname === "/child/${fixture.privateChild.id}" && new URLSearchParams(window.location.search).get("report") === "1"`,
-    "the parent summary for the selected patient",
+    `window.location.pathname === "/dashboard"`
+      + ` && Boolean(document.querySelector('[data-testid="input-quick-action-child-search"]'))`
+      + ` && document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.disabled === true`
+      + ` && document.querySelector('[data-testid="button-quick-action-child-${fixture.privateChild.id}"]')?.innerText.includes("נדרש מפגש מתועד")`,
+    "the parent-summary option stays disabled until a session is documented",
   );
   const parentSummaryRequest = apiRequests.slice(parentSummaryRequestCount).find(({ url, postData }) => {
     if (!url.includes("/api/ai-jobs/start") || !postData) return false;
@@ -2219,9 +2254,10 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       return false;
     }
   });
-  if (!parentSummaryRequest) {
-    throw new Error("The parent-summary quick action did not preserve the selected patient");
+  if (parentSummaryRequest) {
+    throw new Error("The parent-summary quick action started an AI job before a session was documented");
   }
+  console.log("[organization-browser-smoke] PASS parent summary stayed blocked without a documented session");
 
   const dashboardSessionMarkers = [];
   for (const [professionKey, profession] of DASHBOARD_SESSION_PROFESSIONS) {
@@ -2345,17 +2381,34 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
       `window.location.pathname === "/child/${fixture.privateChild.id}" && Boolean(document.querySelector('[data-testid="child-section-sessions"]'))`,
       "the private patient's session section",
     );
-    await browser.evaluate(
-      'document.querySelector(\'[data-testid="child-section-sessions"]\')?.click()',
+    await dismissWhatsNewEmailPrompt(browser);
+    await clickBrowserSelector(
+      browser,
+      '[data-testid="child-section-sessions"]',
+      "the private patient's sessions tab",
     );
     await waitForExpression(
       browser,
-      `window.location.pathname === "/child/${fixture.privateChild.id}" && document.body.innerText.includes(${JSON.stringify(marker)}) && Boolean(document.querySelector('[data-testid="button-edit-session-${savedSessionId}"]'))`,
+      `window.location.pathname === "/child/${fixture.privateChild.id}"`
+        + ` && document.querySelector('[data-testid="child-section-sessions"]')?.getAttribute("aria-selected") === "true"`
+        + ` && document.body.innerText.includes(${JSON.stringify(marker)})`
+        + ` && Boolean(document.querySelector('[data-testid="private-session-${savedSessionId}"]'))`,
       `the saved ${profession} session on the selected patient's profile`,
     );
-    await browser.evaluate(
-      `([...document.querySelectorAll('[data-testid="button-edit-session-${savedSessionId}"]')]
-        .find((button) => button.getClientRects().length > 0))?.click()`,
+    await clickBrowserSelector(
+      browser,
+      `[data-testid="button-private-session-menu-${savedSessionId}"]`,
+      `the ${profession} session actions menu`,
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="menu-edit-private-session-${savedSessionId}"]'))`,
+      `the saved ${profession} session actions`,
+    );
+    await clickBrowserSelector(
+      browser,
+      `[data-testid="menu-edit-private-session-${savedSessionId}"]`,
+      `edit the ${profession} session`,
     );
     await waitForExpression(
       browser,
@@ -2894,10 +2947,17 @@ async function runEcologicalAgeThreeBrowserSmoke(baseUrl, fixture) {
       `window.location.pathname === ${JSON.stringify(route)} && Boolean(document.querySelector('[data-testid="organization-child-record-tabs"]'))`,
       "the isolated three-year-old's organization record",
     );
+    await dismissWhatsNewEmailPrompt(client);
     await clickBrowserSelector(
       client,
       '[data-testid="organization-tab-programs"]',
       "the child's programs tab",
+    );
+    await waitForExpression(
+      client,
+      `document.querySelector('[data-testid="organization-tab-programs"]')?.getAttribute("aria-selected") === "true"`
+        + ` && document.querySelector('[data-testid="organization-programs-tab"]')?.hidden === false`,
+      "the child's programs tab to become active",
     );
     await clickBrowserSelector(
       client,
@@ -3424,8 +3484,8 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const managerAfterSecondProfileReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-identity"]'))`
-      + ` && document.querySelector('[data-testid="organization-child-record-tabs"] [role="tab"][data-state="active"]')?.textContent?.includes("מפגשים")`;
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-profile-header"]'))`
+      + ` && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`;
     await reloadAndWaitForExpression(
       managerBrowser.client,
       managerAfterSecondProfileReload,
@@ -3527,7 +3587,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-profile-header"]'))`,
       "the assigned therapist's organization child record",
     );
     await openOrganizationIepPanel(
@@ -3717,7 +3777,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const savedDraftChildAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-profile-header"]'))`
       + ` && document.body.innerText.includes(${JSON.stringify(fixture.child.name)})`
       + ` && document.querySelector('[data-testid="organization-tab-sessions"]')?.getAttribute("aria-selected") === "true"`;
     await reloadAndWaitForExpression(
@@ -3838,7 +3898,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     );
     await waitForExpression(
       browser.client,
-      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`,
+      `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}" && Boolean(document.querySelector('[data-testid="organization-child-profile-header"]'))`,
       "the assigned therapist's child after assignment deactivation",
     );
     await openOrganizationIepAiProfileChooser(
@@ -3910,40 +3970,71 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.otherChild.id}" && document.body.innerText.includes(${JSON.stringify(`מפגש חסוי בבדיקת דפדפן ${RUN_TAG}`)})`,
       "the organization manager's unassigned child profile",
     );
+    const managerReadOnlyState = await browser.client.evaluate(
+      `Boolean(document.querySelector('[data-testid="button-organization-profile-menu"]'))`
+      + ` && !document.querySelector('[data-testid="button-organization-quick-session"]')`,
+    );
+    if (!managerReadOnlyState) {
+      throw new Error("The organization manager's other therapist child profile was not marked read-only");
+    }
     await browser.client.evaluate(
-      'document.querySelector(\'[data-testid="button-organization-quick-session"]\')?.click()',
+      'document.querySelector(\'[data-testid="button-dismiss-phone-reminder"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `!document.querySelector('[data-testid="therapist-contact-reminder"]')`,
+      "the optional contact reminder to close before clicking the manager menu",
+    );
+    await browser.client.evaluate(
+      `(() => {
+        const trigger = document.querySelector('[data-testid="button-organization-profile-menu"]');
+        if (!trigger) throw new Error("The manager profile action menu trigger is missing");
+        trigger.dispatchEvent(new PointerEvent("pointerdown", {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: "mouse",
+          isPrimary: true,
+          button: 0,
+          buttons: 1,
+        }));
+      })()`,
+    );
+    await waitForExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="menu-organization-view-session"]'))`,
+      "the manager's read-only session menu action",
+    );
+    await clickBrowserSelector(
+      browser.client,
+      '[data-testid="menu-organization-view-session"]',
+      "the manager's read-only session form",
     );
     await waitForExpression(
       browser.client,
       `Boolean(document.querySelector('[role="dialog"] #organization-session-type'))`
-      + ` && document.querySelector('[role="dialog"] #organization-session-type')?.tagName === "DIV"`
+      + ` && document.querySelector('[role="dialog"] #organization-session-type')?.tagName === "SELECT"`
+      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-type')?.disabled)`
       + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-date')?.disabled)`
       + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-note')?.disabled)`
+      + ` && Boolean(document.querySelector('[role="dialog"] [data-testid="organization-session-read-only"]'))`
       + ` && Boolean(document.querySelector('[role="dialog"] [data-testid="button-save-organization-session"]')?.disabled)`,
-      "the manager's read-only session dialog and controls",
+      "the manager's read-only session view form and disabled fields",
     );
-    const managerReadOnlyState = await browser.client.evaluate(
-      `document.body.innerText.includes("צפייה של מנהל/ת בתיק של מטפל/ת אחר/ת.")`
-      + ` && document.querySelector('[role="dialog"] #organization-session-type')?.tagName === "DIV"`
-      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-type')?.textContent?.trim())`
-      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-date')?.disabled)`
-      + ` && Boolean(document.querySelector('[role="dialog"] #organization-session-note')?.disabled)`
-      + ` && Boolean(document.querySelector('[role="dialog"] [data-testid="button-save-organization-session"]')?.disabled)`,
-    );
-    if (!managerReadOnlyState) {
-      throw new Error("The organization manager's other therapist child profile did not render read-only session controls");
-    }
     const managerSessionPath = `/api/school-clinic/children/${fixture.otherChild.id}/sessions`;
     const managerSessionRequestsBefore = apiRequests.filter(({ url }) => url.includes(managerSessionPath)).length;
-    await browser.client.evaluate(setInputExpression('[role="dialog"] #organization-session-note', "ניסיון תיעוד חסום למנהל/ת"));
+    await browser.client.evaluate(
+      setInputExpression('[role="dialog"] #organization-session-note', "ניסיון תיעוד חסום למנהל/ת"),
+    );
     await browser.client.evaluate(
       'document.querySelector(\'[role="dialog"] [data-testid="button-save-organization-session"]\')?.click()',
     );
     await browser.client.evaluate("new Promise((resolve) => setTimeout(resolve, 250))");
     const managerSessionRequestsAfter = apiRequests.filter(({ url }) => url.includes(managerSessionPath)).length;
     if (managerSessionRequestsAfter !== managerSessionRequestsBefore) {
-      throw new Error("The organization manager's read-only child profile sent a restricted session request");
+      throw new Error("The organization manager's child profile sent a restricted session request");
     }
+    await clickBrowserSelector(browser.client, '[data-testid="button-close-organization-session-form"]');
 
     await login(
       browser.client,
@@ -4161,7 +4252,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     const savedOrganizationSessionAfterReload =
       `window.location.pathname === "/organization/${fixture.organization.id}/child/${fixture.child.id}"`
       + ` && document.readyState === "complete"`
-      + ` && Boolean(document.querySelector('[data-testid="organization-child-quick-actions"]'))`
+      + ` && Boolean(document.querySelector('[data-testid="organization-child-profile-header"]'))`
       + ` && document.body.innerText.includes(${JSON.stringify(newNote)})`;
     await reloadAndWaitForExpression(
       browser.client,
