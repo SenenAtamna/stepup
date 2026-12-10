@@ -28,6 +28,7 @@ const METRIC_WEIGHTS: Record<string, Record<string, number>> = {
 export type MetricValueDetails = {
   value: number | null;
   status: "valid" | "missing" | "unknown";
+  unknownValue?: string;
 };
 
 export type MetricSeriesSummary = {
@@ -63,7 +64,7 @@ export function getMetricValueDetails(obs: string, label: string): MetricValueDe
 
   const value = METRIC_WEIGHTS[label]?.[val];
   return value === undefined
-    ? { value: null, status: "unknown" }
+    ? { value: null, status: "unknown", unknownValue: val }
     : { value, status: "valid" };
 }
 

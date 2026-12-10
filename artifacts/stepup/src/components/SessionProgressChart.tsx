@@ -31,6 +31,7 @@ interface SessionProgressChartProps {
   sessions: any[];
   isLoading?: boolean;
   error?: unknown;
+  onEditSession?: (sessionId: string) => void;
 }
 
 const metricKeys = ['שיתוף פעולה', 'מיקוד', 'התקדמות'] as const;
@@ -38,7 +39,15 @@ type MetricKey = (typeof metricKeys)[number];
 type MetricSourceLabel = 'שיתוף פעולה' | 'מיקוד וריכוז' | 'התקדמות במפגש';
 type SessionProgressPoint = Record<MetricKey, number | null> & {
   date: string;
+  sessionId: string | null;
+  isLocked: boolean;
   metricDetails: Record<MetricKey, MetricValueDetails>;
+};
+type UnknownMetricEntry = {
+  date: string;
+  sessionId: string | null;
+  isLocked: boolean;
+  value: string;
 };
 type InsufficientMetricSummary = {
   key: MetricKey;
@@ -46,6 +55,7 @@ type InsufficientMetricSummary = {
   totalCount: number;
   missingDates: string[];
   unknownDates: string[];
+  unknownValues: UnknownMetricEntry[];
 };
 
 const metricSourceLabels: Record<MetricKey, MetricSourceLabel> = {
@@ -65,6 +75,8 @@ export function buildSessionProgressData(sessions: any[]) {
       ) as Record<MetricKey, MetricValueDetails>;
       return {
         date: formatAppDate(session.date),
+        sessionId: typeof session.id === "string" ? session.id : null,
+        isLocked: Boolean(session.is_locked),
         'שיתוף פעולה': metricDetails['שיתוף פעולה'].value,
         'מיקוד': metricDetails['מיקוד'].value,
         'התקדמות': metricDetails['התקדמות'].value,
@@ -82,7 +94,15 @@ export function getInsufficientProgressMetrics(
 ): InsufficientMetricSummary[] {
   return metricKeys.flatMap((key) => {
     const validCount = data.filter((point) => point.metricDetails[key].status === 'valid').length;
-    if (validCount >= 2) return [];
+    const unknownValues = data
+      .filter((point) => point.metricDetails[key].status === "unknown")
+      .map((point) => ({
+        date: point.date,
+        sessionId: point.sessionId,
+        isLocked: point.isLocked,
+        value: point.metricDetails[key].unknownValue || "",
+      }));
+    if (validCount >= 2 && unknownValues.length === 0) return [];
 
     return [{
       key,
@@ -94,38 +114,66 @@ export function getInsufficientProgressMetrics(
       unknownDates: data
         .filter((point) => point.metricDetails[key].status === 'unknown')
         .map((point) => point.date),
+      unknownValues,
     }];
   });
 }
 
-function MetricAvailabilityNotice({ summaries }: { summaries: InsufficientMetricSummary[] }) {
+function MetricAvailabilityNotice({
+  summaries,
+  onEditSession,
+}: {
+  summaries: InsufficientMetricSummary[];
+  onEditSession?: (sessionId: string) => void;
+}) {
   if (summaries.length === 0) return null;
 
   return (
     <section
       className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 md:text-sm"
       data-testid="session-progress-chart-unavailable-metrics"
-      aria-label="פרטי מדדים שאינם מוצגים"
+      aria-label="פרטי מדדים וערכים לא מזוהים"
     >
       <p className="font-medium">
-        המדדים הבאים אינם מוצגים בגרף כי עדיין אין בהם שתי נקודות תקינות.
+        ערכים לא מזוהים אינם מוצגים כציונים. אפשר לבדוק אותם ברישום המקורי ולתקן ערך שגוי.
       </p>
       <ul className="mt-2 space-y-2">
         {summaries.map((summary) => (
           <li key={summary.key} data-testid={`unavailable-metric-${summary.key}`}>
             <p className="font-semibold text-slate-700">
               {summary.key}: {summary.validCount} מתוך {summary.totalCount} מפגשים עם ערך תקין.
+              {summary.validCount < 2 ? " המדד עדיין לא מוצג בגרף." : ""}
             </p>
             {summary.missingDates.length > 0 && (
               <p className="mt-0.5">
                 לא תועד ערך ב-{summary.missingDates.length} מפגשים: {summary.missingDates.join(', ')}.
               </p>
             )}
-            {summary.unknownDates.length > 0 && (
-              <p className="mt-0.5">
-                ערך לא מזוהה ב-{summary.unknownDates.length} מפגשים: {summary.unknownDates.join(', ')}.
-              </p>
-            )}
+            {summary.unknownValues.map((entry, index) => (
+              <div
+                key={`${entry.sessionId || entry.date}-${index}`}
+                className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1"
+                data-testid={`unknown-metric-value-${summary.key}-${index}`}
+              >
+                <span>
+                  {entry.date}: הערך השמור „{entry.value}” אינו מזוהה.
+                </span>
+                {entry.sessionId && !entry.isLocked && onEditSession && (
+                  <button
+                    type="button"
+                    onClick={() => onEditSession(entry.sessionId!)}
+                    aria-label={`פתיחת רישום ${summary.key} מתאריך ${entry.date}`}
+                    className="min-h-8 rounded-lg px-2 font-semibold text-blue-700 underline underline-offset-2 hover:bg-blue-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                    data-testid={`button-edit-unknown-metric-${summary.key}-${index}`}
+                  >
+                    פתיחת הרישום לתיקון
+                  </button>
+                )}
+                {entry.isLocked && (
+                  <span className="text-slate-500">המפגש נעול ולא ניתן לעריכה.</span>
+                )}
+              </div>
+            ))}
           </li>
         ))}
       </ul>
@@ -133,7 +181,12 @@ function MetricAvailabilityNotice({ summaries }: { summaries: InsufficientMetric
   );
 }
 
-const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionProgressChartProps) => {
+const SessionProgressChart = ({
+  sessions,
+  isLoading = false,
+  error,
+  onEditSession,
+}: SessionProgressChartProps) => {
   if (isLoading) {
     return (
       <div role="status" className="h-[250px] md:h-[300px] flex items-center justify-center bg-slate-50 rounded-3xl text-slate-400 text-xs md:text-sm">
@@ -167,7 +220,7 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
         <p className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-6 text-center text-xs text-slate-500 md:text-sm">
           עדיין אין מספיק נקודות תקינות להצגת מדד בגרף.
         </p>
-        <MetricAvailabilityNotice summaries={insufficientMetrics} />
+        <MetricAvailabilityNotice summaries={insufficientMetrics} onEditSession={onEditSession} />
       </div>
     );
   }
@@ -233,7 +286,7 @@ const SessionProgressChart = ({ sessions, isLoading = false, error }: SessionPro
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <MetricAvailabilityNotice summaries={insufficientMetrics} />
+      <MetricAvailabilityNotice summaries={insufficientMetrics} onEditSession={onEditSession} />
     </div>
   );
 };

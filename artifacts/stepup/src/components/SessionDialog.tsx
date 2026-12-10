@@ -1460,6 +1460,16 @@ const SessionDialog = ({
                    {SESSION_CHART_METRICS.map((metric) => (
                      <div key={metric.id} className="space-y-2">
                        <p className="text-xs font-semibold text-slate-700">{metric.label}</p>
+                       {quickMetricValues[metric.id] &&
+                         !metric.options.some((option) => option.label === quickMetricValues[metric.id]) && (
+                           <p
+                             role="status"
+                             className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900"
+                             data-testid={`unknown-session-metric-${metric.id}`}
+                           >
+                             הערך השמור „{quickMetricValues[metric.id]}” אינו ערך מוכר למדד. בחרו ערך מהרשימה כדי לתקן אותו, או סמנו שלא נצפה / לא רלוונטי.
+                           </p>
+                         )}
                         <div role="group" aria-label={metric.label} className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                          {metric.options.map((option) => {
                            const selected = quickMetricValues[metric.id] === option.label;

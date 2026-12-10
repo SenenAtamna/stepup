@@ -28,6 +28,11 @@ describe("session progress chart data", () => {
     expect(getMetricValue("", "שיתוף פעולה")).toBeNull();
     expect(getMetricValue("**שיתוף פעולה:** לא צוין", "שיתוף פעולה")).toBeNull();
     expect(getMetricValue("**שיתוף פעולה:** ערך לא מוכר", "שיתוף פעולה")).toBeNull();
+    expect(getMetricValueDetails("**שיתוף פעולה:** ערך לא מוכר", "שיתוף פעולה")).toEqual({
+      value: null,
+      status: "unknown",
+      unknownValue: "ערך לא מוכר",
+    });
   });
 
   it("keeps an empty value separate from the next metric on the following line", () => {
@@ -51,6 +56,12 @@ describe("session progress chart data", () => {
         totalCount: 3,
         missingDates: ["25/08/2026"],
         unknownDates: ["24/08/2026"],
+        unknownValues: [{
+          date: "24/08/2026",
+          sessionId: null,
+          isLocked: false,
+          value: "ערך לא מוכר",
+        }],
       },
       {
         key: "מיקוד",
@@ -58,6 +69,7 @@ describe("session progress chart data", () => {
         totalCount: 3,
         missingDates: ["23/08/2026", "24/08/2026", "25/08/2026"],
         unknownDates: [],
+        unknownValues: [],
       },
       {
         key: "התקדמות",
@@ -65,6 +77,7 @@ describe("session progress chart data", () => {
         totalCount: 3,
         missingDates: ["23/08/2026", "24/08/2026", "25/08/2026"],
         unknownDates: [],
+        unknownValues: [],
       },
     ]);
   });
@@ -189,6 +202,25 @@ describe("session progress chart data", () => {
     expect(markup).toContain(
       "התקדמות: 2 נקודות תקינות · טווח תאריכים: 21/08/2026–24/08/2026",
     );
+  });
+
+  it("keeps unknown text visible even when the metric already has enough valid points", () => {
+    const data = buildSessionProgressData([
+      { date: "2026-08-23", observations: "**שיתוף פעולה:** טוב" },
+      { date: "2026-08-24", observations: "**שיתוף פעולה:** נוסח ישן", id: "session-unknown" },
+      { date: "2026-08-25", observations: "**שיתוף פעולה:** מצוין" },
+    ]);
+
+    const cooperationSummary = getInsufficientProgressMetrics(data)
+      .find((metric) => metric.key === "שיתוף פעולה");
+    expect(cooperationSummary?.unknownValues).toEqual([{
+        date: "24/08/2026",
+        sessionId: "session-unknown",
+        isLocked: false,
+        value: "נוסח ישן",
+      }]);
+    expect(getRenderableProgressMetrics(data)).toContain("שיתוף פעולה");
+    expect(data[1]["שיתוף פעולה"]).toBeNull();
   });
 
   it("filters missing values before taking a chronological trend sample", () => {

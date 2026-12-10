@@ -118,6 +118,32 @@ describe("session and template save error boundaries", () => {
     });
   });
 
+  it("shows an unknown saved chart value and lets the therapist replace it", async () => {
+    render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        session={{
+          id: "session-with-unknown-metric",
+          date: "2025-01-15T10:30:00.000Z",
+          observations: [
+            "**שיתוף פעולה:** נוסח ישן",
+            "**מהלך המפגש והערות נוספות:**",
+            "תיאור מפגש קיים",
+          ].join("\n"),
+        }}
+        open
+        agreedGoals={[]}
+        onSuccess={mockOnSuccess}
+      />,
+    );
+
+    expect(await screen.findByTestId("unknown-session-metric-cooperation")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-session-metric-cooperation-3"));
+    expect(screen.queryByTestId("unknown-session-metric-cooperation")).toBeNull();
+    expect(screen.getByTestId("button-session-metric-cooperation-3").getAttribute("aria-pressed")).toBe("true");
+  });
+
   afterEach(() => {
     cleanup();
     vi.unstubAllEnvs();

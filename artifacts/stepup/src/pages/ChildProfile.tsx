@@ -1227,7 +1227,15 @@ const ChildProfile = () => {
                     <Card className="border-none bg-white shadow-sm">
                       <CardContent className="p-4 md:p-6">
                         <React.Suspense fallback={<Skeleton className="h-[280px] w-full animate-pulse rounded-2xl md:h-[350px]" />}>
-                          <SessionProgressChart sessions={sessions} />
+                          <SessionProgressChart
+                            sessions={sessions}
+                            onEditSession={(sessionId) => {
+                              setSearchTerm("");
+                              setAssistantOpen(false);
+                              setActiveTab("sessions");
+                              setEditingSessionId(sessionId);
+                            }}
+                          />
                         </React.Suspense>
                       </CardContent>
                     </Card>
