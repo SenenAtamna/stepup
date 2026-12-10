@@ -1036,10 +1036,16 @@ export async function executeSmartContent(
           }
           sessionEvidenceRows = evidenceResult.data || [];
           totalSessionCount = evidenceResult.count ?? null;
-        } catch (error: any) {
+        } catch (error: unknown) {
           logger.error("Progress analysis session evidence lookup threw", {
             operation: "progress_check",
-            errorCode: typeof error?.code === "string" ? error.code : "unknown",
+            errorCode:
+              typeof error === "object" &&
+              error !== null &&
+              "code" in error &&
+              typeof error.code === "string"
+                ? error.code
+                : "unknown",
           });
           return { status: 503, payload: { error: "לא ניתן לאמת את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }
@@ -1212,10 +1218,16 @@ export async function executeSmartContent(
           }
           sessionEvidenceRows = evidenceResult.data || [];
           totalSessionCount = evidenceResult.count ?? null;
-        } catch (error: any) {
+        } catch (error: unknown) {
           logger.error("Parent snapshot session evidence lookup threw", {
             operation: "parent_snapshot",
-            errorCode: typeof error?.code === "string" ? error.code : "unknown",
+            errorCode:
+              typeof error === "object" &&
+              error !== null &&
+              "code" in error &&
+              typeof error.code === "string"
+                ? error.code
+                : "unknown",
           });
           return { status: 503, payload: { error: "לא ניתן לאמת את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }

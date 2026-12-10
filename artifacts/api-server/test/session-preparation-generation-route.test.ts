@@ -140,7 +140,9 @@ function makeSupabaseFixture() {
         if (table === "system_settings") return { data: null, error: null };
         if (table === "ai_reports") {
           const report = fixtures.insertedRows.find((row) =>
-            query.filters.every((filter: any) => row[filter.column] === filter.value),
+            query.filters.every((filter: { column: string; value: unknown }) =>
+              row[filter.column] === filter.value,
+            ),
           );
           return { data: report ? { id: report.id, created_at: report.created_at } : null, error: null };
         }
