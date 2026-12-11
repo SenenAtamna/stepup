@@ -110,11 +110,11 @@ const AddChildDialog = ({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
-      <DialogContent className="sm:max-w-[425px] w-[95vw]" dir="rtl">
+      <DialogContent className="max-h-[85dvh] w-[95vw] overflow-y-auto sm:max-w-[425px]" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="break-words pe-12 text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>
+          <DialogTitle className="break-words pe-12 text-2xl font-bold text-right">פתיחת תיק מטופל</DialogTitle>
           <DialogDescription className="text-right">
-            מלא את פרטי המטופל כדי להוסיף אותו למערכת המעקב.
+            מספיקים שם או כינוי בדוי וגיל כדי להתחיל. אין צורך להזין שם מלא.
           </DialogDescription>
         </DialogHeader>
         
@@ -175,7 +175,7 @@ const AddChildDialog = ({
             </div>
             <div className="space-y-2">
               <Label htmlFor="child-educational-setting" className="text-sm md:text-base">
-                מסגרת חינוכית לשנת הלימודים {currentSchoolYear()}
+                מסגרת חינוכית לשנת הלימודים {currentSchoolYear()} (רשות)
               </Label>
               <Select
                 value={formData.educationalSettingType || "unspecified"}

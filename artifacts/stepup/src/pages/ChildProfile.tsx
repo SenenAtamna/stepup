@@ -648,6 +648,12 @@ const ChildProfile = () => {
   };
   const lastPracticedAt = latestGoalPracticeDates(agreedGoals, sessions, "private", adaptiveGoalEvidence);
   const documentedSessionCount = countDocumentedSessions(sessions, adaptiveGoalEvidence);
+  const isFirstValueChildProfile =
+    !childLoading &&
+    !sessionsLoading &&
+    !reportsLoading &&
+    sessions.length === 0 &&
+    agreedGoals.length === 0;
   const openQuickSession = (goal?: AgreedGoal) => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
@@ -821,6 +827,64 @@ const ChildProfile = () => {
 
           <TabsContent value="sessions" className="mt-0 outline-none">
           <div className="flex flex-col gap-8 outline-none" data-testid="private-sessions-tab">
+            {isFirstValueChildProfile && child.therapistId === user?.id && (
+              <section
+                dir="rtl"
+                className="rounded-2xl border border-[#cfe1dc] bg-gradient-to-br from-white to-[#edf6f2] p-4 shadow-sm sm:p-5"
+                data-testid="first-value-child-launchpad"
+              >
+                <div className="space-y-1">
+                  <h2 className="text-lg font-bold text-[#14324a]">איך תרצו להתחיל עם התיק?</h2>
+                  <p className="text-xs leading-5 text-slate-600">
+                    אפשר לתעד בחופשיות או להתחיל מהגדרת מטרות ותוכנית.
+                  </p>
+                </div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <Button
+                    type="button"
+                    className="min-h-12 justify-start gap-2 rounded-xl bg-[#176b68] text-right text-sm font-bold text-white hover:bg-[#125b59]"
+                    onClick={() => setQuickSessionOpen(true)}
+                    data-testid="button-record-first-session"
+                  >
+                    <ClipboardList className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    <span>
+                      <span className="block">תיעוד מפגש ראשון</span>
+                      <span className="block text-[11px] font-normal text-white/85">כתבו חופשי בנקודות וה-AI יסדר לתיעוד</span>
+                    </span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-12 justify-start gap-2 rounded-xl border-[#176b68]/30 bg-white text-right text-sm font-bold text-[#176b68]"
+                    onClick={() => launchWizard(isProfileComplete ? "goals" : "profile")}
+                    data-testid="button-build-first-iep-goals"
+                  >
+                    <Target className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    בניית תל״א ומטרות ראשונות
+                  </Button>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-[#dce9e4] pt-3">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-10 justify-start px-2 text-xs font-semibold text-slate-700"
+                    onClick={() => setInitialObservationOpen(true)}
+                    data-testid="button-first-value-initial-observation"
+                  >
+                    תצפית ראשונית
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="min-h-10 justify-start px-2 text-xs font-semibold text-slate-700"
+                    onClick={() => setParentConversationOpen(true)}
+                    data-testid="button-first-value-parent-conversation"
+                  >
+                    שיחת הורים
+                  </Button>
+                </div>
+              </section>
+            )}
             {child.therapistId === user?.id && <AdaptiveSessionLogWorkspace
               scope="private"
               compact
@@ -828,6 +892,8 @@ const ChildProfile = () => {
               childName={child.name}
               profession={therapist?.profession || ""}
               approvedGoals={agreedGoals.map((goal) => ({ id: goal.id, description: goal.description, category: goal.category }))}
+              approvedGoalsLoading={reportsLoading}
+              onNoApprovedGoals={() => launchWizard(isProfileComplete ? "goals" : "profile")}
               worksheetAge={typeof child.age === "number" ? child.age : undefined}
               worksheetProfileComplete={isWorksheetProfileComplete(child)}
             />}

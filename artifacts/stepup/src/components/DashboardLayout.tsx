@@ -45,8 +45,6 @@ import { needsProfessionalProfileCompletion } from '@/lib/profile-completion';
 import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
 import { useChildren } from '@/hooks/use-children';
-import TherapistContactReminder from './TherapistContactReminder';
-import { WhatsNewEmailOptInPrompt } from '@/components/WhatsNewEmailOptInPrompt';
 import { SystemMessageBell } from '@/components/SystemMessageBell';
 
 interface DashboardLayoutProps {
@@ -331,16 +329,6 @@ const DashboardLayout = ({
           <SystemAlerts compact supportUnreadReplyCount={support.unreadReplyCount} />
         </div>
         <div className="max-w-full overflow-x-hidden space-y-3 md:space-y-5">
-          <TherapistContactReminder
-            therapist={therapist}
-            userId={user?.id}
-            onProfileUpdate={onProfileUpdate}
-          />
-          <WhatsNewEmailOptInPrompt
-            userId={user?.id}
-            emailVerified={Boolean(user?.email_confirmed_at || user?.confirmed_at)}
-            isAdmin={Boolean(therapist?.isAdmin)}
-          />
           {children}
         </div>
       </main>

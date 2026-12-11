@@ -23,6 +23,7 @@ import { publicRoutes } from "./public-routes";
 // full-screen loading state. Route-specific screens stay out of the entry.
 const Dashboard = lazyWithRetry(() => import("./pages/Dashboard"), "dashboard");
 const ChildProfile = lazyWithRetry(() => import("./pages/ChildProfile"), "child-profile");
+const DemoChildProfile = lazyWithRetry(() => import("./pages/DemoChildProfile"), "demo-child-profile");
 const HelperPages = lazyWithRetry(() => import("./pages/HelperPages"), "helpers");
 const CalendarPage = lazyWithRetry(() => import("./pages/Calendar"), "calendar");
 const Organizations = lazyWithRetry(() => import("./pages/Organizations"), "organizations");
@@ -187,6 +188,7 @@ function AppRoutes() {
                   <Route path="/settings/profile" element={<ProfileSettings />} />
                   <Route path="/messages" element={<SystemMessagesPage />} />
                   <Route path="/documents" element={<Documents />} />
+                  <Route path="/child/demo" element={<DemoChildProfile />} />
                   <Route path="/child/:id" element={<ChildProfile />} />
                   <Route path="/child/:id/preparation/:preparationId/worksheet" element={<PreparationWorksheet />} />
                   <Route path="/helpers" element={<HelperPages />} />

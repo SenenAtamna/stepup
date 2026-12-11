@@ -1,5 +1,5 @@
 import React, { Suspense } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import DashboardLayout from "@/components/DashboardLayout";
 import { RouteErrorBoundary } from "@/components/RouteErrorBoundary";
 import PageLoader, { ContentLoader } from "@/components/PageLoader";
@@ -11,6 +11,9 @@ import { withTimeout } from "@/lib/async-timeout";
 import TrialWelcomeDialog from "@/components/TrialWelcomeDialog";
 import { needsProfessionalProfileCompletion } from "@/lib/profile-completion";
 import { TherapistSystemMessagesRealtimeSync } from "@/hooks/use-therapist-system-messages";
+import { useChildren } from "@/hooks/use-children";
+import { WhatsNewEmailOptInPrompt } from "@/components/WhatsNewEmailOptInPrompt";
+import { useAuth } from "@/components/AuthProvider";
 
 function InitialRouteReady({ onReady }: { onReady: () => void }) {
   React.useEffect(() => {
@@ -26,9 +29,30 @@ function InitialRouteReady({ onReady }: { onReady: () => void }) {
  */
 export default function TherapistShell() {
   const { therapist, loading, refreshing, error, refetch } = useTherapist();
+  const location = useLocation();
+  const {
+    data: privateChildren = [],
+    isLoading: privateChildrenLoading,
+  } = useChildren();
+  const { user } = useAuth();
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [initialRouteReady, setInitialRouteReady] = React.useState(false);
+  const [trialWelcomeShownThisSession, setTrialWelcomeShownThisSession] = React.useState(() => {
+    try {
+      return window.sessionStorage.getItem("stepup:trial-welcome-shown:v1") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const markTrialWelcomeShown = React.useCallback(() => {
+    setTrialWelcomeShownThisSession(true);
+    try {
+      window.sessionStorage.setItem("stepup:trial-welcome-shown:v1", "1");
+    } catch {
+      // State still suppresses the second prompt for this mounted visit.
+    }
+  }, []);
   const markInitialRouteReady = React.useCallback(() => {
     setInitialRouteReady(true);
   }, []);
@@ -101,8 +125,17 @@ export default function TherapistShell() {
           </Suspense>
         </RouteErrorBoundary>
       </DashboardLayout>
+      <WhatsNewEmailOptInPrompt
+        userId={therapist.id}
+        emailVerified={Boolean(user?.email_confirmed_at || user?.confirmed_at)}
+        isAdmin={Boolean(therapist.isAdmin)}
+        hasRealChild={privateChildren.length > 0}
+        isDashboardRoute={location.pathname === "/dashboard"}
+        trialWelcomeShownThisSession={trialWelcomeShownThisSession}
+        childrenLoading={privateChildrenLoading}
+      />
       {!needsProfessionalProfileCompletion(therapist) && (
-        <TrialWelcomeDialog therapist={therapist} />
+        <TrialWelcomeDialog therapist={therapist} onShown={markTrialWelcomeShown} />
       )}
     </>
   );

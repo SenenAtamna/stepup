@@ -26,12 +26,29 @@ type SessionActivityRow = {
   created_at: string | null;
 };
 
+type PlanActivityRow = {
+  child_id: string | null;
+  therapist_id: string | null;
+  created_at: string | null;
+  scope?: string | null;
+};
+
+type IepActivityRow = {
+  child_id: string | null;
+  therapist_id: string | null;
+  created_at: string | null;
+  type: string | null;
+};
+
 export type ActivationFunnelCounts = {
   registeredUsers: number;
   addedChildUsers: number;
   documentedTreatmentUsers: number;
+  createdFirstPlanUsers: number;
   eligibleForSevenDayReturnUsers: number;
   returnedAfterSevenDaysUsers: number;
+  medianMinutesToFirstChild: number | null;
+  medianMinutesToFirstPlan: number | null;
 };
 
 function validTime(value: string | null | undefined): number | null {
@@ -50,6 +67,8 @@ export function calculateActivationFunnelCounts(
   sessions: readonly SessionActivityRow[],
   calendarEvents: readonly ActivityRow[],
   now = new Date(),
+  plans: readonly PlanActivityRow[] = [],
+  iepReports: readonly IepActivityRow[] = [],
 ): ActivationFunnelCounts {
   const users = new Map(
     profiles
@@ -64,6 +83,46 @@ export function calculateActivationFunnelCounts(
   const therapistByChildId = new Map(
     children.map((child) => [child.id, child.therapist_id]),
   );
+  const firstChildAtByUser = new Map<string, number>();
+  for (const child of children) {
+    const userId = child.therapist_id;
+    const createdAt = validTime(child.created_at);
+    if (!userId || !users.has(userId) || createdAt === null) continue;
+    const current = firstChildAtByUser.get(userId);
+    if (current === undefined || createdAt < current) firstChildAtByUser.set(userId, createdAt);
+  }
+  const firstPlanAtByUser = new Map<string, number>();
+  const childPlanRecords = [
+    ...plans.filter((plan) => plan.scope === "private"),
+    ...iepReports.filter((report) => report.type === "iep"),
+  ];
+  for (const plan of childPlanRecords) {
+    const ownerId = plan.child_id ? therapistByChildId.get(plan.child_id) : null;
+    const createdAt = validTime(plan.created_at);
+    if (
+      !ownerId ||
+      plan.therapist_id !== ownerId ||
+      !users.has(ownerId) ||
+      createdAt === null
+    ) continue;
+    const current = firstPlanAtByUser.get(ownerId);
+    if (current === undefined || createdAt < current) firstPlanAtByUser.set(ownerId, createdAt);
+  }
+  const medianMinutes = (timestamps: readonly number[]): number | null => {
+    if (timestamps.length === 0) return null;
+    const ordered = [...timestamps].sort((left, right) => left - right);
+    const middle = Math.floor(ordered.length / 2);
+    const median = ordered.length % 2 === 1
+      ? ordered[middle]
+      : (ordered[middle - 1] + ordered[middle]) / 2;
+    return Math.floor(median / 60_000);
+  };
+  const elapsedTo = (milestones: ReadonlyMap<string, number>) =>
+    [...milestones.entries()].flatMap(([userId, milestoneAt]) => {
+      const registeredAt = validTime(users.get(userId)?.created_at);
+      if (registeredAt === null || milestoneAt < registeredAt) return [];
+      return [milestoneAt - registeredAt];
+    });
   const sessionActivities = sessions.flatMap((session) => {
     const therapistId = session.child_id
       ? therapistByChildId.get(session.child_id)
@@ -113,8 +172,11 @@ export function calculateActivationFunnelCounts(
     registeredUsers: users.size,
     addedChildUsers: childUsers.size,
     documentedTreatmentUsers: sessionUsers.size,
+    createdFirstPlanUsers: firstPlanAtByUser.size,
     eligibleForSevenDayReturnUsers: eligibleUserTimes.size,
     returnedAfterSevenDaysUsers: returnedUsers.size,
+    medianMinutesToFirstChild: medianMinutes(elapsedTo(firstChildAtByUser)),
+    medianMinutesToFirstPlan: medianMinutes(elapsedTo(firstPlanAtByUser)),
   };
 }
 
@@ -136,7 +198,7 @@ async function readAllRows<T>(
 router.get("/admin/activation-funnel", requireAdmin, async (req, res) => {
   try {
     const { admin } = getAdminAuthenticatedContext(req);
-    const [profiles, children, sessions, calendarEvents] = await Promise.all([
+    const [profiles, children, sessions, calendarEvents, plans, iepReports] = await Promise.all([
       readAllRows<ProfileRow>((from, to) =>
         admin.from("profiles").select("id, created_at, is_admin").range(from, to),
       ),
@@ -149,6 +211,18 @@ router.get("/admin/activation-funnel", requireAdmin, async (req, res) => {
       readAllRows<ActivityRow>((from, to) =>
         admin.from("calendar_events").select("therapist_id, created_at").range(from, to),
       ),
+      readAllRows<PlanActivityRow>((from, to) =>
+        admin.from("annual_work_plans")
+          .select("child_id, therapist_id, created_at, scope")
+          .eq("scope", "private")
+          .range(from, to),
+      ),
+      readAllRows<IepActivityRow>((from, to) =>
+        admin.from("ai_reports")
+          .select("child_id, therapist_id, created_at, type")
+          .eq("type", "iep")
+          .range(from, to),
+      ),
     ]);
 
     res
@@ -160,6 +234,9 @@ router.get("/admin/activation-funnel", requireAdmin, async (req, res) => {
           children,
           sessions,
           calendarEvents,
+          undefined,
+          plans,
+          iepReports,
         ),
         sevenDayReturnDefinition:
           "חזרה לאחר שבעה ימים נספרת למשתמש/ת שתיעד/ה לפחות טיפול אחד, הייתה לו/ה פעילות בשבעת הימים הראשונים לאחר ההרשמה, ונרשמה פעילות נוספת בתיק, בתיעוד או ביומן לאחר שחלפו שבעה ימים. הספירה כוללת רק משתמשים שנרשמו לפני שבעה ימים לפחות.",

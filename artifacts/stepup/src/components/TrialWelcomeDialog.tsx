@@ -20,9 +20,10 @@ const acknowledged = new Set<string>();
 
 interface TrialWelcomeDialogProps {
   therapist: Therapist;
+  onShown?: () => void;
 }
 
-export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProps) {
+export default function TrialWelcomeDialog({ therapist, onShown }: TrialWelcomeDialogProps) {
   const [open, setOpen] = React.useState(false);
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
   React.useEffect(() => {
@@ -55,6 +56,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
         return;
       }
       setOpen(true);
+      onShown?.();
     };
     void check().catch(() => { /* Do not interrupt work when the preference cannot be loaded. */ });
     return () => { cancelled = true; };
@@ -63,6 +65,7 @@ export default function TrialWelcomeDialog({ therapist }: TrialWelcomeDialogProp
     therapist.subscriptionStatus,
     therapist.paymentExempt,
     therapist.subscriptionExpiresAt,
+    onShown,
   ]);
 
   const dismiss = () => {

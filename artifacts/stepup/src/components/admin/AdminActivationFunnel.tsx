@@ -8,8 +8,11 @@ type ActivationCounts = {
   registeredUsers: number;
   addedChildUsers: number;
   documentedTreatmentUsers: number;
+  createdFirstPlanUsers: number;
   eligibleForSevenDayReturnUsers: number;
   returnedAfterSevenDaysUsers: number;
+  medianMinutesToFirstChild: number | null;
+  medianMinutesToFirstPlan: number | null;
 };
 
 type ActivationFunnelPayload = {
@@ -21,24 +24,47 @@ const EMPTY_COUNTS: ActivationCounts = {
   registeredUsers: 0,
   addedChildUsers: 0,
   documentedTreatmentUsers: 0,
+  createdFirstPlanUsers: 0,
   eligibleForSevenDayReturnUsers: 0,
   returnedAfterSevenDaysUsers: 0,
+  medianMinutesToFirstChild: null,
+  medianMinutesToFirstPlan: null,
 };
 
 function validPayload(value: unknown): value is ActivationFunnelPayload {
   if (!value || typeof value !== "object") return false;
   const payload = value as Partial<ActivationFunnelPayload>;
   if (!payload.counts || typeof payload.sevenDayReturnDefinition !== "string") return false;
-  return Object.values(EMPTY_COUNTS).every((_, index) => {
-    const key = Object.keys(EMPTY_COUNTS)[index] as keyof ActivationCounts;
+  const countKeys = [
+    "registeredUsers",
+    "addedChildUsers",
+    "documentedTreatmentUsers",
+    "createdFirstPlanUsers",
+    "eligibleForSevenDayReturnUsers",
+    "returnedAfterSevenDaysUsers",
+  ] as const;
+  const validCounts = countKeys.every((key) => {
     const count = payload.counts?.[key];
-    return Number.isInteger(count) && (count as number) >= 0;
+    return Number.isInteger(count) && typeof count === "number" && count >= 0;
   });
+  const validMedian = (median: number | null | undefined) =>
+    median === null || (typeof median === "number" && Number.isFinite(median) && median >= 0);
+  return validCounts &&
+    validMedian(payload.counts.medianMinutesToFirstChild) &&
+    validMedian(payload.counts.medianMinutesToFirstPlan);
 }
 
 function percent(value: number, denominator: number): string {
   if (denominator <= 0) return "—";
   return `${Math.round((value / denominator) * 100)}%`;
+}
+
+function elapsedLabel(minutes: number | null): string {
+  if (minutes === null) return "עדיין אין נתונים";
+  if (minutes < 60) return `${minutes} דקות`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} שעות`;
+  return `${Math.floor(hours / 24)} ימים`;
 }
 
 export function AdminActivationFunnel() {
@@ -78,6 +104,7 @@ export function AdminActivationFunnel() {
     { key: "registered", label: "נרשמו", count: counts.registeredUsers, denominator: counts.registeredUsers },
     { key: "child", label: "הוסיפו ילד", count: counts.addedChildUsers, denominator: counts.registeredUsers },
     { key: "session", label: "תיעדו טיפול", count: counts.documentedTreatmentUsers, denominator: counts.addedChildUsers },
+    { key: "plan", label: "יצרו תוכנית או תל״א ראשונה", count: counts.createdFirstPlanUsers, denominator: counts.addedChildUsers },
     {
       key: "return",
       label: "חזרו אחרי 7 ימים",
@@ -125,25 +152,24 @@ export function AdminActivationFunnel() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[440px] text-right text-sm">
-                <thead>
-                  <tr className="border-b text-xs text-slate-500">
-                    <th scope="col" className="py-2 font-medium">שלב</th>
-                    <th scope="col" className="py-2 font-medium">מספר משתמשים</th>
-                    <th scope="col" className="py-2 font-medium">אחוז המרה</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={row.key} className="border-b last:border-0">
-                      <th scope="row" className="py-2 font-semibold text-slate-800">{row.label}</th>
-                      <td className="py-2 tabular-nums">{row.count.toLocaleString("he-IL")}</td>
-                      <td className="py-2 tabular-nums">{percent(row.count, row.denominator)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="grid gap-2 sm:grid-cols-2" data-testid="activation-funnel-rows">
+              {rows.map((row) => (
+                <div key={row.key} className="flex min-w-0 items-center justify-between gap-3 rounded-xl border border-slate-100 bg-white p-3" data-testid={`activation-funnel-row-${row.key}`}>
+                  <p className="min-w-0 text-sm font-semibold leading-5 text-slate-800">{row.label}</p>
+                  <div className="shrink-0 text-left">
+                    <p className="font-mono text-base font-bold tabular-nums text-slate-900">{row.count.toLocaleString("he-IL")}</p>
+                    <p className="text-[11px] tabular-nums text-slate-500">{percent(row.count, row.denominator)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="activation-funnel-time-to-value">
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="activation-funnel-time-to-child">
+                חציון זמן עד ילד ראשון: <strong>{elapsedLabel(counts.medianMinutesToFirstChild)}</strong>
+              </p>
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="activation-funnel-time-to-plan">
+                חציון זמן עד תוכנית ראשונה: <strong>{elapsedLabel(counts.medianMinutesToFirstPlan)}</strong>
+              </p>
             </div>
             <p className="mt-3 text-xs leading-5 text-slate-500" data-testid="activation-funnel-definition">
               {payload?.sevenDayReturnDefinition}

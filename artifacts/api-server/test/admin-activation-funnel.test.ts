@@ -36,8 +36,11 @@ describe("admin activation funnel aggregates", () => {
       registeredUsers: 3,
       addedChildUsers: 3,
       documentedTreatmentUsers: 3,
+      createdFirstPlanUsers: 0,
       eligibleForSevenDayReturnUsers: 2,
       returnedAfterSevenDaysUsers: 1,
+      medianMinutesToFirstChild: 1440,
+      medianMinutesToFirstPlan: null,
     });
   });
 
@@ -57,16 +60,50 @@ describe("admin activation funnel aggregates", () => {
       registeredUsers: 1,
       addedChildUsers: 0,
       documentedTreatmentUsers: 0,
+      createdFirstPlanUsers: 0,
       eligibleForSevenDayReturnUsers: 0,
       returnedAfterSevenDaysUsers: 0,
+      medianMinutesToFirstChild: null,
+      medianMinutesToFirstPlan: null,
     });
     expect(Object.keys(counts).sort()).toEqual([
       "addedChildUsers",
+      "createdFirstPlanUsers",
       "documentedTreatmentUsers",
       "eligibleForSevenDayReturnUsers",
+      "medianMinutesToFirstChild",
+      "medianMinutesToFirstPlan",
       "registeredUsers",
       "returnedAfterSevenDaysUsers",
     ]);
     expect(JSON.stringify(counts)).not.toMatch(/user-a|admin|unknown-user/);
+  });
+
+  it("counts private work plans and IEPs as first-plan milestones without returning identities", () => {
+    const counts = calculateActivationFunnelCounts(
+      [
+        { id: "user-a", created_at: "2026-11-01T09:00:00.000Z" },
+        { id: "user-b", created_at: "2026-11-01T09:00:00.000Z" },
+      ],
+      [
+        { id: "child-a", therapist_id: "user-a", created_at: "2026-11-02T09:00:00.000Z" },
+        { id: "child-b", therapist_id: "user-b", created_at: "2026-11-03T09:00:00.000Z" },
+      ],
+      [],
+      [],
+      now,
+      [
+        { child_id: "child-a", therapist_id: "user-a", created_at: "2026-11-04T09:00:00.000Z", scope: "private" },
+        { child_id: "child-b", therapist_id: "user-b", created_at: "2026-11-05T09:00:00.000Z", scope: "organization" },
+      ],
+      [
+        { child_id: "child-b", therapist_id: "user-b", created_at: "2026-11-06T09:00:00.000Z", type: "iep" },
+        { child_id: "child-a", therapist_id: "not-owner", created_at: "2026-11-03T09:00:00.000Z", type: "iep" },
+      ],
+    );
+
+    expect(counts.createdFirstPlanUsers).toBe(2);
+    expect(counts.medianMinutesToFirstPlan).toBe(5760);
+    expect(JSON.stringify(counts)).not.toMatch(/user-a|user-b|child-a|child-b/);
   });
 });

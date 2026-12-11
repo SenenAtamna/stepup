@@ -29,6 +29,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
+import TherapistContactReminder from '@/components/TherapistContactReminder';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import DashboardQuickActions from '@/components/DashboardQuickActions';
 import SessionDialog from '@/components/SessionDialog';
@@ -539,14 +540,78 @@ const Dashboard = () => {
     { id: "no_iep", label: 'אין תל"א' },
   ];
 
+  if (!loading && !childrenError && children.length === 0) {
+    return (
+      <div className="mx-auto min-w-0 w-full max-w-screen-lg space-y-4" data-testid="new-therapist-empty-dashboard" dir="rtl">
+        <PrivateWorkspaceHeader
+          hasOrganization={Boolean(therapist?.organizationId)}
+          userName={welcomeName}
+        />
+        <section className="overflow-hidden rounded-3xl border border-[#cfe1dc] bg-gradient-to-br from-white via-[#f5faf8] to-[#eaf5f1] shadow-sm">
+          <div className="space-y-4 p-5 sm:p-7">
+            <span className="inline-flex rounded-full bg-[#dff0eb] px-3 py-1 text-xs font-bold text-[#176b68]">
+              מתחילים כאן
+            </span>
+            <div className="space-y-2">
+              <h1 className="text-2xl font-bold leading-tight text-[#14324a] sm:text-3xl">
+                פותחים תיק, ומתחילים לעבוד
+              </h1>
+              <p className="max-w-xl text-sm leading-6 text-slate-600">
+                פתחו תיק ראשון כדי לתעד מפגש, להגדיר מטרות ולבנות תוכנית.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AddChildDialog
+                onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+                disabled={isLimitReached}
+                trigger={
+                  <Button
+                    type="button"
+                    disabled={isLimitReached}
+                    className="min-h-12 w-full gap-2 rounded-xl bg-[#176b68] text-sm font-bold text-white hover:bg-[#125b59]"
+                    data-testid="button-open-first-child"
+                  >
+                    <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
+                    פתיחת תיק מטופל ראשון
+                  </Button>
+                }
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-12 gap-2 rounded-xl border-[#176b68]/30 bg-white text-sm font-bold text-[#176b68]"
+                onClick={() => navigate("/child/demo")}
+                data-testid="button-preview-demo-child"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                הצצה לתיק לדוגמה
+              </Button>
+            </div>
+            <p className="text-xs leading-5 text-slate-600" data-testid="text-first-child-privacy-hint">
+              מספיק שם בדוי או ראשי תיבות וגיל כדי להתחיל.
+            </p>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
       <div className="mx-auto min-w-0 w-full max-w-screen-2xl space-y-2 sm:space-y-3" data-testid="private-dashboard">
         <PrivateWorkspaceHeader
           hasOrganization={Boolean(therapist?.organizationId)}
           userName={welcomeName}
         />
+        {children.length > 0 && (
+          <TherapistContactReminder
+            therapist={therapist}
+            userId={user?.id}
+            onProfileUpdate={refetchTherapist}
+          />
+        )}
 
-        <div className="grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+        <div className={`grid gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2 ${children.length === 0 ? "grid-cols-1" : "grid-cols-2"}`}>
+          {children.length > 0 && (
           <Button
             type="button"
             className="h-10 whitespace-nowrap rounded-xl bg-[#176b68] px-2 text-xs font-bold text-white hover:bg-[#125b59] sm:h-11 sm:gap-1.5 sm:px-4 sm:text-sm"
@@ -564,6 +629,7 @@ const Dashboard = () => {
             <Zap className="h-4 w-4" aria-hidden="true" />
             רישום מפגש מהיר
           </Button>
+          )}
           <Button
             type="button"
             variant="outline"
@@ -582,7 +648,7 @@ const Dashboard = () => {
                 type="button"
                 variant="outline"
                 disabled={isLimitReached}
-                className="col-span-2 h-10 w-full gap-1 rounded-xl border-[#176b68]/30 px-3 text-xs font-bold text-[#176b68] sm:col-span-1 sm:h-11 sm:w-auto sm:gap-1.5 sm:text-sm"
+                className={`h-10 w-full gap-1 rounded-xl border-[#176b68]/30 px-3 text-xs font-bold text-[#176b68] sm:h-11 sm:w-auto sm:gap-1.5 sm:text-sm ${children.length === 0 ? "" : "col-span-2 sm:col-span-1"}`}
                 data-testid="button-dashboard-add-child"
               >
                 <UserRoundPlus className="h-4 w-4" aria-hidden="true" />

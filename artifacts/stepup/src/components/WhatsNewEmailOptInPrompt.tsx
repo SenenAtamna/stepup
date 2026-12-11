@@ -15,6 +15,10 @@ interface WhatsNewEmailOptInPromptProps {
   userId?: string;
   emailVerified: boolean;
   isAdmin: boolean;
+  hasRealChild: boolean;
+  isDashboardRoute: boolean;
+  trialWelcomeShownThisSession: boolean;
+  childrenLoading: boolean;
 }
 
 type PromptState = "loading" | "hidden" | "open";
@@ -27,13 +31,25 @@ export function WhatsNewEmailOptInPrompt({
   userId,
   emailVerified,
   isAdmin,
+  hasRealChild,
+  isDashboardRoute,
+  trialWelcomeShownThisSession,
+  childrenLoading,
 }: WhatsNewEmailOptInPromptProps) {
   const [state, setState] = useState<PromptState>("loading");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
-    if (!userId || !emailVerified || isAdmin) {
+    if (
+      !userId ||
+      !emailVerified ||
+      isAdmin ||
+      !hasRealChild ||
+      !isDashboardRoute ||
+      childrenLoading ||
+      trialWelcomeShownThisSession
+    ) {
       setState("hidden");
       return () => {
         active = false;
@@ -73,7 +89,15 @@ export function WhatsNewEmailOptInPrompt({
     return () => {
       active = false;
     };
-  }, [emailVerified, isAdmin, userId]);
+  }, [
+    childrenLoading,
+    emailVerified,
+    hasRealChild,
+    isAdmin,
+    isDashboardRoute,
+    trialWelcomeShownThisSession,
+    userId,
+  ]);
 
   const dismiss = () => {
     if (userId) {

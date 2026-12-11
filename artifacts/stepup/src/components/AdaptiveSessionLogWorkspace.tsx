@@ -53,6 +53,8 @@ type Props = {
   childName?: string;
   profession: string;
   approvedGoals: Goal[];
+  approvedGoalsLoading?: boolean;
+  onNoApprovedGoals?: () => void;
   worksheetAge?: number;
   worksheetProfileComplete?: boolean;
 };
@@ -144,6 +146,8 @@ export default function AdaptiveSessionLogWorkspace({
   organizationId,
   profession,
   approvedGoals,
+  approvedGoalsLoading = false,
+  onNoApprovedGoals,
   childName,
   worksheetAge,
   worksheetProfileComplete,
@@ -450,6 +454,30 @@ export default function AdaptiveSessionLogWorkspace({
   }
   if (printHtml) {
     return <AdaptiveSessionPrintView documentHtml={printHtml} onBack={() => setPrintHtml(null)} />;
+  }
+  if (scope === "private" && compact && !cycle && approvedGoals.length === 0) {
+    if (approvedGoalsLoading) return <SkeletonWorkspace />;
+    return (
+      <section
+        dir="rtl"
+        className="rounded-xl border border-dashed border-[#cbdcd7] bg-[#f8faf8] p-4 text-right"
+        data-testid="adaptive-cycle-needs-goals"
+      >
+        <h3 className="text-sm font-bold text-[#315c50]">רצף מפגשים מסתגל</h3>
+        <p className="mt-1 text-xs leading-5 text-slate-600">
+          הרצף נבנה מתוך מטרות התיק. לאחר שמירת מטרות אפשר ליצור רצף בן ארבעה צעדים.
+        </p>
+        <button
+          type="button"
+          onClick={onNoApprovedGoals}
+          disabled={!onNoApprovedGoals}
+          className="mt-2 min-h-10 rounded-lg px-2 text-xs font-semibold text-[#315c50] underline underline-offset-2 disabled:opacity-50"
+          data-testid="button-create-goals-before-adaptive-cycle"
+        >
+          הגדרת מטרות ותל״א
+        </button>
+      </section>
+    );
   }
 
   return (
