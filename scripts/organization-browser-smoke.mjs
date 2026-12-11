@@ -3208,13 +3208,19 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     browserErrors.splice(0, browserErrors.length);
     await attachBrowserListeners();
     await login(browser.client, baseUrl, browserUser, "therapist for organization profile checks");
-    requests.clear();
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
       browser.client,
       `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]'))`,
       "the seeded organization",
     );
+    await waitForStableExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]'))`,
+      "the seeded organization list",
+      500,
+    );
+    requests.clear();
     await browser.client.evaluate(
       `document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')?.click()`,
     );
