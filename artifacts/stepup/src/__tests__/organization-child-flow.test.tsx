@@ -334,6 +334,40 @@ describe("assigned organization patient browser flow", () => {
     expect(startAIGenerationJob).not.toHaveBeenCalled();
   });
 
+  it.each([1, 2])(
+    "warns when an organization report uses only %s documented session while keeping generation available",
+    async (sessionCount) => {
+      render(
+        <OrganizationReportsPanel
+          childId={patient.id}
+          childName={patient.name}
+          organizationId={organization.id}
+          canGenerate
+          documentedSessionCount={sessionCount}
+        />,
+      );
+
+      const warning = await screen.findByTestId("organization-report-session-count-limited");
+      expect(warning.textContent).toContain(
+        `${sessionCount} ${sessionCount === 1 ? "מפגש מתועד" : "מפגשים מתועדים"}`,
+      );
+      expect(warning.textContent).toContain("מסקנות על מגמה לאורך זמן");
+
+      const summary = screen.getByTestId("button-generate-organization-summary") as HTMLButtonElement;
+      const parentUpdate = screen.getByTestId("button-generate-organization-parent-update") as HTMLButtonElement;
+      expect(summary.disabled).toBe(false);
+      expect(parentUpdate.disabled).toBe(false);
+
+      fireEvent.click(summary);
+      await waitFor(() => expect(startAIGenerationJob).toHaveBeenCalledWith({
+        operation: "organization_report",
+        childId: patient.id,
+        organizationId: organization.id,
+        input: { type: "summary" },
+      }));
+    },
+  );
+
   it("lets organization managers edit child details without sending team assignments", async () => {
     childWorkspace.currentUserRole = "manager";
     render(

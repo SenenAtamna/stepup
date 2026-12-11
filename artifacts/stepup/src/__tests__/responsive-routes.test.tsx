@@ -1727,6 +1727,43 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(startOneClickReport).not.toHaveBeenCalled();
   });
 
+  it.each([1, 2])(
+    "warns that private reports use only %s documented session and keeps generation available",
+    async (sessionCount) => {
+      vi.mocked(startOneClickReport).mockReset().mockResolvedValue({ error: null } as any);
+      calendarFixture.childSessions = Array.from({ length: sessionCount }, (_, index) => ({
+        id: `documented-session-${index + 1}`,
+        child_id: child.id,
+        therapist_id: therapist.id,
+        date: `2026-11-${25 - index}T09:00:00.000Z`,
+        observations: `תיעוד מפגש ${index + 1}`,
+        is_locked: false,
+        worksheet_name: "",
+      }));
+      renderRoute(`/child/${child.id}?section=documents`, "/child/:id", <ChildProfile />);
+
+      const warning = await screen.findByTestId("report-session-count-limited");
+      expect(warning.textContent).toContain(
+        `${sessionCount} ${sessionCount === 1 ? "מפגש מתועד" : "מפגשים מתועדים"}`,
+      );
+      expect(warning.textContent).toContain("מגמה לאורך זמן");
+
+      const parentUpdate = screen.getByTestId("button-create-parent-update") as HTMLButtonElement;
+      const treatmentSummary = screen.getByTestId("button-create-treatment-summary") as HTMLButtonElement;
+      await waitFor(() => {
+        expect(parentUpdate.disabled).toBe(false);
+        expect(treatmentSummary.disabled).toBe(false);
+      });
+
+      fireEvent.click(treatmentSummary);
+      await waitFor(() => expect(startOneClickReport).toHaveBeenCalledWith({
+        type: "summary",
+        childId: child.id,
+        profession: expect.any(String),
+      }));
+    },
+  );
+
   it("opens shared-plan settings and the overview in accessible sheets", async () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);
     fireEvent.pointerDown(screen.getByTestId("button-private-profile-menu"), { button: 0, ctrlKey: false });
