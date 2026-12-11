@@ -1911,6 +1911,34 @@ async function verifyPrivateDashboardMobileViewport(baseUrl, browser, account) {
 
     await clickBrowserSelector(
       browser,
+      '[data-testid="button-open-first-child"]',
+      "the first-patient action on the empty private dashboard",
+    );
+    await waitForExpression(
+      browser,
+      'Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #name\'))'
+        + ' && Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #age\'))'
+        + ' && document.querySelector(\'[data-testid="add-child-dialog"] h2\')?.textContent?.trim() === "פתיחת תיק מטופל"',
+      "the first-patient dialog on the empty private dashboard",
+    );
+    await browser.send("Input.dispatchKeyEvent", {
+      type: "keyDown",
+      key: "Escape",
+      code: "Escape",
+    });
+    await browser.send("Input.dispatchKeyEvent", {
+      type: "keyUp",
+      key: "Escape",
+      code: "Escape",
+    });
+    await waitForExpression(
+      browser,
+      'document.querySelector(\'[data-testid="add-child-dialog"]\') === null',
+      "the first-patient dialog to close before switching workspaces",
+    );
+
+    await clickBrowserSelector(
+      browser,
       '[data-testid="button-switch-to-organizations"]',
       "the organization switcher on the empty private dashboard",
     );
@@ -2088,7 +2116,10 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    'Boolean(document.querySelector(\'[role="dialog"] input#name\')) && document.querySelector(\'[role="dialog"]\')?.innerText.includes("פתיחת תיק מטופל")',
+    'Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #name\'))'
+      + ' && Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #age\'))'
+      + ' && Boolean(document.querySelector(\'[role="dialog"] input#name\'))'
+      + ' && document.querySelector(\'[data-testid="add-child-dialog"] h2\')?.textContent?.trim() === "פתיחת תיק מטופל"',
     "the new-patient quick action dialog",
   );
   await browser.evaluate(setInputExpression("#name", privateChildName));
@@ -3215,14 +3246,27 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
   let browser = await launchChromium();
   let managerBrowser;
   const requests = new Set();
+  const organizationChildPrivateTableRequests = new Set();
   const apiRequests = [];
   const responses = [];
   const browserErrors = [];
   const attachBrowserListeners = async () => {
-    browser.client.on("Network.requestWillBeSent", ({ request }) => {
+    browser.client.on("Network.requestWillBeSent", ({ request, documentURL }) => {
       if (request?.url) {
         requests.add(request.url);
         apiRequests.push({ url: request.url, postData: request.postData });
+        try {
+          const requestPath = new URL(request.url).pathname;
+          const pagePath = new URL(documentURL).pathname;
+          if (
+            /^\/organization\/[^/]+\/child\/[^/]+\/?$/.test(pagePath)
+            && /\/rest\/v1\/children(?:\/|$)/.test(requestPath)
+          ) {
+            organizationChildPrivateTableRequests.add(requestPath);
+          }
+        } catch {
+          // Non-HTTP navigations are not relevant to this privacy audit.
+        }
       }
     });
     browser.client.on("Network.responseReceived", ({ response, requestId }) => {
@@ -3305,6 +3349,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "the seeded organization list",
       500,
     );
+    // The post-login dashboard is private and legitimately queries private
+    // children. Start the organization child audit after the organization
+    // workspace has loaded and before opening its child record.
+    requests.clear();
     await browser.client.evaluate(
       `document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')?.click()`,
     );
@@ -3533,7 +3581,7 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
     if (privateRouteUsed) {
       throw new Error(`The organization child opened the private route ${privatePath}`);
     }
-    if ([...requests].some((url) => /\/rest\/v1\/children(?:[/?]|$)/.test(url))) {
+    if (organizationChildPrivateTableRequests.size > 0) {
       throw new Error("The organization child flow queried the private children table");
     }
 

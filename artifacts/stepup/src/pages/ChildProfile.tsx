@@ -1160,7 +1160,7 @@ const ChildProfile = () => {
               <p className="text-xs leading-5 text-slate-500">כאן יוצרים מסמכים לשיתוף ולהורדה. תצפיות ושיחות הורים נמצאות בתפריט ⋯.</p>
               {sessionsLoading ? (
                 <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600" role="status" data-testid="report-session-count-loading">
-                  טוען את מספר המפגשים המתועדים…
+                  המפגשים המתועדים עדיין נטענים…
                 </p>
               ) : documentedSessionCount === 0 ? (
                 <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900" role="status" data-testid="report-session-count-empty">

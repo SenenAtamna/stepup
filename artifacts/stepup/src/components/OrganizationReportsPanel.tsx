@@ -246,7 +246,7 @@ export function OrganizationReportsPanel({
         )}
         {sessionCountLoading ? (
           <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-600" role="status" data-testid="organization-report-session-count-loading">
-            טוען את מספר המפגשים המתועדים…
+            המפגשים המתועדים עדיין נטענים…
           </p>
         ) : documentedSessionCount === 0 ? (
           <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" role="status" data-testid="organization-report-session-count-empty">

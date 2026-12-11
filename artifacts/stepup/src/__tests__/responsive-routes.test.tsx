@@ -49,6 +49,7 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
     events: [] as any[],
     sessions: [] as any[],
     childSessions: [] as any[],
+    childSessionsLoading: false,
   },
 }));
 
@@ -194,7 +195,10 @@ vi.mock("@/hooks/use-calendar-children", () => ({
 vi.mock("@/hooks/use-sessions", () => ({
   useRecentSessions: () => ({ data: [] }),
   useTherapistSessions: () => ({ data: calendarFixture.sessions }),
-  useChildSessions: () => ({ data: calendarFixture.childSessions, isLoading: false }),
+  useChildSessions: () => ({
+    data: calendarFixture.childSessions,
+    isLoading: calendarFixture.childSessionsLoading,
+  }),
 }));
 
 vi.mock("@/hooks/use-ai-reports", () => ({
@@ -604,6 +608,7 @@ beforeEach(() => {
   calendarFixture.events = [];
   calendarFixture.sessions = [];
   calendarFixture.childSessions = [];
+  calendarFixture.childSessionsLoading = false;
   child.therapistId = therapist.id;
   child.yearlyGoals = [];
   setViewport(390);
@@ -1730,7 +1735,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
   it.each([1, 2])(
     "warns that private reports use only %s documented session and keeps generation available",
     async (sessionCount) => {
-      vi.mocked(startOneClickReport).mockReset().mockResolvedValue({ error: null } as any);
+      vi.mocked(startOneClickReport).mockReset().mockResolvedValue({ error: null });
       calendarFixture.childSessions = Array.from({ length: sessionCount }, (_, index) => ({
         id: `documented-session-${index + 1}`,
         child_id: child.id,
@@ -1759,10 +1764,54 @@ describe("authenticated therapist routes at responsive viewports", () => {
       await waitFor(() => expect(startOneClickReport).toHaveBeenCalledWith({
         type: "summary",
         childId: child.id,
-        profession: expect.any(String),
+        profession: "ריפוי בעיסוק",
       }));
     },
   );
+
+  it("keeps private report generation blocked until the documented-session count finishes loading", async () => {
+    vi.mocked(startOneClickReport).mockClear();
+    calendarFixture.childSessionsLoading = true;
+    calendarFixture.childSessions = [{
+      id: "loading-private-session",
+      child_id: child.id,
+      therapist_id: therapist.id,
+      date: "2026-11-25T09:00:00.000Z",
+      observations: "מפגש בדיקה",
+      is_locked: false,
+      worksheet_name: "",
+    }];
+    const view = renderRoute(`/child/${child.id}?section=documents`, "/child/:id", <ChildProfile />);
+
+    const loadingStatus = await screen.findByTestId("report-session-count-loading");
+    expect(loadingStatus.textContent).toContain("המפגשים המתועדים עדיין נטענים");
+    const parentUpdate = screen.getByTestId("button-create-parent-update") as HTMLButtonElement;
+    const treatmentSummary = screen.getByTestId("button-create-treatment-summary") as HTMLButtonElement;
+    expect(parentUpdate.disabled).toBe(true);
+    expect(treatmentSummary.disabled).toBe(true);
+
+    fireEvent.click(parentUpdate);
+    fireEvent.click(treatmentSummary);
+    expect(startOneClickReport).not.toHaveBeenCalled();
+
+    calendarFixture.childSessionsLoading = false;
+    view.rerender(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[`/child/${child.id}?section=documents`]}>
+          <Routes>
+            <Route path="/child/:id" element={<ChildProfile />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("report-session-count-loading")).toBeNull();
+      expect(screen.getByTestId("report-session-count-limited").textContent).toContain("1 מפגש מתועד");
+      expect(parentUpdate.disabled).toBe(false);
+      expect(treatmentSummary.disabled).toBe(false);
+    });
+  });
 
   it("opens shared-plan settings and the overview in accessible sheets", async () => {
     renderRoute(`/child/${child.id}`, "/child/:id", <ChildProfile />);

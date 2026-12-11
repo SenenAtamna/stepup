@@ -368,6 +368,48 @@ describe("assigned organization patient browser flow", () => {
     },
   );
 
+  it("keeps organization report generation blocked until the documented-session count finishes loading", async () => {
+    const view = render(
+      <OrganizationReportsPanel
+        childId={patient.id}
+        childName={patient.name}
+        organizationId={organization.id}
+        canGenerate
+        documentedSessionCount={1}
+        sessionCountLoading
+      />,
+    );
+
+    const loadingStatus = await screen.findByTestId("organization-report-session-count-loading");
+    expect(loadingStatus.textContent).toContain("המפגשים המתועדים עדיין נטענים");
+    const summary = screen.getByTestId("button-generate-organization-summary") as HTMLButtonElement;
+    const parentUpdate = screen.getByTestId("button-generate-organization-parent-update") as HTMLButtonElement;
+    expect(summary.disabled).toBe(true);
+    expect(parentUpdate.disabled).toBe(true);
+
+    fireEvent.click(summary);
+    fireEvent.click(parentUpdate);
+    expect(startAIGenerationJob).not.toHaveBeenCalled();
+
+    view.rerender(
+      <OrganizationReportsPanel
+        childId={patient.id}
+        childName={patient.name}
+        organizationId={organization.id}
+        canGenerate
+        documentedSessionCount={1}
+        sessionCountLoading={false}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByTestId("organization-report-session-count-loading")).toBeNull();
+      expect(screen.getByTestId("organization-report-session-count-limited").textContent).toContain("1 מפגש מתועד");
+      expect(summary.disabled).toBe(false);
+      expect(parentUpdate.disabled).toBe(false);
+    });
+  });
+
   it("lets organization managers edit child details without sending team assignments", async () => {
     childWorkspace.currentUserRole = "manager";
     render(

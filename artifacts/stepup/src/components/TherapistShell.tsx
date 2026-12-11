@@ -30,10 +30,11 @@ function InitialRouteReady({ onReady }: { onReady: () => void }) {
 export default function TherapistShell() {
   const { therapist, loading, refreshing, error, refetch } = useTherapist();
   const location = useLocation();
+  const isDashboardRoute = location.pathname === "/dashboard";
   const {
     data: privateChildren = [],
     isLoading: privateChildrenLoading,
-  } = useChildren(location.pathname === "/dashboard");
+  } = useChildren(isDashboardRoute);
   const { user } = useAuth();
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
@@ -138,7 +139,7 @@ export default function TherapistShell() {
         emailVerified={Boolean(user?.email_confirmed_at || user?.confirmed_at)}
         isAdmin={Boolean(therapist.isAdmin)}
         hasRealChild={privateChildren.length > 0}
-        isDashboardRoute={location.pathname === "/dashboard"}
+        isDashboardRoute={isDashboardRoute}
         trialWelcomeShownThisSession={trialWelcomeShownThisSession}
         childrenLoading={privateChildrenLoading}
       />

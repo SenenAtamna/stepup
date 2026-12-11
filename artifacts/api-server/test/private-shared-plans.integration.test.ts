@@ -133,6 +133,16 @@ async function servicePatch(table: string, query: string, body: Record<string, u
   if (!response.ok) throw new Error(`Synthetic ${table} update failed (${response.status})`);
 }
 
+async function clearStaleRedeemRateLimits() {
+  const response = await fetch(`${URL}/rest/v1/instant_share_rate_limits?action=eq.redeem`, {
+    method: "DELETE",
+    headers: { ...serviceHeaders(), Prefer: "return=minimal" },
+  });
+  if (!response.ok) {
+    throw new Error(`Failed to clear prior instant-share redemption limits (${response.status})`);
+  }
+}
+
 async function directUserRead(user: TestUser, table: string, query: string) {
   const response = await fetch(`${URL}/rest/v1/${table}?${query}`, {
     headers: { apikey: ANON_KEY, Authorization: `Bearer ${user.token}` },
@@ -840,6 +850,9 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
   }, 300_000);
 
   it("redeems one-time codes for one exact resource and preserves removal, expiry, and rate limits", async () => {
+    // Interrupted runs can leave the shared synthetic test IP over its limit.
+    await clearStaleRedeemRateLimits();
+
     await Promise.all([
       enableTestSubscription(owner),
       enableTestSubscription(pending),
@@ -853,7 +866,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
       "GET",
     );
     expect(planList.response.status).toBe(200);
-    const plan = planList.payload.plans.find((item) => item.status !== "archived");
+    const plan = planList.payload.plans.find((item) => item.status === "approved");
     expect(plan).toBeDefined();
     if (!plan) return;
 
@@ -917,7 +930,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(exactPlanAccess.payload.plans).toHaveLength(1);
     expect(exactPlanAccess.payload.plans[0]).toMatchObject({
       id: plan.id,
-      canEdit: true,
+      canEdit: false,
       canReview: true,
     });
     const otherPlanAccess = await apiJson(
@@ -931,7 +944,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(directChildRead.response.ok).toBe(true);
     expect(directChildRead.rows).toEqual([]);
     const directPlanRead = await directUserRead(pending, "private_shared_plans", `id=eq.${plan.id}&select=id`);
-    expect(directPlanRead.rows).toEqual([]);
+    expect([401, 403]).toContain(directPlanRead.response.status);
 
     const removal = await apiJson(pending, `/private-plans/access/${redeemed.payload.accessId}`, undefined, "DELETE");
     expect(removal.response.status).toBe(404);

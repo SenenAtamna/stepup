@@ -189,6 +189,31 @@ async function deleteRows(table: string, filter: string): Promise<void> {
   }).catch(() => undefined);
 }
 
+async function clearStaleCampaignFixtures(adminId: string): Promise<void> {
+  // A prior interrupted run can leave these synthetic campaigns behind and
+  // trip the per-admin send rate limit before the restart test begins.
+  for (const subjectPrefix of [
+    "בדיקת סיכום כשל",
+    "עדכון בדיקת הפעלה מחדש",
+    "עדכון מתוזמן STEPUP",
+  ]) {
+    const filters = new URLSearchParams({
+      admin_id: `eq.${adminId}`,
+      subject: `like.${subjectPrefix}*`,
+    });
+    const response = await fetch(
+      `${SUPABASE_URL}/rest/v1/admin_email_campaigns?${filters.toString()}`,
+      {
+        method: "DELETE",
+        headers: { ...serviceHeaders, Prefer: "return=minimal" },
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`Failed to clear prior email campaign fixtures: ${response.status}`);
+    }
+  }
+}
+
 async function deleteUser(id: string): Promise<void> {
   await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
     method: "DELETE",
@@ -287,6 +312,7 @@ describeIf("admin email management end-to-end", () => {
     });
     if (!profileUpdate.ok) throw new Error("Could not configure test recipient email");
     admin = await createAdminSession();
+    await clearStaleCampaignFixtures(admin.id);
 
     app = (await import("../src/app")).default;
     await listenForApi();

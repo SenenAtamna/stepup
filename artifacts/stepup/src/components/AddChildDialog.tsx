@@ -110,7 +110,11 @@ const AddChildDialog = ({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
-      <DialogContent className="max-h-[85dvh] w-[95vw] overflow-y-auto sm:max-w-[425px]" dir="rtl">
+      <DialogContent
+        className="max-h-[85dvh] w-[95vw] overflow-y-auto sm:max-w-[425px]"
+        dir="rtl"
+        data-testid="add-child-dialog"
+      >
         <DialogHeader>
           <DialogTitle className="break-words pe-12 text-2xl font-bold text-right">פתיחת תיק מטופל</DialogTitle>
           <DialogDescription className="text-right">
