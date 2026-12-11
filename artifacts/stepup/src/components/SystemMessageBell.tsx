@@ -111,7 +111,7 @@ export function SystemMessageBell({ compact = false }: SystemMessageBellProps) {
               {visibleUnreadCount === 0 ? "אין הודעות חדשות" : `${visibleUnreadCount} הודעות שלא נקראו`}
             </p>
           </div>
-          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => setOpen(false)} aria-label="סגירת ההודעות" data-testid="button-close-system-messages">
+          <Button type="button" variant="ghost" size="icon" className="h-11 w-11 min-h-[44px] min-w-[44px] shrink-0" onClick={() => setOpen(false)} aria-label="סגירת ההודעות" data-testid="button-close-system-messages">
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
         </div>

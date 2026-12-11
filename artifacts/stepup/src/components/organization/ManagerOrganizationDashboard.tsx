@@ -183,17 +183,17 @@ export default function ManagerOrganizationDashboard({ organization, isSystemAdm
           </div>
           <label className="relative block md:w-72">
             <span className="sr-only">חיפוש ילד</span>
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="חיפוש לפי שם, כיתה או סטטוס"
-              className="w-full rounded-xl border border-[#14324a]/15 bg-white py-2.5 pl-9 pr-9 text-sm outline-none transition-colors focus:border-[#f2a65a] focus:ring-2 focus:ring-[#f2a65a]/30"
+              className="w-full rounded-xl border border-[#14324a]/15 bg-white py-2.5 ps-9 pe-11 text-sm outline-none transition-colors focus:border-[#f2a65a] focus:ring-2 focus:ring-[#f2a65a]/30"
               data-testid="input-search-organization-children"
             />
             {query ? (
-              <button type="button" onClick={() => setQuery("")} aria-label="ניקוי חיפוש" className="absolute left-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700" data-testid="button-clear-search">
+              <button type="button" onClick={() => setQuery("")} aria-label="ניקוי חיפוש" className="absolute end-1 top-1/2 inline-flex h-10 w-10 min-h-[40px] min-w-[40px] -translate-y-1/2 items-center justify-center rounded-md text-slate-400 hover:text-slate-700" data-testid="button-clear-search">
                 <X className="h-4 w-4" />
               </button>
             ) : null}

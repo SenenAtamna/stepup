@@ -289,7 +289,7 @@ const EditChildDialog = ({
         <div className="w-full min-w-0 space-y-6 p-3 md:space-y-8 md:p-8">
           <DialogHeader>
             <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center">
-              <DialogTitle className="min-w-0 flex-1 break-words pr-8 text-xl md:text-2xl font-bold text-right flex items-start gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6 shrink-0" /><span className="min-w-0 break-words">בניית פרופיל חכם להפקת תל"א</span></DialogTitle>
+              <DialogTitle className="min-w-0 flex-1 break-words pe-12 text-xl md:text-2xl font-bold text-right flex items-start gap-2"><Wand2 className="text-primary w-5 h-5 md:w-6 md:h-6 shrink-0" /><span className="min-w-0 break-words">בניית פרופיל חכם להפקת תל"א</span></DialogTitle>
               {therapistProfession && (
                 <Badge variant="secondary" className="max-w-full flex items-center gap-1.5 break-words text-xs px-2.5 py-1 rounded-full bg-primary/10 text-primary border-primary/20 whitespace-normal">
                   <Stethoscope className="w-3 h-3" />

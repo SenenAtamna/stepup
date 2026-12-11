@@ -141,6 +141,7 @@ const App = () => (
           left: 16,
         }}
         closeButton
+        toastOptions={{ closeButtonAriaLabel: "סגירה" }}
         richColors
         visibleToasts={3}
       />

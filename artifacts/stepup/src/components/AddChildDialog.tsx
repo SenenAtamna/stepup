@@ -112,7 +112,7 @@ const AddChildDialog = ({
       <DialogTrigger asChild>{dialogTrigger}</DialogTrigger>
       <DialogContent className="sm:max-w-[425px] w-[95vw]" dir="rtl">
         <DialogHeader>
-          <DialogTitle className="break-words pr-8 text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>
+          <DialogTitle className="break-words pe-12 text-2xl font-bold text-right">הוספת מטופל חדש</DialogTitle>
           <DialogDescription className="text-right">
             מלא את פרטי המטופל כדי להוסיף אותו למערכת המעקב.
           </DialogDescription>

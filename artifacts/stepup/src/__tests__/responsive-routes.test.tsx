@@ -557,7 +557,7 @@ function expectNoOverlayOverflow(overlay: HTMLElement, width: number) {
 }
 
 function expectOverlayCloseControl(overlay: HTMLElement) {
-  return expectUsableControlWithin(overlay, "Close");
+  return expectUsableControlWithin(overlay, "סגירה");
 }
 
 beforeEach(() => {
@@ -1635,7 +1635,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(await screen.findByRole("dialog", { name: "מסגרת ותוכניות משותפות" })).toBeTruthy();
     expect(screen.getByTestId("private-shared-plans")).toBeTruthy();
 
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("button", { name: "סגירה" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "מסגרת ותוכניות משותפות" })).toBeNull());
     fireEvent.click(screen.getByTestId("button-open-professional-assistant"));
     expect(await screen.findByRole("dialog", { name: "מבט על ותובנות" })).toBeTruthy();
@@ -2006,12 +2006,12 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expectUsableControlWithin(dialog, "שמור מטופל");
       expectOverlayCloseControl(dialog);
       expect(within(dialog).getByRole("heading", { name: "הוספת מטופל חדש" }).className).toMatch(
-        /pr-8/,
+        /pe-12/,
       );
       expect(within(dialog).getByLabelText("שם המטופל")).toBeTruthy();
       expect(within(dialog).getByLabelText("גיל")).toBeTruthy();
 
-      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "סגירה" }));
       expect(screen.queryByRole("dialog")).toBeNull();
       expectNoDocumentOverflow(width);
     },
@@ -2031,7 +2031,7 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expectOverlayCloseControl(dialog);
       expect(within(dialog).getByPlaceholderText("למשל: שיחת עדכון")).toBeTruthy();
 
-      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "סגירה" }));
       expect(screen.queryByRole("dialog")).toBeNull();
       expectNoDocumentOverflow(width);
     },
@@ -2165,7 +2165,7 @@ describe("administrator mobile dialogs and navigation sheet", () => {
         expect(label.control).toBe(control);
       }
 
-      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      fireEvent.click(within(dialog).getByRole("button", { name: "סגירה" }));
       expect(screen.queryByRole("dialog")).toBeNull();
       expectNoDocumentOverflow(width);
     },

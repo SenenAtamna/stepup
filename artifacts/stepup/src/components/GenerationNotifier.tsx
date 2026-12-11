@@ -217,9 +217,9 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
         className="w-[min(22rem,calc(100vw-1.5rem))] max-h-[min(28rem,calc(100vh-5rem))] overflow-y-auto p-3 space-y-2 rounded-2xl bg-white"
         dir="rtl"
       >
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-3">
             <p className="text-sm font-bold">תהליכי יצירה</p>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
               {unreadCount > 0 && (
                 <button
                   type="button"
@@ -230,7 +230,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                   סימון הכל כנקרא
                 </button>
               )}
-              <button type="button" onClick={() => setOpen(false)} aria-label="סגירה">
+              <button type="button" onClick={() => setOpen(false)} aria-label="סגירה" className="inline-flex h-10 w-10 min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-md">
                 <X className="w-4 h-4 text-slate-400" />
               </button>
             </div>

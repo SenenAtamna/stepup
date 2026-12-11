@@ -4,6 +4,15 @@
 
 @custom-variant dark (&:is(.dark *));
 
+[data-sonner-toast][data-styled="true"] {
+  padding-inline-start: 3rem;
+}
+
+[data-sonner-toast][data-styled="true"] [data-close-button] {
+  width: 44px;
+  height: 44px;
+}
+
 @theme inline {
   --color-background: hsl(var(--background));
   --color-foreground: hsl(var(--foreground));

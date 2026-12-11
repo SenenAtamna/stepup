@@ -105,7 +105,7 @@ export function DocxPreviewDialog({ document, onClose }: DocxPreviewDialogProps)
                   </div>
                 </div>
                 <DialogClose asChild>
-                  <Button type="button" variant="ghost" size="icon" aria-label="סגירה">
+                  <Button type="button" variant="ghost" size="icon" aria-label="סגירה" className="h-11 w-11 min-h-[44px] min-w-[44px] shrink-0">
                     <X className="h-4 w-4" />
                   </Button>
                 </DialogClose>

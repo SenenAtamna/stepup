@@ -106,11 +106,11 @@ const TherapistContactReminder = ({
         onClick={dismiss}
         aria-label="סגירת תזכורת להוספת טלפון"
         data-testid="button-dismiss-phone-reminder"
-        className="absolute left-2 top-2 h-8 w-8 text-slate-500"
+        className="absolute end-2 top-2 h-11 w-11 min-h-[44px] min-w-[44px] text-slate-500"
       >
         <X className="h-4 w-4" aria-hidden="true" />
       </Button>
-      <div className="flex items-start gap-3 pl-8">
+      <div className="flex items-start gap-3 pe-12">
         <Phone className="mt-1 h-5 w-5 shrink-0 text-sky-700" aria-hidden="true" />
         <div className="space-y-1">
           <h2 id="therapist-contact-reminder-title" className="font-semibold text-slate-900">

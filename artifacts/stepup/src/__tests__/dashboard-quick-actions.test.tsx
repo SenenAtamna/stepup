@@ -364,7 +364,7 @@ describe("dashboard quick actions", () => {
       });
       expect(screen.getByTestId("empty-quick-action-children")).toBeTruthy();
       expect(screen.queryByTestId("button-quick-action-add-patient-empty")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      fireEvent.click(screen.getByRole("button", { name: "סגירה" }));
     };
 
     openEmptyPicker(() => {
