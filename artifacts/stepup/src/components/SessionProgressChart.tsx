@@ -228,7 +228,7 @@ const SessionProgressChart = ({
   return (
     <div className="w-full pt-2 md:pt-4" data-testid="session-progress-chart">
       <ul
-        className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500"
+        className="mb-2 flex min-w-0 flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500"
         data-testid="session-progress-chart-data-range"
         aria-label="ספירת נקודות וטווח תאריכים לכל מדד"
       >
@@ -239,7 +239,11 @@ const SessionProgressChart = ({
             : "לא זמין";
 
           return (
-            <li key={key} data-testid={`session-progress-chart-metric-summary-${key}`}>
+            <li
+              key={key}
+              className="min-w-0 max-w-full leading-5 [overflow-wrap:anywhere]"
+              data-testid={`session-progress-chart-metric-summary-${key}`}
+            >
               {key}: {summary.validCount} נקודות תקינות · טווח תאריכים: {dateRange}
             </li>
           );

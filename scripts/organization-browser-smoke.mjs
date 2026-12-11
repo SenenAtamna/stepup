@@ -41,6 +41,8 @@ const BROWSER_SMOKE_SCOPE = process.env.ORGANIZATION_BROWSER_SMOKE_SCOPE ?? "";
 const DASHBOARD_ONLY = BROWSER_SMOKE_SCOPE === "dashboard";
 const PRIVATE_DASHBOARD_VIEWPORT_ONLY =
   BROWSER_SMOKE_SCOPE === "private-dashboard-viewport";
+const SESSION_PROGRESS_CHART_SUMMARIES_ONLY =
+  BROWSER_SMOKE_SCOPE === "session-progress-chart-summaries";
 const PRIVATE_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-private";
 const ORGANIZATION_PROFILE_RESUME_ONLY = BROWSER_SMOKE_SCOPE === "profile-resume-organization";
 const ECOLOGICAL_AGE_THREE_ONLY = BROWSER_SMOKE_SCOPE === "ecological-age-three";
@@ -2959,6 +2961,85 @@ async function runPrivateDashboardViewportSmoke(baseUrl, browser) {
   console.log("[organization-browser-smoke] PASS signed-in private dashboard fits 390×844 with all four areas closed and summary visible; safe-area spacing and reduced PWA viewport checked; opened area remains reachable by normal scrolling");
 }
 
+async function runSessionProgressChartSummariesSmoke(baseUrl, browser, fixture) {
+  await browser.send("Emulation.setDeviceMetricsOverride", {
+    width: 390,
+    height: 844,
+    deviceScaleFactor: 1,
+    mobile: true,
+  });
+  await browser.send("Page.navigate", {
+    url: `${baseUrl}/child/${fixture.privateChild.id}?section=sessions`,
+  });
+  await waitForExpression(
+    browser,
+    `window.location.pathname === "/child/${fixture.privateChild.id}"`
+      + ` && Boolean(document.querySelector('[data-testid="button-open-professional-assistant"]'))`,
+    "the authenticated child session screen on a 390×844 phone viewport",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="button-open-professional-assistant"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="overview-tab-trends"]\'))',
+    "the child progress trends panel",
+  );
+  await browser.evaluate(
+    'document.querySelector(\'[data-testid="overview-tab-trends"]\')?.click()',
+  );
+  await waitForExpression(
+    browser,
+    'Boolean(document.querySelector(\'[data-testid="session-progress-chart-data-range"]\'))'
+      + ' && document.querySelectorAll(\'[data-testid^="session-progress-chart-metric-summary-"]\').length === 3',
+    "all three metric summaries in the child progress chart",
+  );
+
+  const summaries = await browser.evaluate(`(() => {
+    const root = document.documentElement;
+    const items = [...document.querySelectorAll('[data-testid^="session-progress-chart-metric-summary-"]')];
+    return {
+      viewportWidth: window.innerWidth,
+      documentWidth: Math.max(root.scrollWidth, document.body.scrollWidth),
+      summaries: items.map((item) => {
+        const rect = item.getBoundingClientRect();
+        return {
+          text: item.textContent?.trim() ?? "",
+          clientWidth: item.clientWidth,
+          scrollWidth: item.scrollWidth,
+          left: rect.left,
+          right: rect.right,
+        };
+      }),
+    };
+  })()`);
+  const expectedSummaries = [
+    "שיתוף פעולה: 3 נקודות תקינות · טווח תאריכים: 20/08/2026–22/08/2026",
+    "מיקוד: 3 נקודות תקינות · טווח תאריכים: 20/08/2026–22/08/2026",
+    "התקדמות: 3 נקודות תקינות · טווח תאריכים: 20/08/2026–22/08/2026",
+  ];
+  const summaryText = summaries.summaries.map(({ text }) => text);
+  if (
+    summaries.viewportWidth !== 390
+    || summaries.documentWidth > summaries.viewportWidth
+    || summaries.summaries.length !== expectedSummaries.length
+    || expectedSummaries.some((expected) => !summaryText.includes(expected))
+    || summaries.summaries.some((item) =>
+      item.clientWidth <= 0
+      || item.scrollWidth > item.clientWidth + 1
+      || item.left < -1
+      || item.right > summaries.viewportWidth + 1
+    )
+  ) {
+    throw new Error(
+      `Child chart summaries were clipped or caused horizontal overflow at 390px: ${JSON.stringify(summaries)}`,
+    );
+  }
+  console.log(
+    "[organization-browser-smoke] PASS authenticated child progress chart showed all metric counts and date ranges without clipping or horizontal overflow at 390px",
+  );
+}
+
 async function createEcologicalDraftMock(fixture) {
   const bundlePath = join(tmpdir(), `stepup-eco-candidates-${process.pid}-${Date.now()}.mjs`);
   execFileSync("pnpm", [
@@ -3182,6 +3263,10 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       return browser.client;
     };
     await login(browser.client, baseUrl, browserUser, "therapist");
+    if (SESSION_PROGRESS_CHART_SUMMARIES_ONLY) {
+      await runSessionProgressChartSummariesSmoke(baseUrl, browser.client, fixture);
+      return;
+    }
     if (PRIVATE_DASHBOARD_VIEWPORT_ONLY) {
       await runPrivateDashboardViewportSmoke(baseUrl, browser.client);
       return;
@@ -4687,6 +4772,33 @@ async function main() {
   try {
     await writeFixtureJournal(fixture);
     fixture = await seedFixture(fixture);
+    activeFixture = fixture;
+    if (SESSION_PROGRESS_CHART_SUMMARIES_ONLY) {
+      const privateChild = await insertRow("children", {
+        therapist_id: fixture.user.id,
+        organization_id: null,
+        name: `ילד גרף בדיקת דפדפן ${RUN_TAG}`,
+        gender: "זכר",
+        age: 7,
+        diagnosis: "בדיקת תצוגת גרף",
+      });
+      fixture.privateChild = privateChild;
+      await recordFixtureId("privateChildren", privateChild.id);
+      const metricSets = [
+        ["**שיתוף פעולה:** טוב", "**מיקוד וריכוז:** גבוה", "**התקדמות במפגש:** משמעותית"],
+        ["**שיתוף פעולה:** מצוין", "**מיקוד וריכוז:** בינוני", "**התקדמות במפגש:** מתונה"],
+        ["**שיתוף פעולה:** נמוך", "**מיקוד וריכוז:** נמוך", "**התקדמות במפגש:** מינימלית"],
+      ];
+      for (const [index, observations] of metricSets.entries()) {
+        await insertRow("sessions", {
+          child_id: privateChild.id,
+          therapist_id: fixture.user.id,
+          date: `2026-08-${String(20 + index)}T10:00:00Z`,
+          observations: observations.join("\n"),
+          is_locked: false,
+        });
+      }
+    }
     activeFixture = fixture;
     await writeFixtureJournal(fixture);
     if (ECOLOGICAL_AGE_THREE_ONLY) {

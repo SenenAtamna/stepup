@@ -214,6 +214,7 @@ describe("session progress chart data", () => {
     expect(markup).toContain(
       "התקדמות: 2 נקודות תקינות · טווח תאריכים: 21/08/2026–24/08/2026",
     );
+    expect(markup.match(/class="min-w-0 max-w-full leading-5 \[overflow-wrap:anywhere\]"/g)).toHaveLength(3);
   });
 
   it("keeps unknown text visible even when the metric already has enough valid points", () => {
