@@ -1,4 +1,5 @@
 import React from "react";
+import { BrandMark } from "@/components/BrandMark";
 
 type PageLoaderProps = {
   variant?: "fullscreen" | "contained";
@@ -12,46 +13,10 @@ function LivingPulseLogo() {
       <div className="stepup-loader-mark-wrap relative flex items-center justify-center">
         <span className="stepup-loader-aura stepup-loader-aura--outer" />
         <span className="stepup-loader-aura stepup-loader-aura--inner" />
-        <svg
-          className="stepup-loader-mark relative z-10 h-20 w-20 overflow-hidden rounded-[1.35rem] shadow-lg shadow-blue-950/15 sm:h-24 sm:w-24"
-          viewBox="0 0 512 512"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <rect width="512" height="512" fill="#0F172A" />
-          <path
-            d="M65 244C56 224 53 201 57 178C66 113 116 63 177 63C213 63 240 84 256 124C272 84 300 63 336 63C400 63 449 113 455 178C457 195 454 213 449 230"
-            stroke="#F8FAFC"
-            strokeWidth="20"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M84 284C121 345 183 402 256 441C326 402 390 345 425 270"
-            stroke="#F8FAFC"
-            strokeWidth="20"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            className="stepup-loader-pulse-track"
-            d="M74 257H169L193 169L242 339L272 258H438"
-            stroke="#60A5FA"
-            strokeWidth="24"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            pathLength="1000"
-          />
-          <path
-            className="stepup-loader-pulse-line"
-            d="M74 257H169L193 169L242 339L272 258H438"
-            stroke="#60A5FA"
-            strokeWidth="24"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            pathLength="1000"
-          />
-        </svg>
+        <BrandMark
+          animated
+          className="stepup-loader-mark relative z-10 h-20 w-20 rounded-[1.35rem] shadow-lg shadow-blue-950/15 sm:h-24 sm:w-24"
+        />
       </div>
       <span className="stepup-loader-wordmark mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.7rem]">
         StepUp

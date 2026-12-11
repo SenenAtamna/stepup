@@ -119,6 +119,8 @@ describe("TherapistShell loading", () => {
 
     expect(loader.className).toContain("stepup-loader--contained");
     expect(container.querySelector(".stepup-loader-pulse-line")).toBeTruthy();
+    expect(container.querySelector(".stepup-loader-pulse-track")).toBeTruthy();
+    expect(container.querySelector("svg[data-animated='true']")).toBeTruthy();
     expect(screen.getByText("StepUp")).toBeTruthy();
   });
 
