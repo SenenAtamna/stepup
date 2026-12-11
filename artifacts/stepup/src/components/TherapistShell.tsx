@@ -33,7 +33,7 @@ export default function TherapistShell() {
   const {
     data: privateChildren = [],
     isLoading: privateChildrenLoading,
-  } = useChildren();
+  } = useChildren(location.pathname === "/dashboard");
   const { user } = useAuth();
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);

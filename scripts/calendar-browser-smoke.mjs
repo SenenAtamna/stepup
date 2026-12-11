@@ -575,6 +575,38 @@ async function run() {
         Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]'))`,
       "private and organization meeting links",
     );
+    const originalCalendarRange = await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="text-calendar-range"]\')?.textContent',
+    );
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-calendar-next"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `document.querySelector('[data-testid="text-calendar-range"]')?.textContent !== ${JSON.stringify(originalCalendarRange)}`,
+      "calendar navigation to another week",
+    );
+    await browser.client.evaluate(`(() => {
+      const db = JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)}));
+      db.sessions = db.sessions.map((session) => ({
+        ...session,
+        calendar_event_id: ${JSON.stringify(privateUpdatedEventId)},
+      }));
+      db.organizationLinkedCalendarEventIds = [${JSON.stringify(organizationUpdatedEventId)}];
+      localStorage.setItem(${JSON.stringify(dbKey)}, JSON.stringify(db));
+    })()`);
+    await browser.client.evaluate(
+      'document.querySelector(\'[data-testid="button-calendar-previous"]\')?.click()',
+    );
+    await waitForExpression(
+      browser.client,
+      `document.querySelector('[data-testid="text-calendar-range"]')?.textContent === ${JSON.stringify(originalCalendarRange)} &&
+        Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]')) &&
+        Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]')) &&
+        !document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]') &&
+        !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]')`,
+      "latest private and organization links after returning to the week",
+    );
     const documentBeforeDisconnect = await browser.client.evaluate(
       "JSON.stringify({ href: location.href, timeOrigin: performance.timeOrigin })",
     );
@@ -607,16 +639,16 @@ async function run() {
       const db = JSON.parse(localStorage.getItem(${JSON.stringify(dbKey)}));
       db.sessions = db.sessions.map((session) => ({
         ...session,
-        calendar_event_id: ${JSON.stringify(privateUpdatedEventId)},
+        calendar_event_id: ${JSON.stringify(privateEventId)},
       }));
-      db.organizationLinkedCalendarEventIds = [${JSON.stringify(organizationUpdatedEventId)}];
+      db.organizationLinkedCalendarEventIds = [${JSON.stringify(organizationEventId)}];
       localStorage.setItem(${JSON.stringify(dbKey)}, JSON.stringify(db));
     })()`);
     assert(
-      await browser.client.evaluate(`Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]'))
-        && Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]'))
-        && !document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]')
-        && !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]')`),
+      await browser.client.evaluate(`Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]'))
+        && Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]'))
+        && !document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]')
+        && !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]')`),
       "Cached private and organization links changed while the browser was offline",
     );
     await browser.client.send("Network.emulateNetworkConditions", {
@@ -629,10 +661,10 @@ async function run() {
     await waitForExpression(browser.client, "navigator.onLine === true", "browser online state");
     await waitForExpression(
       browser.client,
-      `Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]')) &&
-        Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]')) &&
-        !document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]') &&
-        !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]')`,
+      `Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${privateEventId}"]')) &&
+        Boolean(document.querySelector('[data-testid="status-calendar-meeting-session-${organizationEventId}"]')) &&
+        !document.querySelector('[data-testid="status-calendar-meeting-session-${privateUpdatedEventId}"]') &&
+        !document.querySelector('[data-testid="status-calendar-meeting-session-${organizationUpdatedEventId}"]')`,
       "both meeting-link sources after reconnect",
     );
     const requestsAfterReconnect = await browser.client.evaluate(`JSON.stringify(
@@ -902,7 +934,7 @@ async function run() {
     );
     assert(mobileLayout.actionVisible, "Save action is not visible in the mobile editor");
 
-    console.log("[calendar-browser-smoke] PASS real browser offline/online recovery for private and organization meeting links; fixture authentication, attendance, session create/edit, reload persistence, and mobile layout");
+    console.log("[calendar-browser-smoke] PASS real browser week-navigation and offline/online recovery for private and organization meeting links; fixture authentication, attendance, session create/edit, reload persistence, and mobile layout");
   } finally {
     await browser?.close();
     await stopProcessGroup(server);

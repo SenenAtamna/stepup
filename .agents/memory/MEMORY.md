@@ -85,6 +85,7 @@
 - [RTL comparison keyboard scrolling](rtl-comparison-keyboard-scrolling.md) — a focusable RTL overflow region may still ignore arrow keys; verify real horizontal movement in Chromium.
 - [Child track API compatibility](child-track-api-compatibility.md) — keep track fields optional for older child clients; default only on create and preserve the saved track on updates.
 - [One-off meeting session links](calendar-event-session-links.md) — link notes by an explicit event ID; keep meeting edits independent, but preserve the child identity while a note is linked.
+- [Calendar link freshness](calendar-link-freshness.md) — returning to a cached week needs stale session queries and an explicit organization-link refetch on period changes.
 - [Private shared plan lock history](private-shared-plan-lock-history.md) — a locked plan's preceding version snapshot records whether it was approved, returned, or still a draft.
 - [Annual plan constraints](annual-plan-ai-constraints.md) — keep AI validation aligned with prompts; annual plans are exempt from the visual-worksheet daily quota.
 - [iOS PWA print handoff](ios-pwa-print-handoff.md) — shared HTML files do not expose AirPrint in the iPhone PWA share sheet; use PDF for print handoff.

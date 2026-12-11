@@ -567,6 +567,7 @@ const CalendarPage = () => {
     .filter((entry) => viewMode !== "list" || entry.events.length > 0);
   const changeCalendarPeriod = (direction: -1 | 1) => {
     setSelectedDate(addDays(selectedDate, direction * (viewMode === "day" ? 1 : 7)));
+    void refetchChildren();
   };
   const calendarRangeLabel = viewMode === "day"
     ? format(selectedDate, "EEEE, d MMMM", { locale: he })

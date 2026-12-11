@@ -78,7 +78,8 @@ export function useTherapistSessions(
       return (data || []) as Session[];
     },
     enabled: !!user && !authLoading,
-    staleTime: 15_000,
+    staleTime: 0,
+    refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
   });
