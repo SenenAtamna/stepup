@@ -3203,12 +3203,12 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       return;
     }
     await patchProfile(fixture.user.id, { profession: "ריפוי בעיסוק" });
-    requests.clear();
     await browser.close();
     browser = await launchChromium();
     browserErrors.splice(0, browserErrors.length);
     await attachBrowserListeners();
     await login(browser.client, baseUrl, browserUser, "therapist for organization profile checks");
+    requests.clear();
     await browser.client.send("Page.navigate", { url: `${baseUrl}/organization` });
     await waitForExpression(
       browser.client,
