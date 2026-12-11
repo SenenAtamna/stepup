@@ -3220,7 +3220,6 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "the seeded organization list",
       500,
     );
-    requests.clear();
     await browser.client.evaluate(
       `document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')?.click()`,
     );
@@ -3229,6 +3228,14 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
       "the assigned organization child",
     );
+    await waitForStableExpression(
+      browser.client,
+      `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]'))`,
+      "the assigned organization child list",
+      500,
+    );
+    // Scope this assertion to the organization child route, not dashboard or list startup requests.
+    requests.clear();
     const onlyAssignedChild = await browser.client.evaluate(
       `Boolean(document.querySelector('[data-testid="link-open-organization-patient-${fixture.child.id}"]')) && !document.querySelector('[data-testid="link-open-organization-patient-${fixture.otherChild.id}"]')`,
     );
