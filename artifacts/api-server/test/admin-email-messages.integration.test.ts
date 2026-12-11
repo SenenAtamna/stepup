@@ -189,20 +189,6 @@ async function deleteRows(table: string, filter: string): Promise<void> {
   }).catch(() => undefined);
 }
 
-async function deleteTestCampaigns(ids: string[]): Promise<void> {
-  const responses = await Promise.all(
-    ids.map((id) =>
-      fetch(`${SUPABASE_URL}/rest/v1/admin_email_campaigns?campaign_id=eq.${id}`, {
-        method: "DELETE",
-        headers: { ...serviceHeaders, Prefer: "return=minimal" },
-      }),
-    ),
-  );
-  if (responses.some((response) => !response.ok)) {
-    throw new Error("Could not clear this test suite's campaign fixtures");
-  }
-}
-
 async function deleteUser(id: string): Promise<void> {
   await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${id}`, {
     method: "DELETE",
@@ -613,8 +599,6 @@ describeIf("admin email management end-to-end", () => {
     providerMock.responses.length = 0;
     providerMock.attempts.length = 0;
     providerMock.accepted.length = 0;
-    const previousTestCampaigns = campaignIdsToCleanup.splice(0);
-    await deleteTestCampaigns(previousTestCampaigns);
     campaignId = randomUUID();
     campaignIdsToCleanup.push(campaignId);
     campaignRecipient = await createConfirmedTherapist("restart-recipient");
