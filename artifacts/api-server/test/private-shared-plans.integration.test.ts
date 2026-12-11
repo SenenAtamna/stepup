@@ -11,6 +11,7 @@ import {
   type PlanDocumentContent,
   type PlanFieldSchema,
 } from "@workspace/stepup-catalog/plan-documents";
+import { createShareRateLimitFingerprint } from "../src/lib/instant-sharing";
 
 const URL = process.env.SUPABASE_TEST_URL ?? "";
 const ANON_KEY = process.env.SUPABASE_TEST_ANON_KEY ?? "";
@@ -29,11 +30,13 @@ const isolated = (() => {
 const describeIsolated = isolated ? describe : describe.skip;
 const runTag = `private_plan_${Date.now()}_${randomUUID().slice(0, 8)}`;
 const password = `Pw_${runTag}!`;
+const testClientIp = `2001:db8:${runTag.slice(-8, -4)}:${runTag.slice(-4)}::1`;
 const jsonHeaders = { "Content-Type": "application/json" };
 const previousRuntimeEnv = {
   VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL,
   VITE_SUPABASE_ANON_KEY: process.env.VITE_SUPABASE_ANON_KEY,
   SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
+  TRUST_PROXY_HOPS: process.env.TRUST_PROXY_HOPS,
 };
 
 type TestUser = { id: string; email: string; token: string; profession: string };
@@ -44,11 +47,13 @@ let api = "";
 let child: CreatedChild | undefined;
 const otherChildren: CreatedChild[] = [];
 const users: TestUser[] = [];
+let approvedTahiPlanId: string | undefined;
 
 function authHeaders(user: TestUser) {
   return {
     apikey: ANON_KEY,
     Authorization: `Bearer ${user.token}`,
+    "X-Forwarded-For": testClientIp,
     ...jsonHeaders,
   };
 }
@@ -131,16 +136,6 @@ async function servicePatch(table: string, query: string, body: Record<string, u
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`Synthetic ${table} update failed (${response.status})`);
-}
-
-async function clearStaleRedeemRateLimits() {
-  const response = await fetch(`${URL}/rest/v1/instant_share_rate_limits?action=eq.redeem`, {
-    method: "DELETE",
-    headers: { ...serviceHeaders(), Prefer: "return=minimal" },
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to clear prior instant-share redemption limits (${response.status})`);
-  }
 }
 
 async function directUserRead(user: TestUser, table: string, query: string) {
@@ -329,6 +324,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     process.env.VITE_SUPABASE_URL = URL;
     process.env.VITE_SUPABASE_ANON_KEY = ANON_KEY;
     process.env.SUPABASE_SERVICE_ROLE_KEY = SERVICE_KEY;
+    process.env.TRUST_PROXY_HOPS = "1";
     const { default: app } = await import("../src/app");
     server = await new Promise<Server>((resolve) => {
       const listening = app.listen(0, () => resolve(listening));
@@ -381,6 +377,21 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
         if (!response.ok) throw new Error(`Synthetic child cleanup failed (${response.status})`);
       });
     }
+    await attempt(async () => {
+      const actions = ["create", "preview", "redeem"] as const;
+      const fingerprints = [
+        ...users.flatMap((user) =>
+          actions.map((action) => createShareRateLimitFingerprint(SERVICE_KEY, "user", user.id, action)),
+        ),
+        ...actions.map((action) => createShareRateLimitFingerprint(SERVICE_KEY, "ip", testClientIp, action)),
+      ];
+      const query = new URLSearchParams({ fingerprint: `in.(${fingerprints.join(",")})` });
+      const response = await fetch(`${URL}/rest/v1/instant_share_rate_limits?${query}`, {
+        method: "DELETE",
+        headers: { ...serviceHeaders(), Prefer: "return=minimal" },
+      });
+      if (!response.ok) throw new Error(`Synthetic rate-limit cleanup failed (${response.status})`);
+    });
     for (const user of [...users].reverse()) {
       await attempt(async () => {
         const response = await fetch(`${URL}/rest/v1/profiles?id=eq.${user.id}`, {
@@ -406,6 +417,8 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     else process.env.VITE_SUPABASE_ANON_KEY = previousRuntimeEnv.VITE_SUPABASE_ANON_KEY;
     if (previousRuntimeEnv.SUPABASE_SERVICE_ROLE_KEY === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     else process.env.SUPABASE_SERVICE_ROLE_KEY = previousRuntimeEnv.SUPABASE_SERVICE_ROLE_KEY;
+    if (previousRuntimeEnv.TRUST_PROXY_HOPS === undefined) delete process.env.TRUST_PROXY_HOPS;
+    else process.env.TRUST_PROXY_HOPS = previousRuntimeEnv.TRUST_PROXY_HOPS;
     if (cleanupFailure) throw cleanupFailure;
   }, 120_000);
 
@@ -647,6 +660,7 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     });
     expect(approved.response.status).toBe(200);
     expect(approved.payload.plan?.status).toBe("approved");
+    approvedTahiPlanId = planId;
     expect(approved.payload.plan?.reviewed_at).toBeTruthy();
 
     const list = await apiJson<{ child: Record<string, unknown>; plans: Array<Record<string, any>> }>(
@@ -850,9 +864,6 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
   }, 300_000);
 
   it("redeems one-time codes for one exact resource and preserves removal, expiry, and rate limits", async () => {
-    // Interrupted runs can leave the shared synthetic test IP over its limit.
-    await clearStaleRedeemRateLimits();
-
     await Promise.all([
       enableTestSubscription(owner),
       enableTestSubscription(pending),
@@ -866,8 +877,9 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
       "GET",
     );
     expect(planList.response.status).toBe(200);
-    const plan = planList.payload.plans.find((item) => item.status === "approved");
-    expect(plan).toBeDefined();
+    if (!approvedTahiPlanId) throw new Error("The preceding test did not record its approved plan");
+    const plan = planList.payload.plans.find((item) => item.id === approvedTahiPlanId);
+    expect(plan).toMatchObject({ id: approvedTahiPlanId, status: "approved" });
     if (!plan) return;
 
     const planCode = await apiJson<{ codeId: string; code: string; expiresAt: string }>(
@@ -944,7 +956,8 @@ describeIfIsolated("private shared plans: isolated permissions, versions, gates,
     expect(directChildRead.response.ok).toBe(true);
     expect(directChildRead.rows).toEqual([]);
     const directPlanRead = await directUserRead(pending, "private_shared_plans", `id=eq.${plan.id}&select=id`);
-    expect([401, 403]).toContain(directPlanRead.response.status);
+    expect(directPlanRead.response.status).toBe(403);
+    expect(directPlanRead.rows).toMatchObject({ code: "42501" });
 
     const removal = await apiJson(pending, `/private-plans/access/${redeemed.payload.accessId}`, undefined, "DELETE");
     expect(removal.response.status).toBe(404);

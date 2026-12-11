@@ -110,3 +110,9 @@ Organization IEP generation is asynchronous: browser smoke must stub job start, 
 **Why:** The product moved to background jobs and separate non-active drafts; the legacy direct-endpoint stub missed the new path, leaving the smoke waiting and risking a real provider call.
 
 **How to apply:** Intercept the AI-job lifecycle deterministically, verify retry produces only the originally approved goals in the separate draft after reload, and keep authorization-negative checks outside the mock.
+
+The persistent therapist shell must not query private children while an organization route is active.
+
+**Why:** The shell stays mounted across workspace switches, so a private-child query can run again after the browser has entered the organization flow and violate its data boundary.
+
+**How to apply:** Disable the shell's private-child query on `/organization` routes and keep the browser smoke's private-table request assertion enabled for the organization flow.

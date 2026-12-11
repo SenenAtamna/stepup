@@ -1916,9 +1916,11 @@ async function verifyPrivateDashboardMobileViewport(baseUrl, browser, account) {
     );
     await waitForExpression(
       browser,
-      'Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #name\'))'
-        + ' && Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #age\'))'
-        + ' && document.querySelector(\'[data-testid="add-child-dialog"] h2\')?.textContent?.trim() === "פתיחת תיק מטופל"',
+      `Boolean(document.querySelector('[data-testid="dialog-add-child"] #name'))`
+        + ` && Boolean(document.querySelector('[data-testid="dialog-add-child"] #age'))`
+        + ` && Boolean(document.querySelector('[role="dialog"] input#name'))`
+        + ` && document.querySelector('[data-testid="dialog-add-child"] h2')?.textContent?.trim() === "פתיחת תיק מטופל"`
+        + ` && document.querySelector('[data-testid="dialog-add-child"]')?.innerText.includes("פתיחת תיק מטופל")`,
       "the first-patient dialog on the empty private dashboard",
     );
     await browser.send("Input.dispatchKeyEvent", {
@@ -1933,7 +1935,27 @@ async function verifyPrivateDashboardMobileViewport(baseUrl, browser, account) {
     });
     await waitForExpression(
       browser,
-      'document.querySelector(\'[data-testid="add-child-dialog"]\') === null',
+      `document.querySelector('[data-testid="dialog-add-child"]') === null`,
+      "the first-patient dialog to close before switching workspaces",
+    );
+    await clickBrowserSelector(
+      browser,
+      '[data-testid="button-open-first-child"]',
+      "reopening the first-patient dialog to verify its close button",
+    );
+    await waitForExpression(
+      browser,
+      `Boolean(document.querySelector('[data-testid="dialog-add-child"] #name'))`,
+      "the first-patient dialog reopening",
+    );
+    await clickBrowserSelector(
+      browser,
+      '[data-testid="dialog-add-child"] button[aria-label="סגירה"]',
+      "closing the first-patient dialog with its close button",
+    );
+    await waitForExpression(
+      browser,
+      `document.querySelector('[data-testid="dialog-add-child"]') === null`,
       "the first-patient dialog to close before switching workspaces",
     );
 
@@ -2116,10 +2138,11 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    'Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #name\'))'
-      + ' && Boolean(document.querySelector(\'[data-testid="add-child-dialog"] #age\'))'
-      + ' && Boolean(document.querySelector(\'[role="dialog"] input#name\'))'
-      + ' && document.querySelector(\'[data-testid="add-child-dialog"] h2\')?.textContent?.trim() === "פתיחת תיק מטופל"',
+    `Boolean(document.querySelector('[data-testid="dialog-add-child"] #name'))`
+      + ` && Boolean(document.querySelector('[data-testid="dialog-add-child"] #age'))`
+      + ` && Boolean(document.querySelector('[role="dialog"] input#name'))`
+      + ` && document.querySelector('[data-testid="dialog-add-child"] h2')?.textContent?.trim() === "פתיחת תיק מטופל"`
+      + ` && document.querySelector('[data-testid="dialog-add-child"]')?.innerText.includes("פתיחת תיק מטופל")`,
     "the new-patient quick action dialog",
   );
   await browser.evaluate(setInputExpression("#name", privateChildName));
@@ -3349,9 +3372,9 @@ async function runBrowser(baseUrl, fixture, iepAiMock) {
       "the seeded organization list",
       500,
     );
-    // The post-login dashboard is private and legitimately queries private
-    // children. Start the organization child audit after the organization
-    // workspace has loaded and before opening its child record.
+    // The private dashboard can query private children during login redirect.
+    // Wait for the organization list to settle, then clear requests so the child
+    // audit only observes the organization flow.
     requests.clear();
     await browser.client.evaluate(
       `document.querySelector('[data-testid="button-enter-organization-${fixture.organization.id}"]')?.click()`,

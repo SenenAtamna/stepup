@@ -19,6 +19,7 @@ import SessionEditor from '@/components/SessionEditor';
 import InitialObservationEditor from '@/components/InitialObservationEditor';
 import ParentConversationEditor from '@/components/ParentConversationEditor';
 import PatientEditorModal from '@/components/PatientEditorModal';
+import { getUnknownSessionChartMetrics } from '@/lib/clinical-metrics';
 
 export default function PatientDetailScreen() {
   const colors = useColors();
@@ -89,6 +90,7 @@ export default function PatientDetailScreen() {
   });
 
   const s = makeStyles(colors, insets);
+  const unknownChartMetrics = getUnknownSessionChartMetrics(sessions);
 
   const loading = loadingChild;
   const initials = child?.name?.split(' ').map((n) => n[0]).join('').slice(0, 2) ?? '?';
@@ -264,39 +266,91 @@ export default function PatientDetailScreen() {
                 <Text style={s.emptyText}>אין פגישות עדיין</Text>
               </View>
             ) : (
-              sessions.map((session) => (
-                <View key={session.id} style={s.sessionItem}>
-                  <View style={s.sessionDot} />
-                  <View style={s.sessionItemContent}>
-                    <Text style={s.sessionDate}>
-                      {new Date(session.date).toLocaleDateString('he-IL', {
-                        weekday: 'long',
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                      })}
+              <>
+                {unknownChartMetrics.length > 0 && (
+                  <View style={s.unknownMetricsCard} testID="unknown-session-chart-metrics">
+                    <View style={s.unknownMetricsHeading}>
+                      <Ionicons name="alert-circle-outline" size={18} color={colors.destructive} />
+                      <Text style={s.unknownMetricsTitle}>ערכים לא מזוהים בגרף</Text>
+                    </View>
+                    <Text style={s.unknownMetricsDescription}>
+                      ערכים אלה אינם נכללים בציוני המדדים. אפשר לפתוח מפגש לא נעול ולבחור ערך מוכר.
                     </Text>
-                    {(session.observations || session.notes) && (
-                      <Text style={s.sessionNotes} numberOfLines={3}>{session.observations || session.notes}</Text>
-                    )}
-                    {session.duration && (
-                      <Text style={s.sessionDuration}>{session.duration} דקות</Text>
-                    )}
-                    {!session.is_locked && (
-                      <Pressable
-                        onPress={() => {
-                          setEditingSession(session);
-                          setEditorOpen(true);
-                        }}
-                        style={s.editSessionButton}
-                      >
-                        <Ionicons name="create-outline" size={16} color={colors.primary} />
-                        <Text style={s.editSessionText}>עריכה</Text>
-                      </Pressable>
-                    )}
+                    {unknownChartMetrics.map((entry, index) => {
+                      const displayDate = new Date(entry.date).toLocaleDateString('he-IL', {
+                        day: 'numeric',
+                        month: 'long',
+                        year: 'numeric',
+                      });
+                      const targetSession = sessions.find((session) => session.id === entry.sessionId);
+                      return (
+                        <View
+                          key={`${entry.sessionId}-${entry.metricLabel}-${index}`}
+                          style={s.unknownMetricRow}
+                          testID={`unknown-session-metric-${entry.metricLabel}-${index}`}
+                        >
+                          <View style={s.unknownMetricCopy}>
+                            <Text style={s.unknownMetricText}>
+                              {entry.metricLabel}: „{entry.value}”
+                            </Text>
+                            <Text style={s.unknownMetricDate}>{displayDate}</Text>
+                          </View>
+                          {entry.isLocked ? (
+                            <Text style={s.lockedMetricText}>המפגש נעול</Text>
+                          ) : targetSession ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              accessibilityLabel={`פתיחת מפגש ${entry.metricLabel} מתאריך ${displayDate} לתיקון`}
+                              testID={`edit-unknown-session-metric-${entry.metricLabel}-${index}`}
+                              onPress={() => {
+                                setEditingSession(targetSession);
+                                setEditorOpen(true);
+                              }}
+                              style={s.correctMetricButton}
+                            >
+                              <Ionicons name="create-outline" size={16} color={colors.primary} />
+                              <Text style={s.correctMetricText}>תיקון</Text>
+                            </Pressable>
+                          ) : null}
+                        </View>
+                      );
+                    })}
                   </View>
-                </View>
-              ))
+                )}
+                {sessions.map((session) => (
+                  <View key={session.id} style={s.sessionItem}>
+                    <View style={s.sessionDot} />
+                    <View style={s.sessionItemContent}>
+                      <Text style={s.sessionDate}>
+                        {new Date(session.date).toLocaleDateString('he-IL', {
+                          weekday: 'long',
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric',
+                        })}
+                      </Text>
+                      {(session.observations || session.notes) && (
+                        <Text style={s.sessionNotes} numberOfLines={3}>{session.observations || session.notes}</Text>
+                      )}
+                      {session.duration && (
+                        <Text style={s.sessionDuration}>{session.duration} דקות</Text>
+                      )}
+                      {!session.is_locked && (
+                        <Pressable
+                          onPress={() => {
+                            setEditingSession(session);
+                            setEditorOpen(true);
+                          }}
+                          style={s.editSessionButton}
+                        >
+                          <Ionicons name="create-outline" size={16} color={colors.primary} />
+                          <Text style={s.editSessionText}>עריכה</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  </View>
+                ))}
+              </>
             )}
           </View>
         )}
@@ -353,6 +407,7 @@ export default function PatientDetailScreen() {
         onSaved={() => {
           void queryClient.invalidateQueries({ queryKey: ['sessions', id, user?.id] });
           void queryClient.invalidateQueries({ queryKey: ['sessions'] });
+          void queryClient.invalidateQueries({ queryKey: ['progress-sessions', user?.id] });
           void queryClient.invalidateQueries({ queryKey: ['goals', id, user?.id] });
         }}
       />
@@ -524,6 +579,66 @@ function makeStyles(colors: ReturnType<typeof useColors>, insets: { top: number;
     tabText: { fontSize: 14, color: colors.mutedForeground, fontFamily: 'Cairo_600SemiBold' },
     tabTextActive: { color: colors.primaryForeground },
     listSection: { gap: 10 },
+    unknownMetricsCard: {
+      backgroundColor: colors.secondary,
+      borderRadius: colors.radius,
+      padding: 14,
+      borderWidth: 1,
+      borderColor: colors.border,
+      gap: 9,
+      marginBottom: 2,
+    },
+    unknownMetricsHeading: { flexDirection: 'row-reverse', alignItems: 'center', gap: 7 },
+    unknownMetricsTitle: {
+      color: colors.foreground,
+      fontSize: 14,
+      fontFamily: 'Cairo_700Bold',
+      textAlign: 'right',
+    },
+    unknownMetricsDescription: {
+      color: colors.mutedForeground,
+      fontSize: 12,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
+      lineHeight: 19,
+    },
+    unknownMetricRow: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 8,
+      paddingTop: 8,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+    },
+    unknownMetricCopy: { flex: 1, alignItems: 'flex-end', gap: 2 },
+    unknownMetricText: {
+      color: colors.foreground,
+      fontSize: 13,
+      fontFamily: 'Cairo_600SemiBold',
+      textAlign: 'right',
+    },
+    unknownMetricDate: {
+      color: colors.mutedForeground,
+      fontSize: 11,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
+    },
+    correctMetricButton: {
+      flexDirection: 'row-reverse',
+      alignItems: 'center',
+      gap: 4,
+      paddingHorizontal: 9,
+      paddingVertical: 6,
+      borderRadius: 8,
+      backgroundColor: colors.primary + '12',
+    },
+    correctMetricText: { color: colors.primary, fontSize: 12, fontFamily: 'Cairo_700Bold' },
+    lockedMetricText: {
+      color: colors.mutedForeground,
+      fontSize: 11,
+      fontFamily: 'Cairo_400Regular',
+    },
     addSessionButton: {
       flexDirection: 'row-reverse',
       alignItems: 'center',

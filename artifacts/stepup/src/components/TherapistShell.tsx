@@ -31,10 +31,12 @@ export default function TherapistShell() {
   const { therapist, loading, refreshing, error, refetch } = useTherapist();
   const location = useLocation();
   const isDashboardRoute = location.pathname === "/dashboard";
+  const isOrganizationRoute = location.pathname.startsWith("/organization");
+  // Private children are needed only for the private dashboard, never for organization routes.
   const {
     data: privateChildren = [],
     isLoading: privateChildrenLoading,
-  } = useChildren(isDashboardRoute);
+  } = useChildren(isDashboardRoute && !isOrganizationRoute);
   const { user } = useAuth();
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);

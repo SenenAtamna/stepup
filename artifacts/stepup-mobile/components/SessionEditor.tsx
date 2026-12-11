@@ -21,6 +21,11 @@ import {
   parseWorkedGoalIds,
   type GoalStatus,
 } from '@/lib/goal-progress';
+import {
+  getChartMetricValueDetails,
+  replaceSessionChartMetricValue,
+  SESSION_CHART_METRICS,
+} from '@/lib/clinical-metrics';
 import { useColors } from '@/hooks/useColors';
 
 interface SessionEditorProps {
@@ -166,6 +171,54 @@ export default function SessionEditor({
             style={s.textArea}
           />
 
+          {session?.id && (
+            <View style={s.chartMetricsSection} testID="session-chart-metric-editor">
+              <Text style={s.label}>ערכי מדדים לגרף</Text>
+              <Text style={s.metricHelper}>
+                בחירה בערך מעדכנת את הרישום ושומרת את שאר ההערות.
+              </Text>
+              {SESSION_CHART_METRICS.map((metric) => {
+                const details = getChartMetricValueDetails(observations, metric);
+                return (
+                  <View key={metric.id} style={s.metricCard}>
+                    <View style={s.metricHeading}>
+                      <Text style={s.metricLabel}>{metric.label}</Text>
+                      {details.status === 'unknown' && (
+                        <Text style={s.unknownMetricValue}>
+                          הערך השמור: {details.savedValue}
+                        </Text>
+                      )}
+                      {details.status === 'valid' && (
+                        <Text style={s.currentMetricValue}>נבחר: {details.savedValue}</Text>
+                      )}
+                    </View>
+                    <View style={s.metricOptions}>
+                      {metric.options.map((option) => {
+                        const selected = details.status === 'valid' && details.savedValue === option.label;
+                        return (
+                          <Pressable
+                            key={option.label}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected }}
+                            testID={`session-metric-${metric.id}-${option.score}`}
+                            onPress={() => setObservations((current) =>
+                              replaceSessionChartMetricValue(current, metric.label, option.label),
+                            )}
+                            style={[s.metricOption, selected && s.metricOptionSelected]}
+                          >
+                            <Text style={[s.metricOptionText, selected && s.metricOptionTextSelected]}>
+                              {option.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
           <Text style={s.label}>מטרות שנעבדו במפגש</Text>
           {approvedGoals.length === 0 ? (
             <Text style={s.helper}>אין מטרות מאושרות זמינות לבחירה.</Text>
@@ -257,6 +310,50 @@ function makeStyles(colors: ReturnType<typeof useColors>) {
       fontFamily: 'Cairo_400Regular',
       textAlignVertical: 'top',
     },
+    chartMetricsSection: { marginTop: 12, gap: 8 },
+    metricHelper: {
+      color: colors.mutedForeground,
+      fontSize: 12,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
+      marginBottom: 2,
+    },
+    metricCard: {
+      backgroundColor: colors.card,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      padding: 12,
+      gap: 10,
+    },
+    metricHeading: { alignItems: 'flex-end', gap: 3 },
+    metricLabel: { color: colors.foreground, fontSize: 14, fontFamily: 'Cairo_700Bold' },
+    unknownMetricValue: {
+      color: colors.destructive,
+      fontSize: 12,
+      fontFamily: 'Cairo_400Regular',
+      textAlign: 'right',
+    },
+    currentMetricValue: {
+      color: colors.primary,
+      fontSize: 12,
+      fontFamily: 'Cairo_600SemiBold',
+      textAlign: 'right',
+    },
+    metricOptions: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 6 },
+    metricOption: {
+      minWidth: '46%',
+      flexGrow: 1,
+      alignItems: 'center',
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 10,
+      paddingHorizontal: 8,
+      paddingVertical: 8,
+    },
+    metricOptionSelected: { backgroundColor: colors.primary, borderColor: colors.primary },
+    metricOptionText: { color: colors.foreground, fontSize: 12, fontFamily: 'Cairo_600SemiBold' },
+    metricOptionTextSelected: { color: colors.primaryForeground },
     helper: { color: colors.mutedForeground, textAlign: 'right', fontFamily: 'Cairo_400Regular' },
     goalRow: {
       backgroundColor: colors.card,

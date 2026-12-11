@@ -61,11 +61,12 @@
 - [Supabase migration history](supabase-migration-history.md) — never edit an already-recorded migration; add a later forward-only migration when schema sync detects drift.
 - [Live email test quota](email-test-quota.md) — integration tests use `aitest_` recipients and can consume the shared daily Resend quota.
 - [Live AI test cost](live-ai-test-cost.md) — live smart-content tests call the managed AI provider and consume billable model tokens.
-- [Authenticated organization browser smoke](organization-browser-smoke.md) — CDP selectors need boolean evaluation, and local proxy/service teardown must be explicit.
+- [Authenticated organization browser smoke](organization-browser-smoke.md) — use boolean CDP selectors, explicit service teardown, and prevent private-child queries on organization routes.
 - [Workspace script working directories](workspace-script-working-directories.md) — scripts launched through a package command inherit that package's cwd; derive workspace paths from the script URL.
 - [StepUp email template design](email-template-design.md) — default user emails use RTL HTML, navy/teal StepUp branding, one CTA, and a plain-text fallback.
 - [Daily briefing privacy](daily-briefing-privacy.md) — include only recipient-scoped aggregate counts and safe status; never copy admin-authored global message text into email.
 - [StepUp dashboard factual copy](stepup-dashboard-facts.md) — dashboard activity claims must come from recorded schedule or session data, never invented greetings or clinical updates.
+- [StepUp mobile metric parity](stepup-mobile-metric-parity.md) — keep mobile chart metric labels and recognized values aligned with the web chart so corrections produce the same scores.
 - [StepUp availability messaging](stepup-availability-messaging.md) — describe access as available any time and place with internet, subject to service availability; do not imply guaranteed uptime.
 - [Hebrew clinical documents](hebrew-clinical-documents.md) — preserve the user's individual TALA section order; keep the shared ecological document environment-based and Hebrew-only.
 - [Uploaded resource JSON](uploaded-resource-json.md) — structured JSON may arrive as a `.txt` attachment; inspect attachment contents before asking for a resend.
