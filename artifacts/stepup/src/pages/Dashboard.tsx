@@ -542,12 +542,15 @@ const Dashboard = () => {
 
   if (!loading && !childrenError && children.length === 0) {
     return (
-      <div className="mx-auto min-w-0 w-full max-w-screen-lg space-y-4" data-testid="new-therapist-empty-dashboard" dir="rtl">
+      <div className="mx-auto min-w-0 w-full max-w-screen-lg space-y-4" data-testid="private-dashboard" dir="rtl">
         <PrivateWorkspaceHeader
           hasOrganization={Boolean(therapist?.organizationId)}
           userName={welcomeName}
         />
-        <section className="overflow-hidden rounded-3xl border border-[#cfe1dc] bg-gradient-to-br from-white via-[#f5faf8] to-[#eaf5f1] shadow-sm">
+        <section
+          className="overflow-hidden rounded-3xl border border-[#cfe1dc] bg-gradient-to-br from-white via-[#f5faf8] to-[#eaf5f1] shadow-sm"
+          data-testid="new-therapist-empty-dashboard"
+        >
           <div className="space-y-4 p-5 sm:p-7">
             <span className="inline-flex rounded-full bg-[#dff0eb] px-3 py-1 text-xs font-bold text-[#176b68]">
               מתחילים כאן

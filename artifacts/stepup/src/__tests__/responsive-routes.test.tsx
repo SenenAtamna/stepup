@@ -620,6 +620,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
     fixture.hasPrivateChildren = false;
     const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
 
+    expect(screen.getByTestId("private-dashboard")).toBeTruthy();
+    expect(screen.getByTestId("new-therapist-empty-dashboard")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "פותחים תיק, ומתחילים לעבוד" })).toBeTruthy();
     expectUsableControl("פתיחת תיק מטופל ראשון");
     expectUsableControl("הצצה לתיק לדוגמה");
@@ -642,6 +644,47 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect((screen.getByLabelText("שם המטופל") as HTMLInputElement).required).toBe(true);
     expect((screen.getByLabelText("גיל") as HTMLInputElement).required).toBe(true);
     expectNoOverlayOverflow(dialog, 390);
+  });
+
+  it("keeps the organization switcher usable for a connected therapist with no private children", () => {
+    setViewport(390);
+    fixture.hasPrivateChildren = false;
+    fixture.organizationState = "connected";
+    organizationContext.organization = {
+      id: "responsive-fixture-organization",
+      name: "קליניקת בדיקה",
+      join_code: "A1B2C3D4",
+    };
+    organizationContext.organization_role = "therapist";
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <Routes>
+            <Route
+              path="/dashboard"
+              element={<><Dashboard /><LocationProbe /></>}
+            />
+            <Route
+              path="/organization"
+              element={<div data-testid="organization-workspace-route">מרחב ארגוני</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("private-dashboard")).toBeTruthy();
+    expect(screen.getByTestId("new-therapist-empty-dashboard")).toBeTruthy();
+    const organizationButton = screen.getByTestId("button-switch-to-organizations");
+    expect((organizationButton as HTMLButtonElement).disabled).toBe(false);
+    expect(organizationButton.getAttribute("hidden")).toBeNull();
+
+    fireEvent.click(organizationButton);
+    expect(screen.getByTestId("organization-workspace-route")).toBeTruthy();
   });
 
   it("shows a saved session on its explicitly linked one-off meeting", () => {

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import request from "supertest";
 import {
@@ -43,6 +43,8 @@ const fixtures = vi.hoisted(() => ({
   serviceRoleContext: null as string | null,
   serviceSettingsQueryCount: 0,
 }));
+
+const originalServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
   OPENAI_API_KEY_ENV: "AI_INTEGRATIONS_OPENAI_API_KEY",
@@ -200,6 +202,8 @@ import smartContentRouter, { executeSmartContent } from "../src/routes/smart-con
 
 describe("session preparation generation route", () => {
   beforeEach(() => {
+    process.env.SUPABASE_SERVICE_ROLE_KEY =
+      originalServiceRoleKey || "test-service-role-key-placeholder";
     fixtures.child = {
       id: "child-1",
       name: "Synthetic child",
@@ -236,6 +240,14 @@ describe("session preparation generation route", () => {
     fixtures.apiClient = null;
     fixtures.serviceRoleContext = null;
     fixtures.serviceSettingsQueryCount = 0;
+  });
+
+  afterEach(() => {
+    if (originalServiceRoleKey === undefined) {
+      delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    } else {
+      process.env.SUPABASE_SERVICE_ROLE_KEY = originalServiceRoleKey;
+    }
   });
 
   it("saves an approved-goal preparation with blank options and no scheduled session", async () => {

@@ -1845,7 +1845,7 @@ async function runOrganizationProfileResumeSmoke(
   console.log("[organization-browser-smoke] PASS organization profile answers survived reload, resumed at the skipped unfinished domain, and remained editable");
 }
 
-async function verifyPrivateDashboardMobileViewport(baseUrl, browser) {
+async function verifyPrivateDashboardMobileViewport(baseUrl, browser, account) {
   await browser.send("Emulation.setDeviceMetricsOverride", {
     width: 390,
     height: 844,
@@ -1859,6 +1859,86 @@ async function verifyPrivateDashboardMobileViewport(baseUrl, browser) {
     "the authenticated private dashboard at 390x844",
   );
   await dismissWhatsNewEmailPrompt(browser);
+
+  const startsWithEmptyDashboard = await browser.evaluate(
+    'Boolean(document.querySelector(\'[data-testid="new-therapist-empty-dashboard"]\'))',
+  );
+  if (startsWithEmptyDashboard) {
+    const emptyDashboard = await browser.evaluate(`(() => {
+      const dashboard = document.querySelector('[data-testid="private-dashboard"]');
+      const welcome = document.querySelector('[data-testid="new-therapist-empty-dashboard"]');
+      const organizationButton = document.querySelector('[data-testid="button-switch-to-organizations"]');
+      const organizationRect = organizationButton?.getBoundingClientRect();
+      return {
+        width: window.innerWidth,
+        height: window.innerHeight,
+        visualViewportHeight: Math.round(window.visualViewport?.height ?? 0),
+        documentWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth),
+        hasDashboard: Boolean(dashboard),
+        hasWelcome: Boolean(welcome),
+        hasFirstChildAction: Boolean(document.querySelector('[data-testid="button-open-first-child"]')),
+        hasDemoAction: Boolean(document.querySelector('[data-testid="button-preview-demo-child"]')),
+        organizationSwitcherVisible: Boolean(
+          organizationButton
+          && organizationRect
+          && organizationRect.width > 0
+          && organizationRect.height > 0
+          && organizationRect.left >= 0
+          && organizationRect.right <= window.innerWidth
+          && organizationRect.top >= 0
+          && organizationRect.bottom <= window.innerHeight
+          && !organizationButton.disabled
+        ),
+      };
+    })()`);
+    if (
+      emptyDashboard.width !== 390
+      || emptyDashboard.height !== 844
+      || Math.abs(emptyDashboard.visualViewportHeight - 844) > 1
+      || emptyDashboard.documentWidth > emptyDashboard.width
+      || !emptyDashboard.hasDashboard
+      || !emptyDashboard.hasWelcome
+      || !emptyDashboard.hasFirstChildAction
+      || !emptyDashboard.hasDemoAction
+      || !emptyDashboard.organizationSwitcherVisible
+    ) {
+      throw new Error(
+        `Empty private dashboard did not preserve onboarding and organization access at 390x844: ${JSON.stringify(emptyDashboard)}`,
+      );
+    }
+
+    await clickBrowserSelector(
+      browser,
+      '[data-testid="button-switch-to-organizations"]',
+      "the organization switcher on the empty private dashboard",
+    );
+    await waitForExpression(
+      browser,
+      'window.location.pathname === "/organization"',
+      "the organization workspace from the empty private dashboard",
+    );
+    console.log(
+      "[organization-browser-smoke] PASS empty private dashboard kept first-child and demo actions, and the organization switcher opened the organization workspace at 390x844",
+    );
+
+    const viewportFixtureChild = await insertRow("children", {
+      therapist_id: account.id,
+      organization_id: null,
+      name: `מטופל בדיקת תצוגת דשבורד ${RUN_TAG}`,
+      gender: "זכר",
+      age: 7,
+      diagnosis: "בדיקת דפדפן",
+    });
+    await recordFixtureId("privateChildren", viewportFixtureChild.id);
+    await browser.send("Page.navigate", { url: `${baseUrl}/dashboard` });
+    await waitForExpression(
+      browser,
+      'window.location.pathname === "/dashboard"'
+        + ' && Boolean(document.querySelector(\'[data-testid="private-dashboard-card-tools"]\'))'
+        + ' && Boolean(document.querySelector(\'[data-testid="private-dashboard-quick-summary"]\'))',
+      "the regular private dashboard after seeding its browser-smoke child",
+    );
+  }
 
   const viewport = await browser.evaluate(`(() => {
     const root = document.scrollingElement;
@@ -1995,7 +2075,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
     );
   };
 
-  await verifyPrivateDashboardMobileViewport(baseUrl, browser);
+  await verifyPrivateDashboardMobileViewport(baseUrl, browser, account);
   await openDashboardQuickActions("the dashboard quick actions");
   await dismissWhatsNewEmailPrompt(browser);
 
