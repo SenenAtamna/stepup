@@ -74,6 +74,8 @@ import {
 } from '@/lib/therapist-work';
 import type { BriefingFilter } from '@/components/MorningBriefing';
 import { scopeToPrivateChildren } from '@/lib/private-scope';
+import { buildUnknownMetricReviewEntries } from '@/lib/unknown-metric-review';
+import UnknownMetricReviewList from '@/components/UnknownMetricReviewList';
 import {
   trackActivationStepCompleted,
   trackActivationTimeToFirstSession,
@@ -122,7 +124,11 @@ const Dashboard = () => {
     refetch: refetchChildren,
   } = useChildren();
   const { data: rawRecentSessions = [], isLoading: recentLoading } = useRecentSessions(5);
-  const { data: rawAllSessions = [], isLoading: sessionsLoading } = useTherapistSessions();
+  const {
+    data: rawAllSessions = [],
+    isLoading: sessionsLoading,
+    error: sessionsError,
+  } = useTherapistSessions();
   const {
     data: activationCalendarEvents = [],
     isLoading: activationCalendarLoading,
@@ -138,6 +144,10 @@ const Dashboard = () => {
   const recentSessions = useMemo(
     () => scopeToPrivateChildren(rawRecentSessions as any[], privateChildIds),
     [rawRecentSessions, privateChildIds],
+  );
+  const unknownMetricEntries = useMemo(
+    () => buildUnknownMetricReviewEntries(allSessions, children),
+    [allSessions, children],
   );
   const documentedSessionCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -720,7 +730,11 @@ const Dashboard = () => {
 
         <PrivateDashboardSectionCards
           activeSection={activeSection}
-          attentionCount={loading || activityLoading ? null : todayQueue.length + unlockedCount + pendingIepCount}
+          attentionCount={
+            loading || activityLoading || Boolean(childrenError || sessionsError)
+              ? null
+              : todayQueue.length + unlockedCount + pendingIepCount + unknownMetricEntries.length
+          }
           patientCount={children.length}
           activityCount={recentSessions.length}
           onSelect={togglePrivateSection}
@@ -774,6 +788,20 @@ const Dashboard = () => {
 
             {activeSection === "attention" ? (
               <>
+                {unknownMetricEntries.length > 0
+                || childrenLoading
+                || sessionsLoading
+                || childrenError
+                || sessionsError ? (
+                  <UnknownMetricReviewList
+                    entries={unknownMetricEntries}
+                    isLoading={childrenLoading || sessionsLoading}
+                    error={childrenError || sessionsError}
+                    onOpenSession={(childId, sessionId) => {
+                      navigate(`/child/${childId}?section=sessions&sessionId=${encodeURIComponent(sessionId)}`);
+                    }}
+                  />
+                ) : null}
                 <MorningBriefing
                   todayPatients={todayQueue.map((item) => item.childName)}
                   unlockedSessionsCount={unlockedCount}

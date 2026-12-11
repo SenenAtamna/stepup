@@ -11,6 +11,7 @@ import {
   getMetricSeriesSummary,
   getMetricValue,
   getMetricValueDetails,
+  getUnknownSessionMetricValues,
 } from "@/utils/metrics";
 
 describe("session progress chart data", () => {
@@ -33,6 +34,17 @@ describe("session progress chart data", () => {
       status: "unknown",
       unknownValue: "ערך לא מוכר",
     });
+  });
+
+  it("lists only original unrecognized metric text and leaves recognized values scored normally", () => {
+    expect(getUnknownSessionMetricValues([
+      "**שיתוף פעולה:** טוב",
+      "**מיקוד וריכוז:** נוסח היסטורי",
+      "**התקדמות במפגש:** ערך מותאם",
+    ].join("\n"))).toEqual([
+      { metric: "מיקוד", originalValue: "נוסח היסטורי" },
+      { metric: "התקדמות", originalValue: "ערך מותאם" },
+    ]);
   });
 
   it("keeps an empty value separate from the next metric on the following line", () => {

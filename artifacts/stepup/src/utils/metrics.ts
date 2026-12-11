@@ -37,6 +37,27 @@ export type MetricSeriesSummary = {
   endDate: string | null;
 };
 
+export const SESSION_METRIC_LABELS = [
+  { metric: "שיתוף פעולה", sourceLabel: "שיתוף פעולה" },
+  { metric: "מיקוד", sourceLabel: "מיקוד וריכוז" },
+  { metric: "התקדמות", sourceLabel: "התקדמות במפגש" },
+] as const;
+
+export type UnknownSessionMetricValue = {
+  metric: (typeof SESSION_METRIC_LABELS)[number]["metric"];
+  originalValue: string;
+};
+
+/** Return only the exact stored text for unrecognized values; unknowns never score. */
+export function getUnknownSessionMetricValues(observations: string): UnknownSessionMetricValue[] {
+  return SESSION_METRIC_LABELS.flatMap(({ metric, sourceLabel }) => {
+    const details = getMetricValueDetails(observations, sourceLabel);
+    return details.status === "unknown" && details.unknownValue
+      ? [{ metric, originalValue: details.unknownValue }]
+      : [];
+  });
+}
+
 export function getMetricSeriesSummary<Key extends string>(
   points: readonly {
     date: string;
