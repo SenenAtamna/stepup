@@ -45,6 +45,7 @@ const fixtures = vi.hoisted(() => ({
 }));
 
 const originalServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const originalSupabaseUrl = process.env.VITE_SUPABASE_URL;
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
   OPENAI_API_KEY_ENV: "AI_INTEGRATIONS_OPENAI_API_KEY",
@@ -202,6 +203,8 @@ import smartContentRouter, { executeSmartContent } from "../src/routes/smart-con
 
 describe("session preparation generation route", () => {
   beforeEach(() => {
+    process.env.VITE_SUPABASE_URL =
+      originalSupabaseUrl || "https://synthetic.invalid";
     process.env.SUPABASE_SERVICE_ROLE_KEY =
       originalServiceRoleKey || "test-service-role-key-placeholder";
     fixtures.child = {
@@ -243,6 +246,11 @@ describe("session preparation generation route", () => {
   });
 
   afterEach(() => {
+    if (originalSupabaseUrl === undefined) {
+      delete process.env.VITE_SUPABASE_URL;
+    } else {
+      process.env.VITE_SUPABASE_URL = originalSupabaseUrl;
+    }
     if (originalServiceRoleKey === undefined) {
       delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     } else {

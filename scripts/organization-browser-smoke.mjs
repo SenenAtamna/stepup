@@ -2086,7 +2086,7 @@ async function runDashboardQuickActionsSmoke(baseUrl, browser, fixture, apiReque
   );
   await waitForExpression(
     browser,
-    'Boolean(document.querySelector(\'[role="dialog"]\')) && document.body.innerText.includes("הוספת מטופל חדש")',
+    'Boolean(document.querySelector(\'[role="dialog"]\')) && document.body.innerText.includes("פתיחת תיק מטופל")',
     "the new-patient quick action dialog",
   );
   await browser.evaluate(setInputExpression("#name", privateChildName));
