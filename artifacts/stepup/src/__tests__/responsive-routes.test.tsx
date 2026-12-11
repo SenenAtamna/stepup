@@ -25,6 +25,7 @@ const { fixture, organizationContext, profileReports, wizardProps, calendarFixtu
     role: "therapist" as "therapist" | "admin",
     organizationState: "unconnected" as "unconnected" | "pending" | "connected" | "manager",
     childName: null as string | null,
+    hasPrivateChildren: true,
     user: {
       id: "responsive-fixture-user",
       email: "responsive-fixture@example.test",
@@ -166,7 +167,9 @@ vi.mock("@/lib/apiClient", () => ({
 
 vi.mock("@/hooks/use-children", () => ({
   useChildren: () => ({
-    data: [fixture.childName ? { ...child, name: fixture.childName } : child],
+    data: fixture.hasPrivateChildren
+      ? [fixture.childName ? { ...child, name: fixture.childName } : child]
+      : [],
     isLoading: false,
     error: null,
   }),
@@ -564,6 +567,7 @@ beforeEach(() => {
   fixture.role = "therapist";
   fixture.organizationState = "unconnected";
   fixture.childName = null;
+  fixture.hasPrivateChildren = true;
   fixture.user = {
     id: therapist.id,
     email: therapist.email,
@@ -611,6 +615,35 @@ afterEach(() => {
 });
 
 describe("authenticated therapist routes at responsive viewports", () => {
+  it("focuses a new account on opening its first child and keeps the dialog scrollable at 390px", () => {
+    setViewport(390);
+    fixture.hasPrivateChildren = false;
+    const { container } = renderRoute("/dashboard", "/dashboard", <Dashboard />);
+
+    expect(screen.getByRole("heading", { name: "פותחים תיק, ומתחילים לעבוד" })).toBeTruthy();
+    expectUsableControl("פתיחת תיק מטופל ראשון");
+    expectUsableControl("הצצה לתיק לדוגמה");
+    expect(screen.getByTestId("text-first-child-privacy-hint").textContent)
+      .toContain("מספיק שם בדוי או ראשי תיבות וגיל כדי להתחיל");
+    expect(screen.queryByTestId("private-dashboard-quick-summary")).toBeNull();
+    expect(screen.queryByTestId("button-quick-session-log")).toBeNull();
+    expect(screen.queryByTestId("private-dashboard-card-attention")).toBeNull();
+    expect(screen.queryByTestId("therapist-contact-reminder")).toBeNull();
+    expect(container.textContent).not.toContain("הכול מעודכן");
+
+    fireEvent.click(screen.getByTestId("button-open-first-child"));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.className).toContain("max-h-[85dvh]");
+    expect(dialog.className).toContain("overflow-y-auto");
+    expect(screen.getByRole("heading", { name: "פתיחת תיק מטופל" }).className).toContain("pe-12");
+    expectUsableControlWithin(dialog, "סגירה");
+    expect(screen.getByText(/מספיק שם בדוי או ראשי תיבות וגיל כדי להתחיל/)).toBeTruthy();
+    expect(screen.getByText(/מסגרת חינוכית לשנת הלימודים .* \(רשות\)/)).toBeTruthy();
+    expect((screen.getByLabelText("שם המטופל") as HTMLInputElement).required).toBe(true);
+    expect((screen.getByLabelText("גיל") as HTMLInputElement).required).toBe(true);
+    expectNoOverlayOverflow(dialog, 390);
+  });
+
   it("shows a saved session on its explicitly linked one-off meeting", () => {
     const eventId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
     calendarFixture.events = [{
@@ -1113,6 +1146,29 @@ describe("authenticated therapist routes at responsive viewports", () => {
       expectNoDocumentOverflow(width);
     },
   );
+
+  it("puts first-session and first-plan actions before the adaptive card in a fresh child profile", async () => {
+    calendarFixture.childSessions = [];
+    child.yearlyGoals = [];
+    profileReports.current = [];
+    renderRoute(`/child/${child.id}?section=sessions`, "/child/:id", <ChildProfile />);
+
+    const launchpad = await screen.findByTestId("first-value-child-launchpad");
+    const adaptive = screen.getByTestId("adaptive-session-log-workspace-private");
+    expect(launchpad.compareDocumentPosition(adaptive) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expectUsableControlWithin(launchpad, /תיעוד מפגש ראשון/);
+    expectUsableControlWithin(launchpad, "בניית תל״א ומטרות ראשונות");
+    expectUsableControlWithin(launchpad, "תצפית ראשונית");
+    expectUsableControlWithin(launchpad, "שיחת הורים");
+
+    fireEvent.click(screen.getByTestId("button-record-first-session"));
+    const sessionDialog = await screen.findByRole("dialog");
+    expect(sessionDialog.textContent).toContain("תיעוד מפגש יומי");
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    fireEvent.click(screen.getByTestId("button-build-first-iep-goals"));
+    await waitFor(() => expect(["profile", "goals"]).toContain(wizardProps.current?.startStep));
+  });
 
   it("opens the matching dashboard panel and filter from each quick-summary metric", () => {
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
@@ -2005,7 +2061,7 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expectNoOverlayOverflow(dialog, width);
       expectUsableControlWithin(dialog, "שמור מטופל");
       expectOverlayCloseControl(dialog);
-      expect(within(dialog).getByRole("heading", { name: "הוספת מטופל חדש" }).className).toMatch(
+      expect(within(dialog).getByRole("heading", { name: "פתיחת תיק מטופל" }).className).toMatch(
         /pe-12/,
       );
       expect(within(dialog).getByLabelText("שם המטופל")).toBeTruthy();

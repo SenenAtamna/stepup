@@ -8,9 +8,24 @@ import TherapistShell from "@/components/TherapistShell";
 import { useTherapist } from "@/hooks/use-therapist";
 import { Therapist } from "@/lib/models";
 
+const { authFixture, invokeApi } = vi.hoisted(() => ({
+  authFixture: { user: null as { id: string; email_confirmed_at: string } | null },
+  invokeApi: vi.fn(),
+}));
+
 vi.mock("@/hooks/use-therapist", () => ({
   useTherapist: vi.fn(),
 }));
+
+vi.mock("@/hooks/use-children", () => ({
+  useChildren: () => ({ data: [], isLoading: false, error: null }),
+}));
+
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => ({ user: authFixture.user, session: null, loading: false }),
+}));
+
+vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 
 vi.mock("@/components/DashboardLayout", () => ({
   default: ({ children }: { children: ReactNode }) => (
@@ -82,9 +97,22 @@ afterEach(() => cleanup());
 
 beforeEach(() => {
   mockedUseTherapist.mockReset();
+  authFixture.user = {
+    id: "therapist-test",
+    email_confirmed_at: "2026-01-01T00:00:00.000Z",
+  };
+  invokeApi.mockReset();
 });
 
 describe("TherapistShell loading", () => {
+  it("keeps the marketing prompt out of the zero-child first-login route", () => {
+    mockedUseTherapist.mockReturnValue(readyTherapist());
+    renderShellWithRoutes(<main>תוכן הדשבורד</main>);
+
+    expect(screen.queryByTestId("whats-new-email-opt-in-prompt")).toBeNull();
+    expect(invokeApi).not.toHaveBeenCalled();
+  });
+
   it("uses the same branded pulse in contained route loading", () => {
     const { container } = render(<PageLoader variant="contained" />);
     const loader = screen.getByRole("status", { name: "טוען את StepUp" });

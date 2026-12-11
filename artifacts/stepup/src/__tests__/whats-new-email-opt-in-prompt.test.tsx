@@ -15,6 +15,16 @@ vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
 
 import { WhatsNewEmailOptInPrompt } from "@/components/WhatsNewEmailOptInPrompt";
 
+const eligiblePromptProps = {
+  userId: "user-1",
+  emailVerified: true,
+  isAdmin: false,
+  hasRealChild: true,
+  isDashboardRoute: true,
+  trialWelcomeShownThisSession: false,
+  childrenLoading: false,
+};
+
 describe("WhatsNewEmailOptInPrompt", () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -31,7 +41,7 @@ describe("WhatsNewEmailOptInPrompt", () => {
 
   it("shows the new features and saves opt-in only after a direct choice", async () => {
     render(
-      <WhatsNewEmailOptInPrompt userId="user-1" emailVerified isAdmin={false} />,
+      <WhatsNewEmailOptInPrompt {...eligiblePromptProps} />,
     );
 
     expect(await screen.findByTestId("whats-new-email-opt-in-prompt")).toBeTruthy();
@@ -67,7 +77,7 @@ describe("WhatsNewEmailOptInPrompt", () => {
 
   it("dismisses without saving a preference", async () => {
     render(
-      <WhatsNewEmailOptInPrompt userId="user-2" emailVerified isAdmin={false} />,
+      <WhatsNewEmailOptInPrompt {...eligiblePromptProps} userId="user-2" />,
     );
 
     fireEvent.click(await screen.findByTestId("whats-new-email-dismiss"));
@@ -84,14 +94,28 @@ describe("WhatsNewEmailOptInPrompt", () => {
       error: null,
     });
     const { rerender } = render(
-      <WhatsNewEmailOptInPrompt userId="user-3" emailVerified isAdmin={false} />,
+      <WhatsNewEmailOptInPrompt {...eligiblePromptProps} userId="user-3" />,
     );
     await waitFor(() => {
       expect(screen.queryByTestId("whats-new-email-opt-in-prompt")).toBeNull();
     });
 
-    rerender(<WhatsNewEmailOptInPrompt userId="admin-1" emailVerified isAdmin />);
-    rerender(<WhatsNewEmailOptInPrompt userId="unverified-1" emailVerified={false} isAdmin={false} />);
+    rerender(<WhatsNewEmailOptInPrompt {...eligiblePromptProps} userId="admin-1" isAdmin />);
+    rerender(<WhatsNewEmailOptInPrompt {...eligiblePromptProps} userId="unverified-1" emailVerified={false} />);
     expect(invokeApi).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for a real child, the dashboard, and a separate trial-welcome session", async () => {
+    const { rerender } = render(
+      <WhatsNewEmailOptInPrompt {...eligiblePromptProps} hasRealChild={false} />,
+    );
+    rerender(<WhatsNewEmailOptInPrompt {...eligiblePromptProps} isDashboardRoute={false} />);
+    rerender(<WhatsNewEmailOptInPrompt {...eligiblePromptProps} trialWelcomeShownThisSession />);
+    rerender(<WhatsNewEmailOptInPrompt {...eligiblePromptProps} childrenLoading />);
+    expect(invokeApi).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("whats-new-email-opt-in-prompt")).toBeNull();
+
+    rerender(<WhatsNewEmailOptInPrompt {...eligiblePromptProps} />);
+    expect(await screen.findByTestId("whats-new-email-opt-in-prompt")).toBeTruthy();
   });
 });

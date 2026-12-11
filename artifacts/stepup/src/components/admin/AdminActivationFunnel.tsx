@@ -61,10 +61,19 @@ function percent(value: number, denominator: number): string {
 
 function elapsedLabel(minutes: number | null): string {
   if (minutes === null) return "עדיין אין נתונים";
-  if (minutes < 60) return `${minutes} דקות`;
+  if (minutes < 60) {
+    return minutes === 1 ? "דקה אחת" : `${minutes} דקות`;
+  }
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `${hours} שעות`;
-  return `${Math.floor(hours / 24)} ימים`;
+  if (hours < 24) {
+    if (hours === 1) return "שעה אחת";
+    if (hours === 2) return "שעתיים";
+    return `${hours} שעות`;
+  }
+  const days = Math.floor(hours / 24);
+  if (days === 1) return "יום אחד";
+  if (days === 2) return "יומיים";
+  return `${days} ימים`;
 }
 
 export function AdminActivationFunnel() {
@@ -165,10 +174,10 @@ export function AdminActivationFunnel() {
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-2" data-testid="activation-funnel-time-to-value">
               <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="activation-funnel-time-to-child">
-                חציון זמן עד ילד ראשון: <strong>{elapsedLabel(counts.medianMinutesToFirstChild)}</strong>
+                חציון מההרשמה עד ילד ראשון: <strong>{elapsedLabel(counts.medianMinutesToFirstChild)}</strong>
               </p>
               <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs leading-5 text-slate-600" data-testid="activation-funnel-time-to-plan">
-                חציון זמן עד תוכנית ראשונה: <strong>{elapsedLabel(counts.medianMinutesToFirstPlan)}</strong>
+                חציון מההרשמה עד תוכנית ראשונה: <strong>{elapsedLabel(counts.medianMinutesToFirstPlan)}</strong>
               </p>
             </div>
             <p className="mt-3 text-xs leading-5 text-slate-500" data-testid="activation-funnel-definition">

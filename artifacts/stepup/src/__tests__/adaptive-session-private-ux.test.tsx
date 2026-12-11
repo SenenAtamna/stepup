@@ -53,6 +53,30 @@ const step = {
 };
 
 describe("private adaptive session compact plan and date", () => {
+  it("directs a fresh private profile to goals instead of trying to create an empty cycle", () => {
+    cycleQuery.data = { cycle: null };
+    const onNoApprovedGoals = vi.fn();
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <AdaptiveSessionLogWorkspace
+          scope="private"
+          compact
+          childId="fresh-child"
+          childName="ילד/ה"
+          profession="ריפוי בעיסוק"
+          approvedGoals={[]}
+          onNoApprovedGoals={onNoApprovedGoals}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByTestId("adaptive-cycle-needs-goals").textContent)
+      .toContain("נבנה מתוך מטרות התיק");
+    expect(screen.queryByText("יצירת מחזור בן 4 צעדים")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-create-goals-before-adaptive-cycle"));
+    expect(onNoApprovedGoals).toHaveBeenCalledTimes(1);
+  });
+
   it("opens the complete plan sheet and saves a localized date without overflowing its input", () => {
     cycleQuery.data = {
       cycle: {

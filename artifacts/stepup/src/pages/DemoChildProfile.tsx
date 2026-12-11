@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -24,6 +24,7 @@ import type { AgreedGoal } from "@/lib/agreed-goals";
 import type { Session } from "@/lib/models";
 
 type DemoSession = Pick<Session, "date" | "observations"> & {
+  id?: string;
   formData: {
     worked_goals: Array<{ id: string; status: "in_progress" | "achieved" }>;
     actual_support_level: "partial" | "independent";
@@ -40,26 +41,26 @@ function recentSessionDate(daysAgo: number): string {
 const demoGoals: AgreedGoal[] = [
   {
     id: "sample-goal-communication",
-    description: "ייזום בקשת עזרה או הפסקה במילים במהלך פעילות",
-    profession: "קלינאות תקשורת",
+    description: "בחירה עצמאית בין שתי פעילויות בתחילת מפגש",
+    profession: "דוגמה התפתחותית כללית",
     environment: "קליניקה",
-    successIndicator: "יוזם בקשה מתאימה ב-4 מתוך 5 הזדמנויות, בתיווך מילולי קל לכל היותר.",
+    successIndicator: "בוחר פעילות מתאימה ב-4 מתוך 5 הזדמנויות, לאחר הצגת שתי אפשרויות.",
     sourceLabel: "דוגמה בלבד",
     status: "in_progress",
   },
   {
     id: "sample-goal-attention",
-    description: "התמדה במשימה מובנית למשך 8 דקות",
-    profession: "ריפוי בעיסוק",
+    description: "התמדה בפעילות מובנית במשך שמונה דקות",
+    profession: "דוגמה התפתחותית כללית",
     environment: "קליניקה",
-    successIndicator: "משלים את רצף המשימה עם עד תזכורת אחת, בשלושה מפגשים רצופים.",
+    successIndicator: "משלים פעילות קצרה עם עד תזכורת אחת, בשלושה מפגשים רצופים.",
     sourceLabel: "דוגמה בלבד",
     status: "in_progress",
   },
   {
     id: "sample-goal-transition",
     description: "מעבר בין פעילויות בעזרת לוח חזותי",
-    profession: "ריפוי בעיסוק",
+    profession: "דוגמה התפתחותית כללית",
     environment: "קליניקה",
     successIndicator: "עובר לפעילות הבאה בתוך שתי דקות, תוך שימוש בלוח החזותי.",
     sourceLabel: "דוגמה בלבד",
@@ -89,6 +90,15 @@ const demoSessions: DemoSession[] = [
     formData: { worked_goals: [{ id: demoGoals[0].id, status: "achieved" }, { id: demoGoals[1].id, status: "achieved" }], actual_support_level: "independent" },
   },
 ];
+
+const demoProgressSessions: DemoSession[] = demoSessions.map((session, index) => {
+  const workedGoals = session.formData.worked_goals;
+  const goalMarkers = [
+    `**מטרות שנעבדו:** ${workedGoals.map((goal) => goal.id).join("; ")}`,
+    `**התקדמות מטרות:** ${workedGoals.map((goal) => `${goal.id}=${goal.status}`).join("; ")}`,
+  ];
+  return { ...session, observations: `${session.observations}\n${goalMarkers.join("\n")}`, id: `demo-session-${index + 1}` };
+});
 
 const demoAdaptiveSequence = [
   { title: "בחירת פעילות מתוך שתי אפשרויות", status: "בוצע", note: "בחירה עצמאית לאחר הצגת התמונות" },
@@ -139,13 +149,26 @@ function InlineDemoNotice() {
 
 function ReadOnlyActionMessage({ children }: { children: string }) {
   return (
-    <p
+    <div
       className="rounded-xl border border-dashed border-[#cfddd5] bg-[#f5f8f5] px-4 py-3 text-sm leading-6 text-[#50675e]"
       role="status"
       data-testid="demo-action-unavailable"
     >
-      {children} כדי לבצע את הפעולה, יש לפתוח תיק אמיתי.
-    </p>
+      <p>{children} כדי לבצע את הפעולה, יש לפתוח תיק אמיתי.</p>
+      <AddChildDialog
+        onSuccess={() => undefined}
+        trigger={
+          <Button
+            type="button"
+            variant="ghost"
+            className="mt-1 min-h-10 px-0 font-semibold text-[#315f50] underline underline-offset-2"
+            data-testid="button-create-real-child-from-demo-action"
+          >
+            פתיחת תיק אמיתי ראשון
+          </Button>
+        }
+      />
+    </div>
   );
 }
 
@@ -155,7 +178,7 @@ export default function DemoChildProfile() {
 
   return (
     <main dir="rtl" className="mx-auto w-full max-w-6xl space-y-5 px-3 pb-10 pt-3 sm:px-5 md:space-y-6 md:px-8">
-      <div className="sticky top-2 z-20" data-testid="demo-notice-sticky">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 xl:top-2" data-testid="demo-notice-sticky">
         <InlineDemoNotice />
       </div>
 
@@ -192,7 +215,7 @@ export default function DemoChildProfile() {
               onSuccess={() => undefined}
               trigger={
                 <Button type="button" className="min-h-11 gap-2 rounded-xl bg-[#315f50] text-white hover:bg-[#254b3e]" data-testid="button-create-real-child-header">
-                  פתיחת תיק אמיתי
+                  פתיחת תיק אמיתי ראשון
                 </Button>
               }
             />
@@ -203,10 +226,10 @@ export default function DemoChildProfile() {
             { value: "4", label: "מפגשים לדוגמה", testId: "metric-demo-sessions" },
             { value: "3", label: "מטרות מוסכמות", testId: "metric-demo-goals" },
             { value: "2 / 4", label: "שלבי רצף שתועדו", testId: "metric-demo-sequence" },
-            { value: "23 באפר׳", label: "מפגש אחרון לדוגמה", testId: "metric-demo-last-session" },
+            { value: "השבוע", label: "מפגש אחרון לדוגמה", testId: "metric-demo-last-session" },
           ].map((metric) => (
             <div key={metric.testId} className="border-b border-l border-[#e7ece8] px-4 py-3 last:border-l-0 sm:border-b-0">
-              <p className="font-mono text-lg font-semibold tabular-nums text-[#315f50]" data-testid={metric.testId}>{metric.value === "23 באפר׳" ? "השבוע" : metric.value}</p>
+              <p className="font-mono text-lg font-semibold tabular-nums text-[#315f50]" data-testid={metric.testId}>{metric.value}</p>
               <p className="text-[11px] leading-5 text-[#6a7b72]">{metric.label}</p>
             </div>
           ))}
@@ -289,7 +312,7 @@ export default function DemoChildProfile() {
             </CardContent>
           </Card>
           <AgreedGoalsSummary goals={demoGoals} privateMode />
-          <GoalSessionProgress goals={demoGoals} sessions={demoSessions} mode="organization" />
+          <GoalSessionProgress goals={demoGoals} sessions={demoProgressSessions} mode="private" />
           <ReadOnlyActionMessage>רישום מפגש או שינוי מדדים</ReadOnlyActionMessage>
         </TabsContent>
 
@@ -333,7 +356,7 @@ export default function DemoChildProfile() {
               </CardContent>
             </Card>
             <div className="space-y-4">
-              <GoalSessionProgress goals={demoGoals} sessions={demoSessions} mode="organization" />
+              <GoalSessionProgress goals={demoGoals} sessions={demoProgressSessions} mode="private" />
               <ReadOnlyActionMessage>התחלת רצף חדש, סימון שלב כהושלם או שינוי תוכנית</ReadOnlyActionMessage>
             </div>
           </section>

@@ -87,7 +87,15 @@ export function calculateActivationFunnelCounts(
   for (const child of children) {
     const userId = child.therapist_id;
     const createdAt = validTime(child.created_at);
-    if (!userId || !users.has(userId) || createdAt === null) continue;
+    const registeredAt = validTime(users.get(userId || "")?.created_at);
+    if (
+      !userId ||
+      !users.has(userId) ||
+      createdAt === null ||
+      registeredAt === null ||
+      createdAt < registeredAt ||
+      createdAt > now.getTime()
+    ) continue;
     const current = firstChildAtByUser.get(userId);
     if (current === undefined || createdAt < current) firstChildAtByUser.set(userId, createdAt);
   }
@@ -99,11 +107,15 @@ export function calculateActivationFunnelCounts(
   for (const plan of childPlanRecords) {
     const ownerId = plan.child_id ? therapistByChildId.get(plan.child_id) : null;
     const createdAt = validTime(plan.created_at);
+    const registeredAt = validTime(users.get(ownerId || "")?.created_at);
     if (
       !ownerId ||
       plan.therapist_id !== ownerId ||
       !users.has(ownerId) ||
-      createdAt === null
+      createdAt === null ||
+      registeredAt === null ||
+      createdAt < registeredAt ||
+      createdAt > now.getTime()
     ) continue;
     const current = firstPlanAtByUser.get(ownerId);
     if (current === undefined || createdAt < current) firstPlanAtByUser.set(ownerId, createdAt);

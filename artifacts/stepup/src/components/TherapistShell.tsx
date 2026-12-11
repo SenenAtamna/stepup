@@ -38,21 +38,29 @@ export default function TherapistShell() {
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
   const [initialRouteReady, setInitialRouteReady] = React.useState(false);
-  const [trialWelcomeShownThisSession, setTrialWelcomeShownThisSession] = React.useState(() => {
-    try {
-      return window.sessionStorage.getItem("stepup:trial-welcome-shown:v1") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [trialWelcomeShownUserId, setTrialWelcomeShownUserId] = React.useState<string | null>(null);
+  const trialWelcomeSessionKey = therapist?.id
+    ? `stepup:trial-welcome-shown:v1:${therapist.id}`
+    : null;
+  const trialWelcomeShownThisSession =
+    Boolean(therapist?.id && trialWelcomeShownUserId === therapist.id) ||
+    (() => {
+      if (!trialWelcomeSessionKey) return false;
+      try {
+        return window.sessionStorage.getItem(trialWelcomeSessionKey) === "1";
+      } catch {
+        return false;
+      }
+    })();
   const markTrialWelcomeShown = React.useCallback(() => {
-    setTrialWelcomeShownThisSession(true);
+    if (!therapist?.id) return;
+    setTrialWelcomeShownUserId(therapist.id);
     try {
-      window.sessionStorage.setItem("stepup:trial-welcome-shown:v1", "1");
+      window.sessionStorage.setItem(`stepup:trial-welcome-shown:v1:${therapist.id}`, "1");
     } catch {
       // State still suppresses the second prompt for this mounted visit.
     }
-  }, []);
+  }, [therapist?.id]);
   const markInitialRouteReady = React.useCallback(() => {
     setInitialRouteReady(true);
   }, []);

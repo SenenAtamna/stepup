@@ -27,6 +27,7 @@ describe("TrialWelcomeDialog", () => {
   });
 
   it("shows the permanent free account welcome on first login", async () => {
+    const onShown = vi.fn();
     render(
       <TrialWelcomeDialog
         therapist={
@@ -37,10 +38,12 @@ describe("TrialWelcomeDialog", () => {
             subscription_expires_at: null,
           })
         }
+        onShown={onShown}
       />,
     );
 
     expect(await screen.findByText("חשבון חינמי קבוע")).toBeTruthy();
+    expect(onShown).toHaveBeenCalledTimes(1);
     expect(screen.getByText("ללא תשלום וללא תאריך תפוגה")).toBeTruthy();
     expect(screen.getByText(/כל הכלים פתוחים/)).toBeTruthy();
   });
