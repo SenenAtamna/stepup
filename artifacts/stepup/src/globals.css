@@ -1024,14 +1024,14 @@ img {
 }
 
 .stepup-loader {
-  --stepup-loader-cycle: 2600ms;
+  --stepup-loader-cycle: 1650ms;
   --stepup-loader-phase: 0ms;
 }
 
 .stepup-loader-mark-wrap {
   isolation: isolate;
-  width: 7.5rem;
-  height: 7.5rem;
+  width: 6.75rem;
+  height: 6.75rem;
 }
 
 .stepup-loader-mark {
@@ -1039,24 +1039,32 @@ img {
 }
 
 .stepup-loader-pulse-track {
-  opacity: 0.38;
+  opacity: 0.36;
 }
 
 .stepup-loader-pulse-line {
-  stroke-dasharray: 360 640;
-  stroke-dashoffset: 1000;
-  filter: drop-shadow(0 0 8px rgb(96 165 250 / 75%));
-  animation: stepup-loader-pulse-line var(--stepup-loader-cycle) cubic-bezier(0.45, 0, 0.35, 1) infinite;
+  stroke-dasharray: 340 1000;
+  stroke-dashoffset: 340;
+  filter: drop-shadow(0 0 4px rgb(96 163 244 / 70%));
+  animation: stepup-loader-pulse-line var(--stepup-loader-cycle) cubic-bezier(0.4, 0, 0.25, 1) infinite;
+  animation-delay: var(--stepup-loader-phase);
+}
+
+.stepup-loader-pulse-head {
+  stroke-dasharray: 95 1245;
+  stroke-dashoffset: 95;
+  filter: drop-shadow(0 0 5px rgb(168 209 255 / 90%));
+  animation: stepup-loader-pulse-head var(--stepup-loader-cycle) cubic-bezier(0.4, 0, 0.25, 1) infinite;
   animation-delay: var(--stepup-loader-phase);
 }
 
 .stepup-loader-aura {
   position: absolute;
   z-index: 0;
-  inset: 0.5rem;
-  border: 1px solid rgb(37 99 235 / 20%);
-  border-radius: 1.8rem;
-  background: radial-gradient(circle, rgb(96 165 250 / 12%), transparent 72%);
+  inset: 0.45rem;
+  border: 1px solid rgb(96 163 244 / 22%);
+  border-radius: 1.7rem;
+  background: radial-gradient(circle, rgb(96 163 244 / 12%), transparent 72%);
   opacity: 0;
   pointer-events: none;
   animation: stepup-loader-ripple var(--stepup-loader-cycle) ease-out infinite;
@@ -1064,41 +1072,48 @@ img {
 }
 
 .stepup-loader-aura--inner {
-  inset: 1rem;
-  border-color: rgb(96 165 250 / 24%);
-  animation-delay: calc(var(--stepup-loader-phase) - 650ms);
+  inset: 0.9rem;
+  border-color: rgb(96 163 244 / 26%);
+  animation-delay: calc(var(--stepup-loader-phase) - 410ms);
 }
 
 .stepup-loader--contained .stepup-loader-mark-wrap {
-  width: 6.5rem;
-  height: 6.5rem;
+  width: 6.25rem;
+  height: 6.25rem;
 }
 
 .stepup-loader--contained .stepup-loader-mark {
-  width: 4.5rem;
-  height: 4.5rem;
+  width: 72px;
+  height: 72px;
 }
 
 @keyframes stepup-loader-pulse-line {
-  0% { stroke-dashoffset: 1000; }
-  100% { stroke-dashoffset: 0; }
+  0% { stroke-dashoffset: 340; }
+  100% { stroke-dashoffset: -1000; }
+}
+
+@keyframes stepup-loader-pulse-head {
+  0% { stroke-dashoffset: 95; }
+  100% { stroke-dashoffset: -1245; }
 }
 
 @keyframes stepup-loader-ripple {
-  0%, 12% { transform: scale(0.82); opacity: 0; }
-  28% { opacity: 0.62; }
-  76% { opacity: 0.12; }
-  100% { transform: scale(1.18); opacity: 0; }
+  0%, 12% { transform: scale(0.84); opacity: 0; }
+  30% { opacity: 0.56; }
+  78% { opacity: 0.1; }
+  100% { transform: scale(1.16); opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .stepup-loader-mark,
   .stepup-loader-pulse-line,
+  .stepup-loader-pulse-head,
   .stepup-loader-aura {
     animation: none;
   }
 
-  .stepup-loader-pulse-line {
+  .stepup-loader-pulse-line,
+  .stepup-loader-pulse-head {
     display: none;
   }
 

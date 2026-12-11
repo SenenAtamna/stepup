@@ -153,7 +153,34 @@ const App = () => (
   </QueryClientProvider>
 );
 
-function AppRoutes() {
+export function isDevLoaderPreviewEnabled(
+  search: string,
+  hostname: string,
+  isDev: boolean = import.meta.env.DEV,
+): boolean {
+  const normalizedHost = hostname.trim().toLowerCase();
+  if (normalizedHost === "stepupapp.co" || normalizedHost.endsWith(".stepupapp.co")) {
+    return false;
+  }
+  const allowedPreviewHost =
+    isDev ||
+    normalizedHost === "localhost" ||
+    normalizedHost === "127.0.0.1" ||
+    normalizedHost.endsWith(".replit.dev");
+  if (!allowedPreviewHost) {
+    return false;
+  }
+  return new URLSearchParams(search).get("preview-loader") === "1";
+}
+
+export function AppRoutes() {
+  const location = useLocation();
+  const hostname = typeof window === "undefined" ? "" : window.location.hostname;
+
+  if (isDevLoaderPreviewEnabled(location.search, hostname)) {
+    return <PageLoader />;
+  }
+
   return <>
             <RouteRobots />
             <AuthCallbackErrorRedirect />

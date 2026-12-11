@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 
 type BrandMarkProps = {
   className?: string;
@@ -7,14 +7,35 @@ type BrandMarkProps = {
 
 export const STEPUP_LOGO_SRC = `${import.meta.env.BASE_URL}favicon-512.png?v=stepup-heart-v5`;
 
+// Pixel-sampled from artifacts/stepup/public/favicon-512.png (512x512).
+export const STEPUP_BRAND_COLORS = {
+  backgroundNavy: "#101729",
+  heartWhite: "#F9FAFC",
+  pulseBlue: "#60A3F4",
+  pulseHeadLight: "#A8D1FF",
+} as const;
+
+// Symmetric heart centerline in 0..100 viewBox, fitted to the sampled contour of favicon-512.png.
+const HEART_PATH =
+  "M 50 22.7 C 46.2 16.5 40.5 14 34.2 14 C 21.8 14 12.4 23 12.4 35.9 C 12.4 51 25.6 66.8 50 83.7 C 74.4 66.8 87.6 51 87.6 35.9 C 87.6 23 78.2 14 65.8 14 C 59.5 14 53.8 16.5 50 22.7 Z";
+
+// Left-to-right ECG path (x: 10 -> 90) so stroke-dashoffset animation always sweeps LTR even in RTL UI.
+const ECG_PATH = "M 10 49.9 H 31.8 L 37.8 34.4 L 48.3 65.4 L 55.4 49.9 H 90";
+
 /**
  * The vector StepUp heart mark shared by navigation and loading states.
  * Keep STEPUP_LOGO_SRC for document exports that need an image URL.
  */
 export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMarkProps) {
+  const uid = useId().replace(/:/g, "");
+  const upperWhiteClipId = `stepup-upper-white-${uid}`;
+  const lowerLeftWhiteClipId = `stepup-lower-left-white-${uid}`;
+  const lowerRightBlueClipId = `stepup-lower-right-blue-${uid}`;
+  const heartOuterMaskId = `stepup-heart-outer-mask-${uid}`;
+
   return (
     <svg
-      viewBox="0 0 512 512"
+      viewBox="0 0 100 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       role="img"
@@ -23,48 +44,94 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
       data-brand-mark="stepup-heart"
       data-animated={animated ? "true" : undefined}
     >
-      <rect width="512" height="512" rx="40" fill="#101729" />
+      <defs>
+        {/* Upper white arc: meets blue bar seamlessly on left (y=47.66), leaves dark gap on right (y=44.53). */}
+        <clipPath id={upperWhiteClipId}>
+          <path d="M 0 0 H 50 V 47.66 H 0 Z M 50 0 H 100 V 44.53 H 50 Z" />
+        </clipPath>
+        {/* Lower-left white wall: starts below left dark gap (y=55.27), sharp vertical split at x=50. */}
+        <clipPath id={lowerLeftWhiteClipId}>
+          <rect x="0" y="55.27" width="50" height="44.73" />
+        </clipPath>
+        {/* Lower-right blue wall: starts flush with top of blue bar (y=47.66), sharp vertical split at x=50. */}
+        <clipPath id={lowerRightBlueClipId}>
+          <rect x="50" y="47.66" width="50" height="52.34" />
+        </clipPath>
+        {/* Outer silhouette mask keeps ECG ends sliced flush with the heart contour without protruding caps. */}
+        <mask id={heartOuterMaskId} maskUnits="userSpaceOnUse">
+          <path
+            d={HEART_PATH}
+            fill="#FFFFFF"
+            stroke="#FFFFFF"
+            strokeWidth="4.3"
+            strokeLinejoin="round"
+          />
+        </mask>
+      </defs>
+
+      <rect width="100" height="100" rx="22" fill={STEPUP_BRAND_COLORS.backgroundNavy} />
+
       <path
-        d="M65 244C57 224 54 202 57 179C64 113 114 63 177 63C213 63 241 84 256 124C271 84 299 63 336 63C399 63 449 113 455 178C457 198 454 222 448 244"
-        stroke="#F9FAFC"
-        strokeWidth="22"
-        strokeLinecap="butt"
+        d={HEART_PATH}
+        stroke={STEPUP_BRAND_COLORS.heartWhite}
+        strokeWidth="4.3"
         strokeLinejoin="round"
+        clipPath={`url(#${upperWhiteClipId})`}
+        data-heart-segment="upper-white"
       />
       <path
-        d="M84 282C121 345 184 403 256 441"
-        stroke="#F9FAFC"
-        strokeWidth="22"
-        strokeLinecap="butt"
+        d={HEART_PATH}
+        stroke={STEPUP_BRAND_COLORS.heartWhite}
+        strokeWidth="4.3"
         strokeLinejoin="round"
+        clipPath={`url(#${lowerLeftWhiteClipId})`}
+        data-heart-segment="lower-left-white"
       />
       <path
-        d="M425 270C390 343 326 402 256 441"
-        stroke="#60A3F4"
-        strokeWidth="22"
-        strokeLinecap="butt"
+        d={HEART_PATH}
+        stroke={STEPUP_BRAND_COLORS.pulseBlue}
+        strokeWidth="4.3"
         strokeLinejoin="round"
+        clipPath={`url(#${lowerRightBlueClipId})`}
+        data-heart-segment="lower-right-blue"
       />
-      <path
-        className={animated ? "stepup-loader-pulse-track" : undefined}
-        d="M64 256H169L193 169L242 339L272 256H440"
-        pathLength="1000"
-        stroke="#60A3F4"
-        strokeWidth="24"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {animated && (
+
+      <g mask={`url(#${heartOuterMaskId})`}>
         <path
-          className="stepup-loader-pulse-line"
-          d="M64 256H169L193 169L242 339L272 256H440"
+          className={animated ? "stepup-loader-pulse-track" : undefined}
+          d={ECG_PATH}
           pathLength="1000"
-          stroke="#60A3F4"
-          strokeWidth="24"
+          stroke={STEPUP_BRAND_COLORS.pulseBlue}
+          strokeWidth="4.6"
           strokeLinecap="round"
           strokeLinejoin="round"
+          data-heart-segment="ecg-track"
         />
-      )}
+        {animated && (
+          <>
+            <path
+              className="stepup-loader-pulse-line"
+              d={ECG_PATH}
+              pathLength="1000"
+              stroke={STEPUP_BRAND_COLORS.pulseBlue}
+              strokeWidth="4.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              data-heart-segment="ecg-wave"
+            />
+            <path
+              className="stepup-loader-pulse-head"
+              d={ECG_PATH}
+              pathLength="1000"
+              stroke={STEPUP_BRAND_COLORS.pulseHeadLight}
+              strokeWidth="4.6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              data-heart-segment="ecg-head"
+            />
+          </>
+        )}
+      </g>
     </svg>
   );
 }

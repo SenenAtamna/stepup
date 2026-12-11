@@ -5,7 +5,7 @@ type PageLoaderProps = {
   variant?: "fullscreen" | "contained";
 };
 
-const LOADER_CYCLE_MS = 2600;
+const LOADER_CYCLE_MS = 1650;
 
 function LivingPulseLogo() {
   return (
@@ -15,7 +15,7 @@ function LivingPulseLogo() {
         <span className="stepup-loader-aura stepup-loader-aura--inner" />
         <BrandMark
           animated
-          className="stepup-loader-mark relative z-10 h-20 w-20 rounded-[1.35rem] shadow-lg shadow-blue-950/15 sm:h-24 sm:w-24"
+          className="stepup-loader-mark relative z-10 h-[76px] w-[76px] rounded-[1.25rem] shadow-lg shadow-blue-950/15"
         />
       </div>
       <span className="stepup-loader-wordmark mt-3 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-[1.7rem]">
