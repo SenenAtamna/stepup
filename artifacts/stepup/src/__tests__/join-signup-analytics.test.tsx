@@ -10,6 +10,7 @@ import {
 } from "@/lib/analytics";
 import {
   captureFirstTouchAttribution,
+  clearFirstTouchAttribution,
   FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY,
 } from "@/lib/utm-attribution";
 
@@ -29,8 +30,14 @@ const {
 
 vi.mock("@/lib/apiClient", () => ({ invokeApi }));
 vi.mock("@/utils/toast", () => ({ showError, showSuccess }));
-vi.mock("@/lib/google-ads", () => ({ trackGoogleAdsLeadConversion }));
-vi.mock("@/lib/meta-pixel", () => ({ trackMetaRegistration }));
+vi.mock("@/lib/google-ads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/google-ads")>()),
+  trackGoogleAdsLeadConversion,
+}));
+vi.mock("@/lib/meta-pixel", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/meta-pixel")>()),
+  trackMetaRegistration,
+}));
 
 class ResizeObserverMock {
   observe() {}
@@ -45,6 +52,7 @@ afterEach(() => {
   delete window.umami;
   window.localStorage.clear();
   window.sessionStorage.clear();
+  clearFirstTouchAttribution();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });

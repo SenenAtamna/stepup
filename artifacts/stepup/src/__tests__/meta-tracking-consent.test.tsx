@@ -125,6 +125,23 @@ describe("Meta tracking consent controls", () => {
 
   });
 
+  it("keeps the pixel off immediately after the necessary-only choice", () => {
+    const serverPageView = vi.spyOn(globalThis, "fetch");
+    render(
+      <MemoryRouter initialEntries={["/join"]}>
+        <MetaPixelRouteTracker hostname="stepupapp.co" />
+        <MarketingTrackingConsentBanner />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByTestId("button-consent-essential-only"));
+
+    expect(getMetaTrackingConsent()).toBe("rejected");
+    expect(window.fbq).toBeUndefined();
+    expect(document.getElementById("stepup-meta-pixel-script")).toBeNull();
+    expect(serverPageView).not.toHaveBeenCalled();
+  });
+
   it("does not show the banner on internal or privacy-center routes", () => {
     const internal = render(
       <MemoryRouter initialEntries={["/dashboard"]}>
