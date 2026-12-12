@@ -125,7 +125,7 @@ function envClients(authHeader?: string) {
   return { admin, caller, publicAuth };
 }
 
-router.post("/join-request", async (req, res): Promise<void> => {
+router.post("/join-request", async (req, res) => {
   try {
     if (isRateLimited(clientIp(req))) {
       res.setHeader("Retry-After", String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
@@ -288,6 +288,16 @@ router.post("/join-request", async (req, res): Promise<void> => {
     // Reserve the cooldown before dispatching so the user cannot race a second
     // confirmation request while the provider call runs in the background.
     consumeResendLimit(`email:${hashedEmailKey(email)}`, 1);
+    let confirmationDispatch: ReturnType<typeof publicAuth.auth.resend>;
+    try {
+      confirmationDispatch = publicAuth.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo },
+      });
+    } catch (confirmationError) {
+      confirmationDispatch = Promise.reject(confirmationError);
+    }
 
     res.status(200).json({
       success: true,
@@ -297,12 +307,7 @@ router.post("/join-request", async (req, res): Promise<void> => {
       user_id: provisioned.userId,
       emailed: provisioned.emailed,
     });
-    void Promise.resolve()
-      .then(() => publicAuth.auth.resend({
-        type: "signup",
-        email,
-        options: { emailRedirectTo },
-      }))
+    void confirmationDispatch
       .then(({ error: confirmationError }) => {
         if (confirmationError) {
           req.log?.warn(

@@ -212,7 +212,7 @@ describe("signup campaign analytics", () => {
     ).toBeNull();
   });
 
-  it("keeps attribution after a failed request and reserves safe-area space on mobile", async () => {
+  it("keeps attribution after a failed request and places consent before signup", async () => {
     invokeApi.mockResolvedValue({
       data: null,
       error: { message: "temporary error" },
@@ -220,14 +220,14 @@ describe("signup campaign analytics", () => {
     renderJoin();
     await fillValidSignupForm();
 
-    await waitFor(() => {
-      expect(screen.getByTestId("marketing-consent-banner")).toBeTruthy();
-      expect(
-        (screen.getByTestId("join-page-root") as HTMLElement).style.paddingBottom,
-      ).toContain("17rem");
-    });
+    const consentBanner = screen.getByTestId("marketing-consent-banner");
+    const joinPage = screen.getByTestId("join-page-root");
+    expect(consentBanner.className).toContain("relative");
+    expect(joinPage.firstElementChild).toBe(consentBanner);
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
-    await waitFor(() => expect(showError).toHaveBeenCalledWith("temporary error"));
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      expect.stringContaining("לא הצלחנו להשלים את ההרשמה"),
+    ));
 
     expect(
       window.sessionStorage.getItem(FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY),
@@ -335,7 +335,7 @@ describe("signup campaign analytics", () => {
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
 
     await waitFor(() => expect(showError).toHaveBeenCalledWith(
-      expect.stringContaining("ייתכן שהחשבון כבר נוצר"),
+      expect.stringContaining("אם החשבון כבר נוצר"),
     ));
     expect((screen.getByTestId("button-submit") as HTMLButtonElement).disabled).toBe(false);
     expect((screen.getByLabelText("אימייל לכניסה") as HTMLInputElement).value).toBe("person@example.com");
@@ -452,7 +452,9 @@ describe("signup campaign analytics", () => {
         "signup_failed",
         expect.objectContaining({ stage: "request", reason: "api_error" }),
       );
-      expect(showError).toHaveBeenCalledWith("temporary error");
+      expect(showError).toHaveBeenCalledWith(
+        expect.stringContaining("לא הצלחנו להשלים את ההרשמה"),
+      );
     });
     expect(firstVisitTrack.mock.calls.some(([name]) => name === "signup_completed")).toBe(false);
     expect(

@@ -669,7 +669,7 @@ describe("POST /join-request public signup", () => {
     expect(started.insertedEmailMarketingPreference()).toBeUndefined();
   });
 
-  it("removes the unconfirmed account and reports an error if confirmation cannot be sent", async () => {
+  it("keeps the created account when the confirmation provider reports an error", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
     mocks.resendConfirmation.mockResolvedValue({
@@ -689,16 +689,21 @@ describe("POST /join-request public signup", () => {
       }),
     });
 
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({
-      error: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      emailConfirmationPending: true,
+      user_id: "created-user-id",
     });
-    expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
-    expect(started.insertedSignup()).toBeUndefined();
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(started.insertedSignup()).toMatchObject({
+      email: "noa@example.com",
+      user_id: "created-user-id",
+    });
     expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
   });
 
-  it("removes the unconfirmed account when the confirmation provider throws", async () => {
+  it("keeps the created account when the confirmation provider throws", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
     mocks.resendConfirmation.mockRejectedValue(new Error("provider unavailable"));
@@ -716,12 +721,17 @@ describe("POST /join-request public signup", () => {
       }),
     });
 
-    expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toEqual({
-      error: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      emailConfirmationPending: true,
+      user_id: "created-user-id",
     });
-    expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
-    expect(started.insertedSignup()).toBeUndefined();
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(started.insertedSignup()).toMatchObject({
+      email: "noa-throw@example.com",
+      user_id: "created-user-id",
+    });
   });
 });
 

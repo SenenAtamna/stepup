@@ -94,6 +94,33 @@ function createWorkerClient(userId: string): SupabaseClient {
   });
 }
 
+function todayAtIsraelMorning(hour: number, minute: number): Date {
+  const now = new Date();
+  const dateParts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jerusalem",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+  const year = Number(dateParts.find((part) => part.type === "year")?.value);
+  const month = Number(dateParts.find((part) => part.type === "month")?.value);
+  const day = Number(dateParts.find((part) => part.type === "day")?.value);
+  const offsetText = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jerusalem",
+    timeZoneName: "longOffset",
+  }).formatToParts(now).find((part) => part.type === "timeZoneName")?.value;
+  const offset = offsetText?.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  if (!year || !month || !day || !offset) {
+    throw new Error("Could not calculate a safe Israel-local test time");
+  }
+  const offsetMinutes =
+    (offset[1] === "+" ? 1 : -1) *
+    (Number(offset[2]) * 60 + Number(offset[3]));
+  return new Date(
+    Date.UTC(year, month - 1, day, hour, minute) - offsetMinutes * 60_000,
+  );
+}
+
 async function removeDisposableUser(userId: string): Promise<void> {
   const response = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
     method: "DELETE",
@@ -146,6 +173,7 @@ describeIf("daily briefing concurrent workers (isolated Supabase)", () => {
           profession: "בדיקת שליחה",
           subscription_status: "free",
           is_admin: false,
+        created_at: new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString(),
         }),
       },
     );
@@ -167,7 +195,7 @@ describeIf("daily briefing concurrent workers (isolated Supabase)", () => {
   it("allows at most one provider send for the same recipient and local date", async () => {
     if (!therapistId) throw new Error("Disposable briefing user was not initialized");
 
-    const now = new Date();
+    const now = todayAtIsraelMorning(8, 0);
     const [firstWorker, secondWorker] = await Promise.all([
       runDailyTherapistBriefings(createWorkerClient(therapistId), now),
       runDailyTherapistBriefings(createWorkerClient(therapistId), now),

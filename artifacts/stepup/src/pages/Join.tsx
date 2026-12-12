@@ -86,7 +86,6 @@ const Join = () => {
   const [emailMarketingConsent, setEmailMarketingConsent] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
-  const [consentBannerVisible, setConsentBannerVisible] = useState(false);
   const signupFormViewedAt = useRef<number | null>(null);
   const signupSubmissionInFlight = useRef(false);
 
@@ -283,12 +282,8 @@ const Join = () => {
       data-testid="join-page-root"
       className="join-page min-h-[100dvh] px-4 pb-8 pt-4 sm:px-6 sm:pt-6"
       dir="rtl"
-      style={
-        consentBannerVisible
-          ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 17rem)" }
-          : undefined
-      }
     >
+      <MarketingTrackingConsentBanner placement="flow" />
       <div className="join-shell mx-auto max-w-[1080px]">
         <header className="join-header flex items-center justify-between">
           <button
@@ -685,9 +680,6 @@ const Join = () => {
           <span>מרחב עבודה לאנשי מקצוע</span>
         </footer>
       </div>
-      <MarketingTrackingConsentBanner
-        onVisibilityChange={setConsentBannerVisible}
-      />
     </main>
   );
 };

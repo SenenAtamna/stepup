@@ -73,8 +73,10 @@ function useGoogleAdsConsentChoice() {
 
 export function MarketingTrackingConsentBanner({
   onVisibilityChange,
+  placement = "fixed",
 }: {
   onVisibilityChange?: (visible: boolean) => void;
+  placement?: "fixed" | "flow";
 } = {}) {
   const { pathname } = useLocation();
   const { consent: metaConsent, choose: chooseMeta } = useMetaConsentChoice();
@@ -100,8 +102,8 @@ export function MarketingTrackingConsentBanner({
       data-testid="marketing-consent-banner"
       aria-labelledby="marketing-consent-heading"
       aria-describedby="marketing-consent-description"
-      className="fixed inset-x-3 bottom-3 z-[80] mx-auto max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)] sm:bottom-5"
-      style={{
+      className={`${placement === "flow" ? "relative w-full" : "fixed inset-x-3 bottom-3 max-h-[calc(100dvh-1.5rem)] sm:bottom-5"} z-[80] mx-auto max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)]`}
+      style={placement === "flow" ? undefined : {
         bottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)",
         maxHeight:
           "calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.5rem)",
