@@ -268,9 +268,11 @@ const Join = () => {
         ),
       });
       showSuccess("שלחנו קישור אימות לכתובת האימייל. יש לאמת אותה לפני הכניסה לחשבון.");
-    } catch (err: any) {
+    } catch {
       trackCampaignEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
-      showError(err.message || "שגיאה בלתי צפויה");
+      showError(
+        "לא הצלחנו להשלים את ההרשמה. בדקו את החיבור ונסו שוב; אם החשבון כבר נוצר, עברו לכניסה ובקשו קישור אימות.",
+      );
     } finally {
       signupSubmissionInFlight.current = false;
       setLoading(false);

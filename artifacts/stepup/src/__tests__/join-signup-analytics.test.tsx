@@ -341,6 +341,19 @@ describe("signup campaign analytics", () => {
     expect((screen.getByLabelText("אימייל לכניסה") as HTMLInputElement).value).toBe("person@example.com");
   });
 
+  it("uses a Hebrew retry message when the signup request unexpectedly throws", async () => {
+    invokeApi.mockRejectedValue(new Error("provider timeout"));
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      expect.stringContaining("לא הצלחנו להשלים את ההרשמה"),
+    ));
+    expect(showError).not.toHaveBeenCalledWith("provider timeout");
+    expect((screen.getByTestId("button-submit") as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("shows all missing fields, focuses the first, and tracks only safe field names", () => {
     const track = renderJoin();
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
