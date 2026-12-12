@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   activatePendingTherapist: vi.fn(),
   inviteAndProvisionUser: vi.fn(),
+  sendSignupVerificationEmail: vi.fn(),
   sendSignupNotificationEmail: vi.fn(),
   sendWelcomeEmail: vi.fn(),
   resendConfirmation: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("../src/lib/invite-user", async () => {
     ...actual,
     activatePendingTherapist: mocks.activatePendingTherapist,
     inviteAndProvisionUser: mocks.inviteAndProvisionUser,
+    sendSignupVerificationEmail: mocks.sendSignupVerificationEmail,
     sendSignupNotificationEmail: mocks.sendSignupNotificationEmail,
     sendWelcomeEmail: mocks.sendWelcomeEmail,
   };
@@ -251,6 +253,10 @@ function fakeSupabase(
     auth: { resend: mocks.resendConfirmation },
   };
   mocks.resendConfirmation.mockResolvedValue({ error: null });
+  mocks.sendSignupVerificationEmail.mockResolvedValue({
+    sent: true,
+    provider: "resend",
+  });
 
   mocks.createClient.mockImplementation((_url: string, key: string, options?: any) => {
     if (key === "service-role-key") return admin;
@@ -300,19 +306,48 @@ async function stopServer(server: Server) {
   });
 }
 
-async function startPublicSignupRoute() {
+async function startPublicSignupRoute(options: {
+  emailConfirmedAt?: string | null;
+  profileExists?: boolean;
+} = {}) {
   let insertedSignup: Record<string, unknown> | undefined;
   let insertedContactUpdate: Record<string, unknown> | undefined;
   let insertedEmailMarketingPreference: Record<string, unknown> | undefined;
+  let lookedUpEmail = "";
   const admin = {
     auth: {
       admin: {
         deleteUser: mocks.deleteUser,
+        getUserById: vi.fn(async () => ({
+          data: {
+            user: {
+              id: "created-user-id",
+              email: lookedUpEmail,
+              email_confirmed_at: options.emailConfirmedAt ?? null,
+            },
+          },
+          error: null,
+        })),
       },
     },
     from(table: string) {
       if (table === "profiles") {
         return {
+          select() {
+            return {
+              eq(_field: string, value: string) {
+                lookedUpEmail = value;
+                return {
+                  maybeSingle: async () => ({
+                    data: options.profileExists === false
+                      ? null
+                      : { id: "created-user-id" },
+                    error: null,
+                  }),
+                };
+              },
+            };
+          },
           update(values: Record<string, unknown>) {
             insertedContactUpdate = values;
             const query = {
@@ -372,6 +407,10 @@ async function startPublicSignupRoute() {
     emailed: false,
   });
   mocks.sendSignupNotificationEmail.mockResolvedValue(true);
+  mocks.sendSignupVerificationEmail.mockResolvedValue({
+    sent: true,
+    provider: "resend",
+  });
   mocks.resendConfirmation.mockResolvedValue({ error: null });
   mocks.deleteUser.mockResolvedValue({ error: null });
   process.env.APP_PUBLIC_URL = "https://stepup.example.test";
@@ -379,8 +418,20 @@ async function startPublicSignupRoute() {
   process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key";
   process.env.VITE_SUPABASE_ANON_KEY = "anon-key";
 
+  const requestLogs: Array<{ fields: Record<string, unknown>; message: string }> = [];
   const app = express();
+  app.set("trust proxy", true);
   app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, {
+      log: {
+        warn: (fields: Record<string, unknown>, message: string) => {
+          requestLogs.push({ fields, message });
+        },
+      },
+    });
+    next();
+  });
   app.use(joinRequestsRouter);
   const server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -395,6 +446,7 @@ async function startPublicSignupRoute() {
     insertedSignup: () => insertedSignup,
     insertedContactUpdate: () => insertedContactUpdate,
     insertedEmailMarketingPreference: () => insertedEmailMarketingPreference,
+    requestLogs,
   };
 }
 
@@ -440,7 +492,8 @@ describe("POST /join-request public signup", () => {
       success: true,
       status: "approved",
       emailConfirmationRequired: true,
-      emailConfirmationPending: true,
+      emailConfirmationPending: false,
+      emailConfirmationSent: true,
       user_id: "created-user-id",
     });
     expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
@@ -453,11 +506,11 @@ describe("POST /join-request public signup", () => {
       }),
       { callerIsAdmin: false, sendWelcomeMessage: false },
     );
-    expect(mocks.resendConfirmation).toHaveBeenCalledWith({
-      type: "signup",
-      email: "noa@example.com",
-      options: { emailRedirectTo: "https://stepup.example.test/auth?type=signup" },
-    });
+    expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      "noa@example.com",
+      "signup-request-id",
+    );
     expect(started.insertedSignup()).toMatchObject({
       full_name: "נועה כהן",
       email: "noa@example.com",
@@ -481,7 +534,7 @@ describe("POST /join-request public signup", () => {
       body: JSON.stringify({ email: "noa@example.com" }),
     });
     expect(immediateResend.status).toBe(429);
-    expect(mocks.resendConfirmation).toHaveBeenCalledTimes(1);
+    expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledTimes(1);
   });
 
   it("passes sanitized first-touch attribution to the linked Auth account", async () => {
@@ -528,15 +581,15 @@ describe("POST /join-request public signup", () => {
     );
   });
 
-  it("finishes account creation while confirmation email delivery is still pending", async () => {
+  it("waits for the Resend dispatch result before confirming email delivery", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
-    let resolveResend!: (result: { error: { code: string } | null }) => void;
-    mocks.resendConfirmation.mockImplementationOnce(
-      () => new Promise((resolve) => { resolveResend = resolve; }),
+    let resolveDelivery!: (result: { sent: true; provider: "resend" }) => void;
+    mocks.sendSignupVerificationEmail.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveDelivery = resolve; }),
     );
 
-    const response = await fetch(started.url, {
+    const responsePromise = fetch(started.url, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -556,10 +609,23 @@ describe("POST /join-request public signup", () => {
       }),
     });
 
+    for (let attempt = 0; attempt < 20 && !resolveDelivery; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(resolveDelivery).toBeDefined();
+    const responseFinishedBeforeDelivery = await Promise.race([
+      responsePromise.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 20)),
+    ]);
+    expect(responseFinishedBeforeDelivery).toBe(false);
+    resolveDelivery({ sent: true, provider: "resend" });
+    const response = await responsePromise;
+
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
       success: true,
-      emailConfirmationPending: true,
+      emailConfirmationPending: false,
+      emailConfirmationSent: true,
       user_id: "created-user-id",
     });
     expect(started.insertedSignup()).toMatchObject({
@@ -576,11 +642,6 @@ describe("POST /join-request public signup", () => {
       }),
     );
     expect(mocks.deleteUser).not.toHaveBeenCalled();
-    expect(resolveResend).toBeDefined();
-
-    resolveResend({ error: { code: "over_email_send_rate_limit" } });
-    await Promise.resolve();
-    await Promise.resolve();
   });
 
   it("stores a supplied phone separately from the explicit service-update consent", async () => {
@@ -669,11 +730,14 @@ describe("POST /join-request public signup", () => {
     expect(started.insertedEmailMarketingPreference()).toBeUndefined();
   });
 
-  it("keeps the created account when the confirmation provider reports an error", async () => {
+  it("keeps the account and reports a pending verification when Resend fails", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
-    mocks.resendConfirmation.mockResolvedValue({
-      error: { message: "email provider unavailable" },
+    mocks.sendSignupVerificationEmail.mockResolvedValue({
+      sent: false,
+      provider: "resend",
+      statusCode: 429,
+      errorCode: "rate_limit_exceeded",
     });
     const response = await fetch(started.url, {
       method: "POST",
@@ -693,6 +757,7 @@ describe("POST /join-request public signup", () => {
     await expect(response.json()).resolves.toMatchObject({
       success: true,
       emailConfirmationPending: true,
+      emailConfirmationSent: false,
       user_id: "created-user-id",
     });
     expect(mocks.deleteUser).not.toHaveBeenCalled();
@@ -701,12 +766,26 @@ describe("POST /join-request public signup", () => {
       user_id: "created-user-id",
     });
     expect(mocks.sendSignupNotificationEmail).not.toHaveBeenCalled();
+    expect(started.requestLogs).toContainEqual({
+      fields: {
+        provider: "resend",
+        errorCode: "rate_limit_exceeded",
+        statusCode: 429,
+      },
+      message: "Signup verification email delivery failed",
+    });
+    expect(JSON.stringify(started.requestLogs)).not.toContain("noa@example.com");
+    expect(JSON.stringify(started.requestLogs)).not.toContain("נועה כהן");
   });
 
-  it("keeps the created account when the confirmation provider throws", async () => {
+  it("keeps the created account when verification delivery times out", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
-    mocks.resendConfirmation.mockRejectedValue(new Error("provider unavailable"));
+    mocks.sendSignupVerificationEmail.mockResolvedValue({
+      sent: false,
+      provider: "resend",
+      errorCode: "TimeoutError",
+    });
     const response = await fetch(started.url, {
       method: "POST",
       headers: {
@@ -725,6 +804,7 @@ describe("POST /join-request public signup", () => {
     await expect(response.json()).resolves.toMatchObject({
       success: true,
       emailConfirmationPending: true,
+      emailConfirmationSent: false,
       user_id: "created-user-id",
     });
     expect(mocks.deleteUser).not.toHaveBeenCalled();
@@ -765,10 +845,32 @@ describe("POST /resend-confirmation public signup", () => {
       cooldownSeconds: 60,
       message: expect.stringContaining("אם ניתן לשלוח אימות"),
     });
-    expect(mocks.resendConfirmation).toHaveBeenCalledWith({
-      type: "signup",
-      email: "person@example.com",
-      options: { emailRedirectTo: "https://stepup.example.test/auth?type=signup" },
+    expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      "person@example.com",
+      expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    );
+  });
+
+  it("does not generate a magic link for an already verified account", async () => {
+    const started = await startPublicSignupRoute({
+      emailConfirmedAt: "2026-12-12T12:00:00.000Z",
+    });
+    server = started.server;
+    const response = await fetch(started.resendUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.45",
+      },
+      body: JSON.stringify({ email: "verified@example.com" }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.sendSignupVerificationEmail).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      message: expect.stringContaining("אם ניתן לשלוח אימות"),
     });
   });
 
@@ -792,14 +894,17 @@ describe("POST /resend-confirmation public signup", () => {
       retryAfterSeconds: expect.any(Number),
       error: expect.stringContaining("כבר התקבלה בקשת אימות לאחרונה"),
     });
-    expect(mocks.resendConfirmation).toHaveBeenCalledTimes(1);
+    expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("returns a generic error when the confirmation provider fails", async () => {
+  it("keeps the resend response generic when the confirmation email fails", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
-    mocks.resendConfirmation.mockResolvedValue({
-      error: { message: "provider error for hidden@example.com" },
+    mocks.sendSignupVerificationEmail.mockResolvedValue({
+      sent: false,
+      provider: "supabase_auth",
+      errorCode: "user_not_found",
+      statusCode: 404,
     });
     const response = await fetch(started.resendUrl, {
       method: "POST",
@@ -810,10 +915,12 @@ describe("POST /resend-confirmation public signup", () => {
       body: JSON.stringify({ email: "hidden@example.com" }),
     });
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body).toEqual({
-      error: "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.",
+    expect(body).toMatchObject({
+      success: true,
+      cooldownSeconds: 60,
+      message: expect.stringContaining("אם ניתן לשלוח אימות"),
     });
     expect(JSON.stringify(body)).not.toContain("hidden@example.com");
     expect(JSON.stringify(body)).not.toContain("provider error");
@@ -1194,11 +1301,11 @@ describe("POST /admin/signup-alerts/verification-whatsapp", () => {
       full_name: "מטפלת חדשה",
     });
     expect(body.app_url).not.toContain("supabase.example.test");
-    expect(mocks.resendConfirmation).toHaveBeenCalledWith({
-      type: "signup",
-      email: request.email,
-      options: { emailRedirectTo: "https://stepupapp.co/auth?type=signup" },
-    });
+    expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      request.email,
+      request.id,
+    );
     expect(started.auditEntries).toContainEqual(expect.objectContaining({
       admin_id: "admin-user-id",
       action: "signup_verification_reminder_email_sent",

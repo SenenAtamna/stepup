@@ -267,7 +267,11 @@ const Join = () => {
           signupFormViewedAt.current ?? Date.now(),
         ),
       });
-      showSuccess("שלחנו קישור אימות לכתובת האימייל. יש לאמת אותה לפני הכניסה לחשבון.");
+      if (data?.emailConfirmationSent !== false) {
+        showSuccess("שלחנו קישור אימות לכתובת האימייל. יש לאמת אותה לפני הכניסה לחשבון.");
+      } else {
+        showError("החשבון נוצר, אך לא הצלחנו לאשר את שליחת קישור האימות. אפשר לבקש שליחה מחדש.");
+      }
     } catch {
       trackCampaignEvent("signup_failed", { stage: "request", reason: "unexpected_error" });
       showError(
@@ -365,7 +369,7 @@ const Join = () => {
                   <h2 className="join-form-title">בדקו את תיבת הדואר</h2>
                   <p className="join-success-copy">
                     {confirmationEmailPending
-                      ? <>החשבון נוצר. שליחת קישור האימות אל <bdi dir="ltr">{email}</bdi> מתבצעת ברקע.</>
+                      ? <>החשבון נוצר, אך לא הצלחנו לאשר את שליחת קישור האימות אל <bdi dir="ltr">{email}</bdi>. אפשר לבקש שליחה מחדש.</>
                       : <>שלחנו קישור אימות אל <bdi dir="ltr">{email}</bdi>.</>}
                     {" "}יש לפתוח אותו לפני הכניסה לחשבון.
                     אחרי האימות תוכלו להיכנס מיד — אין צורך באישור נוסף. אם ההודעה לא הגיעה, בדקו גם בתיקיית הספאם.

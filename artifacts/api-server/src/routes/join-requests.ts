@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { Router, type IRouter, type Request } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { authorizeAdminCaller } from "../middleware/auth";
@@ -9,7 +9,9 @@ import {
   inviteAndProvisionUser,
   parseInviteUserBody,
   permanentFreeAccountFields,
+  sendSignupVerificationEmail,
   sendWelcomeEmail,
+  type SignupVerificationEmailResult,
 } from "../lib/invite-user";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { respondWithInternalError } from "../lib/http-errors";
@@ -27,8 +29,6 @@ const RESEND_IP_LIMIT = 5;
 const resendRateBuckets = new Map<string, { count: number; resetAt: number }>();
 let lastRateBucketSweepAt = 0;
 let lastResendBucketSweepAt = 0;
-const RESEND_CONFIRMATION_ERROR =
-  "לא ניתן להשלים את הבקשה כרגע. נסו שוב לאחר שההמתנה תסתיים.";
 const SIGNUP_ALERT_WINDOW_DAYS = 30;
 const SIGNUP_ALERT_LIMIT = 50;
 const SIGNUP_ALERT_STATE_ACTIONS = [
@@ -119,10 +119,23 @@ function envClients(authHeader?: string) {
         auth: { persistSession: false, autoRefreshToken: false },
       })
     : null;
-  const publicAuth = createClient(supabaseUrl, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return { admin, caller, publicAuth };
+  return { admin, caller };
+}
+
+async function attemptSignupVerificationEmail(
+  admin: SupabaseClient,
+  email: string,
+  idempotencyKey?: string,
+): Promise<SignupVerificationEmailResult> {
+  try {
+    return await sendSignupVerificationEmail(admin, email, idempotencyKey);
+  } catch {
+    return {
+      sent: false,
+      provider: "resend",
+      errorCode: "verification_delivery_failed",
+    };
+  }
 }
 
 router.post("/join-request", async (req, res) => {
@@ -156,7 +169,7 @@ router.post("/join-request", async (req, res) => {
       return res.status(429).json({ error: "בוצעו יותר מדי בקשות לכתובת הזו. נסו שוב בעוד מספר דקות." });
     }
 
-    const { admin, publicAuth } = envClients();
+    const { admin } = envClients();
     const { data: existingPending } = await admin
       .from("join_requests")
       .select("id")
@@ -191,7 +204,6 @@ router.post("/join-request", async (req, res) => {
     });
     if (!inviteParsed.ok) return res.status(inviteParsed.status).json({ error: inviteParsed.error });
 
-    const emailRedirectTo = `${publicAppOrigin()}/auth?type=signup`;
     const provisioned = await inviteAndProvisionUser(admin, inviteParsed.value, {
       // Public signup leaves the account unconfirmed until the email owner
       // follows the confirmation link.
@@ -211,7 +223,14 @@ router.post("/join-request", async (req, res) => {
       .select("id")
       .maybeSingle();
     if (contactUpdateError || !contactProfile) {
-      req.log?.error({ error: contactUpdateError }, "Could not persist signup contact preferences");
+      req.log?.error(
+        {
+          provider: "supabase",
+          errorCode: "signup_contact_preferences_persist_failed",
+          statusCode: 500,
+        },
+        "Could not persist signup contact preferences",
+      );
       try {
         await admin.auth.admin.deleteUser(provisioned.userId);
       } catch {
@@ -235,8 +254,9 @@ router.post("/join-request", async (req, res) => {
       if (marketingPreferenceError) {
         req.log?.error(
           {
-            errorName: marketingPreferenceError.name,
-            errorCode: marketingPreferenceError.code ?? "signup_email_consent_persist_failed",
+            provider: "supabase",
+            errorCode: "signup_email_consent_persist_failed",
+            statusCode: 500,
           },
           "Could not persist signup email marketing consent",
         );
@@ -270,66 +290,75 @@ router.post("/join-request", async (req, res) => {
       .single();
 
     if (error) {
-      console.error("[join-request] insert failed", error);
+      const statusCode = isDbConnectionError(error) ? 503 : 500;
+      req.log?.error(
+        {
+          provider: "supabase",
+          errorCode: isDbConnectionError(error)
+            ? "join_request_database_unavailable"
+            : "join_request_insert_failed",
+          statusCode,
+        },
+        "Signup request persistence failed",
+      );
       try {
         await admin.auth.admin.deleteUser(provisioned.userId);
       } catch {
         // best-effort rollback
       }
-      if (isDbConnectionError(error)) {
+      if (statusCode === 503) {
         return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       }
-      if (/phone/i.test(error.message || error.details || "")) {
-        return respondWithInternalError(req, res, error);
-      }
-      return respondWithInternalError(req, res, error);
+      return res.status(500).json({ error: "לא ניתן להשלים את ההרשמה כרגע. נסו שוב מאוחר יותר." });
     }
 
     // Reserve the cooldown before dispatching so the user cannot race a second
-    // confirmation request while the provider call runs in the background.
+    // confirmation request while the Resend call is in progress.
     consumeResendLimit(`email:${hashedEmailKey(email)}`, 1);
-    let confirmationDispatch: ReturnType<typeof publicAuth.auth.resend>;
-    try {
-      confirmationDispatch = publicAuth.auth.resend({
-        type: "signup",
-        email,
-        options: { emailRedirectTo },
-      });
-    } catch (confirmationError) {
-      confirmationDispatch = Promise.reject(confirmationError);
+    const emailDelivery = await attemptSignupVerificationEmail(
+      admin,
+      email,
+      insertedRequest.id,
+    );
+    if (!emailDelivery.sent) {
+      req.log?.warn(
+        {
+          provider: emailDelivery.provider,
+          errorCode: emailDelivery.errorCode,
+          ...(emailDelivery.statusCode !== undefined
+            ? { statusCode: emailDelivery.statusCode }
+            : {}),
+        },
+        "Signup verification email delivery failed",
+      );
     }
 
     res.status(200).json({
       success: true,
       status: "approved",
       emailConfirmationRequired: true,
-      emailConfirmationPending: true,
+      emailConfirmationPending: !emailDelivery.sent,
+      emailConfirmationSent: emailDelivery.sent,
       user_id: provisioned.userId,
-      emailed: provisioned.emailed,
+      emailed: emailDelivery.sent,
     });
-    void confirmationDispatch
-      .then(({ error: confirmationError }) => {
-        if (confirmationError) {
-          req.log?.warn(
-            {
-              errorCode: typeof confirmationError.code === "string"
-                ? confirmationError.code
-                : "confirmation_dispatch_failed",
-            },
-            "Signup confirmation email could not be sent",
-          );
-        }
-      })
-      .catch((confirmationError: unknown) => {
-        req.log?.warn(
-          { errorType: confirmationError instanceof Error ? confirmationError.name : "unknown" },
-          "Signup confirmation email request failed",
-        );
-      });
     return;
-  } catch (err: any) {
-    console.error("[join-request] unexpected error", err);
-    return respondWithInternalError(req, res, err);
+  } catch (error: unknown) {
+    const statusCode = isDbConnectionError(error) ? 503 : 500;
+    req.log?.error(
+      {
+        provider: "supabase",
+        errorCode: isDbConnectionError(error)
+          ? "signup_database_unavailable"
+          : "signup_request_failed",
+        statusCode,
+      },
+      "Public signup request failed",
+    );
+    if (statusCode === 503) {
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
+    return res.status(500).json({ error: "לא ניתן להשלים את ההרשמה כרגע. נסו שוב מאוחר יותר." });
   }
 });
 
@@ -357,16 +386,48 @@ router.post("/resend-confirmation", async (req, res): Promise<void> => {
   }
 
   try {
-    const { publicAuth } = envClients();
-    const { error } = await publicAuth.auth.resend({
-      type: "signup",
-      email,
-      options: { emailRedirectTo: `${publicAppOrigin()}/auth?type=signup` },
-    });
-    if (error) {
-      req.log?.warn("Confirmation email resend failed");
-      res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
-      return;
+    const { admin } = envClients();
+    const { data: profile, error: profileError } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("email", email)
+      .maybeSingle();
+    if (profileError) {
+      req.log?.warn(
+        { provider: "supabase", errorCode: "signup_profile_lookup_failed" },
+        "Confirmation email resend could not be completed",
+      );
+    } else if (profile?.id) {
+      const { data: authData, error: authError } =
+        await admin.auth.admin.getUserById(profile.id);
+      if (authError) {
+        req.log?.warn(
+          { provider: "supabase_auth", errorCode: "signup_user_lookup_failed" },
+          "Confirmation email resend could not be completed",
+        );
+      } else if (
+        authData.user &&
+        !authData.user.email_confirmed_at &&
+        authData.user.email?.trim().toLowerCase() === email
+      ) {
+        const emailDelivery = await attemptSignupVerificationEmail(
+          admin,
+          email,
+          randomUUID(),
+        );
+        if (!emailDelivery.sent) {
+          req.log?.warn(
+            {
+              provider: emailDelivery.provider,
+              errorCode: emailDelivery.errorCode,
+              ...(emailDelivery.statusCode !== undefined
+                ? { statusCode: emailDelivery.statusCode }
+                : {}),
+            },
+            "Confirmation email resend failed",
+          );
+        }
+      }
     }
 
     res.status(200).json({
@@ -375,9 +436,20 @@ router.post("/resend-confirmation", async (req, res): Promise<void> => {
       message:
         "אם ניתן לשלוח אימות לכתובת הזו, ההודעה תגיע בקרוב. בדקו גם בתיקיית הספאם.",
     });
-  } catch {
-    req.log?.warn("Confirmation email resend request failed");
-    res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
+  } catch (error) {
+    req.log?.warn(
+      {
+        provider: "resend",
+        errorCode: "confirmation_resend_failed",
+      },
+      "Confirmation email resend request failed",
+    );
+    res.status(200).json({
+      success: true,
+      cooldownSeconds: RESEND_EMAIL_COOLDOWN_MS / 1000,
+      message:
+        "אם ניתן לשלוח אימות לכתובת הזו, ההודעה תגיע בקרוב. בדקו גם בתיקיית הספאם.",
+    });
   }
 });
 
@@ -588,7 +660,7 @@ router.post("/admin/signup-alerts/verification-whatsapp", async (req, res): Prom
       return;
     }
 
-    const { admin, caller, publicAuth } = envClients(authHeader);
+    const { admin, caller } = envClients(authHeader);
     const gate = await authorizeAdminCaller(admin, caller, {
       invalidSession: "Invalid session",
     });
@@ -658,13 +730,22 @@ router.post("/admin/signup-alerts/verification-whatsapp", async (req, res): Prom
       return;
     }
 
-    const { error: resendError } = await publicAuth.auth.resend({
-      type: "signup",
-      email: targetUser.email,
-      options: { emailRedirectTo: `${publicAppOrigin()}/auth?type=signup` },
-    });
-    if (resendError) {
-      req.log?.warn({ err: resendError }, "Could not resend signup verification email");
+    const emailDelivery = await attemptSignupVerificationEmail(
+      admin,
+      targetUser.email,
+      requestId,
+    );
+    if (!emailDelivery.sent) {
+      req.log?.warn(
+        {
+          provider: emailDelivery.provider,
+          errorCode: emailDelivery.errorCode,
+          ...(emailDelivery.statusCode !== undefined
+            ? { statusCode: emailDelivery.statusCode }
+            : {}),
+        },
+        "Could not resend signup verification email",
+      );
       res.status(503).json({ error: "לא ניתן לשלוח קישור אימות כרגע" });
       return;
     }
@@ -684,9 +765,19 @@ router.post("/admin/signup-alerts/verification-whatsapp", async (req, res): Prom
       phone,
       full_name: profile?.full_name || targetUser.user_metadata?.full_name || "",
     });
-  } catch (err: any) {
-    req.log?.error({ err }, "Could not prepare signup verification WhatsApp message");
-    if (isDbConnectionError(err)) {
+  } catch (error: unknown) {
+    const statusCode = isDbConnectionError(error) ? 503 : 500;
+    req.log?.error(
+      {
+        provider: isDbConnectionError(error) ? "supabase" : "resend",
+        errorCode: isDbConnectionError(error)
+          ? "signup_verification_database_unavailable"
+          : "signup_verification_reminder_failed",
+        statusCode,
+      },
+      "Could not prepare signup verification WhatsApp message",
+    );
+    if (statusCode === 503) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }

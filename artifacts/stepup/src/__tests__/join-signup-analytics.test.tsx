@@ -308,11 +308,12 @@ describe("signup campaign analytics", () => {
     expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
   });
 
-  it("shows a created-account success state when verification delivery continues in the background", async () => {
+  it("shows that signup succeeded but verification delivery needs a retry", async () => {
     invokeApi.mockResolvedValue({
       data: {
         emailConfirmationRequired: true,
         emailConfirmationPending: true,
+        emailConfirmationSent: false,
       },
       error: null,
     });
@@ -321,7 +322,7 @@ describe("signup campaign analytics", () => {
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
 
     expect(await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
-    expect(screen.getByText(/החשבון נוצר\. שליחת קישור האימות/)).toBeTruthy();
+    expect(screen.getByText(/החשבון נוצר, אך לא הצלחנו לאשר את שליחת קישור האימות/)).toBeTruthy();
     expect((screen.getByTestId("button-resend-confirmation") as HTMLButtonElement).disabled).toBe(true);
   });
 

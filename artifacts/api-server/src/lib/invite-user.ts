@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import {
@@ -355,6 +356,158 @@ export async function sendWelcomeEmail(email: string, idempotencyKey: string): P
   } catch (error: any) {
     console.error("[invite-user] welcome email failed:", error?.message || error);
     return false;
+  }
+}
+
+const SIGNUP_VERIFICATION_EMAIL_TIMEOUT_MS = 8_000;
+
+export type SignupVerificationEmailResult =
+  | { sent: true; provider: "resend" }
+  | {
+      sent: false;
+      provider: "supabase_auth" | "resend";
+      errorCode: string;
+      statusCode?: number;
+    };
+
+function safeProviderErrorCode(error: unknown, fallback: string): string {
+  if (!error || typeof error !== "object") return fallback;
+  const record = error as Record<string, unknown>;
+  const candidate =
+    typeof record.code === "string"
+      ? record.code
+      : typeof record.name === "string"
+        ? record.name
+        : "";
+  return /^[A-Za-z0-9_.-]{1,64}$/.test(candidate) ? candidate : fallback;
+}
+
+function providerStatusCode(error: unknown): number | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const status = (error as Record<string, unknown>).status;
+  return typeof status === "number" && Number.isInteger(status) ? status : undefined;
+}
+
+async function resendErrorCode(response: { json(): Promise<unknown> }): Promise<string> {
+  try {
+    const body: unknown = await response.json();
+    if (body && typeof body === "object") {
+      return safeProviderErrorCode(body, "resend_request_failed");
+    }
+  } catch {
+    // Provider response bodies are not logged; status remains useful on its own.
+  }
+  return "resend_request_failed";
+}
+
+export function buildSignupVerificationEmail(actionLink: string) {
+  const subject = "ברוכים הבאים ל‑StepUp — אימות כתובת האימייל שלך";
+  return {
+    subject,
+    text: `ברוכים הבאים ל‑StepUp.\n\nכדי לאמת את כתובת האימייל ולהפעיל את החשבון, לחצו על הקישור:\n${actionLink}\n\nהחשבון החינמי כולל עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.\n\nאם לא ביקשת להצטרף, אפשר להתעלם מההודעה.`,
+    html: buildEmailDocument(`
+      ${buildEmailBrandHeader()}
+      <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">ברוכים הבאים ל‑StepUp</h1>
+      <p style="font-size:17px;line-height:1.7;">שמחים שהצטרפת אלינו.</p>
+      <p style="font-size:16px;line-height:1.7;">כדי לאמת את כתובת האימייל ולהפעיל את החשבון, לחצו על הכפתור:</p>
+      <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto;">
+        <tr><td align="center" bgcolor="#3b82f6" style="padding:14px 28px;border-radius:8px;background:#3b82f6;">
+          <a href="${escapeHtml(actionLink)}" style="display:block;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">אימות כתובת האימייל והפעלת החשבון</a>
+        </td></tr>
+      </table>
+      <p style="font-size:14px;line-height:1.6;color:#64748b;">החשבון החינמי כולל עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.</p>
+      <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מההודעה.</p>
+    `),
+  };
+}
+
+/**
+ * Generate Supabase's signed, single-use verification link and deliver it
+ * through the existing Resend connector. Only safe provider codes/statuses
+ * leave this boundary; email addresses and action links are never logged.
+ */
+export async function sendSignupVerificationEmail(
+  admin: SupabaseClient,
+  email: string,
+  idempotencyKey: string = randomUUID(),
+): Promise<SignupVerificationEmailResult> {
+  if (!process.env.MAIL_FROM) {
+    return {
+      sent: false,
+      provider: "resend",
+      errorCode: "mail_from_missing",
+    };
+  }
+  if (isEmailDeliveryDisabled()) {
+    return {
+      sent: false,
+      provider: "resend",
+      errorCode: "email_delivery_disabled",
+    };
+  }
+
+  let actionLink = "";
+  try {
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "magiclink",
+      email,
+      options: {
+        redirectTo: `${publicAppOrigin()}/auth?type=signup`,
+      },
+    });
+    actionLink = data?.properties?.action_link || "";
+    if (error || !actionLink) {
+      return {
+        sent: false,
+        provider: "supabase_auth",
+        errorCode: safeProviderErrorCode(error, "verification_link_unavailable"),
+        ...(providerStatusCode(error) !== undefined
+          ? { statusCode: providerStatusCode(error) }
+          : {}),
+      };
+    }
+  } catch (error) {
+    return {
+      sent: false,
+      provider: "supabase_auth",
+      errorCode: safeProviderErrorCode(error, "verification_link_request_failed"),
+      ...(providerStatusCode(error) !== undefined
+        ? { statusCode: providerStatusCode(error) }
+        : {}),
+    };
+  }
+
+  try {
+    const response = await sendEmailViaProvider(
+      {
+        method: "POST",
+        headers: { "Idempotency-Key": `signup-verification/${idempotencyKey}` },
+        body: {
+          from: process.env.MAIL_FROM,
+          to: [email],
+          ...buildSignupVerificationEmail(actionLink),
+        },
+      },
+      { timeoutMs: SIGNUP_VERIFICATION_EMAIL_TIMEOUT_MS },
+    );
+    if (!response.ok) {
+      return {
+        sent: false,
+        provider: "resend",
+        statusCode: response.status,
+        errorCode: await resendErrorCode(response),
+      };
+    }
+    return { sent: true, provider: "resend" };
+  } catch (error) {
+    return {
+      sent: false,
+      provider: "resend",
+      errorCode: safeProviderErrorCode(error, "resend_request_failed"),
+      ...(providerStatusCode(error) !== undefined
+        ? { statusCode: providerStatusCode(error) }
+        : {}),
+    };
   }
 }
 
