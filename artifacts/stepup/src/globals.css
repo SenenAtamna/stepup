@@ -1068,6 +1068,14 @@ img {
   opacity: 1;
 }
 
+.stepup-loader--fullscreen .stepup-loader-status {
+  color: #94a3b8;
+}
+
+.stepup-loader--contained .stepup-loader-status {
+  color: #64748b;
+}
+
 .stepup-loader-pulse-line {
   stroke-dasharray: 340 1000;
   stroke-dashoffset: 340;

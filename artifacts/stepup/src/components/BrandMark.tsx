@@ -21,7 +21,7 @@ const HEART_PATH =
   "M 50 22.7 C 46.2 16.5 40.5 14 34.2 14 C 21.8 14 12.4 23 12.4 35.9 C 12.4 51 25.6 66.8 50 83.7 C 74.4 66.8 87.6 51 87.6 35.9 C 87.6 23 78.2 14 65.8 14 C 59.5 14 53.8 16.5 50 22.7 Z";
 
 // Left-to-right ECG path (x: 10 -> 90) so stroke-dashoffset animation always sweeps LTR even in RTL UI.
-const ECG_PATH = "M 10 49.9 H 31.8 L 37.8 34.4 L 48.3 65.4 L 55.4 49.9 H 90";
+const ECG_PATH = "M 10 49.9 H 31.8 L 37.8 37.1 L 48.3 62.7 L 55.4 49.9 H 90";
 
 /**
  * The vector StepUp heart mark shared by navigation and loading states.
@@ -52,13 +52,13 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
           <stop offset="0.5" stopColor="#F0F8FF" />
           <stop offset="1" stopColor="#B8E1FF" />
         </linearGradient>
-        {/* Upper white arc: meets blue bar seamlessly on left (y=47.66), leaves dark gap on right (y=44.53). */}
+        {/* Upper white arc: meets blue bar seamlessly on left (y=47.66), leaves a 5-unit gap on right. */}
         <clipPath id={upperWhiteClipId}>
-          <path d="M 0 0 H 50 V 47.66 H 0 Z M 50 0 H 100 V 44.53 H 50 Z" />
+          <path d="M 0 0 H 50 V 47.66 H 0 Z M 50 0 H 100 V 42.6 H 50 Z" />
         </clipPath>
-        {/* Lower-left white wall: starts below left dark gap (y=55.27), sharp vertical split at x=50. */}
+        {/* Lower-left white wall: starts after a 5-unit dark gap (y=57.2), split sharply at x=50. */}
         <clipPath id={lowerLeftWhiteClipId}>
-          <rect x="0" y="55.27" width="50" height="44.73" />
+          <rect x="0" y="57.2" width="50" height="42.8" />
         </clipPath>
         {/* Lower-right blue wall: starts flush with top of blue bar (y=47.66), sharp vertical split at x=50. */}
         <clipPath id={lowerRightBlueClipId}>
@@ -76,7 +76,7 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
         </mask>
       </defs>
 
-      <rect width="100" height="100" rx="22" fill={STEPUP_BRAND_COLORS.backgroundNavy} />
+      <rect width="100" height="100" rx="8" fill={STEPUP_BRAND_COLORS.backgroundNavy} />
 
       <path
         d={HEART_PATH}
@@ -109,7 +109,7 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
           d={ECG_PATH}
           pathLength="1000"
           stroke={STEPUP_BRAND_COLORS.pulseBlue}
-          strokeWidth="4.6"
+        strokeWidth="4.69"
           strokeLinecap="round"
           strokeLinejoin="round"
           data-heart-segment="ecg-track"
@@ -121,7 +121,7 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
               d={ECG_PATH}
               pathLength="1000"
               stroke={STEPUP_BRAND_COLORS.pulseBlue}
-              strokeWidth="4.6"
+              strokeWidth="4.69"
               strokeLinecap="round"
               strokeLinejoin="round"
               data-heart-segment="ecg-wave"
@@ -131,7 +131,7 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
               d={ECG_PATH}
               pathLength="1000"
               stroke={`url(#${pulseHeadGradientId})`}
-              strokeWidth="4.6"
+              strokeWidth="4.69"
               strokeLinecap="round"
               strokeLinejoin="round"
               data-heart-segment="ecg-head"
@@ -156,10 +156,12 @@ export function StepUpWordmark({ className = "", tone = "light" }: StepUpWordmar
   return (
     <span
       className={`inline-flex items-baseline font-bold tracking-[-0.02em] ${className}`.trim()}
-      aria-label="StepUp"
+      data-stepup-wordmark="true"
+      dir="ltr"
     >
-      <span className={stepColor}>Step</span>
-      <span className={upColor}>Up</span>
+      <span className="sr-only">StepUp</span>
+      <span aria-hidden="true" className={stepColor}>Step</span>
+      <span aria-hidden="true" className={upColor}>Up</span>
     </span>
   );
 }

@@ -4,9 +4,16 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
     <script>
+      const previewLoaderRequested = new URLSearchParams(window.location.search).get("preview-loader") === "1";
+      const previewLoaderHost = window.location.hostname.toLowerCase();
+      const previewLoaderAllowed =
+        previewLoaderRequested &&
+        (previewLoaderHost === "localhost" ||
+          previewLoaderHost === "127.0.0.1" ||
+          previewLoaderHost.endsWith(".replit.dev"));
       if (
         window.location.pathname === "/" &&
-        new URLSearchParams(window.location.search).get("preview-loader") !== "1" &&
+        !previewLoaderAllowed &&
         (window.matchMedia("(display-mode: standalone)").matches ||
           window.navigator.standalone === true)
       ) {
@@ -106,6 +113,13 @@
         font-weight: 800;
         font-size: 18px;
       }
+      .stepup-fallback-wordmark {
+        display: inline-flex;
+        align-items: baseline;
+        letter-spacing: -0.02em;
+        direction: ltr;
+      }
+      .stepup-fallback-wordmark span:last-child { color: #2563eb; }
       .stepup-fallback-mark {
         display: block;
         width: 28px;
@@ -256,14 +270,14 @@
       .stepup-loader-splash-pulse-track {
         fill: none;
         stroke: #60A3F4;
-        stroke-width: 4.6;
+        stroke-width: 4.69;
         stroke-linecap: round;
         stroke-linejoin: round;
       }
       .stepup-loader-splash-pulse-wave {
         fill: none;
         stroke: #60A3F4;
-        stroke-width: 4.6;
+        stroke-width: 4.69;
         stroke-linecap: round;
         stroke-linejoin: round;
         stroke-dasharray: 340 1000;
@@ -274,7 +288,7 @@
       .stepup-loader-splash-pulse-head {
         fill: none;
         stroke: url(#stepup-splash-pulse-gradient);
-        stroke-width: 4.6;
+        stroke-width: 4.69;
         stroke-linecap: round;
         stroke-linejoin: round;
         stroke-dasharray: 95 1245;
@@ -290,6 +304,7 @@
         font-weight: 750;
         letter-spacing: -0.02em;
         line-height: 1.2;
+        direction: ltr;
       }
       .stepup-loader-splash-wordmark-up { color: #60A3F4; }
       .stepup-loader-splash-status {
@@ -335,7 +350,7 @@
               height="28"
               decoding="async"
             />
-            <span>StepUp</span>
+            <span class="stepup-fallback-wordmark"><span>Step</span><span>Up</span></span>
           </div>
           <div class="stepup-fallback-status" role="status">
             <span class="stepup-fallback-dot" aria-hidden="true"></span>
@@ -393,10 +408,10 @@
                 <stop offset="1" stop-color="#B8E1FF" />
               </linearGradient>
               <clipPath id="stepup-splash-upper-white">
-                <path d="M 0 0 H 50 V 47.66 H 0 Z M 50 0 H 100 V 44.53 H 50 Z" />
+                <path d="M 0 0 H 50 V 47.66 H 0 Z M 50 0 H 100 V 42.6 H 50 Z" />
               </clipPath>
               <clipPath id="stepup-splash-lower-left">
-                <rect x="0" y="55.27" width="50" height="44.73" />
+                <rect x="0" y="57.2" width="50" height="42.8" />
               </clipPath>
               <clipPath id="stepup-splash-lower-right">
                 <rect x="50" y="47.66" width="50" height="52.34" />
@@ -411,7 +426,7 @@
                 />
               </mask>
             </defs>
-            <rect width="100" height="100" rx="22" fill="#101729" />
+            <rect width="100" height="100" rx="8" fill="#101729" />
             <path
               d="M 50 22.7 C 46.2 16.5 40.5 14 34.2 14 C 21.8 14 12.4 23 12.4 35.9 C 12.4 51 25.6 66.8 50 83.7 C 74.4 66.8 87.6 51 87.6 35.9 C 87.6 23 78.2 14 65.8 14 C 59.5 14 53.8 16.5 50 22.7 Z"
               stroke="#F9FAFC"
@@ -434,9 +449,9 @@
               clip-path="url(#stepup-splash-lower-right)"
             />
             <g mask="url(#stepup-splash-heart-mask)">
-              <path class="stepup-loader-splash-pulse-track" d="M 10 49.9 H 31.8 L 37.8 34.4 L 48.3 65.4 L 55.4 49.9 H 90" />
-              <path class="stepup-loader-splash-pulse-wave" d="M 10 49.9 H 31.8 L 37.8 34.4 L 48.3 65.4 L 55.4 49.9 H 90" />
-              <path class="stepup-loader-splash-pulse-head" d="M 10 49.9 H 31.8 L 37.8 34.4 L 48.3 65.4 L 55.4 49.9 H 90" />
+              <path class="stepup-loader-splash-pulse-track" d="M 10 49.9 H 31.8 L 37.8 37.1 L 48.3 62.7 L 55.4 49.9 H 90" />
+              <path class="stepup-loader-splash-pulse-wave" d="M 10 49.9 H 31.8 L 37.8 37.1 L 48.3 62.7 L 55.4 49.9 H 90" />
+              <path class="stepup-loader-splash-pulse-head" d="M 10 49.9 H 31.8 L 37.8 37.1 L 48.3 62.7 L 55.4 49.9 H 90" />
             </g>
           </svg>
         </div>

@@ -65,6 +65,7 @@ describe("BrandMark", () => {
     expect(wave).toBeTruthy();
     expect(head).toBeTruthy();
     expect(wave?.getAttribute("d")).toMatch(/^M 10 49\.9 .* H 90$/);
+    expect(wave?.getAttribute("stroke-width")).toBe("4.69");
     expect(head?.getAttribute("stroke")).toMatch(/^url\(#stepup-pulse-head-/);
     expect(mark?.querySelector("linearGradient stop[offset='0']")?.getAttribute("stop-color")).toBe("#B8E1FF");
     expect(mark?.querySelector("linearGradient stop[offset='0.5']")?.getAttribute("stop-color")).toBe(
@@ -77,18 +78,18 @@ describe("StepUpWordmark", () => {
   it("preserves the single StepUp text while splitting colors for light and dark backgrounds", () => {
     const { container } = render(
       <>
-        <StepUpWordmark data-testid="light-wordmark" />
-        <StepUpWordmark data-testid="dark-wordmark" tone="dark" />
+        <StepUpWordmark />
+        <StepUpWordmark tone="dark" />
       </>,
     );
-    const [light, dark] = Array.from(container.querySelectorAll("[aria-label='StepUp']"));
+    const [light, dark] = Array.from(container.querySelectorAll("[data-stepup-wordmark='true']"));
 
-    expect(light?.textContent).toBe("StepUp");
-    expect(light?.querySelector("span")?.className).toContain("text-[#101729]");
-    expect(light?.querySelectorAll("span")[1]?.className).toContain("text-[#2563EB]");
-    expect(dark?.textContent).toBe("StepUp");
-    expect(dark?.querySelector("span")?.className).toContain("text-white");
-    expect(dark?.querySelectorAll("span")[1]?.className).toContain("text-[#60A3F4]");
+    expect(light?.querySelector(".sr-only")?.textContent).toBe("StepUp");
+    expect(light?.querySelectorAll("span")[1]?.className).toContain("text-[#101729]");
+    expect(light?.querySelectorAll("span")[2]?.className).toContain("text-[#2563EB]");
+    expect(dark?.querySelector(".sr-only")?.textContent).toBe("StepUp");
+    expect(dark?.querySelectorAll("span")[1]?.className).toContain("text-white");
+    expect(dark?.querySelectorAll("span")[2]?.className).toContain("text-[#60A3F4]");
   });
 });
 

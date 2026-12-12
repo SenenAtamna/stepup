@@ -119,9 +119,14 @@ describe("TherapistShell loading", () => {
 
     expect(loader.className).toContain("stepup-loader--contained");
     expect(container.querySelector(".stepup-loader-pulse-line")).toBeTruthy();
+    expect(container.querySelector(".stepup-loader-pulse-head")).toBeTruthy();
     expect(container.querySelector(".stepup-loader-pulse-track")).toBeTruthy();
+    expect(container.querySelector("[data-testid='stepup-loader-progress-ring']")).toBeTruthy();
+    expect(container.querySelector("[data-ring-arc='true']")).toBeTruthy();
     expect(container.querySelector("svg[data-animated='true']")).toBeTruthy();
     expect(screen.getByText("StepUp")).toBeTruthy();
+    expect(container.querySelector(".stepup-loader-aura")).toBeNull();
+    expect(loader.className).not.toContain("bg-white");
   });
 
   it("keeps the branded fullscreen loader until the therapist profile is ready", () => {

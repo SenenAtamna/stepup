@@ -10,6 +10,7 @@ vi.mock("@/components/AdminWhatsAppHelp", () => ({
 }));
 vi.mock("@/components/BrandMark", () => ({
   BrandMark: () => <span aria-hidden="true" />,
+  StepUpWordmark: () => <span>StepUp</span>,
 }));
 vi.mock("@/components/MetaTrackingConsent", () => ({
   MetaTrackingPreferences: () => null,
