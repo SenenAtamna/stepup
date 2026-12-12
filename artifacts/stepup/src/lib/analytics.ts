@@ -4,6 +4,7 @@ type CampaignParameter =
   | "utm_source"
   | "utm_medium"
   | "utm_campaign"
+  | "utm_adset"
   | "utm_content";
 type CampaignAttribution = Partial<Record<CampaignParameter, string>>;
 
@@ -12,6 +13,7 @@ const CAMPAIGN_PARAMETERS: CampaignParameter[] = [
   "utm_source",
   "utm_medium",
   "utm_campaign",
+  "utm_adset",
   "utm_content",
 ];
 const MAX_ELAPSED_SECONDS = 24 * 60 * 60;
@@ -22,7 +24,7 @@ function sanitizeCampaignValue(value: string | null): string | undefined {
 
   const normalized = value.trim().replace(/\s+/g, "-");
   if (
-    normalized.length > 80 ||
+    normalized.length > 120 ||
     !/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(normalized) ||
     /\d{7,}/.test(normalized)
   ) {

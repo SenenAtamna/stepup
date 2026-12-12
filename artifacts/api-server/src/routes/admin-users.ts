@@ -1,7 +1,9 @@
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { authorizeAdminCaller } from "../middleware/auth";
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { respondWithInternalError } from "../lib/http-errors";
+import { parseSignupAttribution } from "../lib/signup-attribution";
 
 const router: IRouter = Router();
 
@@ -27,6 +29,74 @@ function makeClients(authHeader: string): {
     }),
   };
 }
+
+router.get("/admin/user-attributions", async (req, res): Promise<void> => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+
+    const { caller, admin } = makeClients(authHeader);
+    const gate = await authorizeAdminCaller(admin, caller, {
+      invalidSession: "Invalid session",
+    });
+    if (!gate.ok) {
+      res.status(gate.status).json({ error: gate.error });
+      return;
+    }
+
+    const attributions: Array<{
+      user_id: string;
+      signupAttribution: NonNullable<ReturnType<typeof parseSignupAttribution>>;
+    }> = [];
+    const perPage = 1000;
+    let page = 1;
+    let hasMore = true;
+
+    while (hasMore && page <= 100) {
+      const { data, error } = await admin.auth.admin.listUsers({ page, perPage });
+      if (error) {
+        req.log.error({ err: error }, "Could not load signup attribution metadata");
+        res.status(500).json({ error: "לא ניתן לטעון מקורות הגעה כרגע" });
+        return;
+      }
+
+      for (const user of data.users) {
+        const userMetadata = user.user_metadata;
+        const rawAttribution =
+          userMetadata &&
+          typeof userMetadata === "object" &&
+          !Array.isArray(userMetadata)
+            ? (userMetadata as Record<string, unknown>).signup_attribution
+            : undefined;
+        const signupAttribution = parseSignupAttribution(rawAttribution);
+        if (signupAttribution) {
+          attributions.push({ user_id: user.id, signupAttribution });
+        }
+      }
+
+      hasMore = data.users.length === perPage;
+      page += 1;
+    }
+
+    if (hasMore) {
+      req.log.warn("User attribution listing reached its pagination limit");
+      res.status(503).json({ error: "רשימת המשתמשים גדולה מדי לטעינה כרגע" });
+      return;
+    }
+
+    res.status(200).json({ attributions });
+  } catch (err: unknown) {
+    req.log.error({ err }, "Admin user attribution lookup failed");
+    if (isDbConnectionError(err)) {
+      res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+      return;
+    }
+    respondWithInternalError(req, res, err);
+  }
+});
 
 /**
  * Deletes a user through Supabase Auth so the database's ON DELETE CASCADE

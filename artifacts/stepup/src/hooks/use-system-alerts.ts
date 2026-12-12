@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import type { AdminSignupSummary } from "@workspace/api-client-react";
 import { supabase } from "@/lib/supabase";
 import { invokeApi } from "@/lib/apiClient";
+import type { SignupAttribution } from "@/lib/utm-attribution";
 
 export interface SystemAlert {
   id: string;
@@ -14,6 +15,7 @@ export interface SystemAlert {
   alert_state?: "reviewed" | "dismissed" | null;
   verification_status?: "verified" | "awaiting_verification" | "unavailable";
   whatsapp_allowed?: boolean;
+  signupAttribution?: SignupAttribution;
 }
 
 type NewUserRecord = {
@@ -26,6 +28,7 @@ type NewUserRecord = {
   alert_state?: "reviewed" | "dismissed" | null;
   verification_status: "verified" | "awaiting_verification" | "unavailable";
   whatsapp_allowed?: boolean;
+  signupAttribution?: SignupAttribution;
 };
 
 const NEW_USER_ALERT_WINDOW_DAYS = 30;
@@ -61,6 +64,9 @@ export function buildNewUserAlerts(
       ...(request.alert_state ? { alert_state: request.alert_state } : {}),
       verification_status: request.verification_status,
       whatsapp_allowed: request.whatsapp_allowed === true,
+      ...(request.signupAttribution
+        ? { signupAttribution: request.signupAttribution }
+        : {}),
     }));
 }
 

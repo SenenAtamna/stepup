@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { Loader2, AlertTriangle, Clock, UserX, Building, Bell, UserPlus, Check, X, MessageCircle } from "lucide-react";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
+import { formatSignupAttributionLabel } from "@/lib/utm-attribution";
 import { AdminDataError } from "@/components/AdminDataError";
 import { showError, showSuccess } from "@/utils/toast";
 import { invokeApi } from "@/lib/apiClient";
@@ -259,7 +260,22 @@ const AdminAlerts = () => {
                           </Badge>
                         </TableCell>
                         <TableCell className="font-medium text-sm">{alert.message}</TableCell>
-                        <TableCell>{alert.target_name}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span>{alert.target_name}</span>
+                            {alert.type === "new_user" && alert.signupAttribution ? (
+                              <Badge
+                                variant="outline"
+                                className="max-w-[220px] truncate border-sky-200 bg-sky-50 text-sky-800"
+                                title={formatSignupAttributionLabel(alert.signupAttribution)}
+                                aria-label={`מקור הגעה: ${formatSignupAttributionLabel(alert.signupAttribution)}`}
+                                data-testid={`signup-attribution-alert-${alert.id}`}
+                              >
+                                {formatSignupAttributionLabel(alert.signupAttribution)}
+                              </Badge>
+                            ) : null}
+                          </div>
+                        </TableCell>
                         <TableCell>
                           {alert.type === "new_user" && alert.verification_status ? (
                             <Badge

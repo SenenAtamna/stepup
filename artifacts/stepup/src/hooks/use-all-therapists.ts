@@ -1,6 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { supabase } from "@/lib/supabase";
 import { invokeApi } from "@/lib/apiClient";
+import {
+  parseSignupAttribution,
+  type SignupAttribution,
+} from "@/lib/utm-attribution";
 
 export interface TherapistRow {
   id: string;
@@ -23,16 +27,19 @@ export interface TherapistRow {
   child_count: number;
   is_admin: boolean;
   created_at: string;
+  signupAttribution?: SignupAttribution;
 }
 
 export function useAllTherapists() {
   const [therapists, setTherapists] = useState<TherapistRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attributionError, setAttributionError] = useState<string | null>(null);
 
   const fetchTherapists = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setAttributionError(null);
     // Counts are authoritative only after the complete profile/org/count
     // refresh succeeds; do not keep stale values visible during a refresh.
     setTherapists([]);
@@ -101,6 +108,48 @@ export function useAllTherapists() {
         countMap[entry.therapist_id] = entry.child_count;
       });
 
+      const attributionByUserId = new Map<string, SignupAttribution>();
+      let nextAttributionError: string | null = null;
+      try {
+        const attributionResult = await invokeApi(
+          "admin/user-attributions",
+          {},
+          { method: "GET" },
+        );
+        if (attributionResult.error) {
+          nextAttributionError = "לא ניתן לקרוא את מקורות ההגעה.";
+        } else {
+          const attributionPayload: unknown = attributionResult.data;
+          if (
+            !attributionPayload ||
+            typeof attributionPayload !== "object" ||
+            !Array.isArray(
+              (attributionPayload as Record<string, unknown>).attributions,
+            )
+          ) {
+            nextAttributionError = "לא ניתן לקרוא את מקורות ההגעה.";
+          } else {
+            for (const entry of (
+              attributionPayload as { attributions: unknown[] }
+            ).attributions) {
+              if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+                continue;
+              }
+              const record = entry as Record<string, unknown>;
+              if (typeof record.user_id !== "string") continue;
+              const signupAttribution = parseSignupAttribution(
+                record.signupAttribution,
+              );
+              if (signupAttribution) {
+                attributionByUserId.set(record.user_id, signupAttribution);
+              }
+            }
+          }
+        }
+      } catch {
+        nextAttributionError = "מקורות הגעה לא זמינים כרגע.";
+      }
+
       const rows: TherapistRow[] = (profiles || []).map((p: any) => ({
         id: p.id,
         full_name: p.full_name || "",
@@ -124,14 +173,17 @@ export function useAllTherapists() {
         child_count: countMap[p.id] || 0,
         is_admin: p.is_admin || false,
         created_at: p.created_at || p.updated_at,
+        signupAttribution: attributionByUserId.get(p.id),
       }));
 
       setTherapists(rows);
+      setAttributionError(nextAttributionError);
     } catch {
       // Do not leave old or synthetic zero counts on screen when the
       // authoritative count source is unavailable.
       setTherapists([]);
       setError("לא ניתן לטעון את נתוני המשתמשים כרגע. נסו שוב.");
+      setAttributionError(null);
     } finally {
       setLoading(false);
     }
@@ -175,5 +227,11 @@ export function useAllTherapists() {
     };
   }, [fetchTherapists]);
 
-  return { therapists, loading, error, refetch: fetchTherapists };
+  return {
+    therapists,
+    loading,
+    error,
+    attributionError,
+    refetch: fetchTherapists,
+  };
 }

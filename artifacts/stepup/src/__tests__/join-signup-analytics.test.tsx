@@ -8,6 +8,10 @@ import {
   captureCampaignAttribution,
   getBoundedElapsedSeconds,
 } from "@/lib/analytics";
+import {
+  captureFirstTouchAttribution,
+  FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY,
+} from "@/lib/utm-attribution";
 
 const {
   invokeApi,
@@ -39,6 +43,7 @@ vi.stubGlobal("ResizeObserver", ResizeObserverMock);
 afterEach(() => {
   cleanup();
   delete window.umami;
+  window.localStorage.clear();
   window.sessionStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -51,6 +56,10 @@ beforeEach(() => {
 
 function renderJoin() {
   captureCampaignAttribution("?utm_source=google&utm_campaign=summer-2026");
+  captureFirstTouchAttribution(
+    "?utm_source=google&utm_medium=cpc&utm_campaign=summer-2026&utm_adset=clinics&utm_content=creative",
+    "/join",
+  );
   const track = vi.fn();
   window.umami = { track };
   render(
@@ -165,6 +174,59 @@ describe("signup campaign analytics", () => {
     expect(serializedEvents).not.toContain("Example Person");
     expect(serializedEvents).not.toContain("person@example.com");
     expect(serializedEvents).not.toContain("secure-password");
+  });
+
+  it("sends first-touch attribution to the join request and clears it only after success", async () => {
+    invokeApi.mockResolvedValue({
+      data: { emailConfirmationRequired: true },
+      error: null,
+    });
+    renderJoin();
+
+    await submitSignupAndWaitForConfirmation();
+
+    expect(invokeApi).toHaveBeenCalledWith(
+      "join-request",
+      expect.objectContaining({
+        signup_attribution: expect.objectContaining({
+          utm_source: "google",
+          utm_medium: "cpc",
+          utm_campaign: "summer-2026",
+          utm_adset: "clinics",
+          utm_content: "creative",
+          landing_path: "/join",
+        }),
+      }),
+      { allowAnon: true },
+    );
+    expect(
+      window.sessionStorage.getItem(FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY),
+    ).toBeNull();
+  });
+
+  it("keeps attribution after a failed request and reserves safe-area space on mobile", async () => {
+    invokeApi.mockResolvedValue({
+      data: null,
+      error: { message: "temporary error" },
+    });
+    renderJoin();
+    await fillValidSignupForm();
+
+    await waitFor(() => {
+      expect(screen.getByTestId("marketing-consent-banner")).toBeTruthy();
+      expect(
+        (screen.getByTestId("join-page-root") as HTMLElement).style.paddingBottom,
+      ).toContain("17rem");
+    });
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+    await waitFor(() => expect(showError).toHaveBeenCalledWith("temporary error"));
+
+    expect(
+      window.sessionStorage.getItem(FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY),
+    ).not.toBeNull();
+    expect(
+      screen.queryByRole("heading", { name: "בדקו את תיבת הדואר" }),
+    ).toBeNull();
   });
 
   it("requests Google and Meta conversions only after signup is confirmed", async () => {
@@ -352,6 +414,9 @@ describe("signup campaign analytics", () => {
       expect(showError).toHaveBeenCalledWith("temporary error");
     });
     expect(firstVisitTrack.mock.calls.some(([name]) => name === "signup_completed")).toBe(false);
+    expect(
+      window.sessionStorage.getItem(FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY),
+    ).not.toBeNull();
     expect((screen.getByLabelText("שם מלא") as HTMLInputElement).value).toBe("Example Person");
     expect((screen.getByLabelText("אימייל לכניסה") as HTMLInputElement).value).toBe("person@example.com");
     expect((screen.getByLabelText("סיסמה") as HTMLInputElement).value).toBe("secure-password");
@@ -366,6 +431,9 @@ describe("signup campaign analytics", () => {
         expect.objectContaining({ duration_seconds: 15 }),
       );
     });
+    expect(
+      window.sessionStorage.getItem(FIRST_TOUCH_ATTRIBUTION_STORAGE_KEY),
+    ).toBeNull();
     expect(invokeApi).toHaveBeenCalledTimes(2);
     expect(invokeApi).toHaveBeenLastCalledWith(
       "join-request",

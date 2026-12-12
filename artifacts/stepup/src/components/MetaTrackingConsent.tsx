@@ -16,7 +16,7 @@ import {
   type GoogleAdsTrackingConsent,
 } from "@/lib/google-ads";
 
-const CONSENT_PROMPT_ROUTES = new Set(["/", "/join", "/pricing", "/privacy"]);
+const CONSENT_PROMPT_ROUTES = new Set(["/", "/join"]);
 const consentChoiceButtonClasses =
   "h-11 w-full rounded-xl border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2";
 
@@ -71,18 +71,23 @@ function useGoogleAdsConsentChoice() {
   return { consent, choose };
 }
 
-export function MarketingTrackingConsentBanner() {
+export function MarketingTrackingConsentBanner({
+  onVisibilityChange,
+}: {
+  onVisibilityChange?: (visible: boolean) => void;
+} = {}) {
   const { pathname } = useLocation();
   const { consent: metaConsent, choose: chooseMeta } = useMetaConsentChoice();
   const { consent: googleAdsConsent, choose: chooseGoogleAds } = useGoogleAdsConsentChoice();
-  const positionClasses = pathname === "/join"
-    ? "relative mx-3 mt-3 sm:mx-auto sm:w-[calc(100%-3rem)]"
-    : "fixed inset-x-3 bottom-3 sm:bottom-5";
+  const isVisible =
+    CONSENT_PROMPT_ROUTES.has(pathname) &&
+    (metaConsent === null || googleAdsConsent === null);
 
-  if (
-    !CONSENT_PROMPT_ROUTES.has(pathname) ||
-    (metaConsent !== null && googleAdsConsent !== null)
-  ) return null;
+  useEffect(() => {
+    onVisibilityChange?.(isVisible);
+  }, [isVisible, onVisibilityChange]);
+
+  if (!isVisible) return null;
 
   const chooseBoth = (value: Exclude<ConsentValue, null>) => {
     chooseMeta(value, "banner", pathname);
@@ -92,9 +97,15 @@ export function MarketingTrackingConsentBanner() {
   return (
     <aside
       dir="rtl"
+      data-testid="marketing-consent-banner"
       aria-labelledby="marketing-consent-heading"
       aria-describedby="marketing-consent-description"
-      className={`${positionClasses} z-[80] max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)]`}
+      className="fixed inset-x-3 bottom-3 z-[80] mx-auto max-h-[calc(100dvh-1.5rem)] max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)] sm:bottom-5"
+      style={{
+        bottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)",
+        maxHeight:
+          "calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.5rem)",
+      }}
     >
       <div className="h-1.5 bg-gradient-to-l from-teal-600 via-emerald-400 to-sky-400" />
       <div className="bg-gradient-to-br from-white via-white to-teal-50/70 p-4 sm:p-5">
@@ -126,6 +137,7 @@ export function MarketingTrackingConsentBanner() {
           <div className="grid w-full grid-cols-2 gap-2 sm:w-auto sm:min-w-[320px]">
             <Button
               type="button"
+              data-testid="button-consent-essential-only"
               variant="outline"
               className={consentChoiceButtonClasses}
               onClick={() => chooseBoth("rejected")}
@@ -135,6 +147,7 @@ export function MarketingTrackingConsentBanner() {
             </Button>
             <Button
               type="button"
+              data-testid="button-consent-accept"
               variant="outline"
               className={consentChoiceButtonClasses}
               onClick={() => chooseBoth("accepted")}

@@ -13,6 +13,7 @@ import {
 } from "../lib/invite-user";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { respondWithInternalError } from "../lib/http-errors";
+import { parseSignupAttribution } from "../lib/signup-attribution";
 
 const router: IRouter = Router();
 
@@ -145,6 +146,10 @@ router.post("/join-request", async (req, res) => {
       notes,
       password,
     } = parsed.value;
+    const rawBody = req.body as Record<string, unknown> | null;
+    const signupAttribution = parseSignupAttribution(
+      rawBody?.signup_attribution,
+    );
     const signupKey = `signup:${clientIp(req)}:${hashedEmailKey(email)}`;
     if (isRateLimited(signupKey, SIGNUP_EMAIL_LIMIT, SIGNUP_EMAIL_WINDOW_MS)) {
       res.setHeader("Retry-After", String(Math.ceil(SIGNUP_EMAIL_WINDOW_MS / 1000)));
@@ -192,6 +197,7 @@ router.post("/join-request", async (req, res) => {
       // follows the confirmation link.
       callerIsAdmin: false,
       sendWelcomeMessage: false,
+      ...(signupAttribution ? { signupAttribution } : {}),
     });
     if ("error" in provisioned) return res.status(provisioned.status).json({ error: provisioned.error });
 
@@ -490,7 +496,10 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
         if (!userId) return null;
         const contact = contactByUserId.get(userId);
 
-        let user: { email_confirmed_at?: string | null } | null = null;
+        let user: {
+          email_confirmed_at?: string | null;
+          user_metadata?: unknown;
+        } | null = null;
         try {
           const { data, error: authError } = await admin.auth.admin.getUserById(userId);
           if (authError) {
@@ -522,6 +531,13 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
         }
 
         const emailConfirmedAt = user?.email_confirmed_at;
+        const signupAttribution = parseSignupAttribution(
+          user?.user_metadata &&
+            typeof user.user_metadata === "object" &&
+            !Array.isArray(user.user_metadata)
+            ? (user.user_metadata as Record<string, unknown>).signup_attribution
+            : undefined,
+        );
         return {
           id: request.id,
           user_id: userId,
@@ -540,6 +556,7 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
               ? "verified"
               : "awaiting_verification"
             : "unavailable",
+          ...(signupAttribution ? { signupAttribution } : {}),
         };
       }),
     );

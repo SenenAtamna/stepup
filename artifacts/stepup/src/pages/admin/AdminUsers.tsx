@@ -27,9 +27,16 @@ import {
 } from "@/lib/admin-catalog";
 import { invokeApi } from "@/lib/apiClient";
 import { sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
+import { formatSignupAttributionLabel } from "@/lib/utm-attribution";
 
 const AdminUsers = () => {
-  const { therapists, loading, error, refetch } = useAllTherapists();
+  const {
+    therapists,
+    loading,
+    error,
+    attributionError,
+    refetch,
+  } = useAllTherapists();
   const { organizations } = useOrganizations();
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
@@ -210,6 +217,11 @@ const AdminUsers = () => {
           className="pr-10"
         />
       </div>
+      {attributionError ? (
+        <p className="text-sm text-amber-800" role="status" data-testid="status-attribution-unavailable">
+          {attributionError}
+        </p>
+      ) : null}
 
       <Card className="border-none overflow-hidden">
         <CardContent className="p-0">
@@ -257,7 +269,22 @@ const AdminUsers = () => {
                 ) : (
                   filtered.map((t) => (
                     <TableRow key={t.id}>
-                      <TableCell className="font-medium">{t.full_name}</TableCell>
+                      <TableCell className="font-medium">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span>{t.full_name}</span>
+                          {t.signupAttribution ? (
+                            <Badge
+                              variant="outline"
+                              className="max-w-[220px] truncate border-sky-200 bg-sky-50 text-sky-800"
+                              title={formatSignupAttributionLabel(t.signupAttribution)}
+                              aria-label={`מקור הגעה: ${formatSignupAttributionLabel(t.signupAttribution)}`}
+                              data-testid={`signup-attribution-badge-${t.id}`}
+                            >
+                              {formatSignupAttributionLabel(t.signupAttribution)}
+                            </Badge>
+                          ) : null}
+                        </div>
+                      </TableCell>
                       <TableCell className="text-xs" dir="ltr">{t.email || "-"}</TableCell>
                       <TableCell className="text-xs" dir="ltr">{t.phone || "-"}</TableCell>
                       <TableCell>{t.id_number}</TableCell>

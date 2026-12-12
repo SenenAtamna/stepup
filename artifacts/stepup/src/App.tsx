@@ -15,6 +15,7 @@ import { lazyWithRetry } from "./lib/lazyWithRetry";
 import { GoogleAdsRouteTracker } from "./components/GoogleAdsRouteTracker";
 import { MetaPixelRouteTracker } from "./components/MetaPixelRouteTracker";
 import { MarketingTrackingConsentBanner } from "./components/MetaTrackingConsent";
+import { captureFirstTouchAttribution } from "./lib/utm-attribution";
 import Index from "./pages/Index";
 import PwaHomeRoute from "./components/PwaHomeRoute";
 import { publicRoutes } from "./public-routes";
@@ -183,6 +184,10 @@ export function AppRoutes() {
   const location = useLocation();
   const hostname = typeof window === "undefined" ? "" : window.location.hostname;
 
+  useEffect(() => {
+    captureFirstTouchAttribution(location.search, location.pathname);
+  }, [location.pathname, location.search]);
+
   if (isDevLoaderPreviewEnabled(location.search, hostname)) {
     return <PageLoader />;
   }
@@ -192,7 +197,7 @@ export function AppRoutes() {
             <AuthCallbackErrorRedirect />
             <GoogleAdsRouteTracker />
             <MetaPixelRouteTracker />
-            <MarketingTrackingConsentBanner />
+            {location.pathname !== "/join" ? <MarketingTrackingConsentBanner /> : null}
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<PwaHomeRoute />} />

@@ -7,7 +7,11 @@ import {
   type MetaTrackingConsent,
 } from "@/lib/meta-pixel";
 
-export function MetaPixelRouteTracker() {
+export function MetaPixelRouteTracker({
+  hostname,
+}: {
+  hostname?: string;
+} = {}) {
   const { pathname } = useLocation();
   const [consent, setConsent] = useState<MetaTrackingConsent>(
     getMetaTrackingConsent,
@@ -25,8 +29,8 @@ export function MetaPixelRouteTracker() {
   }, []);
 
   useEffect(() => {
-    syncMetaPixelForRoute(pathname, consent);
-  }, [pathname, consent]);
+    syncMetaPixelForRoute(pathname, consent, hostname);
+  }, [pathname, consent, hostname]);
 
   return null;
 }

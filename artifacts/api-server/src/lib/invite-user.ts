@@ -16,6 +16,7 @@ import {
 } from "./admin-catalog";
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
+import type { SignupAttribution } from "./signup-attribution";
 
 export interface InviteUserInput {
   email: string;
@@ -731,6 +732,7 @@ export async function inviteAndProvisionUser(
     callerIsAdmin: boolean;
     forcePasswordChange?: boolean;
     sendWelcomeMessage?: boolean;
+    signupAttribution?: SignupAttribution;
   },
 ): Promise<{ userId: string; emailed: boolean } | { error: string; status: number }> {
   if (input.id_number) {
@@ -772,6 +774,9 @@ export async function inviteAndProvisionUser(
         is_admin: profileValues.is_admin,
         subscription_status: profileValues.subscription_status,
         ...(options.forcePasswordChange ? { must_change_password: true } : {}),
+        ...(options.signupAttribution
+          ? { signup_attribution: options.signupAttribution }
+          : {}),
       },
     } as any);
     if (createError || !created?.user) {
@@ -796,6 +801,9 @@ export async function inviteAndProvisionUser(
           id_number: input.id_number || null,
           is_admin: profileValues.is_admin,
           subscription_status: profileValues.subscription_status,
+          ...(options.signupAttribution
+            ? { signup_attribution: options.signupAttribution }
+            : {}),
         },
         redirectTo: inviteRedirectTo(),
       },

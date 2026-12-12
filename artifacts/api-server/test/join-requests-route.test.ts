@@ -47,6 +47,7 @@ function fakeSupabase(
     isAdmin?: boolean;
     emailConfirmedAt?: string | null;
     authLookupFails?: boolean;
+    userMetadata?: Record<string, unknown>;
     profileContact?: {
       phone?: string | null;
       full_name?: string | null;
@@ -71,7 +72,10 @@ function fakeSupabase(
                   id: userId,
                   email: request.email,
                   email_confirmed_at: options.emailConfirmedAt ?? null,
-                  user_metadata: { full_name: request.full_name },
+                  user_metadata: {
+                    full_name: request.full_name,
+                    ...options.userMetadata,
+                  },
                 }
               : null,
           },
@@ -477,6 +481,50 @@ describe("POST /join-request public signup", () => {
     });
     expect(immediateResend.status).toBe(429);
     expect(mocks.resendConfirmation).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes sanitized first-touch attribution to the linked Auth account", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.38",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-attribution@example.com",
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+        signup_attribution: {
+          utm_source: "Meta",
+          utm_campaign: "StepUp-Signups",
+          utm_content: "Hebrew",
+          utm_term: "private-clinical-search",
+          landing_path: "/child/private-id",
+          captured_at: "2026-12-12T09:00:00.000Z",
+          email: "private@example.com",
+        },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ email: "noa-attribution@example.com" }),
+      {
+        callerIsAdmin: false,
+        sendWelcomeMessage: false,
+        signupAttribution: {
+          utm_source: "Meta",
+          utm_campaign: "StepUp-Signups",
+          utm_content: "Hebrew",
+          landing_path: "/",
+          captured_at: "2026-12-12T09:00:00.000Z",
+        },
+      },
+    );
   });
 
   it("stores a supplied phone separately from the explicit service-update consent", async () => {
@@ -942,6 +990,40 @@ describe("GET /admin/signup-alerts", () => {
     await expect(response.json()).resolves.toMatchObject({
       requests: [{ id: request.id, alert_state: "reviewed" }],
     });
+  });
+
+  it("returns safe signup attribution only when the linked Auth user is readable", async () => {
+    const signupAttribution = {
+      utm_source: "Meta",
+      utm_campaign: "StepUp-Signups",
+      utm_content: "Hebrew",
+      landing_path: "/join",
+      captured_at: "2026-12-12T09:00:00.000Z",
+    };
+    const started = await startRoute(
+      { ...request, status: "approved" },
+      {
+        userMetadata: {
+          signup_attribution: {
+            ...signupAttribution,
+            utm_term: "clinical-search",
+            email: "private@example.com",
+          },
+        },
+      },
+    );
+    server = started.server;
+
+    const response = await fetch(
+      started.url.replace("/admin/join-requests", "/admin/signup-alerts"),
+      { headers: { Authorization: "Bearer admin-token" } },
+    );
+
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.requests[0].signupAttribution).toEqual(signupAttribution);
+    expect(JSON.stringify(body)).not.toContain("clinical-search");
+    expect(JSON.stringify(body)).not.toContain("private@example.com");
   });
 
   it.each([

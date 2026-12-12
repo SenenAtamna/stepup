@@ -23,6 +23,14 @@ describe("Meta Pixel consent and route guard", () => {
     expect(canTrackMetaPage("/join", "rejected", "stepupapp.co")).toBe(false);
     expect(canTrackMetaPage("/dashboard", "accepted", "stepupapp.co")).toBe(false);
     expect(canTrackMetaPage("/child/123", "accepted", "stepupapp.co")).toBe(false);
+    expect(
+      canTrackMetaPage(
+        "/organization/org-id/child/child-id",
+        "accepted",
+        "stepupapp.co",
+      ),
+    ).toBe(false);
+    expect(canTrackMetaPage("/admin/users", "accepted", "stepupapp.co")).toBe(false);
     expect(canTrackMetaPage("/join", "accepted", "stepupapp.co")).toBe(true);
     expect(canTrackMetaPage("/join", "accepted", "preview.pike.replit.dev")).toBe(false);
 

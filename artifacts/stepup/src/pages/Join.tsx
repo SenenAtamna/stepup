@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { SignupPlanCopy } from "@/components/public/SignupPlanCopy";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -29,6 +29,7 @@ import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
 import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
+import { MarketingTrackingConsentBanner } from "@/components/MetaTrackingConsent";
 import { SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
 import {
@@ -38,6 +39,11 @@ import {
 } from "@/lib/analytics";
 import { trackGoogleAdsLeadConversion } from "@/lib/google-ads";
 import { trackMetaRegistration } from "@/lib/meta-pixel";
+import {
+  captureFirstTouchAttribution,
+  clearFirstTouchAttribution,
+  getFirstTouchAttribution,
+} from "@/lib/utm-attribution";
 
 type SignupField = "fullName" | "email" | "profession" | "password" | "phone";
 type SignupFieldErrors = Partial<Record<SignupField, string>>;
@@ -60,6 +66,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 
 const Join = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [signupTakingLonger, setSignupTakingLonger] = useState(false);
   const [sent, setSent] = useState(false);
@@ -78,6 +85,7 @@ const Join = () => {
   const [emailMarketingConsent, setEmailMarketingConsent] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
+  const [consentBannerVisible, setConsentBannerVisible] = useState(false);
   const signupFormViewedAt = useRef<number | null>(null);
   const signupSubmissionInFlight = useRef(false);
 
@@ -89,6 +97,10 @@ const Join = () => {
       return next;
     });
   };
+
+  useEffect(() => {
+    captureFirstTouchAttribution(location.search, location.pathname);
+  }, [location.pathname, location.search]);
 
   useEffect(() => {
     if (signupFormViewedAt.current === null) {
@@ -212,6 +224,7 @@ const Join = () => {
     signupSubmissionInFlight.current = true;
     setLoading(true);
     trackCampaignEvent("signup_valid_submission", { location: "join_form" });
+    const signupAttribution = getFirstTouchAttribution();
     try {
       const { data, error } = await invokeApi(
         "join-request",
@@ -223,6 +236,7 @@ const Join = () => {
           email_marketing_consent: emailMarketingConsent,
           profession,
           password,
+          ...(signupAttribution ? { signup_attribution: signupAttribution } : {}),
         },
         { allowAnon: true },
       );
@@ -235,6 +249,7 @@ const Join = () => {
         );
         return;
       }
+      clearFirstTouchAttribution();
       setSent(true);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       trackGoogleAdsLeadConversion("/join");
@@ -256,7 +271,16 @@ const Join = () => {
   };
 
   return (
-    <main className="join-page min-h-[100dvh] px-4 pb-8 pt-4 sm:px-6 sm:pt-6" dir="rtl">
+    <main
+      data-testid="join-page-root"
+      className="join-page min-h-[100dvh] px-4 pb-8 pt-4 sm:px-6 sm:pt-6"
+      dir="rtl"
+      style={
+        consentBannerVisible
+          ? { paddingBottom: "calc(env(safe-area-inset-bottom, 0px) + 17rem)" }
+          : undefined
+      }
+    >
       <div className="join-shell mx-auto max-w-[1080px]">
         <header className="join-header flex items-center justify-between">
           <button
@@ -650,6 +674,9 @@ const Join = () => {
           <span>מרחב עבודה לאנשי מקצוע</span>
         </footer>
       </div>
+      <MarketingTrackingConsentBanner
+        onVisibilityChange={setConsentBannerVisible}
+      />
     </main>
   );
 };

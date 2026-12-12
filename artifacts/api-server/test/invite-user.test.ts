@@ -521,6 +521,35 @@ describe("inviteAndProvisionUser", () => {
     });
   });
 
+  it("stores safe signup attribution in Auth user metadata without profile columns", async () => {
+    const fake = fakeAdmin();
+    const signupAttribution = {
+      utm_source: "Meta",
+      utm_campaign: "StepUp-Signups",
+      landing_path: "/join",
+      captured_at: "2026-12-12T09:00:00.000Z",
+    };
+
+    await inviteAndProvisionUser(
+      fake.client,
+      inviteInput({ password: "safe-password-123" }),
+      {
+        callerIsAdmin: false,
+        sendWelcomeMessage: false,
+        signupAttribution,
+      },
+    );
+
+    expect(fake.createUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        user_metadata: expect.objectContaining({
+          signup_attribution: signupAttribution,
+        }),
+      }),
+    );
+    expect(fake.updates[0]).not.toHaveProperty("signup_attribution");
+  });
+
   it("can skip the premature welcome email for public email-confirmation signups", async () => {
     const fake = fakeAdmin();
     const sendEmail = vi.spyOn(globalThis, "fetch");

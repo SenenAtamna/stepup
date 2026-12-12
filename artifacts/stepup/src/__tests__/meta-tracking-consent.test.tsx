@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import {
@@ -10,10 +10,16 @@ import {
 } from "../components/MetaTrackingConsent";
 import { getMetaTrackingConsent } from "../lib/meta-pixel";
 import { getGoogleAdsTrackingConsent } from "../lib/google-ads";
+import { MetaPixelRouteTracker } from "../components/MetaPixelRouteTracker";
 
 afterEach(() => {
   window.localStorage.clear();
   delete window.umami;
+  delete window.fbq;
+  delete window._fbq;
+  delete window.__stepupMetaPixelInitialized;
+  document.getElementById("stepup-meta-pixel-script")?.remove();
+  vi.restoreAllMocks();
 });
 
 describe("Meta tracking consent controls", () => {
@@ -29,9 +35,8 @@ describe("Meta tracking consent controls", () => {
 
     const banner = screen.getByRole("complementary");
     expect(banner).toBeTruthy();
-    expect(banner.className).toContain("relative");
-    expect(banner.className).not.toContain("sm:fixed");
-    expect(banner.className).toContain("sm:mx-auto");
+    expect(banner.className).toContain("fixed");
+    expect(banner.getAttribute("style")).toContain("safe-area-inset-bottom");
     expect(screen.getByRole("heading", { name: "בחירת מדידה ושיווק" })).toBeTruthy();
     const accept = screen.getByRole("button", { name: "מאשר מדידה ושיווק" });
     const decline = screen.getByRole("button", { name: "רק הכרחיות" });
@@ -85,6 +90,56 @@ describe("Meta tracking consent controls", () => {
     );
 
     expect(screen.queryByRole("complementary")).toBeNull();
+  });
+
+  it("sends PageView immediately after explicit acceptance on a public route", async () => {
+    const serverPageView = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+    } as Response);
+
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <MetaPixelRouteTracker hostname="stepupapp.co" />
+        <MarketingTrackingConsentBanner />
+      </MemoryRouter>,
+    );
+
+    expect(window.fbq).toBeUndefined();
+    expect(document.getElementById("stepup-meta-pixel-script")).toBeNull();
+    fireEvent.click(screen.getByTestId("button-consent-accept"));
+
+    await waitFor(() => {
+      expect(
+        window.fbq?.queue?.some(
+          (call) => call[0] === "track" && call[1] === "PageView",
+        ),
+      ).toBe(true);
+      expect(serverPageView).toHaveBeenCalledWith(
+        expect.stringContaining("/api/meta/page-view"),
+        expect.objectContaining({
+          method: "POST",
+          body: expect.stringContaining('"consentAccepted":true'),
+        }),
+      );
+    });
+
+  });
+
+  it("does not show the banner on internal or privacy-center routes", () => {
+    const internal = render(
+      <MemoryRouter initialEntries={["/dashboard"]}>
+        <MarketingTrackingConsentBanner />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("marketing-consent-banner")).toBeNull();
+    internal.unmount();
+
+    render(
+      <MemoryRouter initialEntries={["/privacy"]}>
+        <MarketingTrackingConsentBanner />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByTestId("marketing-consent-banner")).toBeNull();
   });
 
   it("lets visitors update Meta and Google independently in the privacy center", () => {
