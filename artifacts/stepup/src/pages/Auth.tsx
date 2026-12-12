@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
 import { Lock, CreditCard, WifiOff } from 'lucide-react';
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import PageLoader from "@/components/PageLoader";
 import { showSuccess, showError } from '@/utils/toast';
 import { supabase } from '@/lib/supabase';
@@ -409,7 +409,9 @@ const Auth = () => {
           <div className="flex justify-center">
             <BrandMark className="h-16 w-16 rounded-2xl shadow-lg md:h-[4.5rem] md:w-[4.5rem]" />
           </div>
-          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">StepUp</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-slate-900">
+            <StepUpWordmark className="text-2xl md:text-3xl" />
+          </h1>
           <p className="text-sm md:text-base text-slate-500">ניהול טיפולים ומעקב חינוכי פשוט וחכם</p>
         </div>
 

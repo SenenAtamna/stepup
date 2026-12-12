@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { invokeApi } from "@/lib/apiClient";
 import { showError, showSuccess } from "@/utils/toast";
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
 import { SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
@@ -267,7 +267,7 @@ const Join = () => {
             aria-label="StepUp — לעמוד הבית"
           >
             <BrandMark className="join-brand-mark h-9 w-9" />
-            <span>StepUp</span>
+            <StepUpWordmark className="text-base" />
           </button>
           <button
             type="button"

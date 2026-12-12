@@ -35,7 +35,7 @@ import { invokeApi } from '@/lib/apiClient';
 import ProfileSettingsDialog from './ProfileSettingsDialog';
 import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 import { ContactAdminDialog } from '@/components/ContactAdminDialog';
-import { BrandMark } from '@/components/BrandMark';
+import { BrandMark, StepUpWordmark } from '@/components/BrandMark';
 import { SupportInboxDialog } from '@/components/SupportInboxDialog';
 import { Therapist } from '@/lib/models';
 import { isSubscriptionBlocked, SUBSCRIPTION_INACTIVE_MESSAGE } from '@/lib/subscription';
@@ -217,7 +217,7 @@ const DashboardLayout = ({
     <div className="flex flex-col h-full py-3 md:py-4 px-3 md:px-4 overflow-x-hidden">
       <div className="flex items-center gap-2 text-primary font-bold text-xl mb-4 md:mb-5 cursor-pointer" onClick={() => { navigate('/dashboard'); setIsMobileMenuOpen(false); }}>
         <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
-        <span>StepUp</span>
+        <StepUpWordmark className="text-xl" />
       </div>
 
       <nav className="space-y-0.5 flex-1">
@@ -297,7 +297,7 @@ const DashboardLayout = ({
       <header className="xl:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center justify-between sticky top-0 z-40 w-full max-w-full safe-top">
         <div className="flex items-center gap-2 text-primary font-bold text-lg cursor-pointer" onClick={() => navigate('/dashboard')}>
           <BrandMark className="h-7 w-7" />
-          <span>StepUp</span>
+          <StepUpWordmark className="text-lg" />
         </div>
         <div className="flex items-center gap-1">
           <GenerationNotifier compact />

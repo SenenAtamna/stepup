@@ -14,7 +14,7 @@ import {
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import {
   GoogleAdsTrackingPreferences,
   MetaTrackingPreferences,
@@ -163,7 +163,7 @@ export default function PrivacyCenter() {
           className="flex shrink-0 items-center gap-2 rounded-lg text-lg font-bold text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 md:text-xl"
         >
           <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
-          StepUp
+          <StepUpWordmark className="text-lg md:text-xl" />
         </Link>
         <div className="flex items-center gap-2">
           <AdminWhatsAppHelp variant="nav" preset="join" />

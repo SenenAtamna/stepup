@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { organizationChildPath, organizationWorkspacePath } from "@/lib/organization-paths";
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 
 export type ManagerDashboardChild = {
   id: string;
@@ -122,7 +122,9 @@ export default function ManagerOrganizationDashboard({ organization, isSystemAdm
                 <span className="rounded-full bg-[#f2a65a] px-2.5 py-1 text-[#14324a]" data-testid="text-manager-role">{roleLabel}</span>
                 {organization.type ? <span className="rounded-full border border-white/20 px-2.5 py-1 text-white/80">{organization.type}</span> : null}
               </div>
-              <p className="mt-3 text-sm text-white/70">לוח בקרה ארגוני · StepUp</p>
+              <p className="mt-3 flex items-baseline gap-1 text-sm text-white/70">
+                לוח בקרה ארגוני · <StepUpWordmark tone="dark" className="text-sm" />
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">

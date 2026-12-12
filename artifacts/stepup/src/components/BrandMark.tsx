@@ -12,7 +12,8 @@ export const STEPUP_BRAND_COLORS = {
   backgroundNavy: "#101729",
   heartWhite: "#F9FAFC",
   pulseBlue: "#60A3F4",
-  pulseHeadLight: "#A8D1FF",
+  pulseHeadLight: "#F0F8FF",
+  wordmarkBlue: "#2563EB",
 } as const;
 
 // Symmetric heart centerline in 0..100 viewBox, fitted to the sampled contour of favicon-512.png.
@@ -32,6 +33,7 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
   const lowerLeftWhiteClipId = `stepup-lower-left-white-${uid}`;
   const lowerRightBlueClipId = `stepup-lower-right-blue-${uid}`;
   const heartOuterMaskId = `stepup-heart-outer-mask-${uid}`;
+  const pulseHeadGradientId = `stepup-pulse-head-${uid}`;
 
   return (
     <svg
@@ -45,6 +47,11 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
       data-animated={animated ? "true" : undefined}
     >
       <defs>
+        <linearGradient id={pulseHeadGradientId} x1="10" y1="50" x2="90" y2="50" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#B8E1FF" />
+          <stop offset="0.5" stopColor="#F0F8FF" />
+          <stop offset="1" stopColor="#B8E1FF" />
+        </linearGradient>
         {/* Upper white arc: meets blue bar seamlessly on left (y=47.66), leaves dark gap on right (y=44.53). */}
         <clipPath id={upperWhiteClipId}>
           <path d="M 0 0 H 50 V 47.66 H 0 Z M 50 0 H 100 V 44.53 H 50 Z" />
@@ -123,7 +130,7 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
               className="stepup-loader-pulse-head"
               d={ECG_PATH}
               pathLength="1000"
-              stroke={STEPUP_BRAND_COLORS.pulseHeadLight}
+              stroke={`url(#${pulseHeadGradientId})`}
               strokeWidth="4.6"
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -133,5 +140,26 @@ export function BrandMark({ className = "h-8 w-8", animated = false }: BrandMark
         )}
       </g>
     </svg>
+  );
+}
+
+type StepUpWordmarkProps = {
+  className?: string;
+  tone?: "light" | "dark";
+};
+
+/** Two-tone wordmark for light UI headers and the dark loading screen. */
+export function StepUpWordmark({ className = "", tone = "light" }: StepUpWordmarkProps) {
+  const stepColor = tone === "dark" ? "text-white" : "text-[#101729]";
+  const upColor = tone === "dark" ? "text-[#60A3F4]" : "text-[#2563EB]";
+
+  return (
+    <span
+      className={`inline-flex items-baseline font-bold tracking-[-0.02em] ${className}`.trim()}
+      aria-label="StepUp"
+    >
+      <span className={stepColor}>Step</span>
+      <span className={upColor}>Up</span>
+    </span>
   );
 }

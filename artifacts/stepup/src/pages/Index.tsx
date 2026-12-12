@@ -17,7 +17,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { AdminWhatsAppHelp } from "@/components/AdminWhatsAppHelp";
-import { BrandMark } from "@/components/BrandMark";
+import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import { LandingDocumentExamples } from "@/components/landing-document-examples";
 import { SELF_SIGNUP_PROFESSION_LABELS } from "@/utils/profession-form-config";
 import { DEFAULT_FREE_CHILD_LIMIT } from "@/lib/admin-catalog";
@@ -87,7 +87,7 @@ const Index = () => {
           className="flex items-center gap-2 text-primary font-bold text-lg md:text-xl shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         >
           <BrandMark className="h-8 w-8 md:h-9 md:w-9" />
-          <span>StepUp</span>
+          <StepUpWordmark className="text-lg md:text-xl" />
         </Link>
         <div className="flex items-center gap-2">
           <AdminWhatsAppHelp variant="nav" preset="join" />

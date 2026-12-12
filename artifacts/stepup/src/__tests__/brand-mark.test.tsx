@@ -3,7 +3,7 @@ import React from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BrandMark, STEPUP_BRAND_COLORS, STEPUP_LOGO_SRC } from "@/components/BrandMark";
+import { BrandMark, STEPUP_BRAND_COLORS, STEPUP_LOGO_SRC, StepUpWordmark } from "@/components/BrandMark";
 import { AppRoutes, isDevLoaderPreviewEnabled } from "@/App";
 
 vi.mock("@/components/PwaHomeRoute", () => ({
@@ -65,7 +65,30 @@ describe("BrandMark", () => {
     expect(wave).toBeTruthy();
     expect(head).toBeTruthy();
     expect(wave?.getAttribute("d")).toMatch(/^M 10 49\.9 .* H 90$/);
-    expect(head?.getAttribute("stroke")).toBe(STEPUP_BRAND_COLORS.pulseHeadLight);
+    expect(head?.getAttribute("stroke")).toMatch(/^url\(#stepup-pulse-head-/);
+    expect(mark?.querySelector("linearGradient stop[offset='0']")?.getAttribute("stop-color")).toBe("#B8E1FF");
+    expect(mark?.querySelector("linearGradient stop[offset='0.5']")?.getAttribute("stop-color")).toBe(
+      STEPUP_BRAND_COLORS.pulseHeadLight,
+    );
+  });
+});
+
+describe("StepUpWordmark", () => {
+  it("preserves the single StepUp text while splitting colors for light and dark backgrounds", () => {
+    const { container } = render(
+      <>
+        <StepUpWordmark data-testid="light-wordmark" />
+        <StepUpWordmark data-testid="dark-wordmark" tone="dark" />
+      </>,
+    );
+    const [light, dark] = Array.from(container.querySelectorAll("[aria-label='StepUp']"));
+
+    expect(light?.textContent).toBe("StepUp");
+    expect(light?.querySelector("span")?.className).toContain("text-[#101729]");
+    expect(light?.querySelectorAll("span")[1]?.className).toContain("text-[#2563EB]");
+    expect(dark?.textContent).toBe("StepUp");
+    expect(dark?.querySelector("span")?.className).toContain("text-white");
+    expect(dark?.querySelectorAll("span")[1]?.className).toContain("text-[#60A3F4]");
   });
 });
 

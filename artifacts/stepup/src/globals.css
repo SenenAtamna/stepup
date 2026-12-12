@@ -1024,28 +1024,54 @@ img {
 }
 
 .stepup-loader {
-  --stepup-loader-cycle: 1650ms;
+  --stepup-loader-cycle: 1750ms;
   --stepup-loader-phase: 0ms;
+}
+
+.stepup-loader--fullscreen {
+  background: radial-gradient(circle at 50% 44%, #101b33 0%, #0c1426 46%, #080e1c 100%);
 }
 
 .stepup-loader-mark-wrap {
   isolation: isolate;
-  width: 6.75rem;
-  height: 6.75rem;
+  width: 7rem;
+  height: 7rem;
 }
 
 .stepup-loader-mark {
+  display: block;
   overflow: visible;
+  border-radius: 1.25rem;
+}
+
+.stepup-loader-medallion {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 1.45rem;
+  background: #101729;
+}
+
+.stepup-loader-medallion--dark {
+  width: 76px;
+  height: 76px;
+}
+
+.stepup-loader-medallion--contained {
+  width: 88px;
+  height: 88px;
 }
 
 .stepup-loader-pulse-track {
-  opacity: 0.36;
+  opacity: 1;
 }
 
 .stepup-loader-pulse-line {
   stroke-dasharray: 340 1000;
   stroke-dashoffset: 340;
-  filter: drop-shadow(0 0 4px rgb(96 163 244 / 70%));
+  filter: drop-shadow(0 0 3px rgb(96 163 244 / 75%));
   animation: stepup-loader-pulse-line var(--stepup-loader-cycle) cubic-bezier(0.4, 0, 0.25, 1) infinite;
   animation-delay: var(--stepup-loader-phase);
 }
@@ -1053,33 +1079,26 @@ img {
 .stepup-loader-pulse-head {
   stroke-dasharray: 95 1245;
   stroke-dashoffset: 95;
-  filter: drop-shadow(0 0 5px rgb(168 209 255 / 90%));
+  filter: drop-shadow(0 0 5px rgb(184 225 255 / 92%));
   animation: stepup-loader-pulse-head var(--stepup-loader-cycle) cubic-bezier(0.4, 0, 0.25, 1) infinite;
   animation-delay: var(--stepup-loader-phase);
 }
 
-.stepup-loader-aura {
-  position: absolute;
+.stepup-loader-progress-ring {
   z-index: 0;
-  inset: 0.45rem;
-  border: 1px solid rgb(96 163 244 / 22%);
-  border-radius: 1.7rem;
-  background: radial-gradient(circle, rgb(96 163 244 / 12%), transparent 72%);
-  opacity: 0;
-  pointer-events: none;
-  animation: stepup-loader-ripple var(--stepup-loader-cycle) ease-out infinite;
+  overflow: visible;
+}
+
+.stepup-loader-progress-arc {
+  stroke-dasharray: 1000;
+  stroke-dashoffset: 880;
+  animation: stepup-loader-ring var(--stepup-loader-cycle) linear infinite;
   animation-delay: var(--stepup-loader-phase);
 }
 
-.stepup-loader-aura--inner {
-  inset: 0.9rem;
-  border-color: rgb(96 163 244 / 26%);
-  animation-delay: calc(var(--stepup-loader-phase) - 410ms);
-}
-
 .stepup-loader--contained .stepup-loader-mark-wrap {
-  width: 6.25rem;
-  height: 6.25rem;
+  width: 7rem;
+  height: 7rem;
 }
 
 .stepup-loader--contained .stepup-loader-mark {
@@ -1097,19 +1116,20 @@ img {
   100% { stroke-dashoffset: -1245; }
 }
 
-@keyframes stepup-loader-ripple {
-  0%, 12% { transform: scale(0.84); opacity: 0; }
-  30% { opacity: 0.56; }
-  78% { opacity: 0.1; }
-  100% { transform: scale(1.16); opacity: 0; }
+@keyframes stepup-loader-ring {
+  0% { stroke-dashoffset: 880; }
+  100% { stroke-dashoffset: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stepup-loader-mark,
+  .stepup-loader-progress-arc,
   .stepup-loader-pulse-line,
-  .stepup-loader-pulse-head,
-  .stepup-loader-aura {
+  .stepup-loader-pulse-head {
     animation: none;
+  }
+
+  .stepup-loader-progress-arc {
+    stroke-dashoffset: 0;
   }
 
   .stepup-loader-pulse-line,

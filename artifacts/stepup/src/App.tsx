@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect } from "react";
+import React, { Suspense, useEffect, useLayoutEffect } from "react";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -126,32 +126,38 @@ function LegacyOrganizationChildRedirect() {
   return <Navigate to={`/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`} replace />;
 }
 
-const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-      <TooltipProvider>
-        <div dir="rtl" className="min-h-[100dvh] font-sans">
-      <Sonner
-        dir="rtl"
-        position="top-center"
-        offset={{ top: 16, right: 16, bottom: 16, left: 16 }}
-        mobileOffset={{
-          top: "calc(env(safe-area-inset-top) + 5rem)",
-          right: 16,
-          bottom: 16,
-          left: 16,
-        }}
-        closeButton
-        toastOptions={{ closeButtonAriaLabel: "סגירה" }}
-        richColors
-        visibleToasts={3}
-      />
-          <RouterProvider router={appRouter} />
-        </div>
-      </TooltipProvider>
-    </AuthProvider>
-  </QueryClientProvider>
-);
+const App = () => {
+  useLayoutEffect(() => {
+    document.getElementById("stepup-loader-splash")?.remove();
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <TooltipProvider>
+          <div dir="rtl" className="min-h-[100dvh] font-sans">
+            <Sonner
+              dir="rtl"
+              position="top-center"
+              offset={{ top: 16, right: 16, bottom: 16, left: 16 }}
+              mobileOffset={{
+                top: "calc(env(safe-area-inset-top) + 5rem)",
+                right: 16,
+                bottom: 16,
+                left: 16,
+              }}
+              closeButton
+              toastOptions={{ closeButtonAriaLabel: "סגירה" }}
+              richColors
+              visibleToasts={3}
+            />
+            <RouterProvider router={appRouter} />
+          </div>
+        </TooltipProvider>
+      </AuthProvider>
+    </QueryClientProvider>
+  );
+};
 
 export function isDevLoaderPreviewEnabled(
   search: string,
