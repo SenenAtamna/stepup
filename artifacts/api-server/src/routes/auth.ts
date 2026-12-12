@@ -1,0 +1,238 @@
+import { createHash, randomUUID } from "node:crypto";
+import { Router, type IRouter, type Request } from "express";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import {
+  LoginWithIdentityNumberBody,
+  LoginWithIdentityNumberResponse,
+  PasswordResetAccepted,
+  PasswordResetRequestBody,
+} from "@workspace/api-zod";
+import { internalIdentityEmail, normalizeEmail } from "../lib/auth-identifiers";
+import { publicAppOrigin } from "../lib/public-app-url";
+import { sendPasswordResetEmail } from "../lib/invite-user";
+
+const router: IRouter = Router();
+const AUTH_UPSTREAM_TIMEOUT_MS = 8_000;
+const PASSWORD_RESET_RESPONSE = {
+  message: "אם הפרטים מתאימים לחשבון, נשלח קישור לאיפוס הסיסמה. בדקו גם בתיקיית הספאם.",
+};
+const resetDedupe = new Map<string, number>();
+const resetBuckets = new Map<string, { count: number; resetAt: number }>();
+const idLoginBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function limited(
+  buckets: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  maximum: number,
+  windowMs: number,
+): boolean {
+  const now = Date.now();
+  for (const [bucketKey, bucket] of buckets) {
+    if (bucket.resetAt <= now) buckets.delete(bucketKey);
+  }
+  if (!buckets.has(key) && buckets.size >= 10_000) return true;
+  const bucket = buckets.get(key);
+  if (!bucket || bucket.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + windowMs });
+    return false;
+  }
+  bucket.count += 1;
+  return bucket.count > maximum;
+}
+
+function digest(value: string): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+function hasEmailNotConfirmedCode(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const record = error as Record<string, unknown>;
+  return record.code === "email_not_confirmed" ||
+    (typeof record.message === "string" && /email not confirmed/iu.test(record.message));
+}
+
+function createAuthClients(): { admin: SupabaseClient; anon: SupabaseClient } {
+  const url = process.env.VITE_SUPABASE_URL ?? "";
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY ?? "";
+  if (!url || !serviceRoleKey || !anonKey) {
+    throw new Error("auth configuration unavailable");
+  }
+  const timeoutFetch: typeof fetch = (input, init) =>
+    fetch(input, {
+      ...init,
+      signal: AbortSignal.timeout(AUTH_UPSTREAM_TIMEOUT_MS),
+    });
+  const options = {
+    global: { fetch: timeoutFetch },
+    auth: { persistSession: false, autoRefreshToken: false },
+  };
+  return {
+    admin: createClient(url, serviceRoleKey, options),
+    anon: createClient(url, anonKey, options),
+  };
+}
+
+async function resolveResetTarget(
+  admin: SupabaseClient,
+  identifier: string,
+): Promise<{ email: string; fullName: string }> {
+  if (identifier.includes("@")) {
+    const email = normalizeEmail(identifier);
+    const { data } = await admin
+      .from("profiles")
+      .select("full_name")
+      .eq("email", email)
+      .maybeSingle();
+    return {
+      email,
+      fullName: typeof data?.full_name === "string" ? data.full_name : "",
+    };
+  }
+
+  const { data: profiles, error } = await admin
+    .from("profiles")
+    .select("email, full_name")
+    .eq("id_number", identifier)
+    .limit(2);
+  if (error) throw error;
+  if (profiles && profiles.length > 1) {
+    throw new Error("identity mapping is ambiguous");
+  }
+  const profile = profiles?.[0];
+  const email =
+    typeof profile?.email === "string" && profile.email.includes("@")
+      ? normalizeEmail(profile.email)
+      : internalIdentityEmail(identifier);
+  return {
+    email,
+    fullName: typeof profile?.full_name === "string" ? profile.full_name : "",
+  };
+}
+
+async function deliverPasswordReset(identifier: string, idempotencyKey: string): Promise<void> {
+  const { admin } = createAuthClients();
+  const target = await resolveResetTarget(admin, identifier);
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: "recovery",
+    email: target.email,
+    options: { redirectTo: `${publicAppOrigin()}/auth?type=recovery` },
+  });
+  const tokenHash = data?.properties?.hashed_token;
+  if (error || !tokenHash) {
+    throw new Error("recovery link generation failed");
+  }
+  const resetUrl = `${publicAppOrigin()}/auth?type=recovery#${new URLSearchParams({
+    token_hash: tokenHash,
+  }).toString()}`;
+  const sent = await sendPasswordResetEmail({
+    email: target.email,
+    fullName: target.fullName,
+    resetLink: resetUrl,
+    idempotencyKey,
+  });
+  if (!sent) throw new Error("recovery email delivery failed");
+}
+
+router.post("/auth/id-login", async (req, res): Promise<void> => {
+  const parsed = LoginWithIdentityNumberBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "יש להזין מספר זהות וסיסמה תקינים" });
+    return;
+  }
+  const identityNumber = parsed.data.idNumber.trim();
+  const bucketKey = digest(`${req.ip || "unknown"}:${identityNumber}`);
+  if (limited(idLoginBuckets, bucketKey, 5, 15 * 60_000)) {
+    res.status(429).json({ error: "בוצעו יותר מדי ניסיונות כניסה. נסו שוב מאוחר יותר." });
+    return;
+  }
+
+  try {
+    const { admin, anon } = createAuthClients();
+    const { data: profiles, error: profileError } = await admin
+      .from("profiles")
+      .select("email")
+      .eq("id_number", identityNumber)
+      .limit(2);
+    if (profileError) throw profileError;
+    if (profiles && profiles.length > 1) {
+      res.status(401).json({ error: "פרטי הכניסה אינם תקינים", code: "invalid_credentials" });
+      return;
+    }
+    const profileEmail =
+      typeof profiles?.[0]?.email === "string" && profiles[0].email.includes("@")
+        ? normalizeEmail(profiles[0].email)
+        : internalIdentityEmail(identityNumber);
+    const { data, error } = await anon.auth.signInWithPassword({
+      email: profileEmail,
+      password: parsed.data.password,
+    });
+    if (error || !data.session) {
+      if (hasEmailNotConfirmedCode(error)) {
+        res.status(403).json({
+          error: "כתובת האימייל עדיין לא אומתה. אשרו את הקישור שנשלח למייל כדי להתחבר.",
+          code: "email_not_confirmed",
+        });
+        return;
+      }
+      res.status(401).json({ error: "פרטי הכניסה אינם תקינים", code: "invalid_credentials" });
+      return;
+    }
+    res.set("Cache-Control", "no-store").status(200).json(
+      LoginWithIdentityNumberResponse.parse({
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+      }),
+    );
+  } catch {
+    res.status(503).json({ error: "לא ניתן להתחבר כרגע. נסו שוב מאוחר יותר." });
+  }
+});
+
+router.post("/auth/password-reset", async (req, res): Promise<void> => {
+  const parsed = PasswordResetRequestBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "יש להזין כתובת אימייל או מספר זהות תקינים" });
+    return;
+  }
+  const identifier = parsed.data.identifier.trim();
+  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(identifier);
+  const isIdentityNumber = /^\d{5,9}$/u.test(identifier);
+  if ((!isEmail && !isIdentityNumber) || (identifier.includes("@") && !isEmail)) {
+    res.status(400).json({ error: "יש להזין כתובת אימייל או מספר זהות תקינים" });
+    return;
+  }
+
+  const key = digest(normalizeEmail(identifier));
+  const now = Date.now();
+  for (const [dedupeKey, expiry] of resetDedupe) {
+    if (expiry <= now) resetDedupe.delete(dedupeKey);
+  }
+  if (limited(resetBuckets, key, 3, 60 * 60_000)) {
+    res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב מאוחר יותר." });
+    return;
+  }
+  if (!resetDedupe.has(key)) {
+    resetDedupe.set(key, now + 60_000);
+    const idempotencyKey = randomUUID();
+    const requestLogger = req.log;
+    setImmediate(() => {
+      void deliverPasswordReset(identifier, idempotencyKey).catch(() => {
+        requestLogger?.warn(
+          {
+            route: "/api/auth/password-reset",
+            statusCode: 202,
+            errorCode: "password_reset_delivery_failed",
+          },
+          "Background password reset delivery failed",
+        );
+      });
+    });
+  }
+
+  res.set("Cache-Control", "no-store").status(202).json(
+    PasswordResetAccepted.parse(PASSWORD_RESET_RESPONSE),
+  );
+});
+
+export default router;

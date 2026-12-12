@@ -5,6 +5,34 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+export interface AuthIdLoginInput {
+  /** @pattern ^\d{5,9}$ */
+  idNumber: string;
+  /**
+     * @minLength 1
+     * @maxLength 256
+     */
+  password: string;
+}
+
+export interface AuthIdLoginSession {
+  access_token: string;
+  refresh_token: string;
+}
+
+export interface PasswordResetRequestInput {
+  /**
+     * Registered email address or numeric identity number
+     * @minLength 1
+     * @maxLength 320
+     */
+  identifier: string;
+}
+
+export interface PasswordResetAccepted {
+  message: string;
+}
+
 export interface AnnualWorkPlanGenerationInput {
   childId: string;
   /**

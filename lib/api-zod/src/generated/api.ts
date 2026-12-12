@@ -8,6 +8,35 @@
 import * as zod from 'zod';
 
 
+export const loginWithIdentityNumberBodyIdNumberRegExp = new RegExp('^\\d{5,9}$');
+export const loginWithIdentityNumberBodyPasswordMax = 256;
+
+
+
+export const LoginWithIdentityNumberBody = zod.object({
+  "idNumber": zod.string().regex(loginWithIdentityNumberBodyIdNumberRegExp),
+  "password": zod.string().min(1).max(loginWithIdentityNumberBodyPasswordMax)
+})
+
+export const LoginWithIdentityNumberResponse = zod.object({
+  "access_token": zod.string(),
+  "refresh_token": zod.string()
+})
+
+
+export const requestPasswordResetBodyIdentifierMax = 320;
+
+
+
+export const RequestPasswordResetBody = zod.object({
+  "identifier": zod.string().min(1).max(requestPasswordResetBodyIdentifierMax).describe('Registered email address or numeric identity number')
+})
+
+export const RequestPasswordResetResponse = zod.object({
+  "message": zod.string()
+})
+
+
 export const ListInstantShareCodesQueryParams = zod.object({
   "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid()

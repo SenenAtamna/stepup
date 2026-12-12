@@ -40,6 +40,7 @@ import adaptiveSessionCyclesRouter from "./adaptive-session-cycles";
 import aiJobsRouter from "./ai-jobs";
 import internalScheduledJobsRouter from "./internal-scheduled-jobs";
 import homePracticeRouter from "./home-practice";
+import authRouter from "./auth";
 
 const router: IRouter = Router();
 
@@ -50,6 +51,7 @@ router.use(apiDocsRouter);
 // level must scope authentication middleware to their own route prefixes so
 // they cannot intercept unrelated public routes below.
 router.use(homePracticeRouter);
+router.use(authRouter);
 router.use(metaEventsRouter);
 router.use(smartContentRouter);
 router.use(generatePdfRouter);

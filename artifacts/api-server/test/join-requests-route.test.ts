@@ -344,6 +344,13 @@ async function startPublicSignupRoute(options: {
                       : { id: "created-user-id" },
                     error: null,
                   }),
+                  limit: async () => {
+                    lookedUpEmail = "person@example.com";
+                    return {
+                      data: [{ id: "created-user-id", email: lookedUpEmail }],
+                      error: null,
+                    };
+                  },
                 };
               },
             };
@@ -845,6 +852,29 @@ describe("POST /resend-confirmation public signup", () => {
       cooldownSeconds: 60,
       message: expect.stringContaining("אם ניתן לשלוח אימות"),
     });
+    expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledWith(
+      expect.anything(),
+      "person@example.com",
+      expect.stringMatching(/^[0-9a-f-]{36}$/i),
+    );
+  });
+
+  it("resolves an identity number server-side without returning the account email", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    const response = await fetch(started.resendUrl, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.46",
+      },
+      body: JSON.stringify({ identifier: "123456789" }),
+    });
+
+    expect(response.status).toBe(200);
+    const payload = await response.json();
+    expect(payload.message).toContain("אם ניתן לשלוח אימות");
+    expect(JSON.stringify(payload)).not.toContain("person@example.com");
     expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledWith(
       expect.anything(),
       "person@example.com",

@@ -21,7 +21,7 @@ import {
   hasAuthCallbackHash,
 } from '@/lib/auth-callback';
 import { captureCampaignAttribution, trackCampaignEvent } from '@/lib/analytics';
-import { getRouterBasename } from '@/lib/router';
+import { LoginWithIdentityNumberResponse } from '@workspace/api-zod';
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -30,6 +30,10 @@ const Auth = () => {
   const [passwordSessionReady, setPasswordSessionReady] = useState(false);
   const [passwordLinkError, setPasswordLinkError] = useState("");
   const [serviceDown, setServiceDown] = useState(false);
+  const [loginFormError, setLoginFormError] = useState("");
+  const [resendIdentifier, setResendIdentifier] = useState("");
+  const [resendStatus, setResendStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [resetRequestSent, setResetRequestSent] = useState(false);
   
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
@@ -56,8 +60,6 @@ const Auth = () => {
 
     navigate(returnTo, { replace: true });
   };
-
-  const formatToEmail = (idVal: string) => `${idVal.trim()}@stepupapp.co`;
 
   /** Polls the API deep health endpoint to detect if the DB is reachable. */
   const checkServiceHealth = async () => {
@@ -290,33 +292,80 @@ const Auth = () => {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    const identifier = id.trim();
+    const normalizedEmail = identifier.toLowerCase();
+    const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalizedEmail);
+    const isIdentityNumber = /^\d{5,9}$/u.test(identifier);
+    if (!isEmail && !isIdentityNumber) {
+      setLoginFormError("יש להתחבר עם כתובת האימייל שאיתה נרשמתם (או מספר זהות לחשבונות ארגוניים).");
+      setResendIdentifier("");
+      return;
+    }
+
     setIsLoading(true);
+    setLoginFormError("");
+    setResendIdentifier("");
+    setResendStatus("idle");
     trackCampaignEvent("login_started", { location: "auth_form" });
 
-    const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
     try {
-      const { data: signInData, error } = await supabase.auth.signInWithPassword({
-        email,
-        // Passwords are exact values. Do not trim spaces that may be part of
-        // the initial or permanent password.
-        password,
-      });
+      let user: Awaited<ReturnType<typeof supabase.auth.getUser>>["data"]["user"] = null;
+      let loginErrorMessage = "";
+      let emailUnconfirmed = false;
+      if (isEmail) {
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: normalizedEmail,
+          // Passwords are exact values. Do not trim spaces that may be part of
+          // the initial or permanent password.
+          password,
+        });
+        user = data.user;
+        loginErrorMessage = error?.message || "";
+        emailUnconfirmed = error?.code === "email_not_confirmed" ||
+          /email not confirmed/iu.test(loginErrorMessage);
+      } else {
+        const response = await fetch(`${import.meta.env.BASE_URL}api/auth/id-login`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idNumber: identifier, password }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const result = payload && typeof payload === "object"
+            ? payload as { error?: unknown; code?: unknown }
+            : {};
+          emailUnconfirmed = result.code === "email_not_confirmed";
+          loginErrorMessage =
+            typeof result.error === "string" ? result.error : "פרטי הכניסה אינם תקינים";
+        } else {
+          const sessionTokens = LoginWithIdentityNumberResponse.parse(payload);
+          const { data, error } = await supabase.auth.setSession({
+            access_token: sessionTokens.access_token,
+            refresh_token: sessionTokens.refresh_token,
+          });
+          if (error) loginErrorMessage = error.message;
+          else user = data.user;
+        }
+      }
 
-      if (error) {
+      if (loginErrorMessage) {
         trackCampaignEvent("login_failed", { reason: "invalid_or_rejected" });
-        if (isConnectionError(error)) {
+        if (emailUnconfirmed) {
+          setLoginFormError("כתובת האימייל עדיין לא אומתה — אשרו את הקישור שנשלח למייל כדי להתחבר.");
+          setResendIdentifier(identifier);
+        } else if (/פרטי הכניסה אינם תקינים|invalid login credentials/iu.test(loginErrorMessage)) {
+          setLoginFormError("פרטי הכניסה שגויים. בדקו את מספר הזהות או האימייל והסיסמה.");
+        } else if (isConnectionError(new Error(loginErrorMessage))) {
           setServiceDown(true);
           showError(DB_WAKING_UP_MSG);
-        } else if (error.message === "Invalid login credentials") {
-          showError("פרטי הכניסה שגויים. אנא בדוק את מספר הזהות והסיסמה.");
         } else {
-          showError(error.message);
+          showError("לא ניתן להתחבר כרגע. נסו שוב מאוחר יותר.");
         }
         setIsLoading(false);
         return;
       }
 
-      const user = signInData?.user;
       if (user) {
         if (requiresPasswordChange(user)) {
           trackCampaignEvent("login_completed", { destination: "password_change" });
@@ -334,7 +383,7 @@ const Auth = () => {
         showSuccess("ברוך הבא!");
         redirectToReturnPath();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       trackCampaignEvent("login_failed", { reason: "unexpected_error" });
       if (import.meta.env.DEV) {
         console.error("[Auth] Login failed unexpectedly");
@@ -343,47 +392,68 @@ const Auth = () => {
         setServiceDown(true);
         showError(DB_WAKING_UP_MSG);
       } else {
-        showError(err.message || "שגיאה בהתחברות");
+        showError("לא ניתן להתחבר כרגע. בדקו את החיבור ונסו שוב.");
       }
       setIsLoading(false);
     }
   };
 
+  const handleResendVerification = async () => {
+    if (!resendIdentifier || resendStatus === "sending") return;
+    setResendStatus("sending");
+    try {
+      const response = await fetch(`${import.meta.env.BASE_URL}api/resend-confirmation`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: resendIdentifier }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (!response.ok) {
+        throw new Error("confirmation_resend_failed");
+      }
+      setResendStatus("sent");
+      showSuccess("אם החשבון עדיין ממתין לאימות, נשלח אליו קישור חדש. בדקו גם בתיקיית הספאם.");
+    } catch {
+      setResendStatus("idle");
+      showError("לא הצלחנו לשלוח קישור אימות כרגע. נסו שוב מאוחר יותר.");
+    }
+  };
+
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id.trim()) {
-      showError("אנא הזן אימייל או מספר זהות תחילה");
+    const identifier = id.trim();
+    const normalizedEmail = identifier.toLowerCase();
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalizedEmail) &&
+      !/^\d{5,9}$/u.test(identifier)
+    ) {
+      showError("יש להזין כתובת אימייל תקינה או מספר זהות בן 5 עד 9 ספרות.");
       return;
     }
     setIsLoading(true);
-
-    const email = id.includes('@') ? id.trim().toLowerCase() : formatToEmail(id);
+    setResetRequestSent(false);
     try {
-      const basePath = (getRouterBasename() || "").replace(/\/$/, "");
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}${basePath}/auth?type=recovery`,
+      const response = await fetch(`${import.meta.env.BASE_URL}api/auth/password-reset`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalizedEmail) ? normalizedEmail : identifier }),
+        signal: AbortSignal.timeout(10_000),
       });
-
-      if (error) {
-        if (isConnectionError(error)) {
-          setServiceDown(true);
-          showError(DB_WAKING_UP_MSG);
-        } else {
-          showError(error.message);
-        }
-      } else {
-        showSuccess("קישור לאיפוס סיסמה נשלח לתיבת הדואר שלך. לא מצאת? כדאי לבדוק גם בספאם או בדואר זבל.");
-        setShowForgotPassword(false);
+      if (!response.ok) {
+        throw new Error("password_reset_request_failed");
       }
-    } catch (err: any) {
+      setResetRequestSent(true);
+      showSuccess("אם הפרטים מתאימים לחשבון, נשלח קישור לאיפוס הסיסמה. בדקו גם בתיקיית הספאם.");
+    } catch (err: unknown) {
       if (isConnectionError(err)) {
         setServiceDown(true);
         showError(DB_WAKING_UP_MSG);
       } else {
-        showError(err.message || "שגיאה בשליחת קישור איפוס");
+        showError("לא הצלחנו לקבל את בקשת האיפוס כרגע. אפשר לנסות שוב.");
       }
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   if (isLoading && !id && !password) {
@@ -486,14 +556,22 @@ const Auth = () => {
                       placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11"
                       value={id}
-                      onChange={(e) => setId(e.target.value)}
+                      onChange={(e) => {
+                        setId(e.target.value);
+                        setResetRequestSent(false);
+                      }}
                       required
                     />
                   </div>
                 </div>
+                {resetRequestSent && (
+                  <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
+                    אם הפרטים מתאימים לחשבון, נשלח קישור לאיפוס הסיסמה. בדקו גם בתיקיית הספאם.
+                  </p>
+                )}
                 <div className="flex gap-2 pt-2">
                   <Button type="submit" className="flex-1 h-11" disabled={isLoading}>
-                    {isLoading ? "שולח..." : "שלח קישור"}
+                    {isLoading ? "שולח..." : resetRequestSent ? "שלח שוב קישור" : "שלח קישור"}
                   </Button>
                   <Button
                     type="button"
@@ -521,7 +599,12 @@ const Auth = () => {
                       placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11 text-sm md:text-base"
                       value={id}
-                      onChange={(e) => setId(e.target.value)}
+                      onChange={(e) => {
+                        setId(e.target.value);
+                        setLoginFormError("");
+                        setResendIdentifier("");
+                        setResendStatus("idle");
+                      }}
                       required
                     />
                   </div>
@@ -545,12 +628,44 @@ const Auth = () => {
                       placeholder="******"
                       className="pr-10 h-11 text-sm md:text-base"
                       value={password}
-                      onChange={(e) => setPassword(e.target.value)}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        setLoginFormError("");
+                        setResendIdentifier("");
+                        setResendStatus("idle");
+                      }}
                       required
                       autoComplete="current-password"
                     />
                   </div>
                 </div>
+                {loginFormError && (
+                  <div role="alert" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    <p>{loginFormError}</p>
+                    {resendIdentifier && (
+                      <div className="space-y-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9"
+                          disabled={resendStatus === "sending" || resendStatus === "sent"}
+                          onClick={() => void handleResendVerification()}
+                        >
+                          {resendStatus === "sending"
+                            ? "שולחים..."
+                            : resendStatus === "sent"
+                              ? "קישור אימות נשלח"
+                              : "שלח שוב מייל אימות"}
+                        </Button>
+                        {resendStatus === "sent" && (
+                          <p role="status" className="text-xs text-emerald-800">
+                            אם החשבון עדיין ממתין לאימות, נשלח אליו קישור חדש. בדקו גם בתיקיית הספאם.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 <Button type="submit" className="w-full h-11 md:h-12 text-base md:text-lg" disabled={isLoading}>
                   {isLoading ? "מתחבר..." : "כניסה"}
                 </Button>

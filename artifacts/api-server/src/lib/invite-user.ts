@@ -198,9 +198,16 @@ export function buildPasswordResetEmail(input: {
   fullName: string;
   resetLink: string;
 }) {
+  const fullName = input.fullName.trim();
+  const textGreeting = fullName
+    ? `שלום ${fullName},`
+    : "שלום,";
+  const htmlGreeting = fullName
+    ? `שלום ${escapeHtml(input.fullName.trim())},`
+    : "שלום,";
   return {
     subject: "איפוס הסיסמה שלך ב‑StepUp",
-    text: `שלום ${input.fullName},
+    text: `${textGreeting}
 
 קיבלנו בקשה לאיפוס הסיסמה שלך ב‑StepUp.
 לחצו על הקישור הבא כדי לבחור סיסמה חדשה:
@@ -210,7 +217,7 @@ ${input.resetLink}
     html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">איפוס סיסמה ב‑StepUp</h1>
-      <p style="font-size:17px;line-height:1.7;">שלום ${escapeHtml(input.fullName)},</p>
+      <p style="font-size:17px;line-height:1.7;">${htmlGreeting}</p>
       <p style="font-size:16px;line-height:1.7;">קיבלנו בקשה לאיפוס הסיסמה שלך ב‑StepUp.</p>
       <p style="font-size:16px;line-height:1.7;">לחצו על הכפתור כדי לבחור סיסמה חדשה:</p>
       <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px auto;">
@@ -230,11 +237,9 @@ export async function sendPasswordResetEmail(input: {
   idempotencyKey: string;
 }): Promise<boolean> {
   if (isEmailDeliveryDisabled()) {
-    console.warn("[password-reset] email delivery is disabled for this test run");
     return false;
   }
   if (!process.env.MAIL_FROM) {
-    console.warn("[password-reset] MAIL_FROM is not configured; reset email was not sent");
     return false;
   }
   try {
@@ -246,11 +251,9 @@ export async function sendPasswordResetEmail(input: {
         to: [input.email],
         ...buildPasswordResetEmail(input),
       },
-    });
-    if (!response.ok) throw new Error(`provider status ${response.status}`);
+    }, { timeoutMs: 8_000 });
     return true;
-  } catch (error: any) {
-    console.error("[password-reset] email failed:", error?.message || error);
+  } catch {
     return false;
   }
 }

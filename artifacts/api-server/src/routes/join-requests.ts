@@ -16,6 +16,12 @@ import {
 import { publicAppOrigin } from "../lib/public-app-url";
 import { respondWithInternalError } from "../lib/http-errors";
 import { parseSignupAttribution } from "../lib/signup-attribution";
+import {
+  internalIdentityEmail,
+  isValidEmailIdentifier,
+  normalizeEmail,
+  normalizeIdentityNumber,
+} from "../lib/auth-identifiers";
 
 const router: IRouter = Router();
 
@@ -363,15 +369,22 @@ router.post("/join-request", async (req, res) => {
 });
 
 router.post("/resend-confirmation", async (req, res): Promise<void> => {
-  const email =
-    typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    res.status(400).json({ error: "יש להזין כתובת אימייל תקינה" });
+  const rawIdentifier =
+    typeof req.body?.identifier === "string"
+      ? req.body.identifier
+      : typeof req.body?.email === "string"
+        ? req.body.email
+        : "";
+  const emailIdentifier = normalizeEmail(rawIdentifier);
+  const identityNumber = normalizeIdentityNumber(rawIdentifier);
+  if (!isValidEmailIdentifier(emailIdentifier) && !identityNumber) {
+    res.status(400).json({ error: "יש להזין כתובת אימייל או מספר זהות תקינים" });
     return;
   }
+  const requestKey = identityNumber ?? emailIdentifier;
 
   const ipLimit = consumeResendLimit(`ip:${clientIp(req)}`, RESEND_IP_LIMIT);
-  const emailLimit = consumeResendLimit(`email:${hashedEmailKey(email)}`, 1);
+  const emailLimit = consumeResendLimit(`email:${hashedEmailKey(requestKey)}`, 1);
   if (ipLimit.limited || emailLimit.limited) {
     const retryAfterSeconds = Math.max(
       ipLimit.retryAfterSeconds,
@@ -387,11 +400,40 @@ router.post("/resend-confirmation", async (req, res): Promise<void> => {
 
   try {
     const { admin } = envClients();
-    const { data: profile, error: profileError } = await admin
-      .from("profiles")
-      .select("id")
-      .eq("email", email)
-      .maybeSingle();
+    let email = emailIdentifier;
+    let profile: { id: string } | null = null;
+    let profileError: unknown = null;
+    if (identityNumber) {
+      const { data: profiles, error } = await admin
+        .from("profiles")
+        .select("id, email")
+        .eq("id_number", identityNumber)
+        .limit(2);
+      profileError = error;
+      if (!error && profiles?.length === 1) {
+        profile = { id: profiles[0].id };
+        email = typeof profiles[0].email === "string" && profiles[0].email.includes("@")
+          ? normalizeEmail(profiles[0].email)
+          : internalIdentityEmail(identityNumber);
+      } else if (!error && (!profiles || profiles.length === 0)) {
+        email = internalIdentityEmail(identityNumber);
+        const fallback = await admin
+          .from("profiles")
+          .select("id")
+          .eq("email", email)
+          .maybeSingle();
+        profile = fallback.data;
+        profileError = fallback.error;
+      }
+    } else {
+      const lookup = await admin
+        .from("profiles")
+        .select("id")
+        .eq("email", email)
+        .maybeSingle();
+      profile = lookup.data;
+      profileError = lookup.error;
+    }
     if (profileError) {
       req.log?.warn(
         { provider: "supabase", errorCode: "signup_profile_lookup_failed" },

@@ -118,6 +118,7 @@ function isHealthOrWebhookPath(path: string): boolean {
 function isAuthenticationPath(path: string): boolean {
   return /^\/(?:join-request|resend-confirmation|organization-join-requests)$/.test(path) ||
     /^\/(?:admin\/join-requests|organization-manager\/join-requests)$/.test(path) ||
+    /^\/auth\/(?:id-login|password-reset)$/.test(path) ||
     /^\/(?:create-user|admin\/reset-password(?:-whatsapp)?)$/.test(path);
 }
 
