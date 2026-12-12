@@ -440,6 +440,7 @@ describe("POST /join-request public signup", () => {
       success: true,
       status: "approved",
       emailConfirmationRequired: true,
+      emailConfirmationPending: true,
       user_id: "created-user-id",
     });
     expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
@@ -525,6 +526,61 @@ describe("POST /join-request public signup", () => {
         },
       },
     );
+  });
+
+  it("finishes account creation while confirmation email delivery is still pending", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    let resolveResend!: (result: { error: { code: string } | null }) => void;
+    mocks.resendConfirmation.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveResend = resolve; }),
+    );
+
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.39",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-slow-mail@example.com",
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+        signup_attribution: {
+          utm_source: "Meta",
+          utm_campaign: "StepUp",
+          landing_path: "/join",
+          captured_at: "2026-12-12T09:00:00.000Z",
+        },
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      success: true,
+      emailConfirmationPending: true,
+      user_id: "created-user-id",
+    });
+    expect(started.insertedSignup()).toMatchObject({
+      email: "noa-slow-mail@example.com",
+      user_id: "created-user-id",
+    });
+    expect(mocks.inviteAndProvisionUser).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ email: "noa-slow-mail@example.com" }),
+      expect.objectContaining({
+        callerIsAdmin: false,
+        sendWelcomeMessage: false,
+        signupAttribution: expect.objectContaining({ utm_source: "Meta" }),
+      }),
+    );
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+    expect(resolveResend).toBeDefined();
+
+    resolveResend({ error: { code: "over_email_send_rate_limit" } });
+    await Promise.resolve();
+    await Promise.resolve();
   });
 
   it("stores a supplied phone separately from the explicit service-update consent", async () => {

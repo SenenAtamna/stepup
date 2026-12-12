@@ -308,6 +308,39 @@ describe("signup campaign analytics", () => {
     expect(screen.getByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
   });
 
+  it("shows a created-account success state when verification delivery continues in the background", async () => {
+    invokeApi.mockResolvedValue({
+      data: {
+        emailConfirmationRequired: true,
+        emailConfirmationPending: true,
+      },
+      error: null,
+    });
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    expect(await screen.findByRole("heading", { name: "בדקו את תיבת הדואר" })).toBeTruthy();
+    expect(screen.getByText(/החשבון נוצר\. שליחת קישור האימות/)).toBeTruthy();
+    expect((screen.getByTestId("button-resend-confirmation") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("shows a safe Hebrew recovery message after a server timeout and keeps the form retryable", async () => {
+    invokeApi.mockResolvedValue({
+      data: null,
+      error: { message: "Failed to fetch" },
+    });
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    await waitFor(() => expect(showError).toHaveBeenCalledWith(
+      expect.stringContaining("ייתכן שהחשבון כבר נוצר"),
+    ));
+    expect((screen.getByTestId("button-submit") as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByLabelText("אימייל לכניסה") as HTMLInputElement).value).toBe("person@example.com");
+  });
+
   it("shows all missing fields, focuses the first, and tracks only safe field names", () => {
     const track = renderJoin();
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));

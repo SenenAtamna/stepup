@@ -12,6 +12,7 @@ const SENDING_STALE_AFTER_MS = 10 * 60_000;
 
 type TherapistProfile = {
   id: string;
+  created_at?: string | null;
   email: string | null;
   profession: string | null;
   subscription_status: string | null;
@@ -94,11 +95,24 @@ export function isDailyBriefingDue(
     throw new Error("DAILY_BRIEFING_SEND_HOUR must be an integer from 0 to 23");
   }
   const local = israelDateParts(now);
-  return local.hour > hour || (local.hour === hour && local.minute >= 0);
+  const minutesAfterMidnight = local.hour * 60 + local.minute;
+  const earliestConfiguredMinute = Math.max(hour * 60, 6 * 60 + 30);
+  return minutesAfterMidnight >= earliestConfiguredMinute &&
+    minutesAfterMidnight < 10 * 60;
 }
 
 export function getDailyBriefingLocalDate(now: Date): string {
   return israelDateParts(now).date;
+}
+
+export function isProfileCreatedOnLocalDate(
+  createdAt: string | null | undefined,
+  localDate: string,
+): boolean {
+  if (typeof createdAt !== "string") return false;
+  const timestamp = Date.parse(createdAt);
+  if (!Number.isFinite(timestamp)) return false;
+  return getDailyBriefingLocalDate(new Date(timestamp)) === localDate;
 }
 
 function escapeHtml(value: string): string {
@@ -614,7 +628,7 @@ export async function runDailyTherapistBriefings(
   for (let offset = 0; ; offset += 500) {
     const { data: profiles, error } = await admin
       .from("profiles")
-      .select("id, email, profession, subscription_status, organization_role, is_admin")
+      .select("id, email, profession, subscription_status, organization_role, is_admin, created_at")
       .eq("is_admin", false)
       .in("subscription_status", ["free", "active", "small", "pro", "clinic"])
       .range(offset, offset + 499);
@@ -644,7 +658,10 @@ export async function runDailyTherapistBriefings(
   }
   let processed = 0;
   for (const profile of eligible) {
-    if (disabledUserIds.has(profile.id)) continue;
+    if (
+      disabledUserIds.has(profile.id) ||
+      isProfileCreatedOnLocalDate(profile.created_at, localDate)
+    ) continue;
     try {
       const delivery = await getOrCreateDelivery(admin, profile.id, localDate);
       if (!delivery) continue;

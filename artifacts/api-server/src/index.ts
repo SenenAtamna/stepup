@@ -19,6 +19,7 @@ import { resumeOrganizationEcologicalDeliveries } from "./lib/organization-ecolo
 import { enforcePermanentFreePolicy, runStartupLegacyTrialMigration } from "./lib/invite-user";
 import { runDailyTherapistBriefings } from "./lib/daily-briefing";
 import { runDueAdminEmailCampaigns } from "./routes/admin-email-messages";
+import { deferStartupBackgroundJobs } from "./lib/startup-background-jobs";
 
 const rawPort = process.env["PORT"];
 
@@ -42,6 +43,7 @@ app.listen(port, (err) => {
 
   logger.info({ port }, "Server listening");
 
+  deferStartupBackgroundJobs(() => {
   const skipDevelopmentStartupSideEffects = shouldSkipDevelopmentStartupSideEffects(
     process.env.NODE_ENV,
     process.env.DISABLE_DEV_STARTUP_SIDE_EFFECTS,
@@ -157,4 +159,5 @@ app.listen(port, (err) => {
       resumeDocumentDeliveries().catch((err) => logger.warn({ err }, "resume document deliveries failed"));
     }, 60_000).unref();
   }
+  });
 });

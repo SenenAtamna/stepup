@@ -70,6 +70,7 @@ const Join = () => {
   const [loading, setLoading] = useState(false);
   const [signupTakingLonger, setSignupTakingLonger] = useState(false);
   const [sent, setSent] = useState(false);
+  const [confirmationEmailPending, setConfirmationEmailPending] = useState(false);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
   const [resendMessage, setResendMessage] = useState<{
@@ -242,15 +243,22 @@ const Join = () => {
       );
       if (error || data?.error || data?.emailConfirmationRequired !== true) {
         trackCampaignEvent("signup_failed", { stage: "request", reason: "api_error" });
+        const message = data?.error || error?.message;
+        const isHebrewMessage = typeof message === "string" && /[\u0590-\u05ff]/u.test(message);
         showError(
-          data?.error ||
-            error?.message ||
-            "לא ניתן לאמת את כתובת האימייל כרגע. נסו שוב מאוחר יותר.",
+          isHebrewMessage
+            ? message
+            : error?.status === 409
+              ? "ייתכן שכבר נוצר חשבון לכתובת הזו. נסו להתחבר או לבקש קישור אימות מחדש."
+              : error?.status === 429
+                ? "נשלחו יותר מדי בקשות בזמן קצר. המתינו מעט ונסו שוב."
+                : "לא הצלחנו להשלים את ההרשמה. בדקו את החיבור ונסו שוב; אם החשבון כבר נוצר, עברו לכניסה ובקשו קישור אימות.",
         );
         return;
       }
       clearFirstTouchAttribution();
       setSent(true);
+      setConfirmationEmailPending(data?.emailConfirmationPending === true);
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       trackGoogleAdsLeadConversion("/join");
       trackMetaRegistration("/join");
@@ -359,7 +367,10 @@ const Join = () => {
                   <p className="join-step-label">נדרש אימות אימייל</p>
                   <h2 className="join-form-title">בדקו את תיבת הדואר</h2>
                   <p className="join-success-copy">
-                    שלחנו קישור אימות אל <bdi dir="ltr">{email}</bdi>. יש לפתוח אותו לפני הכניסה לחשבון.
+                    {confirmationEmailPending
+                      ? <>החשבון נוצר. שליחת קישור האימות אל <bdi dir="ltr">{email}</bdi> מתבצעת ברקע.</>
+                      : <>שלחנו קישור אימות אל <bdi dir="ltr">{email}</bdi>.</>}
+                    {" "}יש לפתוח אותו לפני הכניסה לחשבון.
                     אחרי האימות תוכלו להיכנס מיד — אין צורך באישור נוסף. אם ההודעה לא הגיעה, בדקו גם בתיקיית הספאם.
                     כדי למנוע הודעות כפולות, אפשר לבקש קישור נוסף לאחר ההמתנה. החשבון החינמי כולל עד {DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים ללא הגבלת זמן.
                   </p>

@@ -16,7 +16,7 @@ import { runDueAdminEmailCampaigns } from "../src/routes/admin-email-messages";
 
 const therapistId = "11111111-1111-4111-8111-111111111111";
 
-function makeDatabase(options: { email?: string } = {}) {
+function makeDatabase(options: { email?: string; profileCreatedAt?: string } = {}) {
   const preferences = new Map<string, Record<string, unknown>>();
   const tokens = new Map<string, string>();
   const deliveries = new Map<string, Record<string, any>>();
@@ -24,6 +24,7 @@ function makeDatabase(options: { email?: string } = {}) {
   const deliveryKey = (userId: string, date: string) => `${userId}:${date}`;
   const therapist = {
     id: therapistId,
+    created_at: options.profileCreatedAt ?? "2020-01-01T00:00:00.000Z",
     email: options.email ?? "daily-briefing-test@example.test",
     full_name: "בדיקת תזמון",
     profession: "ריפוי בעיסוק",
@@ -255,6 +256,34 @@ describe("daily briefing scheduler", () => {
       attempt_count: 3,
       last_error: "provider_or_snapshot_failure",
     });
+  });
+
+  it("does not create or send a briefing to a therapist who signed up today in Israel", async () => {
+    const database = makeDatabase({
+      profileCreatedAt: "2026-11-10T00:15:00.000Z",
+    });
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
+
+    const result = await runDailyTherapistBriefings(
+      database.admin,
+      new Date("2026-11-10T06:00:00.000Z"),
+    );
+
+    expect(result).toEqual({ considered: 1, processed: 0 });
+    expect(mocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(database.deliveries.size).toBe(0);
+  });
+
+  it("does not run the morning scheduler after its Israel-time window", async () => {
+    const database = makeDatabase();
+    const result = await runDailyTherapistBriefings(
+      database.admin,
+      new Date("2026-11-10T11:24:00.000Z"),
+    );
+
+    expect(result).toEqual({ considered: 0, processed: 0 });
+    expect(mocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(database.deliveries.size).toBe(0);
   });
 
   it("does not send duplicates when the interval and protected endpoint overlap", async () => {

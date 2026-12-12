@@ -7,6 +7,7 @@ import {
   generateUnsubscribeToken,
   hashUnsubscribeToken,
   isDailyBriefingDue,
+  isProfileCreatedOnLocalDate,
 } from "../src/lib/daily-briefing";
 
 const previousSessionSecret = process.env.SESSION_SECRET;
@@ -17,13 +18,30 @@ afterEach(() => {
 });
 
 describe("daily therapist briefings", () => {
-  it("schedules after the configured local hour and follows Jerusalem DST", () => {
+  it("sends only in the configured Israel morning window and follows Jerusalem DST", () => {
+    expect(isDailyBriefingDue(new Date("2026-11-10T04:29:00.000Z"))).toBe(false);
+    expect(isDailyBriefingDue(new Date("2026-11-10T04:30:00.000Z"))).toBe(false);
     expect(isDailyBriefingDue(new Date("2026-11-10T04:59:00.000Z"))).toBe(false);
     expect(isDailyBriefingDue(new Date("2026-11-10T05:00:00.000Z"))).toBe(true);
+    expect(isDailyBriefingDue(new Date("2026-11-10T08:00:00.000Z"))).toBe(false);
+    expect(isDailyBriefingDue(new Date("2026-11-10T11:24:00.000Z"))).toBe(false);
     expect(isDailyBriefingDue(new Date("2026-06-10T03:59:00.000Z"))).toBe(false);
     expect(isDailyBriefingDue(new Date("2026-06-10T04:00:00.000Z"))).toBe(true);
     expect(getDailyBriefingLocalDate(new Date("2026-11-09T22:30:00.000Z"))).toBe("2026-11-10");
     expect(isDailyBriefingDue(new Date("2026-11-10T05:00:00.000Z"), "8")).toBe(false);
+    expect(isDailyBriefingDue(new Date("2026-11-10T06:00:00.000Z"), "8")).toBe(true);
+  });
+
+  it("identifies profiles created on the Israel calendar day, including UTC date boundaries", () => {
+    expect(isProfileCreatedOnLocalDate(
+      "2026-11-09T22:30:00.000Z",
+      "2026-11-10",
+    )).toBe(true);
+    expect(isProfileCreatedOnLocalDate(
+      "2026-11-10T22:30:00.000Z",
+      "2026-11-10",
+    )).toBe(false);
+    expect(isProfileCreatedOnLocalDate("invalid", "2026-11-10")).toBe(false);
   });
 
   it("counts today's calendar items without exposing patient data", () => {

@@ -125,7 +125,7 @@ function envClients(authHeader?: string) {
   return { admin, caller, publicAuth };
 }
 
-router.post("/join-request", async (req, res) => {
+router.post("/join-request", async (req, res): Promise<void> => {
   try {
     if (isRateLimited(clientIp(req))) {
       res.setHeader("Retry-After", String(Math.ceil(RATE_LIMIT_WINDOW_MS / 1000)));
@@ -251,32 +251,6 @@ router.post("/join-request", async (req, res) => {
       }
     }
 
-    let confirmationSent = false;
-    try {
-      const { error: confirmationError } = await publicAuth.auth.resend({
-        type: "signup",
-        email,
-        options: { emailRedirectTo },
-      });
-      confirmationSent = !confirmationError;
-      if (confirmationError) {
-        req.log?.warn("Signup confirmation email could not be sent");
-      }
-    } catch (confirmationError) {
-      req.log?.warn({ error: confirmationError }, "Signup confirmation email request failed");
-    }
-    if (!confirmationSent) {
-      try {
-        const { error: cleanupError } = await admin.auth.admin.deleteUser(provisioned.userId);
-        if (cleanupError) {
-          req.log?.error({ error: cleanupError }, "Could not remove unconfirmed signup account");
-        }
-      } catch (cleanupError) {
-        req.log?.error({ error: cleanupError }, "Could not remove unconfirmed signup account");
-      }
-      return res.status(503).json({ error: RESEND_CONFIRMATION_ERROR });
-    }
-
     const reviewedAt = new Date().toISOString();
     const { data: insertedRequest, error } = await admin
       .from("join_requests")
@@ -311,17 +285,43 @@ router.post("/join-request", async (req, res) => {
       return respondWithInternalError(req, res, error);
     }
 
-    // The confirmation message has already been sent. Prevent an immediate
-    // resend (including from a refreshed browser or another tab).
+    // Reserve the cooldown before dispatching so the user cannot race a second
+    // confirmation request while the provider call runs in the background.
     consumeResendLimit(`email:${hashedEmailKey(email)}`, 1);
 
-    return res.status(200).json({
+    res.status(200).json({
       success: true,
       status: "approved",
       emailConfirmationRequired: true,
+      emailConfirmationPending: true,
       user_id: provisioned.userId,
       emailed: provisioned.emailed,
     });
+    void Promise.resolve()
+      .then(() => publicAuth.auth.resend({
+        type: "signup",
+        email,
+        options: { emailRedirectTo },
+      }))
+      .then(({ error: confirmationError }) => {
+        if (confirmationError) {
+          req.log?.warn(
+            {
+              errorCode: typeof confirmationError.code === "string"
+                ? confirmationError.code
+                : "confirmation_dispatch_failed",
+            },
+            "Signup confirmation email could not be sent",
+          );
+        }
+      })
+      .catch((confirmationError: unknown) => {
+        req.log?.warn(
+          { errorType: confirmationError instanceof Error ? confirmationError.name : "unknown" },
+          "Signup confirmation email request failed",
+        );
+      });
+    return;
   } catch (err: any) {
     console.error("[join-request] unexpected error", err);
     return respondWithInternalError(req, res, err);

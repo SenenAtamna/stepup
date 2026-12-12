@@ -784,6 +784,19 @@ export async function inviteAndProvisionUser(
       if (/already|registered|exists/i.test(message)) {
         return { error: "משתמש עם אימייל זה כבר קיים", status: 409 };
       }
+      if (!options.callerIsAdmin) {
+        const code = typeof createError?.code === "string" ? createError.code : "";
+        if (/weak_password/i.test(code) || /password.*(weak|short|at least)/i.test(message)) {
+          return { error: "הסיסמה אינה עומדת בדרישות. יש לבחור סיסמה חזקה יותר.", status: 400 };
+        }
+        if (/invalid_email|email_address_invalid/i.test(code) || /invalid email/i.test(message)) {
+          return { error: "כתובת האימייל אינה תקינה. בדקו אותה ונסו שוב.", status: 400 };
+        }
+        if (/rate.?limit|too many requests|429/i.test(`${code} ${message}`)) {
+          return { error: "נשלחו יותר מדי בקשות בזמן קצר. המתינו מעט ונסו שוב.", status: 429 };
+        }
+        return { error: "לא ניתן ליצור את החשבון כרגע. הפרטים נשמרו רק אם התקבלה הודעת הצלחה; אפשר לנסות שוב.", status: 503 };
+      }
       return { error: message, status: 500 };
     }
     userId = created.user.id;
