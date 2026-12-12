@@ -252,6 +252,7 @@ export async function sendPasswordResetEmail(input: {
         ...buildPasswordResetEmail(input),
       },
     }, { timeoutMs: 8_000 });
+    if (!response.ok) return false;
     return true;
   } catch {
     return false;

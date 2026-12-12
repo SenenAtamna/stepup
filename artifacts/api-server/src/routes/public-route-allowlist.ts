@@ -14,6 +14,8 @@ export const PUBLIC_ROUTE_ALLOWLIST = [
   "GET /openapi.json",
   "POST /meta/page-view",
   "POST /meta/complete-registration",
+  "POST /auth/id-login",
+  "POST /auth/password-reset",
   "POST /join-request",
   "POST /resend-confirmation",
   "POST /email-marketing-unsubscribe",

@@ -276,8 +276,9 @@ describe("login campaign analytics", () => {
       expect.objectContaining({
         method: "POST",
         body: JSON.stringify({ identifier: "therapist@example.com" }),
-        signal: expect.any(AbortSignal),
       }),
     );
+    const resetCall = fetchMock.mock.calls.find(([url]) => url === "/api/auth/password-reset");
+    expect(resetCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
   });
 });

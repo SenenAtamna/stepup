@@ -1,11 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { Router, type IRouter, type Request } from "express";
+import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   LoginWithIdentityNumberBody,
   LoginWithIdentityNumberResponse,
-  PasswordResetAccepted,
-  PasswordResetRequestBody,
+  RequestPasswordResetBody,
+  RequestPasswordResetResponse,
 } from "@workspace/api-zod";
 import { internalIdentityEmail, normalizeEmail } from "../lib/auth-identifiers";
 import { publicAppOrigin } from "../lib/public-app-url";
@@ -190,7 +190,7 @@ router.post("/auth/id-login", async (req, res): Promise<void> => {
 });
 
 router.post("/auth/password-reset", async (req, res): Promise<void> => {
-  const parsed = PasswordResetRequestBody.safeParse(req.body);
+  const parsed = RequestPasswordResetBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "יש להזין כתובת אימייל או מספר זהות תקינים" });
     return;
@@ -204,11 +204,15 @@ router.post("/auth/password-reset", async (req, res): Promise<void> => {
   }
 
   const key = digest(normalizeEmail(identifier));
+  const ipKey = digest(`ip:${req.ip || "unknown"}`);
   const now = Date.now();
   for (const [dedupeKey, expiry] of resetDedupe) {
     if (expiry <= now) resetDedupe.delete(dedupeKey);
   }
-  if (limited(resetBuckets, key, 3, 60 * 60_000)) {
+  if (
+    limited(resetBuckets, ipKey, 10, 15 * 60_000) ||
+    limited(resetBuckets, key, 3, 60 * 60_000)
+  ) {
     res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב מאוחר יותר." });
     return;
   }
@@ -216,22 +220,25 @@ router.post("/auth/password-reset", async (req, res): Promise<void> => {
     resetDedupe.set(key, now + 60_000);
     const idempotencyKey = randomUUID();
     const requestLogger = req.log;
-    setImmediate(() => {
-      void deliverPasswordReset(identifier, idempotencyKey).catch(() => {
+    const backgroundStartedAt = Date.now();
+    const timer = setTimeout(() => {
+      void deliverPasswordReset(identifier, idempotencyKey).catch((error: unknown) => {
         requestLogger?.warn(
           {
             route: "/api/auth/password-reset",
             statusCode: 202,
-            errorCode: "password_reset_delivery_failed",
+            durationMs: Date.now() - backgroundStartedAt,
+            errorCode: error instanceof Error ? "password_reset_delivery_failed" : "unclassified",
           },
           "Background password reset delivery failed",
         );
       });
-    });
+    }, 0);
+    timer.unref();
   }
 
   res.set("Cache-Control", "no-store").status(202).json(
-    PasswordResetAccepted.parse(PASSWORD_RESET_RESPONSE),
+    RequestPasswordResetResponse.parse(PASSWORD_RESET_RESPONSE),
   );
 });
 

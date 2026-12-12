@@ -21,7 +21,20 @@ import {
   hasAuthCallbackHash,
 } from '@/lib/auth-callback';
 import { captureCampaignAttribution, trackCampaignEvent } from '@/lib/analytics';
-import { LoginWithIdentityNumberResponse } from '@workspace/api-zod';
+
+function parseIdLoginSession(
+  payload: unknown,
+): { access_token: string; refresh_token: string } | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as Record<string, unknown>;
+  if (typeof record.access_token !== "string" || typeof record.refresh_token !== "string") {
+    return null;
+  }
+  return {
+    access_token: record.access_token,
+    refresh_token: record.refresh_token,
+  };
+}
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
@@ -339,13 +352,17 @@ const Auth = () => {
           loginErrorMessage =
             typeof result.error === "string" ? result.error : "פרטי הכניסה אינם תקינים";
         } else {
-          const sessionTokens = LoginWithIdentityNumberResponse.parse(payload);
-          const { data, error } = await supabase.auth.setSession({
-            access_token: sessionTokens.access_token,
-            refresh_token: sessionTokens.refresh_token,
-          });
-          if (error) loginErrorMessage = error.message;
-          else user = data.user;
+          const sessionTokens = parseIdLoginSession(payload);
+          if (!sessionTokens) {
+            loginErrorMessage = "לא ניתן להתחבר כרגע. נסו שוב מאוחר יותר.";
+          } else {
+            const { data, error } = await supabase.auth.setSession({
+              access_token: sessionTokens.access_token,
+              refresh_token: sessionTokens.refresh_token,
+            });
+            if (error) loginErrorMessage = error.message;
+            else user = data.user;
+          }
         }
       }
 
