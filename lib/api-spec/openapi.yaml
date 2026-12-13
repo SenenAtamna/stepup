@@ -57,6 +57,25 @@ paths:
               schema: { $ref: "#/components/schemas/PasswordResetAccepted" }
         "400": { description: Invalid email or identity number format }
         "429": { description: Password reset request limit reached }
+  /auth/verify-signup:
+    post:
+      operationId: verifySignup
+      tags: [auth]
+      summary: Verify an email address using a signed one-time signup token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthSignupVerificationInput" }
+      responses:
+        "200":
+          description: Signup email was verified or had already been verified
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSignupVerificationResponse" }
+        "400": { description: Token is invalid, expired, or already used }
+        "429": { description: Authentication request limit reached }
+        "503": { description: Verification service is temporarily unavailable }
   /auth/client-event:
     post:
       operationId: recordAuthClientEvent
@@ -1735,6 +1754,26 @@ components:
           minLength: 1
           maxLength: 320
           description: Registered email address or numeric identity number
+    AuthSignupVerificationInput:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+    AuthSignupVerificationResponse:
+      type: object
+      additionalProperties: false
+      required: [status, email]
+      properties:
+        status:
+          type: string
+          enum: [verified, already_verified]
+        email:
+          type: string
+          maxLength: 320
     AuthClientEventInput:
       type: object
       additionalProperties: false

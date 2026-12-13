@@ -18,6 +18,7 @@ import {
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
 import type { SignupAttribution } from "./signup-attribution";
+import { issueSignupVerificationToken } from "./signup-verification-token";
 
 export interface InviteUserInput {
   email: string;
@@ -426,7 +427,7 @@ export function buildSignupVerificationEmail(actionLink: string) {
 }
 
 /**
- * Generate Supabase's signed, single-use verification link and deliver it
+ * Issue an app-signed, single-use signup verification link and deliver it
  * through the existing Resend connector. Only safe provider codes/statuses
  * leave this boundary; email addresses and action links are never logged.
  */
@@ -434,7 +435,7 @@ export async function sendSignupVerificationEmail(
   admin: SupabaseClient,
   email: string,
   idempotencyKey: string = randomUUID(),
-  restorePassword?: { userId: string; password: string },
+  suppliedUserId?: string,
 ): Promise<SignupVerificationEmailResult> {
   if (!process.env.MAIL_FROM) {
     return {
@@ -451,69 +452,69 @@ export async function sendSignupVerificationEmail(
     };
   }
 
-  let verificationLink = "";
   try {
-    const { data, error } = await admin.auth.admin.generateLink({
-      type: "magiclink",
-      email,
-      options: {
-        redirectTo: `${publicAppOrigin()}/auth?type=signup`,
-      },
-    });
-    const tokenHash = data?.properties?.hashed_token;
-    const actionLink = data?.properties?.action_link || "";
-    const verificationType =
-      data?.properties?.verification_type === "magiclink" ? "magiclink" : "signup";
-    const callbackOtpType =
-      verificationType === "magiclink" ? "&otp_type=magiclink" : "";
-    verificationLink = typeof tokenHash === "string" && tokenHash
-      ? `${publicAppOrigin()}/auth?type=signup${callbackOtpType}&token_hash=${encodeURIComponent(tokenHash)}`
-      : process.env.EMAIL_DELIVERY_TEST_MODE === "1"
-        ? actionLink
-        : "";
-    if (error || !verificationLink) {
-      return {
-        sent: false,
-        provider: "supabase_auth",
-        errorCode: safeProviderErrorCode(error, "verification_link_unavailable"),
-        ...(providerStatusCode(error) !== undefined
-          ? { statusCode: providerStatusCode(error) }
-          : {}),
-      };
-    }
-    if (restorePassword) {
-      try {
-        const { error: passwordRestoreError } = await admin.auth.admin.updateUserById(
-          restorePassword.userId,
-          { password: restorePassword.password },
-        );
-        if (passwordRestoreError) {
-          return {
-            sent: false,
-            provider: "supabase_auth",
-            errorCode: "signup_password_restore_failed",
-          };
-        }
-      } catch {
+    let userId = suppliedUserId;
+    if (!userId) {
+      const { data: profiles, error: profileError } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("email", email.trim().toLowerCase())
+        .limit(2);
+      if (profileError || profiles?.length !== 1 || !profiles[0]?.id) {
         return {
           sent: false,
           provider: "supabase_auth",
-          errorCode: "signup_password_restore_failed",
+          errorCode: "signup_user_lookup_failed",
         };
       }
+      userId = profiles[0].id;
     }
-  } catch (error) {
-    return {
-      sent: false,
-      provider: "supabase_auth",
-      errorCode: safeProviderErrorCode(error, "verification_link_request_failed"),
-      ...(providerStatusCode(error) !== undefined
-        ? { statusCode: providerStatusCode(error) }
-        : {}),
-    };
-  }
 
-  try {
+    const { data: userData, error: userError } =
+      await admin.auth.admin.getUserById(userId);
+    const user = userData?.user;
+    if (
+      userError ||
+      !user ||
+      user.email?.trim().toLowerCase() !== email.trim().toLowerCase()
+    ) {
+      return {
+        sent: false,
+        provider: "supabase_auth",
+        errorCode: "signup_user_lookup_failed",
+      };
+    }
+    if (user.email_confirmed_at) {
+      return {
+        sent: false,
+        provider: "supabase_auth",
+        errorCode: "signup_already_verified",
+      };
+    }
+
+    const issuedToken = issueSignupVerificationToken(user.id);
+    const { error: metadataUpdateError } = await admin.auth.admin.updateUserById(
+      user.id,
+      {
+        app_metadata: {
+          ...(user.app_metadata ?? {}),
+          signup_verify_nonce: issuedToken.nonce,
+          signup_verify_exp: issuedToken.expiresAt,
+        },
+      },
+    );
+    if (metadataUpdateError) {
+      return {
+        sent: false,
+        provider: "supabase_auth",
+        errorCode: "signup_verification_token_persist_failed",
+      };
+    }
+
+    const verificationLink = `${publicAppOrigin()}/auth?${new URLSearchParams({
+      type: "signup",
+      verify_token: issuedToken.token,
+    }).toString()}`;
     const response = await sendEmailViaProvider(
       {
         method: "POST",
@@ -539,7 +540,7 @@ export async function sendSignupVerificationEmail(
     return {
       sent: false,
       provider: "resend",
-      errorCode: safeProviderErrorCode(error, "resend_request_failed"),
+      errorCode: safeProviderErrorCode(error, "verification_delivery_failed"),
       ...(providerStatusCode(error) !== undefined
         ? { statusCode: providerStatusCode(error) }
         : {}),
