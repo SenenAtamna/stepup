@@ -45,6 +45,7 @@ import { useChildren } from '@/hooks/use-children';
 import { useRecentSessions, useTherapistSessions } from '@/hooks/use-sessions';
 import { countDocumentedSessions } from "@/lib/session-loop";
 import { useCalendarEvents } from '@/hooks/use-calendar-events';
+import { invalidateCalendarQueries } from "@/lib/calendar-query-cache";
 import { useTherapistIeps } from '@/hooks/use-ai-reports';
 import { useAuth } from '@/components/AuthProvider';
 import { isMissingDatabaseError } from '@/lib/query';
@@ -102,6 +103,10 @@ const Dashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
+  const invalidateChildrenForCalendar = () => {
+    void queryClient.invalidateQueries({ queryKey: ["children"] });
+    invalidateCalendarQueries(queryClient, { includeChildren: true });
+  };
   const { user, loading: authLoading } = useAuth();
   const dashboardTracked = useRef(false);
   const activationTracked = useRef(new Set<string>());
@@ -134,7 +139,7 @@ const Dashboard = () => {
   const {
     data: activationCalendarEvents = [],
     isLoading: activationCalendarLoading,
-  } = useCalendarEvents();
+  } = useCalendarEvents(undefined, undefined, therapist?.organizationId || "");
   const { data: rawIepReports = [], isLoading: iepLoading } = useTherapistIeps();
   // Private-only isolation: useChildren already excludes organization rows, but
   // session/report hooks do not. Scope them to the loaded private child IDs.
@@ -611,7 +616,7 @@ const Dashboard = () => {
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <AddChildDialog
-                onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+                onSuccess={invalidateChildrenForCalendar}
                 disabled={isLimitReached}
                 trigger={
                   <Button
@@ -690,7 +695,7 @@ const Dashboard = () => {
             לוח זמנים
           </Button>
           <AddChildDialog
-            onSuccess={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+            onSuccess={invalidateChildrenForCalendar}
             disabled={isLimitReached}
             trigger={
               <Button
@@ -757,7 +762,7 @@ const Dashboard = () => {
               : []}
             onSuccess={() => {
               refreshAfterSession();
-              queryClient.invalidateQueries({ queryKey: ["children"] });
+              invalidateChildrenForCalendar();
             }}
             open={quickLogOpen}
             onOpenChange={setQuickLogOpen}
@@ -1037,7 +1042,7 @@ const Dashboard = () => {
                   <p className="text-xs text-red-400 px-4 mb-4">
                     לא הצלחנו לטעון את רשימת המטופלים.
                   </p>
-                  <Button variant="outline" size="sm" onClick={() => queryClient.invalidateQueries({ queryKey: ["children"] })}>
+                  <Button variant="outline" size="sm" onClick={invalidateChildrenForCalendar}>
                     נסה שוב
                   </Button>
                 </div>
@@ -1133,11 +1138,11 @@ const Dashboard = () => {
                   sessionCountLoading={sessionCountLoading}
                   addChildDisabled={isLimitReached}
                   showAddChildAction={false}
-                  onChildAdded={() => queryClient.invalidateQueries({ queryKey: ["children"] })}
+                  onChildAdded={invalidateChildrenForCalendar}
                   onParentSummary={(childId) => void startReport(childId, "parent_snapshot")}
                   onDocumentationSuccess={() => {
                     refreshAfterSession();
-                    queryClient.invalidateQueries({ queryKey: ["children"] });
+                    invalidateChildrenForCalendar();
                   }}
                   onOpenChild={(childId, query = "") => navigate(`/child/${childId}${query}`)}
                   onOpenPrivacy={() => navigate("/privacy")}

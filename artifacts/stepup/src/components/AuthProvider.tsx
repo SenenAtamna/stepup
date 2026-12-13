@@ -6,6 +6,8 @@ import { supabase } from '@/lib/supabase';
 import { resolveSubscriptionCheck, SubscriptionCheck } from '@/lib/subscription';
 import { clearAllIepWizardDrafts } from '@/utils/iep-wizard-draft';
 import { withTimeout } from '@/lib/async-timeout';
+import { clearCalendarQueryCache } from "@/lib/calendar-query-cache";
+import { queryClient } from "@/lib/query";
 
 const AUTH_WAIT_MS = 10_000;
 const ENTITLEMENT_WAIT_MS = 10_000;
@@ -87,6 +89,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       if (error) throw error;
       if (!mountedRef.current || seq !== sessionSeq.current) return;
       const userId = session?.user.id;
+      if (userIdRef.current && userIdRef.current !== userId) {
+        clearCalendarQueryCache(queryClient);
+      }
       userIdRef.current = userId;
       setSession(session);
       setUser(session?.user ?? null);
@@ -94,6 +99,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       void checkSubscription(userId, { replaceGate: true });
     } catch {
       if (!mountedRef.current || seq !== sessionSeq.current) return;
+      if (userIdRef.current) clearCalendarQueryCache(queryClient);
       userIdRef.current = undefined;
       setSession(null);
       setUser(null);
@@ -101,7 +107,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setAuthError('לא ניתן לטעון את מצב ההתחברות. בדוק את החיבור ונסה שוב.');
       setLoading(false);
     }
-  }, [checkSubscription]);
+  }, [checkSubscription, queryClient]);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -122,6 +128,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       ++sessionSeq.current;
       setAuthError(null);
       if (event === 'SIGNED_OUT') {
+        clearCalendarQueryCache(queryClient);
         clearAllIepWizardDrafts();
         userIdRef.current = undefined;
         setSession(null);
@@ -132,6 +139,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       }
 
       const nextUserId = session?.user?.id;
+      if (userIdRef.current && userIdRef.current !== nextUserId) {
+        clearCalendarQueryCache(queryClient);
+      }
       const sameUser = Boolean(nextUserId) && nextUserId === userIdRef.current;
       userIdRef.current = nextUserId;
       setSession(session);
@@ -148,7 +158,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       ++checkSeq.current;
       subscription.unsubscribe();
     };
-  }, [checkSubscription, loadSession]);
+  }, [checkSubscription, loadSession, queryClient]);
 
   const refreshSubscription = useCallback(async () => {
     await checkSubscription(user?.id, { replaceGate: true });

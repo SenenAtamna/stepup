@@ -1,7 +1,22 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import type { Session } from "@/lib/models";
+
+export interface CalendarSession {
+  id: string;
+  child_id: string;
+  date: string;
+  is_locked: boolean;
+  created_at: string;
+  calendar_occurrence_id?: string | null;
+  calendar_event_id?: string | null;
+  worksheet_name?: string | null;
+  children?: { name: string };
+}
+
+const CALENDAR_SESSIONS_SELECT =
+  "id,child_id,date,is_locked,created_at,calendar_occurrence_id,calendar_event_id,worksheet_name,children!inner(name)";
 
 /** Sessions for a single child, newest first (ChildProfile). */
 export function useChildSessions(childId: string | undefined, enabled = true) {
@@ -82,5 +97,52 @@ export function useTherapistSessions(
     refetchOnMount: "always",
     refetchOnWindowFocus: "always",
     refetchOnReconnect: "always",
+  });
+}
+
+/** Minimal calendar session data; clinical notes are fetched only when the editor opens. */
+export function calendarSessionsQueryOptions(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  organizationId = "",
+) {
+  const windowKey = `${startDate}:${endDate}`;
+  return queryOptions({
+    queryKey: ["sessions", "therapist", userId, organizationId, windowKey],
+    queryFn: async () => {
+      const start = new Date(`${startDate}T00:00:00`);
+      const end = new Date(`${endDate}T00:00:00`);
+      end.setDate(end.getDate() + 1);
+      const { data, error } = await supabase
+        .from("sessions")
+        .select(CALENDAR_SESSIONS_SELECT)
+        .eq("therapist_id", userId)
+        .gte("date", start.toISOString())
+        .lt("date", end.toISOString())
+        .order("date", { ascending: false });
+      if (error) throw error;
+      return (data || []) as unknown as CalendarSession[];
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function useCalendarSessions(
+  startDate: string,
+  endDate: string,
+  organizationId = "",
+) {
+  const { user, loading: authLoading } = useAuth();
+  return useQuery({
+    ...calendarSessionsQueryOptions(user?.id || "", startDate, endDate, organizationId),
+    enabled: !!user && !authLoading,
+    refetchOnWindowFocus: "always",
+    refetchOnReconnect: "always",
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[2] === user?.id &&
+      previousQuery?.queryKey[3] === organizationId
+        ? previousData
+        : undefined,
   });
 }

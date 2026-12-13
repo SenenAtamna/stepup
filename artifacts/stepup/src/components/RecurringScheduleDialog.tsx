@@ -30,6 +30,7 @@ import {
 } from "@/lib/therapist-work";
 import ConfirmDeleteDialog from "@/components/ConfirmDeleteDialog";
 import { showError, showSuccess } from "@/utils/toast";
+import { invalidateCalendarQueries } from "@/lib/calendar-query-cache";
 
 interface RecurringScheduleDialogProps {
   children: Child[];
@@ -124,6 +125,7 @@ const RecurringScheduleDialog = ({
     if (error) {
       showError("שגיאה בשמירת מערכת השעות");
     } else {
+      invalidateCalendarQueries(queryClient, { includeChildren: true });
       await queryClient.invalidateQueries({ queryKey: ["children"] });
       showSuccess(isEditing ? "הטיפול החוזר עודכן" : "הטיפול החוזר נוסף למערכת השעות");
       setPendingAction(null);
@@ -221,6 +223,7 @@ const RecurringScheduleDialog = ({
     if (error) {
       showError("שגיאה במחיקת הטיפול החוזר");
     } else {
+      invalidateCalendarQueries(queryClient, { includeChildren: true });
       await queryClient.invalidateQueries({ queryKey: ["children"] });
       showSuccess("הטיפול החוזר נמחק");
       setDeleteOpen(false);

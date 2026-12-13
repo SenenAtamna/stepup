@@ -39,10 +39,10 @@ export function findOccurrenceForSchedule(
   );
 }
 
-export function findLinkedSession(
-  sessions: Session[],
+export function findLinkedSession<T extends Pick<Session, "calendar_occurrence_id">>(
+  sessions: T[],
   occurrenceId: string | undefined,
-): Session | undefined {
+): T | undefined {
   if (!occurrenceId) return undefined;
   return sessions.find((session) => session.calendar_occurrence_id === occurrenceId);
 }

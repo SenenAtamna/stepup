@@ -91,6 +91,7 @@ import { useAIReports } from '@/hooks/use-ai-reports';
 import { useChild } from '@/hooks/use-children';
 import { useChildSessions } from '@/hooks/use-sessions';
 import { useAuth } from '@/components/AuthProvider';
+import { invalidateCalendarQueries } from "@/lib/calendar-query-cache";
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Search, Copy, Check } from 'lucide-react';
 import { Input } from "@/components/ui/input";
@@ -446,6 +447,7 @@ const ChildProfile = () => {
   const invalidateChild = () => {
     queryClient.invalidateQueries({ queryKey: ["child", id] });
     queryClient.invalidateQueries({ queryKey: ["children"] });
+    invalidateCalendarQueries(queryClient, { includeChildren: true });
   };
 
   // Session changes surface in the child view, Dashboard recent activity and Calendar.

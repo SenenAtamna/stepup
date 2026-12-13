@@ -1,13 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Clock, Users, ChevronRight, ChevronLeft, ChevronDown, ArrowRight, CalendarDays, Briefcase, MessageSquare, CalendarPlus, Pencil, Loader2, Lock, Link2, Unlink, FileText, Target, CalendarClock, List, Copy, Filter } from 'lucide-react';
 import { useCalendarChildren } from '@/hooks/use-calendar-children';
-import { useTherapistSessions } from '@/hooks/use-sessions';
+import { useCalendarSessions, type CalendarSession } from '@/hooks/use-sessions';
 import { useCalendarEvents, useCalendarTreatmentOccurrences } from '@/hooks/use-calendar-events';
 import { useAuth } from '@/components/AuthProvider';
 import { useTherapist } from '@/hooks/use-therapist';
@@ -30,8 +30,10 @@ import {
   isMissingDocumentationWarning,
 } from '@/lib/calendar-occurrences';
 import { decodeCalendarEventMetadata } from '@/lib/calendar-event-metadata';
-import { readStoredParentSummary } from '@/lib/goal-progress';
 import { organizationChildPath } from '@/lib/organization-paths';
+import { calendarWindowForDate } from '@/lib/calendar-window';
+import { invalidateCalendarQueries } from '@/lib/calendar-query-cache';
+import { CalendarTimeGridSkeleton } from '@/components/CalendarTimeGridSkeleton';
 
 function childCalendarKey(child: CalendarChildLike): string {
   return child.isOrganizationChild && child.organizationId
@@ -93,6 +95,7 @@ const CalendarPage = () => {
   const [selectedStatus, setSelectedStatus] = useState<CalendarStatusFilter>("all");
   const weekStart = startOfWeek(selectedDate, { weekStartsOn: 0 });
   const weekEnd = addDays(weekStart, 6);
+  const calendarWindow = calendarWindowForDate(selectedDate);
   const [activeAppointment, setActiveAppointment] = useState<{
     child: Child;
     date: Date;
@@ -114,6 +117,7 @@ const CalendarPage = () => {
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
   const { therapist } = useTherapist();
+  const organizationId = requestedOrganizationId || therapist?.organizationId || "";
   const {
     children = [],
     linkedCalendarEventIds = [],
@@ -123,24 +127,39 @@ const CalendarPage = () => {
   } = useCalendarChildren(requestedOrganizationId);
   const {
     data: generalEvents = [],
+    isLoading: eventsLoading,
+    isFetching: eventsFetching,
     isError: eventsError,
     refetch: refetchEvents,
-  } = useCalendarEvents(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
-  const calendarEventIds = generalEvents.map((event) => event.id);
+  } = useCalendarEvents(calendarWindow.startDate, calendarWindow.endDate, organizationId);
   const {
-    data: sessions = [],
+    data: windowSessions = [],
     isLoading: sessionsLoading,
+    isFetching: sessionsFetching,
+    isPlaceholderData: sessionsPlaceholder,
     isError: sessionsError,
     refetch: refetchSessions,
-  } = useTherapistSessions(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd), calendarEventIds);
+  } = useCalendarSessions(calendarWindow.startDate, calendarWindow.endDate, organizationId);
   const {
     data: occurrences = [],
     isLoading: occurrencesLoading,
+    isFetching: occurrencesFetching,
+    isPlaceholderData: occurrencesPlaceholder,
     isError: occurrencesError,
     refetch: refetchOccurrences,
-  } = useCalendarTreatmentOccurrences(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd));
+  } = useCalendarTreatmentOccurrences(occurrenceDateKey(weekStart), occurrenceDateKey(weekEnd), organizationId);
+  const sessions = useMemo(() => {
+    const byId = new Map<string, CalendarSession>();
+    for (const session of windowSessions) byId.set(session.id, session);
+    for (const event of generalEvents) {
+      for (const session of event.sessions || []) byId.set(session.id, session);
+    }
+    return [...byId.values()];
+  }, [generalEvents, windowSessions]);
   const treatmentDataUnavailable =
-    sessionsLoading || sessionsError || occurrencesLoading || occurrencesError;
+    sessionsLoading || sessionsError || occurrencesLoading || occurrencesError ||
+    sessionsPlaceholder || occurrencesPlaceholder;
+  const calendarColdLoading = childrenLoading || eventsLoading || sessionsLoading || occurrencesLoading;
   const privateChildren = children.filter((child) => !child.isOrganizationChild);
   const selectedChild = selectedChildId === "all"
     ? null
@@ -203,8 +222,10 @@ const CalendarPage = () => {
   const daysOfWeek = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
   
   const invalidateCalendarData = () => {
-    void queryClient.invalidateQueries({ queryKey: ["sessions"] });
-    void queryClient.invalidateQueries({ queryKey: ["calendar-treatment-occurrences"] });
+    invalidateCalendarQueries(queryClient);
+  };
+  const invalidateCalendarEvents = () => {
+    void queryClient.invalidateQueries({ queryKey: ["calendar_events"] });
   };
 
   const ensureOccurrence = async (
@@ -413,7 +434,7 @@ const CalendarPage = () => {
 
   const markAttendance = async (event: any, status: CalendarAttendanceStatus, date: Date) => {
     if (!event.child || !event.slot || busyOccurrenceId) return;
-    if (event.child.therapistId !== user?.id) {
+    if (!user || event.child.therapistId !== user.id) {
       showError("אין הרשאת עדכון נוכחות לילד/ה משותף/ת. עדכנו דרך בעל/ת התיק.");
       return;
     }
@@ -447,7 +468,7 @@ const CalendarPage = () => {
 
   const openTreatmentEditor = async (event: any, date: Date) => {
     if (!event.child || !event.slot || busyOccurrenceId) return;
-    if (event.child.therapistId !== user?.id) {
+    if (!user || event.child.therapistId !== user.id) {
       showError("אין הרשאה ליצור מופע ביומן לילד/ה משותף/ת. אפשר לפתוח את התיק לצפייה.");
       return;
     }
@@ -465,12 +486,25 @@ const CalendarPage = () => {
         event.time,
         event.endTime,
       );
+      let session = event.linkedSession as Session | undefined;
+      if (session) {
+        const { data, error } = await supabase
+          .from("sessions")
+          .select("*")
+          .eq("id", session.id)
+          .eq("child_id", event.child.id)
+          .eq("therapist_id", user.id)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) throw new Error("לא ניתן לטעון את התיעוד לעריכה");
+        session = data as Session;
+      }
       setActiveAppointment({
         child: event.child,
         date,
         time: event.time,
         occurrenceId: occurrence.id,
-        session: event.linkedSession,
+        session,
       });
       await refetchOccurrences();
     } catch (error) {
@@ -567,7 +601,6 @@ const CalendarPage = () => {
     .filter((entry) => viewMode !== "list" || entry.events.length > 0);
   const changeCalendarPeriod = (direction: -1 | 1) => {
     setSelectedDate(addDays(selectedDate, direction * (viewMode === "day" ? 1 : 7)));
-    void refetchChildren();
   };
   const calendarRangeLabel = viewMode === "day"
     ? format(selectedDate, "EEEE, d MMMM", { locale: he })
@@ -608,7 +641,7 @@ const CalendarPage = () => {
           <div className="grid w-full grid-cols-2 gap-2 md:w-auto">
             <AddEventDialog
               children={children}
-              onSuccess={() => void refetchEvents()}
+              onSuccess={invalidateCalendarEvents}
               onOrganizationAccessDenied={() => void refetchChildren()}
               open={calendarEventOpen}
               onOpenChange={(nextOpen) => {
@@ -814,15 +847,8 @@ const CalendarPage = () => {
           </div>
         )}
 
-         {childrenLoading ? (
-            <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 md:gap-4" aria-label="טוען מערכת שעות">
-              {visibleDates.map((day) => (
-               <Card key={day.toISOString()} className="border-none shadow-sm">
-                 <CardHeader className="h-[72px] animate-pulse bg-slate-100 p-3" />
-                 <CardContent className="min-h-[120px] animate-pulse bg-white p-2 md:min-h-[300px]" />
-               </Card>
-             ))}
-           </div>
+         {calendarColdLoading ? (
+            <CalendarTimeGridSkeleton dates={visibleDates} />
          ) : childrenError ? (
            <Card className="border border-red-100 bg-red-50 shadow-none">
              <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
@@ -833,7 +859,7 @@ const CalendarPage = () => {
            </Card>
          ) : (
            <>
-            {(sessionsLoading || occurrencesLoading) && (
+            {(sessionsFetching || occurrencesFetching || eventsFetching) && (
               <p role="status" className="text-xs text-slate-500">טוען מצב נוכחות ותיעוד…</p>
             )}
             {(sessionsError || eventsError || occurrencesError) && (
@@ -1031,7 +1057,7 @@ const CalendarPage = () => {
                                 <AddEventDialog
                                   event={event.eventRecord}
                                   children={children}
-                                  onSuccess={() => void refetchEvents()}
+                                  onSuccess={invalidateCalendarEvents}
                                   trigger={
                                     <Button
                                       type="button"
@@ -1159,10 +1185,10 @@ const CalendarPage = () => {
                                     {event.linkedSession.is_locked ? <Lock className="h-3 w-3" /> : <Pencil className="h-3 w-3" />}
                                     {event.linkedSession.is_locked ? "תיעוד נעול" : "עריכת תיעוד"}
                                   </Button>
-                                  {readStoredParentSummary(event.linkedSession.observations) && (
+                                  {event.linkedSession && (
                                     <CalendarParentSummaryDialog
                                       childName={event.child.name}
-                                      summary={readStoredParentSummary(event.linkedSession.observations)}
+                                      sessionId={event.linkedSession.id}
                                       trigger={
                                         <Button
                                           type="button"
@@ -1238,7 +1264,7 @@ const CalendarPage = () => {
                                             !session.calendar_occurrence_id
                                           ).map((session) => (
                                             <SelectItem key={session.id} value={session.id}>
-                                              {format(new Date(session.date), "d.M.yy HH:mm")} · {session.observations?.slice(0, 45) || "תיעוד ללא תקציר"}
+                                              {format(new Date(session.date), "d.M.yy HH:mm")} · {session.worksheet_name || "תיעוד טיפול"}
                                             </SelectItem>
                                           ))}
                                         </SelectContent>
@@ -1294,10 +1320,10 @@ const CalendarPage = () => {
                          {event.type === "recorded" && (
                             <div className="mt-1 space-y-2">
                               <p className="text-[11px] font-bold opacity-75">תיעוד היסטורי · לא קושר למופע ביומן</p>
-                              {event.linkedSession && readStoredParentSummary(event.linkedSession.observations) && (
+                              {event.linkedSession && (
                                 <CalendarParentSummaryDialog
                                   childName={event.title}
-                                  summary={readStoredParentSummary(event.linkedSession.observations)}
+                                  sessionId={event.linkedSession.id}
                                   trigger={
                                     <Button
                                       type="button"

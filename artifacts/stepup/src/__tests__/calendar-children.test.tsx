@@ -6,6 +6,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { state, invokeApi } = vi.hoisted(() => ({
   state: {
+    privateChildren: [{
+      id: "private-child-1",
+      name: "ילדה פרטית",
+      age: 7,
+      therapist_id: "therapist-1",
+      created_at: "2026-12-01T00:00:00.000Z",
+      schedule: [],
+    }],
     workspaceResult: {
       data: {
         organization: { id: "org-1", name: "גן שקד" },
@@ -15,6 +23,19 @@ const { state, invokeApi } = vi.hoisted(() => ({
     },
   },
   invokeApi: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: vi.fn(() => {
+      const query: Record<string, unknown> = {};
+      query.select = vi.fn(() => query);
+      query.eq = vi.fn(() => query);
+      query.is = vi.fn(() => query);
+      query.order = vi.fn(async () => ({ data: state.privateChildren, error: null }));
+      return query;
+    }),
+  },
 }));
 
 vi.mock("@/components/AuthProvider", () => ({

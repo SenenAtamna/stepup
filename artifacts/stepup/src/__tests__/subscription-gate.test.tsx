@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, waitFor, cleanup } from '@testing-library/react';
+import { act, render, screen, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 
 /**
@@ -47,6 +47,7 @@ vi.mock('@/hooks/use-therapist', () => ({
 }));
 
 import { AuthProvider } from '@/components/AuthProvider';
+import { queryClient } from "@/lib/query";
 import SubscriptionGate from '@/components/SubscriptionGate';
 import { AdminRouteGuard } from '@/components/AdminRouteGuard';
 
@@ -177,5 +178,17 @@ describe('SubscriptionGate route-level fail-closed behavior', () => {
     testState.authCallback?.("TOKEN_REFRESHED", testState.session);
     expect(screen.getByText('PROTECTED_DASHBOARD_CONTENT')).toBeTruthy();
     expect(screen.queryByText('מכין את מרחב הטיפול שלך...')).toBeNull();
+  });
+
+  it("clears the signed-in user's calendar cache on sign-out", () => {
+    const key = ["calendar_events", "user-1", "org-1", "2026-10-01:2026-12-29"];
+    queryClient.setQueryData(key, [{ id: "private-calendar-event" }]);
+    renderDashboard();
+
+    act(() => {
+      testState.authCallback?.("SIGNED_OUT", null);
+    });
+
+    expect(queryClient.getQueryData(key)).toBeUndefined();
   });
 });

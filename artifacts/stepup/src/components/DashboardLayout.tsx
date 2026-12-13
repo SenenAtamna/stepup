@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
@@ -48,6 +49,7 @@ import { useSupportMessages } from '@/hooks/use-support-messages';
 import { useChildren } from '@/hooks/use-children';
 import { SystemMessageBell } from '@/components/SystemMessageBell';
 import MobileBottomNav, { type MobileBottomNavItem } from '@/components/MobileBottomNav';
+import { prefetchCalendarData } from "@/lib/calendar-prefetch";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -63,6 +65,7 @@ const DashboardLayout = ({
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const support = useSupportMessages(Boolean(therapist && user));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -98,6 +101,30 @@ const DashboardLayout = ({
   // manager-only accounts keep the organization-only sidebar.
   const { data: privateChildren = [] } = useChildren(isManagerRole);
   const isOrganizationManager = isManagerRole && privateChildren.length === 0;
+  const prefetchCalendar = useCallback(() => {
+    if (!user?.id || isOrganizationManager) return;
+    void import("@/pages/Calendar");
+    void prefetchCalendarData(queryClient, user.id, therapist?.organizationId)
+      .catch(() => undefined);
+  }, [isOrganizationManager, queryClient, therapist?.organizationId, user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || isOrganizationManager) return;
+    let idleCallbackId: number | undefined;
+    const timer = window.setTimeout(() => {
+      if ("requestIdleCallback" in window) {
+        idleCallbackId = window.requestIdleCallback(prefetchCalendar, { timeout: 1500 });
+      } else {
+        prefetchCalendar();
+      }
+    }, 900);
+    return () => {
+      window.clearTimeout(timer);
+      if (idleCallbackId !== undefined && "cancelIdleCallback" in window) {
+        window.cancelIdleCallback(idleCallbackId);
+      }
+    };
+  }, [isOrganizationManager, prefetchCalendar, user?.id]);
 
   const openOrganizations = () => {
     setIsMobileMenuOpen(false);
@@ -271,6 +298,7 @@ const DashboardLayout = ({
           icon: Calendar,
           to: "/calendar",
           isActive: (pathname) => pathname === "/calendar",
+          onPrefetch: prefetchCalendar,
         },
         {
           id: "tools",
@@ -294,6 +322,8 @@ const DashboardLayout = ({
           <Button
             key={item.id}
             data-testid={`sidebar-nav-${item.id}`}
+            onPointerEnter={item.id === "calendar" ? prefetchCalendar : undefined}
+            onTouchStart={item.id === "calendar" ? prefetchCalendar : undefined}
             variant="ghost"
             className={`w-full min-w-0 justify-start gap-2 whitespace-nowrap transition-all h-10 text-sm ${
               item.match(location.pathname)

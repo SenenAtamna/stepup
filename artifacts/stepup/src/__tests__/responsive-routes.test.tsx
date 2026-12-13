@@ -195,6 +195,14 @@ vi.mock("@/hooks/use-calendar-children", () => ({
 vi.mock("@/hooks/use-sessions", () => ({
   useRecentSessions: () => ({ data: [] }),
   useTherapistSessions: () => ({ data: calendarFixture.sessions }),
+  useCalendarSessions: () => ({
+    data: calendarFixture.sessions,
+    isLoading: false,
+    isFetching: false,
+    isPlaceholderData: false,
+    isError: false,
+    refetch: vi.fn(),
+  }),
   useChildSessions: () => ({
     data: calendarFixture.childSessions,
     isLoading: calendarFixture.childSessionsLoading,

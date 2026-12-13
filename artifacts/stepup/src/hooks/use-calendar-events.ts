@@ -1,7 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/AuthProvider";
 import type { CalendarTreatmentOccurrence } from "@/lib/models";
+import { calendarWindowForDate } from "@/lib/calendar-window";
+import type { CalendarSession } from "@/hooks/use-sessions";
+
+const CALENDAR_EVENTS_SELECT =
+  "id,therapist_id,title,type,date,description,sessions!sessions_calendar_event_id_fkey(id,child_id,date,is_locked,created_at,calendar_occurrence_id,calendar_event_id,worksheet_name,children!inner(name))";
+const CALENDAR_OCCURRENCES_SELECT =
+  "id,therapist_id,child_id,schedule_slot_id,occurrence_date,start_time,end_time,attendance_status";
 
 export interface CalendarEvent {
   id: string;
@@ -11,52 +18,97 @@ export interface CalendarEvent {
   date: string;
   description?: string | null;
   created_at?: string;
+  sessions?: CalendarSession[];
 }
 
-/** General (non-session) calendar events for the current therapist. */
-export function useCalendarEvents(startDate?: string, endDate?: string) {
-  const { user, loading: authLoading } = useAuth();
-
-  return useQuery<CalendarEvent[]>({
-    queryKey: ["calendar_events", user?.id, startDate, endDate],
+export function calendarEventsQueryOptions(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  organizationId = "",
+) {
+  const windowKey = `${startDate}:${endDate}`;
+  return queryOptions({
+    queryKey: ["calendar_events", userId, organizationId, windowKey],
     queryFn: async () => {
-      if (!user) return [];
-      let request = supabase
+      const start = new Date(`${startDate}T00:00:00`);
+      const end = new Date(`${endDate}T00:00:00`);
+      end.setDate(end.getDate() + 1);
+      const { data, error } = await supabase
         .from("calendar_events")
-        .select("*")
-        .eq("therapist_id", user.id);
-      if (startDate && endDate) {
-        const start = new Date(`${startDate}T00:00:00`);
-        const end = new Date(`${endDate}T00:00:00`);
-        end.setDate(end.getDate() + 1);
-        request = request.gte("date", start.toISOString()).lt("date", end.toISOString());
-      }
-      const { data, error } = await request.order("date", { ascending: true });
+        .select(CALENDAR_EVENTS_SELECT)
+        .eq("therapist_id", userId)
+        .gte("date", start.toISOString())
+        .lt("date", end.toISOString())
+        .order("date", { ascending: true });
       if (error) throw error;
-      return data || [];
+      return (data || []) as unknown as CalendarEvent[];
     },
-    enabled: !!user && !authLoading,
+    staleTime: 30_000,
   });
 }
 
-/** Dated attendance and documentation links for the visible calendar week. */
-export function useCalendarTreatmentOccurrences(startDate: string, endDate: string) {
+/** General (non-session) calendar events for the current therapist. */
+export function useCalendarEvents(startDate?: string, endDate?: string, organizationId = "") {
   const { user, loading: authLoading } = useAuth();
+  const window = startDate && endDate
+    ? { startDate, endDate }
+    : calendarWindowForDate(new Date());
 
-  return useQuery<CalendarTreatmentOccurrence[]>({
-    queryKey: ["calendar-treatment-occurrences", user?.id, startDate, endDate],
+  return useQuery<CalendarEvent[]>({
+    ...calendarEventsQueryOptions(
+      user?.id || "",
+      window.startDate,
+      window.endDate,
+      organizationId,
+    ),
+    enabled: !!user && !authLoading,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === user?.id &&
+      previousQuery?.queryKey[2] === organizationId
+        ? previousData
+        : undefined,
+  });
+}
+
+export function calendarTreatmentOccurrencesQueryOptions(
+  userId: string,
+  startDate: string,
+  endDate: string,
+  organizationId = "",
+) {
+  const windowKey = `${startDate}:${endDate}`;
+  return queryOptions({
+    queryKey: ["calendar-treatment-occurrences", userId, organizationId, windowKey],
     queryFn: async () => {
-      if (!user) return [];
       const { data, error } = await supabase
         .from("calendar_treatment_occurrences")
-        .select("*")
-        .eq("therapist_id", user.id)
+        .select(CALENDAR_OCCURRENCES_SELECT)
+        .eq("therapist_id", userId)
         .gte("occurrence_date", startDate)
         .lte("occurrence_date", endDate);
       if (error) throw error;
       return (data || []) as CalendarTreatmentOccurrence[];
     },
+    staleTime: 30_000,
+  });
+}
+
+/** Dated attendance and documentation links for the visible calendar week. */
+export function useCalendarTreatmentOccurrences(
+  startDate: string,
+  endDate: string,
+  organizationId = "",
+) {
+  const { user, loading: authLoading } = useAuth();
+
+  return useQuery<CalendarTreatmentOccurrence[]>({
+    ...calendarTreatmentOccurrencesQueryOptions(user?.id || "", startDate, endDate, organizationId),
     enabled: !!user && !authLoading,
-    staleTime: 15_000,
+    placeholderData: (previousData, previousQuery) =>
+      previousQuery?.queryKey[1] === user?.id &&
+      previousQuery?.queryKey[2] === organizationId
+        ? previousData
+        : undefined,
   });
 }

@@ -1,9 +1,56 @@
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/components/AuthProvider";
 import { useTherapist } from "@/hooks/use-therapist";
-import { useChildren } from "@/hooks/use-children";
 import { invokeApi } from "@/lib/apiClient";
 import { Child } from "@/lib/models";
+import { supabase } from "@/lib/supabase";
+
+const CALENDAR_CHILD_SELECT = "id,name,age,gender,therapist_id,organization_id,created_at,schedule";
+
+export function calendarPrivateChildrenQueryOptions(userId: string) {
+  return queryOptions({
+    queryKey: ["calendar-children-private", userId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("children")
+        .select(CALENDAR_CHILD_SELECT)
+        .is("organization_id", null)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data || []).map((item) => new Child(item));
+    },
+    staleTime: 30_000,
+  });
+}
+
+export function calendarOrganizationChildrenQueryOptions(userId: string, organizationId: string) {
+  return queryOptions({
+    queryKey: ["calendar-organization-children", userId, organizationId],
+    queryFn: async () => {
+      if (!organizationId) return { children: [], linkedCalendarEventIds: [] };
+      const result = await invokeApi("school-clinic/calendar-children", {}, {
+        method: "GET",
+        cache: "no-store",
+        query: { organization_id: organizationId },
+        organizationId,
+      });
+      if (result.error || result.data?.error) {
+        throw new Error(
+          result.data?.error || result.error?.message || "לא ניתן לטעון ילדים מהארגון",
+        );
+      }
+      return {
+        children: mapOrganizationCalendarChildren(result.data?.children, result.data?.organization),
+        linkedCalendarEventIds: Array.isArray(result.data?.linkedCalendarEventIds)
+          ? result.data.linkedCalendarEventIds.filter((eventId: unknown): eventId is string => typeof eventId === "string")
+          : [],
+      };
+    },
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    retry: false,
+  });
+}
 
 export type CalendarChild = Child & {
   isOrganizationChild?: boolean;
@@ -43,42 +90,20 @@ export function mapOrganizationCalendarChildren(
 export function useCalendarChildren(organizationIdOverride?: string) {
   const { user, loading: authLoading } = useAuth();
   const { therapist, loading: therapistLoading } = useTherapist();
-  const privateChildren = useChildren();
+  const privateChildren = useQuery({
+    ...calendarPrivateChildrenQueryOptions(user?.id || ""),
+    enabled: !!user && !authLoading,
+  });
   const organizationId = organizationIdOverride || therapist?.organizationId || "";
 
   const organizationChildren = useQuery<{
     children: CalendarChild[];
     linkedCalendarEventIds: string[];
   }>({
-    queryKey: ["calendar-organization-children", user?.id, organizationId],
-    queryFn: async () => {
-      if (!organizationId) return { children: [], linkedCalendarEventIds: [] };
-      const result = await invokeApi("school-clinic/calendar-children", {}, {
-        method: "GET",
-        cache: "no-store",
-        query: { organization_id: organizationId },
-        organizationId,
-      });
-      if (result.error || result.data?.error) {
-        throw new Error(
-          result.data?.error || result.error?.message || "לא ניתן לטעון ילדים מהארגון",
-        );
-      }
-      return {
-        children: mapOrganizationCalendarChildren(result.data?.children, result.data?.organization),
-        linkedCalendarEventIds: Array.isArray(result.data?.linkedCalendarEventIds)
-          ? result.data.linkedCalendarEventIds.filter((eventId: unknown): eventId is string => typeof eventId === "string")
-          : [],
-      };
-    },
+    ...calendarOrganizationChildrenQueryOptions(user?.id || "", organizationId),
     enabled: !!user && !authLoading && !therapistLoading && !!organizationId,
-    staleTime: 0,
-    gcTime: 0,
-    refetchOnMount: "always",
     refetchOnWindowFocus: true,
     refetchOnReconnect: "always",
-    refetchInterval: 60_000,
-    retry: false,
   });
   const linkedCalendarEventIds = organizationChildren.data?.linkedCalendarEventIds ?? [];
 
