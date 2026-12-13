@@ -469,6 +469,7 @@ const Join = () => {
                         required
                         autoComplete="email"
                         autoCapitalize="none"
+                        autoCorrect="off"
                         spellCheck={false}
                         inputMode="email"
                         dir="ltr"
@@ -570,6 +571,9 @@ const Join = () => {
                           dir="ltr"
                           className="join-input join-ltr-input join-password-input"
                           autoComplete="new-password"
+                          autoCapitalize="none"
+                          autoCorrect="off"
+                          spellCheck={false}
                           aria-invalid={Boolean(fieldErrors.password)}
                           aria-describedby={fieldErrors.password ? "join-password-error" : "join-password-hint"}
                         />

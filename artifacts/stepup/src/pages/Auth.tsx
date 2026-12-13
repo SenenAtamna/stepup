@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-import { Lock, CreditCard, WifiOff } from 'lucide-react';
+import { Lock, CreditCard, WifiOff, Eye, EyeOff } from 'lucide-react';
 import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import PageLoader from "@/components/PageLoader";
 import { showSuccess, showError } from '@/utils/toast';
@@ -42,11 +42,20 @@ const Auth = () => {
   const [setPasswordMode, setSetPasswordMode] = useState(false);
   const [passwordSessionReady, setPasswordSessionReady] = useState(false);
   const [passwordLinkError, setPasswordLinkError] = useState("");
+  const [signupVerificationNotice, setSignupVerificationNotice] = useState(false);
   const [serviceDown, setServiceDown] = useState(false);
   const [loginFormError, setLoginFormError] = useState("");
+  const [loginInvalidCredentials, setLoginInvalidCredentials] = useState(false);
   const [resendIdentifier, setResendIdentifier] = useState("");
   const [resendStatus, setResendStatus] = useState<"idle" | "sending" | "sent">("idle");
   const [resetRequestSent, setResetRequestSent] = useState(false);
+  const [resetRequestMessage, setResetRequestMessage] = useState("");
+  const [resetCooldown, setResetCooldown] = useState(0);
+  const [loginPasswordVisible, setLoginPasswordVisible] = useState(false);
+  const [newPasswordVisible, setNewPasswordVisible] = useState(false);
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
+  const verifiedCallbackSessionRef = useRef(false);
+  const callbackGuardRequiredRef = useRef(false);
   
   const [id, setId] = useState("");
   const [password, setPassword] = useState("");
@@ -92,51 +101,70 @@ const Auth = () => {
   };
 
   useEffect(() => {
+    if (resetCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResetCooldown((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resetCooldown > 0]);
+
+  useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const inviteOrRecovery = params.get("type") === "recovery" || params.get("type") === "invite";
-    const recoveryTokenHash =
-      params.get("type") === "recovery"
-        ? getAuthCallbackHashParams(window.location.hash).get("token_hash")
-        : null;
-    const callbackCode = params.get("code");
+    const callbackType = params.get("type");
+    const signupCallback = callbackType === "signup";
     const hashParams = getAuthCallbackHashParams(window.location.hash);
+    const recoveryTokenHash =
+      callbackType === "recovery" ? hashParams.get("token_hash") : null;
+    const signupTokenHash = signupCallback ? hashParams.get("token_hash") : null;
+    const callbackCode = params.get("code");
     const callbackErrorCode = params.get("error_code") || hashParams.get("error_code");
-    const hasAuthCallback = Boolean(
-      callbackCode ||
-      recoveryTokenHash ||
-      hasAuthCallbackHash(window.location.hash) ||
-      ["invite", "recovery"].includes(hashParams.get("type") || ""),
+    const rootRecoveryError = !callbackType && callbackErrorCode === "otp_expired";
+    const inviteOrRecovery =
+      callbackType === "recovery" || callbackType === "invite" || rootRecoveryError;
+    const hasDirectSessionTokens = Boolean(
+      hashParams.get("access_token") && hashParams.get("refresh_token"),
     );
+    const callbackMode =
+      inviteOrRecovery || signupCallback || callbackErrorCode === "otp_expired";
 
     captureCampaignAttribution();
-
-    // Supabase has already initialized its client by the time this route
-    // mounts, so it can consume the callback from the original URL. Remove
-    // credentials before analytics or another navigation can record them.
+    callbackGuardRequiredRef.current = inviteOrRecovery;
+    verifiedCallbackSessionRef.current = false;
+    // Capture all callback parameters before removing one-time credentials.
     clearAuthCallbackUrl();
 
-    if (inviteOrRecovery) {
-      setSetPasswordMode(true);
-      if (callbackErrorCode === "otp_expired") {
-        setPasswordLinkError("קישור איפוס הסיסמה פג או כבר נוצל. חזרו למסך הכניסה ובקשו קישור חדש.");
-      }
-    }
+    if (inviteOrRecovery) setSetPasswordMode(true);
+    if (signupCallback) setSignupVerificationNotice(true);
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY") {
-        setSetPasswordMode(true);
+      if (callbackMode) {
+        if (event === "PASSWORD_RECOVERY" && session && callbackType === "recovery") {
+          verifiedCallbackSessionRef.current = true;
+          setPasswordSessionReady(true);
+          setPasswordLinkError("");
+        } else if (
+          event === "SIGNED_IN" &&
+          session &&
+          hasDirectSessionTokens &&
+          inviteOrRecovery &&
+          session.access_token === hashParams.get("access_token")
+        ) {
+          verifiedCallbackSessionRef.current = true;
+          setPasswordSessionReady(true);
+          setPasswordLinkError("");
+        }
+        return;
       }
-      if ((event === "PASSWORD_RECOVERY" || (inviteOrRecovery && hasAuthCallback)) && session) {
-        setPasswordSessionReady(true);
-        setPasswordLinkError("");
-        setIsLoading(false);
-      }
+      if (event === "PASSWORD_RECOVERY") setSetPasswordMode(true);
     });
 
     const checkSession = async () => {
       try {
         let session = (await supabase.auth.getSession()).data.session;
+        let signupCallbackVerified = false;
         if (recoveryTokenHash) {
+          setPasswordSessionReady(false);
+          verifiedCallbackSessionRef.current = false;
           const { data, error } = await supabase.auth.verifyOtp({
             type: "recovery",
             token_hash: recoveryTokenHash,
@@ -145,30 +173,85 @@ const Auth = () => {
             throw error || new Error("Recovery link did not create a session");
           }
           session = data.session;
-        }
-        // Supabase can return invitation/recovery callbacks as a PKCE code.
-        // Exchange it before allowing updateUser(), which otherwise returns
-        // the confusing internal error "Auth session missing".
-        if (!session && callbackCode) {
-          const { data, error } = await supabase.auth.exchangeCodeForSession(callbackCode);
-          if (error) throw error;
+          verifiedCallbackSessionRef.current = true;
+          setPasswordSessionReady(true);
+          setPasswordLinkError("");
+        } else if (signupTokenHash) {
+          const { data, error } = await supabase.auth.verifyOtp({
+            type: "magiclink",
+            token_hash: signupTokenHash,
+          });
+          if (error || !data.session) {
+            throw error || new Error("Signup verification link did not create a session");
+          }
           session = data.session;
+          setSignupVerificationNotice(false);
+          setLoginFormError("");
+          signupCallbackVerified = true;
         }
-        if (inviteOrRecovery) {
-          if (session && hasAuthCallback) {
+
+        // A PKCE callback is proof only after Supabase exchanges its one-time code.
+        if (callbackCode) {
+          const { data, error } = await supabase.auth.exchangeCodeForSession(callbackCode);
+          if (error || !data.session) throw error || new Error("Auth callback exchange failed");
+          session = data.session;
+          if (inviteOrRecovery) {
+            verifiedCallbackSessionRef.current = true;
             setPasswordSessionReady(true);
             setPasswordLinkError("");
-          } else {
-            setPasswordLinkError(
-              callbackErrorCode === "otp_expired"
-                ? "קישור איפוס הסיסמה פג או כבר נוצל. חזרו למסך הכניסה ובקשו קישור חדש."
-                : params.get("type") === "recovery"
-                  ? "קישור איפוס הסיסמה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח קישור חדש."
-                  : "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.",
-            );
           }
+          if (signupCallback) {
+            setSignupVerificationNotice(false);
+            setLoginFormError("");
+            signupCallbackVerified = true;
+          }
+        } else if (
+          hasDirectSessionTokens &&
+          session &&
+          session.access_token === hashParams.get("access_token") &&
+          inviteOrRecovery
+        ) {
+          // Supabase parsed the callback's explicit access/refresh token pair.
+          verifiedCallbackSessionRef.current = true;
+          setPasswordSessionReady(true);
+          setPasswordLinkError("");
         }
-        if (session?.user && !inviteOrRecovery) {
+        if (
+          signupCallback &&
+          hasDirectSessionTokens &&
+          session &&
+          session.access_token === hashParams.get("access_token")
+        ) {
+          signupCallbackVerified = true;
+          setSignupVerificationNotice(false);
+          setLoginFormError("");
+        }
+
+        if (inviteOrRecovery && !verifiedCallbackSessionRef.current) {
+          setPasswordSessionReady(false);
+          setPasswordLinkError(
+            callbackErrorCode === "otp_expired" || recoveryTokenHash
+              ? "קישור איפוס הסיסמה כבר נוצל או שפג תוקפו."
+              : callbackType === "recovery" || rootRecoveryError
+                ? "קישור איפוס הסיסמה אינו תקף או שכבר נוצל."
+                : "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו קישור חדש ממנהל המערכת.",
+          );
+        }
+        if (
+          signupCallback &&
+          (callbackErrorCode === "otp_expired" ||
+            (!signupTokenHash && !callbackCode && !hasDirectSessionTokens))
+        ) {
+          setSignupVerificationNotice(true);
+          setLoginFormError(
+            "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
+          );
+        }
+        if (signupCallbackVerified && session?.user) {
+          await checkAdminAndRedirect(session.user, { welcome: true });
+          return;
+        }
+        if (session?.user && !callbackMode) {
           if (session.user.user_metadata?.must_change_password === true) {
             setSetPasswordMode(true);
             setPasswordSessionReady(true);
@@ -179,32 +262,44 @@ const Auth = () => {
           return;
         }
       } catch (e) {
-        if (recoveryTokenHash) {
+        if (inviteOrRecovery) {
+          verifiedCallbackSessionRef.current = false;
+          setPasswordSessionReady(false);
           setPasswordLinkError(
-            "קישור איפוס הסיסמה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח קישור חדש.",
+            callbackType === "recovery" || rootRecoveryError
+              ? "קישור איפוס הסיסמה כבר נוצל או שפג תוקפו."
+              : "קישור ההזמנה אינו תקף או שכבר נוצל. בקשו קישור חדש ממנהל המערכת.",
+          );
+        }
+        if (signupCallback) {
+          setSignupVerificationNotice(true);
+          setLoginFormError(
+            "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
           );
         }
         if (import.meta.env.DEV) {
           console.error("[Auth] Session check failed");
         }
-        if (isConnectionError(e)) {
-          setServiceDown(true);
-        }
+        if (isConnectionError(e)) setServiceDown(true);
       }
       setIsLoading(false);
     };
-    checkSession();
+    void checkSession();
 
-    // Run a health check once on mount so the banner appears immediately when
-    // the DB is paused before the user even attempts to log in.
     checkServiceHealth();
     return () => subscription.unsubscribe();
   }, []);
 
   const handleSetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (callbackGuardRequiredRef.current && !verifiedCallbackSessionRef.current) {
+      setPasswordSessionReady(false);
+      setPasswordLinkError("קישור איפוס הסיסמה כבר נוצל או שפג תוקפו.");
+      return;
+    }
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) {
+      verifiedCallbackSessionRef.current = false;
       setPasswordSessionReady(false);
       setPasswordLinkError("קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.");
       return;
@@ -229,6 +324,17 @@ const Auth = () => {
           : error.message);
         setIsLoading(false);
         return;
+      }
+      verifiedCallbackSessionRef.current = false;
+      callbackGuardRequiredRef.current = false;
+      const currentUrl = new URL(window.location.href);
+      if (currentUrl.searchParams.get("type") === "recovery" || currentUrl.searchParams.get("type") === "invite") {
+        currentUrl.searchParams.delete("type");
+        window.history.replaceState(
+          null,
+          document.title,
+          `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`,
+        );
       }
       const { data: { user } } = await supabase.auth.getUser();
       if (user) {
@@ -317,6 +423,8 @@ const Auth = () => {
 
     setIsLoading(true);
     setLoginFormError("");
+    setLoginInvalidCredentials(false);
+    setSignupVerificationNotice(false);
     setResendIdentifier("");
     setResendStatus("idle");
     trackCampaignEvent("login_started", { location: "auth_form" });
@@ -373,6 +481,7 @@ const Auth = () => {
           setResendIdentifier(identifier);
         } else if (/פרטי הכניסה אינם תקינים|invalid login credentials/iu.test(loginErrorMessage)) {
           setLoginFormError("פרטי הכניסה שגויים. בדקו את מספר הזהות או האימייל והסיסמה.");
+          setLoginInvalidCredentials(true);
         } else if (isConnectionError(new Error(loginErrorMessage))) {
           setServiceDown(true);
           showError(DB_WAKING_UP_MSG);
@@ -416,13 +525,18 @@ const Auth = () => {
   };
 
   const handleResendVerification = async () => {
-    if (!resendIdentifier || resendStatus === "sending") return;
+    const identifier = resendIdentifier || id.trim();
+    if (!identifier) {
+      showError("הזינו את כתובת האימייל או מספר הזהות כדי לשלוח קישור אימות.");
+      return;
+    }
+    if (resendStatus === "sending") return;
     setResendStatus("sending");
     try {
       const response = await fetch(`${import.meta.env.BASE_URL}api/resend-confirmation`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: resendIdentifier }),
+        body: JSON.stringify({ identifier }),
         signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) {
@@ -438,6 +552,7 @@ const Auth = () => {
 
   const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (resetCooldown > 0) return;
     const identifier = id.trim();
     const normalizedEmail = identifier.toLowerCase();
     if (
@@ -449,6 +564,7 @@ const Auth = () => {
     }
     setIsLoading(true);
     setResetRequestSent(false);
+    setResetRequestMessage("");
     try {
       const response = await fetch(`${import.meta.env.BASE_URL}api/auth/password-reset`, {
         method: "POST",
@@ -456,10 +572,23 @@ const Auth = () => {
         body: JSON.stringify({ identifier: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalizedEmail) ? normalizedEmail : identifier }),
         signal: AbortSignal.timeout(10_000),
       });
+      if (response.status === 429) {
+        const payload: unknown = await response.json().catch(() => null);
+        const retryAfter =
+          payload && typeof payload === "object" && "retryAfterSeconds" in payload &&
+          typeof payload.retryAfterSeconds === "number"
+            ? payload.retryAfterSeconds
+            : Number(response.headers.get("Retry-After")) || 60;
+        setResetCooldown(Math.max(1, Math.ceil(retryAfter)));
+        setResetRequestMessage("נשלחו יותר מדי בקשות. אפשר לנסות שוב כשההמתנה תסתיים.");
+        return;
+      }
       if (!response.ok) {
         throw new Error("password_reset_request_failed");
       }
       setResetRequestSent(true);
+      setResetCooldown(60);
+      setResetRequestMessage("אם הפרטים מתאימים לחשבון, נשלח קישור לאיפוס הסיסמה. בדקו גם בתיקיית הספאם.");
       showSuccess("אם הפרטים מתאימים לחשבון, נשלח קישור לאיפוס הסיסמה. בדקו גם בתיקיית הספאם.");
     } catch (err: unknown) {
       if (isConnectionError(err)) {
@@ -526,37 +655,84 @@ const Auth = () => {
                 {passwordLinkError && (
                   <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
                     {passwordLinkError}
+                    {!passwordSessionReady && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="mt-3"
+                        onClick={() => {
+                          setSetPasswordMode(false);
+                          setPasswordLinkError("");
+                          setShowForgotPassword(true);
+                          setResetRequestSent(false);
+                        }}
+                      >
+                        בקש קישור איפוס חדש
+                      </Button>
+                    )}
                   </div>
                 )}
+                {passwordLinkError && !passwordSessionReady ? null : (
+                <>
                 <div className="space-y-2">
                   <Label htmlFor="new-password">סיסמה חדשה</Label>
-                  <Input
-                    id="new-password"
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    minLength={6}
-                    className="h-11"
-                    autoComplete="new-password"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="new-password"
+                      type={newPasswordVisible ? "text" : "password"}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      className="h-11 pr-10"
+                      autoComplete="new-password"
+                      dir="ltr"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      className="absolute inset-y-0 right-3"
+                      aria-label={newPasswordVisible ? "הסתרת סיסמה חדשה" : "הצגת סיסמה חדשה"}
+                      onClick={() => setNewPasswordVisible((visible) => !visible)}
+                    >
+                      {newPasswordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="confirm-password">אימות סיסמה</Label>
-                  <Input
-                    id="confirm-password"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                    minLength={6}
-                    className="h-11"
-                    autoComplete="new-password"
-                  />
+                  <div className="relative">
+                    <Input
+                      id="confirm-password"
+                      type={confirmPasswordVisible ? "text" : "password"}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      required
+                      minLength={6}
+                      className="h-11 pr-10"
+                      autoComplete="new-password"
+                      dir="ltr"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                    />
+                    <button
+                      type="button"
+                      className="absolute inset-y-0 right-3"
+                      aria-label={confirmPasswordVisible ? "הסתרת אימות סיסמה" : "הצגת אימות סיסמה"}
+                      onClick={() => setConfirmPasswordVisible((visible) => !visible)}
+                    >
+                      {confirmPasswordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
                 </div>
                 <Button type="submit" className="w-full h-11" disabled={isLoading || !passwordSessionReady}>
                   {isLoading ? "מאמתים את הקישור..." : "שמור סיסמה והיכנס"}
                 </Button>
+                </>
+                )}
               </form>
             ) : showForgotPassword ? (
               <form onSubmit={handleForgotPassword} className="space-y-3 md:space-y-4">
@@ -573,6 +749,10 @@ const Auth = () => {
                       placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11"
                       value={id}
+                      dir="ltr"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       onChange={(e) => {
                         setId(e.target.value);
                         setResetRequestSent(false);
@@ -581,14 +761,17 @@ const Auth = () => {
                     />
                   </div>
                 </div>
-                {resetRequestSent && (
-                  <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">
-                    אם הפרטים מתאימים לחשבון, נשלח קישור לאיפוס הסיסמה. בדקו גם בתיקיית הספאם.
+                {resetRequestMessage && (
+                  <p
+                    role={resetRequestSent ? "status" : "alert"}
+                    className={`rounded-lg p-3 text-sm ${resetRequestSent ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-900"}`}
+                  >
+                    {resetRequestMessage}
                   </p>
                 )}
                 <div className="flex gap-2 pt-2">
-                  <Button type="submit" className="flex-1 h-11" disabled={isLoading}>
-                    {isLoading ? "שולח..." : resetRequestSent ? "שלח שוב קישור" : "שלח קישור"}
+                  <Button type="submit" className="flex-1 h-11" disabled={isLoading || resetCooldown > 0}>
+                    {isLoading ? "שולח..." : resetCooldown > 0 ? `אפשר לשלוח שוב בעוד ${resetCooldown} שניות` : resetRequestSent ? "שלח שוב קישור" : "שלח קישור"}
                   </Button>
                   <Button
                     type="button"
@@ -616,9 +799,14 @@ const Auth = () => {
                       placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11 text-sm md:text-base"
                       value={id}
+                      dir="ltr"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                       onChange={(e) => {
                         setId(e.target.value);
-                        setLoginFormError("");
+                        if (!signupVerificationNotice) setLoginFormError("");
+                        setLoginInvalidCredentials(false);
                         setResendIdentifier("");
                         setResendStatus("idle");
                       }}
@@ -641,25 +829,51 @@ const Auth = () => {
                     <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
                       id="login-password"
-                      type="password"
+                      type={loginPasswordVisible ? "text" : "password"}
                       placeholder="******"
-                      className="pr-10 h-11 text-sm md:text-base"
+                      className="pr-10 pl-10 h-11 text-sm md:text-base"
                       value={password}
                       onChange={(e) => {
                         setPassword(e.target.value);
                         setLoginFormError("");
+                        setLoginInvalidCredentials(false);
                         setResendIdentifier("");
                         setResendStatus("idle");
                       }}
                       required
                       autoComplete="current-password"
+                      dir="ltr"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
                     />
+                    <button
+                      type="button"
+                      className="absolute left-3 top-3 text-slate-400"
+                      aria-label={loginPasswordVisible ? "הסתרת סיסמה" : "הצגת סיסמה"}
+                      onClick={() => setLoginPasswordVisible((visible) => !visible)}
+                    >
+                      {loginPasswordVisible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
                   </div>
                 </div>
                 {loginFormError && (
                   <div role="alert" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <p>{loginFormError}</p>
-                    {resendIdentifier && (
+                    {loginInvalidCredentials && (
+                      <button
+                        type="button"
+                        className="text-sm font-bold underline"
+                        onClick={() => {
+                          setShowForgotPassword(true);
+                          setResetRequestSent(false);
+                          setResetRequestMessage("");
+                        }}
+                      >
+                        שכחת סיסמה? שלח קישור איפוס
+                      </button>
+                    )}
+                    {(resendIdentifier || signupVerificationNotice) && (
                       <div className="space-y-1">
                         <Button
                           type="button"

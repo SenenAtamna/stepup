@@ -265,6 +265,13 @@ describe("login campaign analytics", () => {
   it("sends password reset through the API and immediately shows the generic acknowledgement", async () => {
     const fetchMock = vi.mocked(fetch);
     renderAuth();
+    const loginPassword = await screen.findByLabelText("סיסמה");
+    expect(loginPassword.getAttribute("dir")).toBe("ltr");
+    expect(loginPassword.getAttribute("autocapitalize")).toBe("none");
+    expect(loginPassword.getAttribute("autocorrect")).toBe("off");
+    expect(loginPassword.getAttribute("spellcheck")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "הצגת סיסמה" }));
+    expect(loginPassword.getAttribute("type")).toBe("text");
     fireEvent.click(await screen.findByRole("button", { name: "שכחת סיסמה?" }));
     const identifier = screen.getByLabelText("מספר זהות או אימייל");
     fireEvent.change(identifier, { target: { value: "therapist@example.com" } });
@@ -280,5 +287,7 @@ describe("login campaign analytics", () => {
     );
     const resetCall = fetchMock.mock.calls.find(([url]) => url === "/api/auth/password-reset");
     expect(resetCall?.[1]?.signal).toBeInstanceOf(AbortSignal);
+    const resendButton = screen.getByRole("button", { name: /אפשר לשלוח שוב בעוד 60 שניות/ });
+    expect((resendButton as HTMLButtonElement).disabled).toBe(true);
   });
 });

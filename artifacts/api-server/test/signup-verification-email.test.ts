@@ -88,6 +88,36 @@ describe("sendSignupVerificationEmail", () => {
     expect(result).toEqual({ sent: true, provider: "resend" });
   });
 
+  it("sends the app-owned signup callback with an encoded token hash", async () => {
+    const { admin, generateLink } = fakeAdmin();
+    generateLink.mockResolvedValueOnce({
+      data: {
+        properties: {
+          hashed_token: "hash+/=",
+          action_link: actionLink,
+        },
+      },
+      error: null,
+    });
+    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
+    );
+
+    const result = await sendSignupVerificationEmail(admin, email, "join-request-id");
+
+    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          text: expect.stringContaining(
+            `${appUrl}/auth?type=signup#token_hash=hash%2B%2F%3D`,
+          ),
+        }),
+      }),
+      { timeoutMs: 8_000 },
+    );
+    expect(result).toEqual({ sent: true, provider: "resend" });
+  });
+
   it("returns only safe provider metadata when Supabase cannot generate a link", async () => {
     const { admin, generateLink } = fakeAdmin();
     generateLink.mockResolvedValueOnce({

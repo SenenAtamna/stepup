@@ -450,7 +450,7 @@ export async function sendSignupVerificationEmail(
     };
   }
 
-  let actionLink = "";
+  let verificationLink = "";
   try {
     const { data, error } = await admin.auth.admin.generateLink({
       type: "magiclink",
@@ -459,8 +459,14 @@ export async function sendSignupVerificationEmail(
         redirectTo: `${publicAppOrigin()}/auth?type=signup`,
       },
     });
-    actionLink = data?.properties?.action_link || "";
-    if (error || !actionLink) {
+    const tokenHash = data?.properties?.hashed_token;
+    const actionLink = data?.properties?.action_link || "";
+    verificationLink = typeof tokenHash === "string" && tokenHash
+      ? `${publicAppOrigin()}/auth?type=signup#token_hash=${encodeURIComponent(tokenHash)}`
+      : process.env.EMAIL_DELIVERY_TEST_MODE === "1"
+        ? actionLink
+        : "";
+    if (error || !verificationLink) {
       return {
         sent: false,
         provider: "supabase_auth",
@@ -489,7 +495,7 @@ export async function sendSignupVerificationEmail(
         body: {
           from: process.env.MAIL_FROM,
           to: [email],
-          ...buildSignupVerificationEmail(actionLink),
+          ...buildSignupVerificationEmail(verificationLink),
         },
       },
       { timeoutMs: SIGNUP_VERIFICATION_EMAIL_TIMEOUT_MS },

@@ -11,6 +11,7 @@ const { authState } = vi.hoisted(() => ({
     verifyOtp: vi.fn(),
     updateUser: vi.fn(),
     getUser: vi.fn(),
+    emitAuthEvent: vi.fn(),
     profileResult: { data: null as any, error: null as any },
   },
 }));
@@ -20,9 +21,12 @@ vi.mock("@/lib/supabase", () => ({
     auth: {
       getSession: (...args: unknown[]) => authState.getSession(...args),
       verifyOtp: (...args: unknown[]) => authState.verifyOtp(...args),
-      onAuthStateChange: () => ({
-        data: { subscription: { unsubscribe: vi.fn() } },
-      }),
+      onAuthStateChange: (callback: (event: never, session: never) => void) => {
+        authState.emitAuthEvent.mockImplementation((event, session) => {
+          callback(event as never, session as never);
+        });
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      },
       updateUser: (...args: unknown[]) => authState.updateUser(...args),
       getUser: (...args: unknown[]) => authState.getUser(...args),
       signOut: vi.fn(),
@@ -123,5 +127,90 @@ describe("password recovery callback", () => {
     });
     expect(window.location.search).toBe("?type=recovery");
     expect(window.location.hash).toBe("");
+  });
+
+  it("rejects a consumed recovery token even when an INITIAL_SESSION already exists", async () => {
+    let finishVerification: ((result: {
+      data: { session: null };
+      error: Error;
+    }) => void) | undefined;
+    authState.verifyOtp.mockReturnValueOnce(new Promise((resolve) => {
+      finishVerification = resolve;
+    }));
+    window.history.replaceState({}, "", "/auth?type=recovery#token_hash=already-used-hash");
+
+    render(
+      <MemoryRouter initialEntries={["/auth?type=recovery#token_hash=already-used-hash"]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    authState.emitAuthEvent("INITIAL_SESSION", {
+      user: { id: "existing-user", user_metadata: {} },
+    });
+    finishVerification?.({
+      data: { session: null },
+      error: new Error("token already used"),
+    });
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "קישור איפוס הסיסמה כבר נוצל או שפג תוקפו",
+    );
+    expect(screen.getByRole("button", { name: "בקש קישור איפוס חדש" })).toBeTruthy();
+    expect(screen.queryByLabelText("סיסמה חדשה")).toBeNull();
+    expect(authState.updateUser).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "בקש קישור איפוס חדש" }));
+    expect(await screen.findByLabelText("מספר זהות או אימייל")).toBeTruthy();
+  });
+
+  it("verifies signup token hashes and shows an expired notice for a reused token", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    authState.verifyOtp.mockResolvedValueOnce({
+      data: { session: null },
+      error: new Error("token already used"),
+    });
+    window.history.replaceState({}, "", "/auth?type=signup#token_hash=already-used-signup-hash");
+
+    render(
+      <MemoryRouter initialEntries={["/auth?type=signup#token_hash=already-used-signup-hash"]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "קישור האימות כבר נוצל או שפג תוקפו",
+    );
+    expect(authState.verifyOtp).toHaveBeenCalledWith({
+      type: "magiclink",
+      token_hash: "already-used-signup-hash",
+    });
+    expect(screen.getByRole("button", { name: "שלח שוב מייל אימות" })).toBeTruthy();
+  });
+
+  it("verifies a valid signup token hash and continues to the dashboard", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    window.history.replaceState({}, "", "/auth?type=signup#token_hash=valid-signup-hash");
+
+    render(
+      <MemoryRouter initialEntries={["/auth?type=signup#token_hash=valid-signup-hash"]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+    expect(authState.verifyOtp).toHaveBeenCalledWith({
+      type: "magiclink",
+      token_hash: "valid-signup-hash",
+    });
   });
 });
