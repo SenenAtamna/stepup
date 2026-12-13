@@ -796,7 +796,7 @@ const Auth = () => {
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
                       minLength={8}
-                      className="h-11 pr-10"
+                      className="h-11 pl-11 pr-10"
                       autoComplete="new-password"
                       dir="ltr"
                       autoCapitalize="none"
@@ -805,7 +805,7 @@ const Auth = () => {
                     />
                     <button
                       type="button"
-                      className="absolute inset-y-0 right-3"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center p-0 m-0"
                       aria-label={newPasswordVisible ? "הסתרת סיסמה חדשה" : "הצגת סיסמה חדשה"}
                       onClick={() => setNewPasswordVisible((visible) => !visible)}
                     >
@@ -823,7 +823,7 @@ const Auth = () => {
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
                       minLength={8}
-                      className="h-11 pr-10"
+                      className="h-11 pl-11 pr-10"
                       autoComplete="new-password"
                       dir="ltr"
                       autoCapitalize="none"
@@ -832,7 +832,7 @@ const Auth = () => {
                     />
                     <button
                       type="button"
-                      className="absolute inset-y-0 right-3"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center p-0 m-0"
                       aria-label={confirmPasswordVisible ? "הסתרת אימות סיסמה" : "הצגת אימות סיסמה"}
                       onClick={() => setConfirmPasswordVisible((visible) => !visible)}
                     >
@@ -941,13 +941,13 @@ const Auth = () => {
                     </button>
                   </div>
                   <div className="relative">
-                    <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
+                    <Lock className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <Input
                       id="login-password"
                       name="password"
                       type={loginPasswordVisible ? "text" : "password"}
                       placeholder="******"
-                      className="pr-10 pl-10 h-11 text-sm md:text-base"
+                      className="pl-11 pr-10 h-11 text-sm md:text-base"
                       value={password}
                       onChange={(e) => {
                         setPassword(e.target.value);
@@ -969,7 +969,7 @@ const Auth = () => {
                     />
                     <button
                       type="button"
-                      className="absolute left-3 top-3 text-slate-400"
+                      className="absolute left-3 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center p-0 m-0 text-slate-400"
                       aria-label={loginPasswordVisible ? "הסתרת סיסמה" : "הצגת סיסמה"}
                       onClick={() => setLoginPasswordVisible((visible) => !visible)}
                     >

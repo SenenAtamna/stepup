@@ -534,27 +534,33 @@ img {
 }
 
 .join-password-input {
-  padding-inline-end: 48px;
+  padding-inline-start: 44px;
+  padding-inline-end: 40px;
 }
 
 .join-password-toggle {
   position: absolute;
-  inset-block: 0;
-  inset-inline-end: 5px;
-  display: grid;
-  width: 40px;
-  place-items: center;
+  top: 50%;
+  left: 12px;
+  display: flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
   border: 0;
   border-radius: 8px;
   color: #71837d;
   background: transparent;
   cursor: pointer;
+  transform: translateY(-50%);
   transition: color .18s ease, transform .18s ease;
 }
 
 .join-password-toggle:hover {
   color: #27645e;
-  transform: scale(1.05);
+  transform: translateY(-50%) scale(1.05);
 }
 
 .join-password-toggle:focus-visible,
