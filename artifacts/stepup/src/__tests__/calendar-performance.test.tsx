@@ -29,11 +29,11 @@ vi.mock("@/lib/supabase", () => ({
   supabase: {
     from: (table: string) => {
       state.tables.push(table);
-      let builder: Record<string, unknown>;
+      const builder: Record<string, unknown> = {};
       const result = () => state.failingTables.includes(table)
         ? { data: null, error: { message: `failed ${table}` } }
         : { data: [], error: null };
-      builder = {
+      Object.assign(builder, {
         select: (fields: string) => {
           state.selects.push(fields);
           return builder;
@@ -63,7 +63,7 @@ vi.mock("@/lib/supabase", () => ({
           resolve: (value: ReturnType<typeof result>) => unknown,
           reject?: (reason: unknown) => unknown,
         ) => Promise.resolve(result()).then(resolve, reject),
-      };
+      });
       return builder;
     },
   },
@@ -99,6 +99,17 @@ describe("calendar loading performance", () => {
     const window = calendarWindowForDate(activeDate);
 
     await prefetchCalendarData(queryClient, "therapist-a", undefined, activeDate);
+    expect(
+      (new Date(`${window.endDate}T00:00:00Z`).getTime()
+        - new Date(`${window.startDate}T00:00:00Z`).getTime())
+        / (24 * 60 * 60 * 1000),
+    ).toBe(89);
+    expect(queryClient.getQueryData(calendarSessionsQueryOptions(
+      "therapist-a",
+      window.startDate,
+      window.endDate,
+      "",
+    ).queryKey)).toEqual([]);
 
     expect(state.tables).toEqual(expect.arrayContaining([
       "children",
@@ -131,6 +142,19 @@ describe("calendar loading performance", () => {
       },
     ]));
     expect(sessionsFilters.some((filter) => filter.column === "therapist_id")).toBe(false);
+    const eventFilters = state.filters.filter((filter) => filter.table === "calendar_events");
+    const eventWindowStart = new Date(`${window.startDate}T00:00:00`).toISOString();
+    const eventWindowEnd = new Date(`${window.endDate}T00:00:00`);
+    eventWindowEnd.setDate(eventWindowEnd.getDate() + 1);
+    expect(eventFilters).toEqual(expect.arrayContaining([
+      { table: "calendar_events", method: "gte", column: "date", value: eventWindowStart },
+      {
+        table: "calendar_events",
+        method: "lt",
+        column: "date",
+        value: eventWindowEnd.toISOString(),
+      },
+    ]));
     expect(state.filters).toEqual(expect.arrayContaining([
       expect.objectContaining({ table: "calendar_events", method: "eq", column: "therapist_id" }),
       expect.objectContaining({ table: "calendar_events", method: "gte", column: "date" }),
@@ -206,7 +230,6 @@ describe("calendar loading performance", () => {
       queryKey: sessionOptions.queryKey,
       exact: true,
     })).toBeUndefined();
-
     const abortedQueryKey = ["sessions", "therapist", "therapist-a", "", "aborted-window"] as const;
     const abortedPrefetch = queryClient.prefetchQuery({
       queryKey: abortedQueryKey,
@@ -228,6 +251,31 @@ describe("calendar loading performance", () => {
     clearUnusableCalendarPrefetches(queryClient, "therapist-a");
     expect(queryClient.getQueryCache().find({
       queryKey: abortedQueryKey,
+      exact: true,
+    })).toBeUndefined();
+
+    state.failingTables = [];
+    await prefetchCalendarData(queryClient, "therapist-a", undefined, activeDate);
+    expect(queryClient.getQueryData(sessionOptions.queryKey)).toEqual([]);
+
+    const cancelledKey = ["calendar_events", "therapist-a", "", "cancelled-window"];
+    const cancelledFetch = queryClient.fetchQuery({
+      queryKey: cancelledKey,
+      queryFn: ({ signal }) => new Promise<never>((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(new Error("cancelled")), { once: true });
+      }),
+    });
+    await Promise.resolve();
+    await queryClient.cancelQueries({ queryKey: cancelledKey, exact: true });
+    await expect(cancelledFetch).rejects.toThrow();
+    expect(queryClient.getQueryCache().find({
+      queryKey: cancelledKey,
+      exact: true,
+    })?.state).toMatchObject({ status: "pending", fetchStatus: "idle", data: undefined });
+
+    clearUnusableCalendarPrefetches(queryClient, "therapist-a");
+    expect(queryClient.getQueryCache().find({
+      queryKey: cancelledKey,
       exact: true,
     })).toBeUndefined();
   });

@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { isIP } from "node:net";
 import {
   SendConsentedMetaCompleteRegistrationBody,
   SendConsentedMetaPageViewBody,
@@ -23,13 +24,59 @@ type MetaEvent = {
   event_source_url: string;
   user_data: {
     client_user_agent: string;
+    client_ip_address?: string;
     fbp?: string;
     fbc?: string;
   };
 };
 
+type MetaDeliveryResult = {
+  accepted: boolean;
+  httpStatus: number;
+  graphErrorCode: number | null;
+  graphErrorSubcode: number | null;
+};
+
+type MetaGraphResponse = {
+  events_received?: unknown;
+  error?: { code?: unknown; error_subcode?: unknown };
+};
+
 function requestIp(req: Request): string {
   return req.ip || "unknown";
+}
+
+export function normalizeMetaConfigValue(value: string | undefined): string | undefined {
+  let normalized = value?.trim();
+  if (!normalized) return undefined;
+
+  const quote = normalized[0];
+  if ((quote === '"' || quote === "'") && normalized.endsWith(quote)) {
+    normalized = normalized.slice(1, -1).trim();
+  }
+
+  return normalized || undefined;
+}
+
+function isValidMetaToken(token: string): boolean {
+  return token.length <= 4096 &&
+    !/\s/.test(token) &&
+    !containsControlCharacters(token);
+}
+
+function containsControlCharacters(value: string): boolean {
+  return [...value].some((character) => {
+    const code = character.charCodeAt(0);
+    return code < 32 || code === 127;
+  });
+}
+
+export function normalizeMetaPixelId(value: string = META_PIXEL_ID): string {
+  const normalized = normalizeMetaConfigValue(value);
+  if (!normalized || !/^\d{5,25}$/.test(normalized)) {
+    throw new Error("Invalid Meta pixel identifier");
+  }
+  return normalized;
 }
 
 function isRateLimited(ip: string): boolean {
@@ -62,7 +109,7 @@ function getCookie(req: Request, name: string): string | undefined {
 
 export function buildMetaPageViewEvent(
   input: { eventId: string; path: string },
-  request: { userAgent: string; fbp?: string; fbc?: string },
+  request: { userAgent: string; ipAddress?: string; fbp?: string; fbc?: string },
   nowMs = Date.now(),
 ): MetaEvent {
   return buildMetaEvent("PageView", input.eventId, input.path, request, nowMs);
@@ -70,7 +117,7 @@ export function buildMetaPageViewEvent(
 
 export function buildMetaCompleteRegistrationEvent(
   input: { eventId: string },
-  request: { userAgent: string; fbp?: string; fbc?: string },
+  request: { userAgent: string; ipAddress?: string; fbp?: string; fbc?: string },
   nowMs = Date.now(),
 ): MetaEvent {
   return buildMetaEvent("CompleteRegistration", input.eventId, "/join", request, nowMs);
@@ -80,23 +127,38 @@ function buildMetaEvent(
   eventName: MetaEvent["event_name"],
   eventId: string,
   path: string,
-  request: { userAgent: string; fbp?: string; fbc?: string },
+  request: { userAgent: string; ipAddress?: string; fbp?: string; fbc?: string },
   nowMs: number,
 ): MetaEvent {
   if (!ALLOWED_PATHS.has(path) || (eventName === "CompleteRegistration" && path !== "/join")) {
     throw new Error("Unsupported Meta event path");
   }
-  const userAgent = request.userAgent.trim().slice(0, 500);
-  if (!userAgent) throw new Error("A browser user agent is required");
+  if (!eventId || eventId.length > 100) throw new Error("A valid event identifier is required");
+  const userAgent = request.userAgent.trim();
+  if (
+    !userAgent ||
+    userAgent.length > 500 ||
+    containsControlCharacters(userAgent)
+  ) {
+    throw new Error("A valid browser user agent is required");
+  }
+  const eventTime = Math.floor(nowMs / 1000);
+  if (!Number.isSafeInteger(eventTime) || eventTime <= 0) {
+    throw new Error("A valid whole-second event time is required");
+  }
+  const clientIpAddress = request.ipAddress && isIP(request.ipAddress)
+    ? request.ipAddress
+    : undefined;
 
   return {
     event_name: eventName,
-    event_time: Math.floor(nowMs / 1000),
+    event_time: eventTime,
     event_id: eventId,
     action_source: "website",
     event_source_url: `https://stepupapp.co${path}`,
     user_data: {
       client_user_agent: userAgent,
+      ...(clientIpAddress ? { client_ip_address: clientIpAddress } : {}),
       ...(request.fbp && META_COOKIE_PATTERN.test(request.fbp) ? { fbp: request.fbp } : {}),
       ...(request.fbc && META_COOKIE_PATTERN.test(request.fbc) ? { fbc: request.fbc } : {}),
     },
@@ -106,27 +168,44 @@ function buildMetaEvent(
 async function postMetaEvent(
   event: MetaEvent,
   token: string,
-): Promise<boolean> {
+  pixelId: string,
+): Promise<MetaDeliveryResult> {
   const response = await fetch(
-    `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${META_PIXEL_ID}/events`,
+    `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${pixelId}/events?${new URLSearchParams({
+      access_token: token,
+    })}`,
     {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({ data: [event] }),
       signal: AbortSignal.timeout(5000),
     },
   );
-  if (!response.ok) return false;
 
+  let result: MetaGraphResponse | null = null;
   try {
-    const result = (await response.json()) as { events_received?: unknown };
-    return result.events_received === 1;
+    const body: unknown = await response.json();
+    if (typeof body === "object" && body !== null && !Array.isArray(body)) {
+      result = body as MetaGraphResponse;
+    }
   } catch {
-    return false;
+    // Response bodies are intentionally not logged or returned to callers.
   }
+
+  const errorCode = result?.error?.code;
+  const errorSubcode = result?.error?.error_subcode;
+  return {
+    accepted: response.ok && result?.events_received === 1,
+    httpStatus: response.status,
+    graphErrorCode: typeof errorCode === "number" && Number.isSafeInteger(errorCode)
+      ? errorCode
+      : null,
+    graphErrorSubcode: typeof errorSubcode === "number" && Number.isSafeInteger(errorSubcode)
+      ? errorSubcode
+      : null,
+  };
 }
 
 function hasAllowedOrigin(req: Request, res: Response): boolean {
@@ -150,23 +229,43 @@ async function deliverMetaEvent(req: Request, res: Response, event: MetaEvent): 
     return;
   }
 
-  const token = process.env.META_CAPI_ACCESS_TOKEN?.trim();
-  if (!token) {
-    logger.warn("[meta-capi] Event skipped because the server token is not configured");
+  const rawToken = process.env.META_CAPI_ACCESS_TOKEN;
+  const token = normalizeMetaConfigValue(rawToken);
+  if (!token || !isValidMetaToken(token)) {
+    logger.warn(
+      { eventName: event.event_name, configIssue: rawToken ? "invalid_token_format" : "missing_token" },
+      "[meta-capi] Event skipped because server configuration is invalid",
+    );
     res.status(503).json({ error: "Meta Conversions API is not configured" });
     return;
   }
 
   try {
-    const accepted = await postMetaEvent(event, token);
-    if (!accepted) {
-      logger.warn({ eventName: event.event_name }, "[meta-capi] Meta did not accept an event");
+    const delivery = await postMetaEvent(event, token, normalizeMetaPixelId());
+    if (!delivery.accepted) {
+      logger.warn(
+        {
+          eventName: event.event_name,
+          httpStatus: delivery.httpStatus,
+          graphErrorCode: delivery.graphErrorCode,
+          graphErrorSubcode: delivery.graphErrorSubcode,
+        },
+        "[meta-capi] Meta did not accept an event",
+      );
       res.status(502).json({ error: "Meta did not accept the event" });
       return;
     }
     res.status(202).json({ accepted: true });
   } catch {
-    logger.warn({ eventName: event.event_name }, "[meta-capi] Event delivery failed");
+    logger.warn(
+      {
+        eventName: event.event_name,
+        httpStatus: null,
+        graphErrorCode: null,
+        graphErrorSubcode: null,
+      },
+      "[meta-capi] Event delivery failed",
+    );
     res.status(502).json({ error: "Meta event delivery failed" });
   }
 }
@@ -193,6 +292,7 @@ router.post("/meta/page-view", async (req, res): Promise<void> => {
       { eventId: parsed.data.eventId, path: parsed.data.path },
       {
         userAgent: req.get("user-agent") ?? "",
+        ipAddress: isIP(req.ip || "") ? req.ip : undefined,
         fbp: getCookie(req, "_fbp"),
         fbc: getCookie(req, "_fbc"),
       },
@@ -221,6 +321,7 @@ router.post("/meta/complete-registration", async (req, res): Promise<void> => {
       { eventId: parsed.data.eventId },
       {
         userAgent: req.get("user-agent") ?? "",
+        ipAddress: isIP(req.ip || "") ? req.ip : undefined,
         fbp: getCookie(req, "_fbp"),
         fbc: getCookie(req, "_fbc"),
       },
