@@ -15,6 +15,8 @@ const AUTH_HASH_KEYS = [
 
 const AUTH_QUERY_KEYS = [
   "code",
+  "token_hash",
+  "otp_type",
   "error",
   "error_code",
   "error_description",

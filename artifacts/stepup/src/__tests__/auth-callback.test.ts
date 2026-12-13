@@ -37,6 +37,17 @@ describe("auth callback URL sanitization", () => {
     );
   });
 
+  it("removes query-form token hashes and verification types while preserving callback context", () => {
+    expect(
+      sanitizeAuthCallbackUrl(
+        "https://stepupapp.co/auth?type=signup&otp_type=magiclink&token_hash=one-time-query-hash&returnTo=%2Fdashboard",
+      ),
+    ).toBe("https://stepupapp.co/auth?type=signup&returnTo=%2Fdashboard");
+    expect(
+      sanitizeAuthCallbackUrl("https://stepupapp.co/auth?type=recovery&token_hash=one-time-query-hash"),
+    ).toBe("https://stepupapp.co/auth?type=recovery");
+  });
+
   it("recognizes auth callback hash parameters without exposing their values", () => {
     const params = getAuthCallbackHashParams(
       "#access_token=secret&refresh_token=secret&expires_at=123",

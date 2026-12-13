@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   sendPasswordResetEmail: vi.fn(),
   profileEmail: "therapist@example.test" as string | null,
   profileFullName: "מטפל לבדיקה" as string | null,
+  logInfo: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -89,7 +90,7 @@ async function startRoute() {
   app.use(express.json());
   app.use((req, _res, next) => {
     Object.assign(req, {
-      log: { warn: vi.fn() },
+      log: { warn: vi.fn(), info: mocks.logInfo },
     });
     next();
   });
@@ -156,7 +157,7 @@ describe("public auth routes", () => {
     expect(mocks.sendPasswordResetEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         email: "therapist@example.test",
-        resetLink: "https://stepupapp.co/auth?type=recovery#token_hash=one-time-reset-hash",
+        resetLink: "https://stepupapp.co/auth?type=recovery&token_hash=one-time-reset-hash",
       }),
     );
   });
@@ -198,5 +199,75 @@ describe("public auth routes", () => {
     const result = await response.json();
     expect(result).toMatchObject({ code: "email_not_confirmed" });
     expect(JSON.stringify(result)).not.toContain("therapist@example.test");
+  });
+
+  it("records an allowlisted auth client error without identifying data", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/client-event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        flow: "email_login",
+        outcome: "error",
+        error_code: "invalid_credentials",
+        http_status: 400,
+      }),
+    });
+
+    expect(response.status).toBe(204);
+    expect(mocks.logInfo).toHaveBeenCalledTimes(1);
+    expect(mocks.logInfo).toHaveBeenCalledWith(
+      {
+        event: "auth_client_error",
+        flow: "email_login",
+        outcome: "error",
+        errorCode: "invalid_credentials",
+        httpStatus: 400,
+      },
+      "Auth client error reported",
+    );
+  });
+
+  it.each([
+    ["an email field", { email: "therapist@example.test" }],
+    ["a token hash", { token_hash: "one-time-reset-hash" }],
+    ["a user id", { user_id: "00000000-0000-4000-8000-000000000000" }],
+    ["a password", { password: "test-password" }],
+    ["a free-text message", { message: "Invalid login for therapist@example.test" }],
+  ])("rejects auth client events that include %s", async (_label, extra) => {
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/client-event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        flow: "signup_verify",
+        outcome: "error",
+        error_code: "otp_expired",
+        ...extra,
+      }),
+    });
+
+    expect(response.status).toBe(400);
+    expect(mocks.logInfo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an unknown flow", { flow: "admin_login", outcome: "error", error_code: "unknown" }],
+    ["a success outcome", { flow: "email_login", outcome: "success", error_code: "unknown" }],
+    ["a non-allowlisted error code", { flow: "email_login", outcome: "error", error_code: "therapist@example.test" }],
+    ["an out-of-range status", { flow: "recovery_verify", outcome: "error", error_code: "otp_expired", http_status: 9999 }],
+  ])("rejects auth client events with %s", async (_label, body) => {
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/client-event`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+    expect(response.status).toBe(400);
+    expect(mocks.logInfo).not.toHaveBeenCalled();
   });
 });

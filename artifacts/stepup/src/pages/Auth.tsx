@@ -21,6 +21,7 @@ import {
   hasAuthCallbackHash,
 } from '@/lib/auth-callback';
 import { captureCampaignAttribution, trackCampaignEvent } from '@/lib/analytics';
+import { reportAuthClientError } from '@/lib/auth-telemetry';
 
 function parseIdLoginSession(
   payload: unknown,
@@ -38,11 +39,16 @@ function parseIdLoginSession(
 
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [showForgotPassword, setShowForgotPassword] = useState(
+    () => new URLSearchParams(window.location.search).get("mode") === "reset",
+  );
   const [setPasswordMode, setSetPasswordMode] = useState(false);
   const [passwordSessionReady, setPasswordSessionReady] = useState(false);
   const [passwordLinkError, setPasswordLinkError] = useState("");
-  const [signupVerificationNotice, setSignupVerificationNotice] = useState(false);
+  // Kept separate from loginFormError so typing or password-manager autofill in
+  // the login fields never hides the verification-link failure or its resend
+  // button. Cleared only by a real login submission or a verified link.
+  const [signupVerificationError, setSignupVerificationError] = useState("");
   const [serviceDown, setServiceDown] = useState(false);
   const [loginFormError, setLoginFormError] = useState("");
   const [loginInvalidCredentials, setLoginInvalidCredentials] = useState(false);
@@ -59,7 +65,9 @@ const Auth = () => {
     const callbackType = params.get("type");
     const isSignupCallback = callbackType === "signup" || callbackType === "magiclink";
     const hashParams = getAuthCallbackHashParams(window.location.hash);
-    return isSignupCallback && Boolean(hashParams.get("token_hash") || params.get("code"));
+    return isSignupCallback && Boolean(
+      hashParams.get("token_hash") || params.get("token_hash") || params.get("code"),
+    );
   });
   const verifiedCallbackSessionRef = useRef(false);
   const callbackGuardRequiredRef = useRef(false);
@@ -124,9 +132,11 @@ const Auth = () => {
         ? "magiclink"
         : "signup";
     const hashParams = getAuthCallbackHashParams(window.location.hash);
-    const recoveryTokenHash =
-      callbackType === "recovery" ? hashParams.get("token_hash") : null;
-    const signupTokenHash = signupCallback ? hashParams.get("token_hash") : null;
+    // New emails carry token_hash in the query (fragments can be dropped by
+    // mail clients and iOS handlers); older emails used the fragment.
+    const callbackTokenHash = hashParams.get("token_hash") || params.get("token_hash");
+    const recoveryTokenHash = callbackType === "recovery" ? callbackTokenHash : null;
+    const signupTokenHash = signupCallback ? callbackTokenHash : null;
     const callbackCode = params.get("code");
     const callbackErrorCode = params.get("error_code") || hashParams.get("error_code");
     const rootRecoveryError = !callbackType && callbackErrorCode === "otp_expired";
@@ -145,7 +155,6 @@ const Auth = () => {
     clearAuthCallbackUrl();
 
     if (inviteOrRecovery) setSetPasswordMode(true);
-    if (signupCallback) setSignupVerificationNotice(true);
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (callbackMode) {
@@ -180,6 +189,7 @@ const Auth = () => {
             type: "recovery",
             token_hash: recoveryTokenHash,
           });
+          if (error) reportAuthClientError("recovery_verify", error);
           if (error || !data.session) {
             throw error || new Error("Recovery link did not create a session");
           }
@@ -192,12 +202,12 @@ const Auth = () => {
             type: signupOtpType,
             token_hash: signupTokenHash,
           });
+          if (error) reportAuthClientError("signup_verify", error);
           if (error || !data.session) {
             throw error || new Error("Signup verification link did not create a session");
           }
           session = data.session;
-          setSignupVerificationNotice(false);
-          setLoginFormError("");
+          setSignupVerificationError("");
           signupCallbackVerified = true;
         }
 
@@ -212,8 +222,7 @@ const Auth = () => {
             setPasswordLinkError("");
           }
           if (signupCallback) {
-            setSignupVerificationNotice(false);
-            setLoginFormError("");
+            setSignupVerificationError("");
             signupCallbackVerified = true;
           }
         } else if (
@@ -234,8 +243,7 @@ const Auth = () => {
           session.access_token === hashParams.get("access_token")
         ) {
           signupCallbackVerified = true;
-          setSignupVerificationNotice(false);
-          setLoginFormError("");
+          setSignupVerificationError("");
         }
 
         if (inviteOrRecovery && !verifiedCallbackSessionRef.current) {
@@ -254,8 +262,7 @@ const Auth = () => {
             (!signupTokenHash && !callbackCode && !hasDirectSessionTokens))
         ) {
           setIsVerifyingSignup(false);
-          setSignupVerificationNotice(true);
-          setLoginFormError(
+          setSignupVerificationError(
             "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
           );
         }
@@ -286,8 +293,7 @@ const Auth = () => {
         }
         if (signupCallback) {
           setIsVerifyingSignup(false);
-          setSignupVerificationNotice(true);
-          setLoginFormError(
+          setSignupVerificationError(
             "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
           );
         }
@@ -319,8 +325,8 @@ const Auth = () => {
       setPasswordLinkError("קישור ההזמנה אינו תקף או שכבר נוצל. בקשו ממנהל המערכת לשלוח הזמנה חדשה.");
       return;
     }
-    if (newPassword.length < 6) {
-      showError("הסיסמה חייבת להכיל לפחות 6 תווים");
+    if (newPassword.length < 8) {
+      showError("הסיסמה חייבת להכיל לפחות 8 תווים");
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -424,9 +430,19 @@ const Auth = () => {
   const requiresPasswordChange = (user: any) =>
     user?.user_metadata?.must_change_password === true;
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const identifier = id.trim();
+    // iOS/Safari password autofill can fill the DOM without firing React
+    // change events, so the submitted form values take precedence.
+    const formData = new FormData(e.currentTarget);
+    const submittedId = formData.get("username");
+    const submittedPassword = formData.get("password");
+    const loginId = typeof submittedId === "string" && submittedId ? submittedId : id;
+    const loginPassword =
+      typeof submittedPassword === "string" && submittedPassword ? submittedPassword : password;
+    if (loginId !== id) setId(loginId);
+    if (loginPassword !== password) setPassword(loginPassword);
+    const identifier = loginId.trim();
     const normalizedEmail = identifier.toLowerCase();
     const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalizedEmail);
     const isIdentityNumber = /^\d{5,9}$/u.test(identifier);
@@ -439,7 +455,7 @@ const Auth = () => {
     setIsLoading(true);
     setLoginFormError("");
     setLoginInvalidCredentials(false);
-    setSignupVerificationNotice(false);
+    setSignupVerificationError("");
     setResendIdentifier("");
     setResendStatus("idle");
     trackCampaignEvent("login_started", { location: "auth_form" });
@@ -453,8 +469,9 @@ const Auth = () => {
           email: normalizedEmail,
           // Passwords are exact values. Do not trim spaces that may be part of
           // the initial or permanent password.
-          password,
+          password: loginPassword,
         });
+        if (error) reportAuthClientError("email_login", error);
         user = data.user;
         loginErrorMessage = error?.message || "";
         emailUnconfirmed = error?.code === "email_not_confirmed" ||
@@ -463,7 +480,7 @@ const Auth = () => {
         const response = await fetch(`${import.meta.env.BASE_URL}api/auth/id-login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ idNumber: identifier, password }),
+          body: JSON.stringify({ idNumber: identifier, password: loginPassword }),
           signal: AbortSignal.timeout(10_000),
         });
         const payload: unknown = await response.json().catch(() => null);
@@ -716,7 +733,7 @@ const Auth = () => {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
-                      minLength={6}
+                      minLength={8}
                       className="h-11 pr-10"
                       autoComplete="new-password"
                       dir="ltr"
@@ -743,7 +760,7 @@ const Auth = () => {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       required
-                      minLength={6}
+                      minLength={8}
                       className="h-11 pr-10"
                       autoComplete="new-password"
                       dir="ltr"
@@ -828,6 +845,7 @@ const Auth = () => {
                     <CreditCard className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
                       id="login-id"
+                      name="username"
                       autoComplete="username"
                       placeholder="הזן מספר זהות או אימייל"
                       className="pr-10 h-11 text-sm md:text-base"
@@ -838,10 +856,12 @@ const Auth = () => {
                       spellCheck={false}
                       onChange={(e) => {
                         setId(e.target.value);
-                        if (!signupVerificationNotice) setLoginFormError("");
+                        setLoginFormError("");
                         setLoginInvalidCredentials(false);
-                        setResendIdentifier("");
-                        setResendStatus("idle");
+                        if (!signupVerificationError) {
+                          setResendIdentifier("");
+                          setResendStatus("idle");
+                        }
                       }}
                       required
                     />
@@ -862,16 +882,21 @@ const Auth = () => {
                     <Lock className="absolute right-3 top-3 h-4 w-4 text-slate-400" />
                     <Input
                       id="login-password"
+                      name="password"
                       type={loginPasswordVisible ? "text" : "password"}
                       placeholder="******"
                       className="pr-10 pl-10 h-11 text-sm md:text-base"
                       value={password}
                       onChange={(e) => {
                         setPassword(e.target.value);
+                        // Never clears signupVerificationError: autofill fires
+                        // change events before the user acts on the banner.
                         setLoginFormError("");
                         setLoginInvalidCredentials(false);
-                        setResendIdentifier("");
-                        setResendStatus("idle");
+                        if (!signupVerificationError) {
+                          setResendIdentifier("");
+                          setResendStatus("idle");
+                        }
                       }}
                       required
                       autoComplete="current-password"
@@ -890,6 +915,37 @@ const Auth = () => {
                     </button>
                   </div>
                 </div>
+                {signupVerificationError && (
+                  <div
+                    role="alert"
+                    data-testid="signup-verification-error"
+                    className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                  >
+                    <p>{signupVerificationError}</p>
+                    {!resendIdentifier && (
+                      <div className="space-y-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9"
+                          disabled={resendStatus === "sending" || resendStatus === "sent"}
+                          onClick={() => void handleResendVerification()}
+                        >
+                          {resendStatus === "sending"
+                            ? "שולחים..."
+                            : resendStatus === "sent"
+                              ? "קישור אימות נשלח"
+                              : "שלח שוב מייל אימות"}
+                        </Button>
+                        {resendStatus === "sent" && (
+                          <p role="status" className="text-xs text-emerald-800">
+                            אם החשבון עדיין ממתין לאימות, נשלח אליו קישור חדש. בדקו גם בתיקיית הספאם.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {loginFormError && (
                   <div role="alert" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
                     <p>{loginFormError}</p>
@@ -906,7 +962,7 @@ const Auth = () => {
                         שכחת סיסמה? שלח קישור איפוס
                       </button>
                     )}
-                    {(resendIdentifier || signupVerificationNotice) && (
+                    {resendIdentifier && (
                       <div className="space-y-1">
                         <Button
                           type="button"

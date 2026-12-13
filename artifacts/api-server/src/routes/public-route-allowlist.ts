@@ -16,6 +16,7 @@ export const PUBLIC_ROUTE_ALLOWLIST = [
   "POST /meta/complete-registration",
   "POST /auth/id-login",
   "POST /auth/password-reset",
+  "POST /auth/client-event",
   "POST /join-request",
   "POST /resend-confirmation",
   "POST /email-marketing-unsubscribe",

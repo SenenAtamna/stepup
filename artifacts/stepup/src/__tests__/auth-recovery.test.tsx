@@ -9,6 +9,7 @@ const { authState } = vi.hoisted(() => ({
   authState: {
     getSession: vi.fn(),
     verifyOtp: vi.fn(),
+    signInWithPassword: vi.fn(),
     updateUser: vi.fn(),
     getUser: vi.fn(),
     emitAuthEvent: vi.fn(),
@@ -21,6 +22,7 @@ vi.mock("@/lib/supabase", () => ({
     auth: {
       getSession: (...args: unknown[]) => authState.getSession(...args),
       verifyOtp: (...args: unknown[]) => authState.verifyOtp(...args),
+      signInWithPassword: (...args: unknown[]) => authState.signInWithPassword(...args),
       onAuthStateChange: (callback: (event: never, session: never) => void) => {
         authState.emitAuthEvent.mockImplementation((event, session) => {
           callback(event as never, session as never);
@@ -308,5 +310,170 @@ describe("password recovery callback", () => {
       type: "magiclink",
       token_hash: "direct-magiclink-hash",
     });
+  });
+});
+
+function renderAuthAt(url: string) {
+  window.history.replaceState({}, "", url);
+  render(
+    <MemoryRouter initialEntries={[url]}>
+      <Routes>
+        <Route path="/auth" element={<Auth />} />
+        <Route path="/dashboard" element={<div>Dashboard</div>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+function telemetryBodies(): Record<string, unknown>[] {
+  const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+  return fetchMock.mock.calls
+    .filter(([url]) => String(url).endsWith("api/auth/client-event"))
+    .map(([, init]) => JSON.parse(String((init as RequestInit).body)) as Record<string, unknown>);
+}
+
+describe("query-form auth links", () => {
+  it.each([
+    ["query", "/auth?type=recovery&token_hash=query-recovery-hash", "query-recovery-hash"],
+    ["fragment", "/auth?type=recovery#token_hash=hash-recovery-hash", "hash-recovery-hash"],
+  ])("verifies a recovery token from the %s and scrubs it from the address bar", async (_form, url, tokenHash) => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    renderAuthAt(url);
+
+    expect(await screen.findByRole("heading", { name: "הגדרת סיסמה" })).toBeTruthy();
+    expect(authState.verifyOtp).toHaveBeenCalledWith({ type: "recovery", token_hash: tokenHash });
+    expect(window.location.search).toBe("?type=recovery");
+    expect(window.location.hash).toBe("");
+    expect(window.location.href).not.toContain(tokenHash);
+    expect((screen.getByLabelText("סיסמה חדשה") as HTMLInputElement).minLength).toBe(8);
+  });
+
+  it.each([
+    ["query", "/auth?type=recovery&token_hash=used-query-hash", "used-query-hash"],
+    ["fragment", "/auth?type=recovery#token_hash=used-fragment-hash", "used-fragment-hash"],
+  ])("keeps a consumed recovery link from the %s single-use", async (_form, url, tokenHash) => {
+    authState.getSession.mockResolvedValue({
+      data: { session: { user: { id: "existing-user", user_metadata: {} } } },
+    });
+    authState.verifyOtp.mockResolvedValueOnce({
+      data: { session: null },
+      error: Object.assign(new Error("token already used"), { code: "otp_expired", status: 403 }),
+    });
+    renderAuthAt(url);
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "קישור איפוס הסיסמה כבר נוצל או שפג תוקפו",
+    );
+    expect(screen.queryByLabelText("סיסמה חדשה")).toBeNull();
+    expect(authState.updateUser).not.toHaveBeenCalled();
+    expect(window.location.href).not.toContain(tokenHash);
+    await waitFor(() => {
+      expect(telemetryBodies()).toEqual([
+        { flow: "recovery_verify", outcome: "error", error_code: "otp_expired", http_status: 403 },
+      ]);
+    });
+    expect(JSON.stringify(telemetryBodies())).not.toContain(tokenHash);
+  });
+
+  it.each([
+    ["query", "/auth?type=signup&token_hash=query-signup-hash", "signup", "query-signup-hash"],
+    ["fragment", "/auth?type=signup#token_hash=fragment-signup-hash", "signup", "fragment-signup-hash"],
+    [
+      "magiclink query",
+      "/auth?type=signup&otp_type=magiclink&token_hash=query-magiclink-hash",
+      "magiclink",
+      "query-magiclink-hash",
+    ],
+  ])("shows the verification loader for a signup %s link, verifies it, and scrubs the URL", async (_form, url, otpType, tokenHash) => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    let finishVerification: ((result: unknown) => void) | undefined;
+    authState.verifyOtp.mockReturnValueOnce(new Promise((resolve) => {
+      finishVerification = resolve;
+    }));
+    renderAuthAt(url);
+
+    expect(screen.getByRole("status").textContent).toContain("מאמתים את כתובת האימייל שלך");
+    expect(screen.queryByLabelText("סיסמה")).toBeNull();
+    await waitFor(() => {
+      expect(authState.verifyOtp).toHaveBeenCalledWith({ type: otpType, token_hash: tokenHash });
+    });
+    expect(window.location.search).toBe("?type=signup");
+    expect(window.location.hash).toBe("");
+
+    finishVerification?.({
+      data: { session: { user: { id: "verified-user", user_metadata: {} } } },
+      error: null,
+    });
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+  });
+});
+
+describe("signup verification banner", () => {
+  async function renderFailedSignupLink() {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    authState.verifyOtp.mockResolvedValueOnce({
+      data: { session: null },
+      error: new Error("token already used"),
+    });
+    renderAuthAt("/auth?type=signup&token_hash=expired-signup-hash");
+    const banner = await screen.findByTestId("signup-verification-error");
+    expect(banner.textContent).toContain("קישור האימות כבר נוצל או שפג תוקפו");
+    return banner;
+  }
+
+  it("keeps the banner and resend button when the password field changes (autofill)", async () => {
+    await renderFailedSignupLink();
+    fireEvent.change(screen.getByLabelText("סיסמה"), { target: { value: "autofilled-password" } });
+    fireEvent.change(screen.getByLabelText("מספר זהות או אימייל"), {
+      target: { value: "person@example.com" },
+    });
+
+    expect(screen.getByTestId("signup-verification-error").textContent).toContain(
+      "קישור האימות כבר נוצל או שפג תוקפו",
+    );
+    expect(screen.getByRole("button", { name: "שלח שוב מייל אימות" })).toBeTruthy();
+    expect(telemetryBodies()).toEqual([
+      { flow: "signup_verify", outcome: "error", error_code: "unknown" },
+    ]);
+  });
+
+  it("submits autofilled DOM values, clears the banner on login, and reports only a closed error code", async () => {
+    await renderFailedSignupLink();
+    authState.signInWithPassword.mockResolvedValue({
+      data: { user: null, session: null },
+      error: Object.assign(new Error("Invalid login credentials"), {
+        code: "invalid_credentials",
+        status: 400,
+      }),
+    });
+    const idInput = screen.getByLabelText("מספר זהות או אימייל") as HTMLInputElement;
+    const passwordInput = screen.getByLabelText("סיסמה") as HTMLInputElement;
+    expect(idInput.name).toBe("username");
+    expect(passwordInput.name).toBe("password");
+    // Simulate iOS autofill: the DOM is filled without React change events.
+    idInput.value = "person@example.com";
+    passwordInput.value = "autofilled-password";
+    fireEvent.submit(passwordInput.closest("form")!);
+
+    await waitFor(() => {
+      expect(authState.signInWithPassword).toHaveBeenCalledWith({
+        email: "person@example.com",
+        password: "autofilled-password",
+      });
+    });
+    expect(screen.queryByTestId("signup-verification-error")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toContain("פרטי הכניסה שגויים");
+    await waitFor(() => {
+      expect(telemetryBodies()).toContainEqual({
+        flow: "email_login",
+        outcome: "error",
+        error_code: "invalid_credentials",
+        http_status: 400,
+      });
+    });
+    const serialized = JSON.stringify(telemetryBodies());
+    expect(serialized).not.toContain("person@example.com");
+    expect(serialized).not.toContain("autofilled-password");
+    expect(serialized).not.toContain("expired-signup-hash");
   });
 });

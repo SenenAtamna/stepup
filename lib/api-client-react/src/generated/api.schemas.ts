@@ -29,6 +29,56 @@ export interface PasswordResetRequestInput {
   identifier: string;
 }
 
+export type AuthClientEventInputFlow = typeof AuthClientEventInputFlow[keyof typeof AuthClientEventInputFlow];
+
+
+export const AuthClientEventInputFlow = {
+  email_login: 'email_login',
+  signup_verify: 'signup_verify',
+  recovery_verify: 'recovery_verify',
+} as const;
+
+export type AuthClientEventInputOutcome = typeof AuthClientEventInputOutcome[keyof typeof AuthClientEventInputOutcome];
+
+
+export const AuthClientEventInputOutcome = {
+  error: 'error',
+} as const;
+
+export type AuthClientEventInputErrorCode = typeof AuthClientEventInputErrorCode[keyof typeof AuthClientEventInputErrorCode];
+
+
+export const AuthClientEventInputErrorCode = {
+  invalid_credentials: 'invalid_credentials',
+  email_not_confirmed: 'email_not_confirmed',
+  otp_expired: 'otp_expired',
+  otp_disabled: 'otp_disabled',
+  over_request_rate_limit: 'over_request_rate_limit',
+  over_email_send_rate_limit: 'over_email_send_rate_limit',
+  user_banned: 'user_banned',
+  user_not_found: 'user_not_found',
+  validation_failed: 'validation_failed',
+  session_not_found: 'session_not_found',
+  flow_state_expired: 'flow_state_expired',
+  flow_state_not_found: 'flow_state_not_found',
+  bad_jwt: 'bad_jwt',
+  request_timeout: 'request_timeout',
+  network_error: 'network_error',
+  unexpected_failure: 'unexpected_failure',
+  unknown: 'unknown',
+} as const;
+
+export interface AuthClientEventInput {
+  flow: AuthClientEventInputFlow;
+  outcome: AuthClientEventInputOutcome;
+  error_code: AuthClientEventInputErrorCode;
+  /**
+     * @minimum 100
+     * @maximum 599
+     */
+  http_status?: number;
+}
+
 export interface PasswordResetAccepted {
   message: string;
 }

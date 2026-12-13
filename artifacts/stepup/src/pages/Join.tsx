@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { SignupPlanCopy } from "@/components/public/SignupPlanCopy";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -86,6 +86,7 @@ const Join = () => {
   const [emailMarketingConsent, setEmailMarketingConsent] = useState(false);
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<SignupFieldErrors>({});
+  const [existingAccountNotice, setExistingAccountNotice] = useState(false);
   const signupFormViewedAt = useRef<number | null>(null);
   const signupSubmissionInFlight = useRef(false);
 
@@ -220,6 +221,7 @@ const Join = () => {
       return;
     }
     setFieldErrors({});
+    setExistingAccountNotice(false);
 
     signupSubmissionInFlight.current = true;
     setLoading(true);
@@ -244,6 +246,7 @@ const Join = () => {
         trackCampaignEvent("signup_failed", { stage: "request", reason: "api_error" });
         const message = data?.error || error?.message;
         const isHebrewMessage = typeof message === "string" && /[\u0590-\u05ff]/u.test(message);
+        if (error?.status === 409) setExistingAccountNotice(true);
         showError(
           isHebrewMessage
             ? message
@@ -467,7 +470,7 @@ const Join = () => {
                           clearFieldError("email");
                         }}
                         required
-                        autoComplete="email"
+                        autoComplete="username"
                         autoCapitalize="none"
                         autoCorrect="off"
                         spellCheck={false}
@@ -650,6 +653,26 @@ const Join = () => {
                         <>פתיחת חשבון <ArrowLeft size={17} aria-hidden="true" /></>
                       )}
                     </Button>
+                    {existingAccountNotice && (
+                      <div
+                        role="alert"
+                        data-testid="signup-existing-account"
+                        className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                      >
+                        <p className="font-semibold">ייתכן שכבר נוצר חשבון לכתובת הזו.</p>
+                        <p className="mt-1">
+                          כבר יש לכם חשבון?{" "}
+                          <Link to="/auth" className="font-bold underline" data-testid="link-existing-account-login">
+                            התחברו כאן
+                          </Link>{" "}
+                          או{" "}
+                          <Link to="/auth?mode=reset" className="font-bold underline" data-testid="link-existing-account-reset">
+                            אפסו סיסמה
+                          </Link>
+                          .
+                        </p>
+                      </div>
+                    )}
                     {loading && signupTakingLonger && (
                       <p className="text-center text-sm text-muted-foreground" role="status" data-testid="signup-slow-status">
                         הבקשה מתעכבת מעט. אין צורך ללחוץ שוב — נמשיך בתהליך ונעדכן כאן.

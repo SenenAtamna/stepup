@@ -90,3 +90,4 @@
 - [Private shared plan lock history](private-shared-plan-lock-history.md) — a locked plan's preceding version snapshot records whether it was approved, returned, or still a draft.
 - [Annual plan constraints](annual-plan-ai-constraints.md) — keep AI validation aligned with prompts; annual plans are exempt from the visual-worksheet daily quota.
 - [iOS PWA print handoff](ios-pwa-print-handoff.md) — shared HTML files do not expose AirPrint in the iPhone PWA share sheet; use PDF for print handoff.
+- [Auth email callback links](stepup-auth-callback-links.md) — token_hash goes in the query; index.html moves it to the fragment before analytics; client reads both and scrubs.

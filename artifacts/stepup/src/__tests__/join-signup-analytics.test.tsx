@@ -741,4 +741,22 @@ describe("signup campaign analytics", () => {
     expect(failure.textContent).not.toContain("person@example.com");
     expect((screen.getByTestId("button-resend-confirmation") as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("shows inline login and password-reset links when the email already has an account", async () => {
+    invokeApi.mockResolvedValue({
+      data: null,
+      error: Object.assign(new Error("HTTP 409"), { status: 409 }),
+    });
+    renderJoin();
+    await fillValidSignupForm();
+    fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
+
+    const notice = await screen.findByTestId("signup-existing-account");
+    expect(notice.getAttribute("role")).toBe("alert");
+    expect(notice.textContent).toContain("כבר יש לכם חשבון?");
+    expect(screen.getByRole("link", { name: "התחברו כאן" }).getAttribute("href")).toBe("/auth");
+    expect(screen.getByRole("link", { name: "אפסו סיסמה" }).getAttribute("href")).toBe("/auth?mode=reset");
+    expect(notice.textContent).not.toContain("person@example.com");
+    expect(screen.getByLabelText("אימייל לכניסה").getAttribute("autocomplete")).toBe("username");
+  });
 });

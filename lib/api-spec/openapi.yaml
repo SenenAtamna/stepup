@@ -57,6 +57,21 @@ paths:
               schema: { $ref: "#/components/schemas/PasswordResetAccepted" }
         "400": { description: Invalid email or identity number format }
         "429": { description: Password reset request limit reached }
+  /auth/client-event:
+    post:
+      operationId: recordAuthClientEvent
+      tags: [auth]
+      summary: Record a privacy-safe authentication error code from the browser
+      description: Accepts only a closed flow name and a sanitized provider error code. No identifiers, emails, passwords, tokens, or free text are accepted or logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AuthClientEventInput" }
+      responses:
+        "204": { description: Event recorded }
+        "400": { description: Invalid or non-allowlisted event }
+        "429": { description: Telemetry request limit reached }
   /instant-share-codes:
     get:
       operationId: listInstantShareCodes
@@ -1720,6 +1735,41 @@ components:
           minLength: 1
           maxLength: 320
           description: Registered email address or numeric identity number
+    AuthClientEventInput:
+      type: object
+      additionalProperties: false
+      required: [flow, outcome, error_code]
+      properties:
+        flow:
+          type: string
+          enum: [email_login, signup_verify, recovery_verify]
+        outcome:
+          type: string
+          enum: [error]
+        error_code:
+          type: string
+          enum:
+            - invalid_credentials
+            - email_not_confirmed
+            - otp_expired
+            - otp_disabled
+            - over_request_rate_limit
+            - over_email_send_rate_limit
+            - user_banned
+            - user_not_found
+            - validation_failed
+            - session_not_found
+            - flow_state_expired
+            - flow_state_not_found
+            - bad_jwt
+            - request_timeout
+            - network_error
+            - unexpected_failure
+            - unknown
+        http_status:
+          type: integer
+          minimum: 100
+          maximum: 599
     PasswordResetAccepted:
       type: object
       additionalProperties: false

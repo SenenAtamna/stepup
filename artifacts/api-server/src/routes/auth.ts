@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
+  RecordAuthClientEventBody,
   LoginWithIdentityNumberBody,
   LoginWithIdentityNumberResponse,
   RequestPasswordResetBody,
@@ -19,6 +20,10 @@ const PASSWORD_RESET_RESPONSE = {
 const resetDedupe = new Map<string, number>();
 const resetBuckets = new Map<string, { count: number; resetAt: number }>();
 const idLoginBuckets = new Map<string, { count: number; resetAt: number }>();
+const clientEventBuckets = new Map<string, { count: number; resetAt: number }>();
+// Strict: unknown keys (emails, identifiers, tokens, free text) are rejected
+// instead of silently stripped, so callers cannot smuggle PII into telemetry.
+const AuthClientEventStrictBody = RecordAuthClientEventBody.strict();
 
 function limited(
   buckets: Map<string, { count: number; resetAt: number }>,
@@ -122,7 +127,10 @@ async function deliverPasswordReset(identifier: string, idempotencyKey: string):
   if (error || !tokenHash) {
     throw new Error("recovery link generation failed");
   }
-  const resetUrl = `${publicAppOrigin()}/auth?type=recovery#${new URLSearchParams({
+  // token_hash travels in the query so mail clients and iOS link handlers that
+  // drop URL fragments still deliver it; the client scrubs it immediately.
+  const resetUrl = `${publicAppOrigin()}/auth?${new URLSearchParams({
+    type: "recovery",
     token_hash: tokenHash,
   }).toString()}`;
   const sent = await sendPasswordResetEmail({
@@ -240,6 +248,31 @@ router.post("/auth/password-reset", async (req, res): Promise<void> => {
   res.set("Cache-Control", "no-store").status(202).json(
     RequestPasswordResetResponse.parse(PASSWORD_RESET_RESPONSE),
   );
+});
+
+router.post("/auth/client-event", (req, res): void => {
+  const ipKey = digest(`client-event:${req.ip || "unknown"}`);
+  if (limited(clientEventBuckets, ipKey, 30, 15 * 60_000)) {
+    res.status(429).json({ error: "בוצעו יותר מדי בקשות. נסו שוב מאוחר יותר." });
+    return;
+  }
+  const parsed = AuthClientEventStrictBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "אירוע לא תקין" });
+    return;
+  }
+  // Only closed enum values are logged: no identifiers, emails, tokens, or IP.
+  req.log?.info(
+    {
+      event: "auth_client_error",
+      flow: parsed.data.flow,
+      outcome: parsed.data.outcome,
+      errorCode: parsed.data.error_code,
+      ...(parsed.data.http_status !== undefined ? { httpStatus: parsed.data.http_status } : {}),
+    },
+    "Auth client error reported",
+  );
+  res.set("Cache-Control", "no-store").status(204).end();
 });
 
 export default router;

@@ -109,7 +109,7 @@ describe("sendSignupVerificationEmail", () => {
       expect.objectContaining({
         body: expect.objectContaining({
           text: expect.stringContaining(
-            `${appUrl}/auth?type=signup#token_hash=hash%2B%2F%3D`,
+            `${appUrl}/auth?type=signup&token_hash=hash%2B%2F%3D`,
           ),
         }),
       }),
@@ -139,7 +139,7 @@ describe("sendSignupVerificationEmail", () => {
       expect.objectContaining({
         body: expect.objectContaining({
           text: expect.stringContaining(
-            `${appUrl}/auth?type=signup#token_hash=signup-hash`,
+            `${appUrl}/auth?type=signup&token_hash=signup-hash`,
           ),
         }),
       }),
@@ -169,7 +169,7 @@ describe("sendSignupVerificationEmail", () => {
       expect.objectContaining({
         body: expect.objectContaining({
           text: expect.stringContaining(
-            `${appUrl}/auth?type=signup&otp_type=magiclink#token_hash=magiclink-hash`,
+            `${appUrl}/auth?type=signup&otp_type=magiclink&token_hash=magiclink-hash`,
           ),
         }),
       }),

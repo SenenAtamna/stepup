@@ -466,7 +466,7 @@ export async function sendSignupVerificationEmail(
     const callbackOtpType =
       verificationType === "magiclink" ? "&otp_type=magiclink" : "";
     verificationLink = typeof tokenHash === "string" && tokenHash
-      ? `${publicAppOrigin()}/auth?type=signup${callbackOtpType}#token_hash=${encodeURIComponent(tokenHash)}`
+      ? `${publicAppOrigin()}/auth?type=signup${callbackOtpType}&token_hash=${encodeURIComponent(tokenHash)}`
       : process.env.EMAIL_DELIVERY_TEST_MODE === "1"
         ? actionLink
         : "";
