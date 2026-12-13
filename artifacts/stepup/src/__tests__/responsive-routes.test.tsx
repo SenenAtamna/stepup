@@ -1997,7 +1997,8 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
   it("prefills the selected day from the empty-calendar meeting action", async () => {
     setViewport(390);
-    renderRoute("/calendar", "/calendar", <CalendarPage />);
+    const selectedDate = "2026-12-14";
+    renderRoute(`/calendar?calendarDate=${selectedDate}`, "/calendar", <CalendarPage />);
     fireEvent.click(screen.getByTestId("button-calendar-view-day"));
 
     expect(screen.getByText("אין פגישות ליום זה")).toBeTruthy();
@@ -2005,7 +2006,7 @@ describe("authenticated therapist routes at responsive viewports", () => {
 
     await waitFor(() => {
       expect((screen.getByTestId("input-calendar-event-date") as HTMLInputElement).value)
-        .toBe(localDateInput(new Date()));
+        .toBe(selectedDate);
     });
   });
 
