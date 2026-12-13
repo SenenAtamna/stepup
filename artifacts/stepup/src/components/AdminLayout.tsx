@@ -22,6 +22,7 @@ import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import { supabase } from "@/lib/supabase";
 import { useJoinRequests } from "@/hooks/use-join-requests";
 import { useSystemAlerts } from "@/hooks/use-system-alerts";
+import MobileBottomNav, { type MobileBottomNavItem } from "@/components/MobileBottomNav";
 
 interface AdminLayoutProps {
   children?: React.ReactNode;
@@ -62,6 +63,37 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
       ],
     },
   ];
+  const mobileNavItems: MobileBottomNavItem[] = [
+    {
+      id: "overview",
+      label: "סקירה",
+      icon: LayoutDashboard,
+      to: "/admin",
+      isActive: (pathname) => pathname === "/admin",
+    },
+    {
+      id: "users",
+      label: "משתמשים",
+      icon: Users,
+      to: "/admin/users",
+      isActive: (pathname) => pathname === "/admin/users" || pathname.startsWith("/admin/therapist/"),
+    },
+    {
+      id: "organizations",
+      label: "מוסדות",
+      icon: Building2,
+      to: "/admin/organizations",
+      isActive: (pathname) => pathname === "/admin/organizations",
+    },
+    {
+      id: "alerts",
+      label: "התראות",
+      icon: Bell,
+      to: "/admin/alerts",
+      isActive: (pathname) => pathname === "/admin/alerts",
+    },
+  ];
+  const isMoreActive = !mobileNavItems.some((item) => item.isActive(location.pathname, location.hash));
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full py-4 md:py-6 px-4 md:px-6 overflow-x-hidden">
@@ -172,7 +204,7 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
         <SidebarContent />
       </aside>
 
-      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-4 xl:p-8">
+      <main className="flex-1 min-w-0 max-w-full overflow-y-auto p-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-4 xl:p-8 print:pb-0">
         <div className="max-w-full overflow-x-hidden">
           <RouteErrorBoundary>
             <Suspense fallback={<ContentLoader />}>
@@ -181,6 +213,12 @@ const AdminLayout = ({ children }: AdminLayoutProps) => {
           </RouteErrorBoundary>
         </div>
       </main>
+      <MobileBottomNav
+        items={mobileNavItems}
+        onOpenMore={() => setIsMobileMenuOpen(true)}
+        isMoreActive={isMoreActive}
+        isMoreOpen={isMobileMenuOpen}
+      />
     </div>
   );
 };

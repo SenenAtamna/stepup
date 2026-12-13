@@ -26,7 +26,7 @@ import {
   Zap,
   UserRoundPlus,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { showError, showSuccess } from '@/utils/toast';
 import AddChildDialog from '@/components/AddChildDialog';
 import TherapistContactReminder from '@/components/TherapistContactReminder';
@@ -98,7 +98,9 @@ const Dashboard = () => {
   const [quickLogChildPickerOpen, setQuickLogChildPickerOpen] = useState(false);
   const [quickLogChild, setQuickLogChild] = useState<{ id: string; name: string } | null>(null);
   const [activeSection, setActiveSection] = useState<PrivateDashboardSection | null>(null);
+  const pendingSectionNavigation = useRef<PrivateDashboardSection | null | undefined>(undefined);
   const navigate = useNavigate();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const { user, loading: authLoading } = useAuth();
   const dashboardTracked = useRef(false);
@@ -304,13 +306,47 @@ const Dashboard = () => {
       ? user.user_metadata.full_name.trim().split(/\s+/)[0]
       : "");
 
+  const setDashboardSection = (section: PrivateDashboardSection | null) => {
+    setActiveSection(section);
+    if (location.pathname !== "/dashboard") return;
+
+    const nextHash = section === "patients" ? "#patient-list" : "";
+    if (location.hash !== nextHash) {
+      pendingSectionNavigation.current = section;
+      navigate(`/dashboard${location.search}${nextHash}`, { replace: true });
+    }
+  };
+
   const openSummarySection = (
     section: PrivateDashboardSection,
     nextFilter?: DashboardFilter,
   ) => {
     if (nextFilter) setFilter(nextFilter);
-    setActiveSection(section);
+    setDashboardSection(section);
   };
+
+  useEffect(() => {
+    if (location.pathname !== "/dashboard") return;
+    if (pendingSectionNavigation.current !== undefined) {
+      const nextSection = pendingSectionNavigation.current;
+      pendingSectionNavigation.current = undefined;
+      setActiveSection(nextSection);
+      return;
+    }
+    setActiveSection(location.hash === "#patient-list" ? "patients" : null);
+  }, [location.hash, location.pathname]);
+
+  useEffect(() => {
+    if (
+      location.pathname !== "/dashboard"
+      || location.hash !== "#patient-list"
+      || activeSection !== "patients"
+    ) return;
+    document.getElementById("patient-list")?.scrollIntoView?.({
+      behavior: "smooth",
+      block: "start",
+    });
+  }, [activeSection, location.hash, location.pathname]);
 
   const handleBriefingFilter = (next: BriefingFilter) => {
     if (next === "today") {
@@ -319,21 +355,21 @@ const Dashboard = () => {
         return;
       }
       setFilter("all");
-      setActiveSection("attention");
+      setDashboardSection("attention");
       window.requestAnimationFrame(() => {
-        document.getElementById("today-queue")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById("today-queue")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
       });
       return;
     }
     setFilter(next);
-    setActiveSection("patients");
+    setDashboardSection("patients");
     window.requestAnimationFrame(() => {
-      document.getElementById("patient-list")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("patient-list")?.scrollIntoView?.({ behavior: "smooth", block: "start" });
     });
   };
 
   const togglePrivateSection = (section: PrivateDashboardSection) => {
-    setActiveSection((current) => current === section ? null : section);
+    setDashboardSection(activeSection === section ? null : section);
   };
 
   const lockSession = async (sessionId: string) => {
@@ -778,7 +814,7 @@ const Dashboard = () => {
                 variant="ghost"
                 size="sm"
                 className="h-8 gap-1 rounded-lg px-2 text-xs text-slate-600"
-                onClick={() => setActiveSection(null)}
+                onClick={() => setDashboardSection(null)}
                 data-testid="button-close-private-dashboard-panel"
               >
                 סגור

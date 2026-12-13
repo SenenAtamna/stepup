@@ -1147,6 +1147,43 @@ describe("authenticated therapist routes at responsive viewports", () => {
     expect(screen.getByRole("button", { name: "ארגונים" })).toBeTruthy();
   });
 
+  it("shows therapist shortcuts and selects patients on nested child routes", () => {
+    setViewport(390);
+    renderRoute(
+      `/child/${child.id}`,
+      "/child/:id",
+      <DashboardLayout therapist={therapist} onProfileUpdate={vi.fn()}>
+        <div>תוכן בדיקה</div>
+      </DashboardLayout>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "ניווט מהיר" });
+    expect(within(nav).getByRole("link", { name: /בית/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /מטופלים/ }).getAttribute("aria-current"))
+      .toBe("page");
+    expect(within(nav).getByRole("link", { name: /יומן/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /כלים/ })).toBeTruthy();
+  });
+
+  it("shows organization-only shortcuts to a manager without private patients", () => {
+    setViewport(390);
+    fixture.hasPrivateChildren = false;
+    renderRoute(
+      "/dashboard",
+      "/dashboard",
+      <DashboardLayout therapist={managerTherapist} onProfileUpdate={vi.fn()}>
+        <div>תוכן בדיקה</div>
+      </DashboardLayout>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "ניווט מהיר" });
+    expect(within(nav).getByRole("link", { name: /ארגון/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /שיתופים/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /הודעות/ })).toBeTruthy();
+    expect(within(nav).queryByRole("link", { name: /מטופלים/ })).toBeNull();
+    expect(within(nav).queryByRole("link", { name: /יומן/ })).toBeNull();
+  });
+
   it.each(VIEWPORTS)(
     "keeps dashboard actions usable without document overflow at $name",
     ({ width }) => {
@@ -1362,6 +1399,14 @@ describe("authenticated therapist routes at responsive viewports", () => {
     for (const section of ["attention", "patients", "tools", "activity"]) {
       expect(screen.getByTestId(`private-dashboard-card-${section}`).getAttribute("aria-expanded")).toBe("false");
     }
+  });
+
+  it("opens the patient list when the mobile patients tab targets its dashboard anchor", async () => {
+    renderRoute("/dashboard#patient-list", "/dashboard", <Dashboard />);
+
+    expect(await screen.findByPlaceholderText("חיפוש לפי שם...")).toBeTruthy();
+    expect(screen.getByTestId("private-dashboard-card-patients").getAttribute("aria-expanded"))
+      .toBe("true");
   });
 
   it("keeps organization controls out of the regular therapist dashboard", () => {
@@ -2071,6 +2116,24 @@ describe("authenticated administrator routes at responsive viewports", () => {
 
     expect(screen.getByRole("banner").className).toMatch(/xl:hidden/);
     expect(screen.getByRole("complementary").className).toMatch(/xl:flex/);
+  });
+
+  it("shows admin shortcuts and selects a therapist detail under Users", () => {
+    setViewport(390);
+    renderRoute(
+      "/admin/therapist/responsive-target",
+      "/admin/therapist/:therapistId",
+      <AdminLayout>
+        <div>תוכן מנהל</div>
+      </AdminLayout>,
+    );
+
+    const nav = screen.getByRole("navigation", { name: "ניווט מהיר" });
+    expect(within(nav).getByRole("link", { name: /סקירה/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /משתמשים/ }).getAttribute("aria-current"))
+      .toBe("page");
+    expect(within(nav).getByRole("link", { name: /מוסדות/ })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: /התראות/ })).toBeTruthy();
   });
 
   it.each(VIEWPORTS)(

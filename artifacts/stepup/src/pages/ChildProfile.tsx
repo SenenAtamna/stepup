@@ -1385,7 +1385,7 @@ const ChildProfile = () => {
         {quickFabVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab === "documents" && (
           <Button
             type="button"
-            className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-40 min-h-11 rounded-full bg-[#315c50] px-4 text-sm font-bold text-white shadow-lg md:hidden"
+            className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-4 z-40 min-h-11 rounded-full bg-[#315c50] px-4 text-sm font-bold text-white shadow-lg md:hidden"
             onClick={() => document.getElementById("professional-document-actions")?.scrollIntoView({ behavior: "smooth", block: "center" })}
             aria-label="מעבר להפקת מסמך"
             data-testid="button-context-mobile-fab"

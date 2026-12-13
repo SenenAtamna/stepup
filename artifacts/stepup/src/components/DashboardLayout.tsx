@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Users,
   Calendar,
+  Home,
   LogOut,
   Sparkles,
   Menu,
@@ -46,6 +47,7 @@ import SystemAlerts from '@/components/SystemAlerts';
 import { useSupportMessages } from '@/hooks/use-support-messages';
 import { useChildren } from '@/hooks/use-children';
 import { SystemMessageBell } from '@/components/SystemMessageBell';
+import MobileBottomNav, { type MobileBottomNavItem } from '@/components/MobileBottomNav';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -212,6 +214,73 @@ const DashboardLayout = ({
   const sidebarNavItems = navItems.filter(
     (item, index, items) => items.findIndex((candidate) => candidate.path === item.path) === index,
   );
+  const mobileNavItems: MobileBottomNavItem[] = isOrganizationManager
+    ? [
+        {
+          id: "home",
+          label: "בית",
+          icon: Home,
+          to: "/dashboard",
+          isActive: (pathname) => pathname === "/dashboard",
+        },
+        {
+          id: "organization",
+          label: "ארגון",
+          icon: Building2,
+          to: "/organization",
+          isActive: (pathname) => pathname === "/organization" || pathname.startsWith("/organization/"),
+        },
+        {
+          id: "sharing",
+          label: "שיתופים",
+          icon: Share2,
+          to: "/sharing",
+          isActive: (pathname) =>
+            pathname.startsWith("/sharing")
+            || pathname.startsWith("/shared-with-me")
+            || pathname.startsWith("/private-shared-plans"),
+        },
+        {
+          id: "messages",
+          label: "הודעות",
+          icon: Bell,
+          to: "/messages",
+          isActive: (pathname) => pathname === "/messages",
+        },
+      ]
+    : [
+        {
+          id: "home",
+          label: "בית",
+          icon: Home,
+          to: "/dashboard",
+          isActive: (pathname, hash) => pathname === "/dashboard" && hash !== "#patient-list",
+        },
+        {
+          id: "patients",
+          label: "מטופלים",
+          icon: Users,
+          to: "/dashboard#patient-list",
+          isActive: (pathname, hash) =>
+            pathname.startsWith("/child/")
+            || (pathname === "/dashboard" && hash === "#patient-list"),
+        },
+        {
+          id: "calendar",
+          label: "יומן",
+          icon: Calendar,
+          to: "/calendar",
+          isActive: (pathname) => pathname === "/calendar",
+        },
+        {
+          id: "tools",
+          label: "כלים",
+          icon: Sparkles,
+          to: "/helpers",
+          isActive: (pathname) => pathname === "/helpers",
+        },
+      ];
+  const isMoreActive = !mobileNavItems.some((item) => item.isActive(location.pathname, location.hash));
 
   const SidebarContent = () => (
     <div className="flex flex-col h-full py-3 md:py-4 px-3 md:px-4 overflow-x-hidden">
@@ -322,7 +391,7 @@ const DashboardLayout = ({
       </aside>
 
       {/* Main Content */}
-      <main className="min-w-0 max-w-full flex-1 p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-4 sm:pb-4 xl:p-6">
+      <main className="min-w-0 max-w-full flex-1 p-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-4 xl:p-6 print:pb-0">
         <div className="hidden xl:flex items-center justify-start gap-1 mb-2" dir="rtl">
           <GenerationNotifier compact />
           <SystemMessageBell compact />
@@ -332,6 +401,12 @@ const DashboardLayout = ({
           {children}
         </div>
       </main>
+      <MobileBottomNav
+        items={mobileNavItems}
+        onOpenMore={() => setIsMobileMenuOpen(true)}
+        isMoreActive={isMoreActive}
+        isMoreOpen={isMobileMenuOpen}
+      />
 
       {/* Onboarding Dialog */}
       {needsOnboarding && (
