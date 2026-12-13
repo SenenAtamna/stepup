@@ -7,10 +7,13 @@ import {
   LoginWithIdentityNumberResponse,
   RequestPasswordResetBody,
   RequestPasswordResetResponse,
+  VerifySignupBody,
+  VerifySignupResponse,
 } from "@workspace/api-zod";
 import { internalIdentityEmail, normalizeEmail } from "../lib/auth-identifiers";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { sendPasswordResetEmail } from "../lib/invite-user";
+import { verifySignupVerificationToken } from "../lib/signup-verification-token";
 
 const router: IRouter = Router();
 const AUTH_UPSTREAM_TIMEOUT_MS = 8_000;
@@ -24,6 +27,7 @@ const clientEventBuckets = new Map<string, { count: number; resetAt: number }>()
 // Strict: unknown keys (emails, identifiers, tokens, free text) are rejected
 // instead of silently stripped, so callers cannot smuggle PII into telemetry.
 const AuthClientEventStrictBody = RecordAuthClientEventBody.strict();
+const AuthSignupVerificationStrictBody = VerifySignupBody.strict();
 
 function limited(
   buckets: Map<string, { count: number; resetAt: number }>,
@@ -77,6 +81,72 @@ function createAuthClients(): { admin: SupabaseClient; anon: SupabaseClient } {
     anon: createClient(url, anonKey, options),
   };
 }
+
+router.post("/auth/verify-signup", async (req, res): Promise<void> => {
+  const parsed = AuthSignupVerificationStrictBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "token_expired_or_used", code: "token_expired_or_used" });
+    return;
+  }
+
+  const payload = verifySignupVerificationToken(parsed.data.token);
+  if (!payload) {
+    res.status(400).json({ error: "token_expired_or_used", code: "token_expired_or_used" });
+    return;
+  }
+
+  try {
+    const { admin } = createAuthClients();
+    const { data, error } = await admin.auth.admin.getUserById(payload.uid);
+    const user = data?.user;
+    if (error) {
+      res.status(503).json({ error: "signup_verification_unavailable" });
+      return;
+    }
+    if (!user) {
+      res.status(400).json({ error: "token_expired_or_used", code: "token_expired_or_used" });
+      return;
+    }
+    const email = user.email ?? "";
+    if (Boolean(user.email_confirmed_at)) {
+      res.status(200).json(
+        VerifySignupResponse.parse({ status: "already_verified", email }),
+      );
+      return;
+    }
+
+    const appMetadata = user.app_metadata ?? {};
+    const storedExpiry = Number(appMetadata.signup_verify_exp ?? 0);
+    if (
+      appMetadata.signup_verify_nonce !== payload.n ||
+      !Number.isFinite(storedExpiry) ||
+      Date.now() > storedExpiry
+    ) {
+      res.status(400).json({ error: "token_expired_or_used", code: "token_expired_or_used" });
+      return;
+    }
+
+    const { error: updateError } = await admin.auth.admin.updateUserById(user.id, {
+      email_confirm: true,
+      app_metadata: {
+        ...appMetadata,
+        signup_verify_nonce: null,
+        signup_verify_exp: null,
+      },
+    });
+    if (updateError) {
+      req.log?.warn(
+        { route: "/api/auth/verify-signup", errorCode: "signup_verification_update_failed" },
+        "Signup verification update failed",
+      );
+      res.status(503).json({ error: "signup_verification_unavailable" });
+      return;
+    }
+    res.status(200).json(VerifySignupResponse.parse({ status: "verified", email }));
+  } catch {
+    res.status(503).json({ error: "signup_verification_unavailable" });
+  }
+});
 
 async function resolveResetTarget(
   admin: SupabaseClient,

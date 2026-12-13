@@ -5,11 +5,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   createClient: vi.fn(),
   generateLink: vi.fn(),
+  getUserById: vi.fn(),
+  updateUserById: vi.fn(),
   signInWithPassword: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
   profileEmail: "therapist@example.test" as string | null,
   profileFullName: "מטפל לבדיקה" as string | null,
   logInfo: vi.fn(),
+  verificationUser: {
+    id: "signup-user-id",
+    email: "signup@example.test",
+    email_confirmed_at: null as string | null,
+    app_metadata: {} as Record<string, unknown>,
+  },
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -27,11 +35,16 @@ vi.mock("../src/lib/invite-user", async () => {
 });
 
 import authRouter from "../src/routes/auth";
+import { issueSignupVerificationToken } from "../src/lib/signup-verification-token";
 
 function fakeSupabase() {
   const admin = {
     auth: {
-      admin: { generateLink: mocks.generateLink },
+      admin: {
+        generateLink: mocks.generateLink,
+        getUserById: mocks.getUserById,
+        updateUserById: mocks.updateUserById,
+      },
     },
     from(table: string) {
       if (table !== "profiles") throw new Error("unexpected table");
@@ -76,6 +89,10 @@ function fakeSupabase() {
   mocks.createClient.mockImplementation((_url: string, key: string) =>
     key === "service-role-key" ? admin : anon,
   );
+  mocks.getUserById.mockImplementation(async (userId: string) => ({
+    data: { user: userId === mocks.verificationUser.id ? mocks.verificationUser : null },
+    error: null,
+  }));
 }
 
 async function startRoute() {
@@ -115,6 +132,12 @@ describe("public auth routes", () => {
     vi.clearAllMocks();
     mocks.profileEmail = "therapist@example.test";
     mocks.profileFullName = "מטפל לבדיקה";
+    mocks.verificationUser = {
+      id: "signup-user-id",
+      email: "signup@example.test",
+      email_confirmed_at: null,
+      app_metadata: {},
+    };
     mocks.generateLink.mockResolvedValue({
       data: { properties: { hashed_token: "one-time-reset-hash" } },
       error: null,
@@ -126,6 +149,7 @@ describe("public auth routes", () => {
       error: null,
     });
     mocks.sendPasswordResetEmail.mockResolvedValue(true);
+    mocks.updateUserById.mockResolvedValue({ data: { user: mocks.verificationUser }, error: null });
   });
 
   afterEach(async () => {
@@ -180,6 +204,93 @@ describe("public auth routes", () => {
       email: "therapist@example.test",
       password: "test-password",
     });
+  });
+
+  it("confirms email with a valid signature and matching nonce without changing the password", async () => {
+    const issued = issueSignupVerificationToken(mocks.verificationUser.id);
+    mocks.verificationUser.app_metadata = {
+      signup_verify_nonce: issued.nonce,
+      signup_verify_exp: issued.expiresAt,
+      kept: "metadata",
+    };
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/verify-signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: issued.token }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      status: "verified",
+      email: "signup@example.test",
+    });
+    expect(mocks.getUserById).toHaveBeenCalledWith("signup-user-id");
+    expect(mocks.updateUserById).toHaveBeenCalledWith("signup-user-id", {
+      email_confirm: true,
+      app_metadata: {
+        signup_verify_nonce: null,
+        signup_verify_exp: null,
+        kept: "metadata",
+      },
+    });
+    expect(mocks.updateUserById.mock.calls[0]?.[1]).not.toHaveProperty("password");
+  });
+
+  it("returns a safe already-verified response on a repeat email click", async () => {
+    const issued = issueSignupVerificationToken(mocks.verificationUser.id);
+    mocks.verificationUser.email_confirmed_at = "2026-12-12T12:00:00.000Z";
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/verify-signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: issued.token }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      status: "already_verified",
+      email: "signup@example.test",
+    });
+    expect(mocks.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["forged", "not.a.valid-signature"],
+    ["expired", issueSignupVerificationToken("signup-user-id", Date.now() - 24 * 60 * 60 * 1000).token],
+  ])("rejects a %s token before changing the account", async (_caseName, token) => {
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/verify-signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: "token_expired_or_used" });
+    expect(mocks.updateUserById).not.toHaveBeenCalled();
+  });
+
+  it("rejects a reused token when its nonce no longer matches an unverified user", async () => {
+    const issued = issueSignupVerificationToken(mocks.verificationUser.id);
+    mocks.verificationUser.app_metadata = {
+      signup_verify_nonce: null,
+      signup_verify_exp: null,
+    };
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/verify-signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: issued.token }),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ code: "token_expired_or_used" });
+    expect(mocks.updateUserById).not.toHaveBeenCalled();
   });
 
   it("returns no session and no account email for an unverified identity login", async () => {

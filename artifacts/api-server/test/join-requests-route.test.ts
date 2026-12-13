@@ -525,7 +525,7 @@ describe("POST /join-request public signup", () => {
       expect.anything(),
       "noa@example.com",
       "signup-request-id",
-      { userId: "created-user-id", password: "safe-password-123" },
+      "created-user-id",
     );
     expect(started.insertedSignup()).toMatchObject({
       full_name: "נועה כהן",
@@ -553,13 +553,13 @@ describe("POST /join-request public signup", () => {
     expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("removes the new request and account when password restoration fails", async () => {
+  it("keeps the created account when signed verification-email delivery needs a retry", async () => {
     const started = await startPublicSignupRoute();
     server = started.server;
     mocks.sendSignupVerificationEmail.mockResolvedValueOnce({
       sent: false,
       provider: "supabase_auth",
-      errorCode: "signup_password_restore_failed",
+      errorCode: "signup_verification_token_persist_failed",
     });
 
     const response = await fetch(started.url, {
@@ -576,12 +576,16 @@ describe("POST /join-request public signup", () => {
       }),
     });
 
-    expect(response.status).toBe(503);
-    expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      emailConfirmationRequired: true,
+      emailConfirmationPending: true,
+      emailConfirmationSent: false,
+    });
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
     expect(started.requestLogs).toContainEqual(expect.objectContaining({
       fields: expect.objectContaining({
-        errorCode: "signup_password_restore_failed",
-        statusCode: 503,
+        errorCode: "signup_verification_token_persist_failed",
       }),
     }));
     expect(JSON.stringify(started.requestLogs)).not.toContain("safe-password-123");
@@ -900,6 +904,7 @@ describe("POST /resend-confirmation public signup", () => {
       expect.anything(),
       "person@example.com",
       expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      "created-user-id",
     );
   });
 
@@ -923,6 +928,7 @@ describe("POST /resend-confirmation public signup", () => {
       expect.anything(),
       "person@example.com",
       expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      "created-user-id",
     );
   });
 
@@ -1379,6 +1385,7 @@ describe("POST /admin/signup-alerts/verification-whatsapp", () => {
       expect.anything(),
       request.email,
       request.id,
+      request.user_id,
     );
     expect(started.auditEntries).toContainEqual(expect.objectContaining({
       admin_id: "admin-user-id",

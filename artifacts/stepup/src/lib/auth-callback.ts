@@ -11,11 +11,13 @@ const AUTH_HASH_KEYS = [
   "error_reason",
   "error_status",
   "token_hash",
+  "verify_token",
 ];
 
 const AUTH_QUERY_KEYS = [
   "code",
   "token_hash",
+  "verify_token",
   "otp_type",
   "error",
   "error_code",

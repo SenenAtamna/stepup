@@ -469,6 +469,13 @@ export async function sendSignupVerificationEmail(
       }
       userId = profiles[0].id;
     }
+    if (!userId) {
+      return {
+        sent: false,
+        provider: "supabase_auth",
+        errorCode: "signup_user_lookup_failed",
+      };
+    }
 
     const { data: userData, error: userError } =
       await admin.auth.admin.getUserById(userId);

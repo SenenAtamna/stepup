@@ -48,6 +48,17 @@ describe("auth callback URL sanitization", () => {
     ).toBe("https://stepupapp.co/auth?type=recovery");
   });
 
+  it("removes signed signup tokens from either URL location", () => {
+    expect(
+      sanitizeAuthCallbackUrl(
+        "https://stepupapp.co/auth?type=signup&verify_token=query-token&returnTo=%2Fdashboard",
+      ),
+    ).toBe("https://stepupapp.co/auth?type=signup&returnTo=%2Fdashboard");
+    expect(
+      sanitizeAuthCallbackUrl("https://stepupapp.co/auth?type=signup#verify_token=fragment-token"),
+    ).toBe("https://stepupapp.co/auth?type=signup");
+  });
+
   it("recognizes auth callback hash parameters without exposing their values", () => {
     const params = getAuthCallbackHashParams(
       "#access_token=secret&refresh_token=secret&expires_at=123",

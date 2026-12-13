@@ -18,7 +18,6 @@ import { AdminWhatsAppHelp } from '@/components/AdminWhatsAppHelp';
 import {
   clearAuthCallbackUrl,
   getAuthCallbackHashParams,
-  hasAuthCallbackHash,
 } from '@/lib/auth-callback';
 import { captureCampaignAttribution, trackCampaignEvent } from '@/lib/analytics';
 import { reportAuthClientError } from '@/lib/auth-telemetry';
@@ -37,6 +36,20 @@ function parseIdLoginSession(
   };
 }
 
+function parseSignupVerificationResponse(
+  payload: unknown,
+): { status: "verified" | "already_verified"; email: string } | null {
+  if (!payload || typeof payload !== "object") return null;
+  const record = payload as Record<string, unknown>;
+  if (
+    (record.status !== "verified" && record.status !== "already_verified") ||
+    typeof record.email !== "string"
+  ) {
+    return null;
+  }
+  return { status: record.status, email: record.email };
+}
+
 const Auth = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [showForgotPassword, setShowForgotPassword] = useState(
@@ -49,6 +62,7 @@ const Auth = () => {
   // the login fields never hides the verification-link failure or its resend
   // button. Cleared only by a real login submission or a verified link.
   const [signupVerificationError, setSignupVerificationError] = useState("");
+  const [signupVerificationSuccessMessage, setSignupVerificationSuccessMessage] = useState("");
   const [serviceDown, setServiceDown] = useState(false);
   const [loginFormError, setLoginFormError] = useState("");
   const [loginInvalidCredentials, setLoginInvalidCredentials] = useState(false);
@@ -65,8 +79,13 @@ const Auth = () => {
     const callbackType = params.get("type");
     const isSignupCallback = callbackType === "signup" || callbackType === "magiclink";
     const hashParams = getAuthCallbackHashParams(window.location.hash);
-    return isSignupCallback && Boolean(
-      hashParams.get("token_hash") || params.get("token_hash") || params.get("code"),
+    return Boolean(
+      hashParams.get("verify_token") ||
+        params.get("verify_token") ||
+        (isSignupCallback &&
+          (hashParams.get("token_hash") ||
+            params.get("token_hash") ||
+            params.get("code"))),
     );
   });
   const verifiedCallbackSessionRef = useRef(false);
@@ -126,12 +145,14 @@ const Auth = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const callbackType = params.get("type");
-    const signupCallback = callbackType === "signup" || callbackType === "magiclink";
     const signupOtpType =
       callbackType === "magiclink" || params.get("otp_type") === "magiclink"
         ? "magiclink"
         : "signup";
     const hashParams = getAuthCallbackHashParams(window.location.hash);
+    const signupVerifyToken = hashParams.get("verify_token") || params.get("verify_token");
+    const signupCallback =
+      callbackType === "signup" || callbackType === "magiclink" || Boolean(signupVerifyToken);
     // New emails carry token_hash in the query (fragments can be dropped by
     // mail clients and iOS handlers); older emails used the fragment.
     const callbackTokenHash = hashParams.get("token_hash") || params.get("token_hash");
@@ -197,6 +218,44 @@ const Auth = () => {
           verifiedCallbackSessionRef.current = true;
           setPasswordSessionReady(true);
           setPasswordLinkError("");
+        } else if (signupVerifyToken) {
+          const response = await fetch(`${import.meta.env.BASE_URL}api/auth/verify-signup`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ token: signupVerifyToken }),
+            signal: AbortSignal.timeout(10_000),
+          });
+          const result = parseSignupVerificationResponse(
+            await response.json().catch(() => null),
+          );
+          if (!response.ok || !result) {
+            const error = new Error("Signup verification failed");
+            Object.assign(error, {
+              code: response.status === 400 ? "token_expired_or_used" : "unknown",
+              status: response.status,
+            });
+            throw error;
+          }
+          const verifiedEmail = result.email.trim();
+          if (!verifiedEmail) throw new Error("Signup verification response missing email");
+          if (
+            session?.user &&
+            typeof session.user.email === "string" &&
+            session.user.email.trim().toLowerCase() === verifiedEmail.toLowerCase()
+          ) {
+            setSignupVerificationSuccessMessage("");
+            setSignupVerificationError("");
+            const redirected = await checkAdminAndRedirect(session.user, { welcome: true });
+            if (!redirected) setIsVerifyingSignup(false);
+            return;
+          }
+          if (session) await supabase.auth.signOut();
+          setId(verifiedEmail);
+          setPassword("");
+          setSignupVerificationError("");
+          setSignupVerificationSuccessMessage(
+            "כתובת האימייל אומתה בהצלחה! הזינו את הסיסמה שבחרתם כדי להיכנס לחשבון.",
+          );
         } else if (signupTokenHash) {
           const { data, error } = await supabase.auth.verifyOtp({
             type: signupOtpType,
@@ -212,7 +271,7 @@ const Auth = () => {
         }
 
         // A PKCE callback is proof only after Supabase exchanges its one-time code.
-        if (callbackCode) {
+        if (callbackCode && !signupVerifyToken) {
           const { data, error } = await supabase.auth.exchangeCodeForSession(callbackCode);
           if (error || !data.session) throw error || new Error("Auth callback exchange failed");
           session = data.session;
@@ -238,6 +297,7 @@ const Auth = () => {
         }
         if (
           signupCallback &&
+          !signupVerifyToken &&
           hasDirectSessionTokens &&
           session &&
           session.access_token === hashParams.get("access_token")
@@ -258,6 +318,7 @@ const Auth = () => {
         }
         if (
           signupCallback &&
+          !signupVerifyToken &&
           (callbackErrorCode === "otp_expired" ||
             (!signupTokenHash && !callbackCode && !hasDirectSessionTokens))
         ) {
@@ -293,6 +354,7 @@ const Auth = () => {
         }
         if (signupCallback) {
           setIsVerifyingSignup(false);
+          if (signupVerifyToken) reportAuthClientError("signup_verify", e);
           setSignupVerificationError(
             "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
           );
@@ -944,6 +1006,15 @@ const Auth = () => {
                         )}
                       </div>
                     )}
+                  </div>
+                )}
+                {signupVerificationSuccessMessage && (
+                  <div
+                    role="status"
+                    data-testid="signup-verification-success"
+                    className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800"
+                  >
+                    {signupVerificationSuccessMessage}
                   </div>
                 )}
                 {loginFormError && (

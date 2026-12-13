@@ -1,10 +1,10 @@
 ---
-name: Signup magiclink password restoration
-description: Preserve a newly chosen password when public signup generates a Supabase magiclink.
+name: Signed signup email verification
+description: Preserve signup passwords by verifying email through the application instead of Supabase signup magic links.
 ---
 
-After public signup creates an Auth user with an explicit password, generating the signup `magiclink` can leave `auth.users.encrypted_password` NULL. Restore the password with `auth.admin.updateUserById` immediately after successful link generation and before email delivery. Only pass the password in the newly-created signup flow; resend flows do not have the user's password and must not overwrite existing credentials. If restoration fails, fail signup and remove its just-created request and account, logging only safe error codes.
+Do not use Supabase `generateLink({ type: "magiclink" })` for signup verification or restore a password afterward. Issue an app-signed HMAC token with a stored one-time nonce and expiry, then confirm only the user's email through the backend. Keep password recovery on its existing `type: "recovery"` path and retain compatibility with previously sent `token_hash` signup links.
 
-**Why:** a production account was confirmed by OTP but password login returned `invalid_credentials`; read-only inspection found a NULL password hash, while the client submitted nonempty credentials correctly.
+**Why:** signup magiclink generation can clear the password hash for unconfirmed users, while updating the password afterward can invalidate the one-time OTP.
 
-**How to apply:** when changing public signup or verification-email generation, preserve this ordering and keep the restore context out of resend/admin reminder paths. Add an order test that verifies generateLink → updateUserById → email dispatch.
+**How to apply:** when changing signup verification, use the signed backend flow for new emails, keep legacy signup callbacks working, and never include password data in resend or verification-token operations.

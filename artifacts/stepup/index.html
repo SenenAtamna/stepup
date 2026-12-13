@@ -4,22 +4,30 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
     <script>
-      // Auth emails carry one-time token_hash values in the query so mail apps
-      // cannot drop them. Move them into the fragment before any analytics
-      // script can record the query string; Auth.tsx reads both forms.
+      // Auth emails carry one-time credentials in the query so mail apps
+      // cannot drop them. Move them into the fragment before analytics runs.
       (function () {
         if (window.location.pathname.replace(/\/+$/, "") !== "/auth") return;
         var query = new URLSearchParams(window.location.search);
-        var tokenHash = query.get("token_hash");
-        if (!tokenHash) return;
         var fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-        if (!fragment.get("token_hash")) fragment.set("token_hash", tokenHash);
-        query.delete("token_hash");
+        var movedToken = false;
+        ["token_hash", "verify_token"].forEach(function (key) {
+          var token = query.get(key);
+          if (token && !fragment.get(key)) fragment.set(key, token);
+          if (token) {
+            query.delete(key);
+            movedToken = true;
+          }
+        });
+        if (!movedToken) return;
         var search = query.toString();
+        var hash = fragment.toString();
         window.history.replaceState(
           window.history.state,
           "",
-          window.location.pathname + (search ? "?" + search : "") + "#" + fragment.toString(),
+          window.location.pathname +
+            (search ? "?" + search : "") +
+            (hash ? "#" + hash : ""),
         );
       })();
     </script>

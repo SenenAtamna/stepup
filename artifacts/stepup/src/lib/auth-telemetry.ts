@@ -11,6 +11,7 @@ export const AUTH_CLIENT_ERROR_CODES = [
   "invalid_credentials",
   "email_not_confirmed",
   "otp_expired",
+  "token_expired_or_used",
   "otp_disabled",
   "over_request_rate_limit",
   "over_email_send_rate_limit",

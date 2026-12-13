@@ -38,6 +38,27 @@ export const RequestPasswordResetResponse = zod.object({
 
 
 /**
+ * @summary Verify an email address using a signed one-time signup token
+ */
+export const verifySignupBodyTokenMax = 4096;
+
+
+
+export const VerifySignupBody = zod.object({
+  "token": zod.string().min(1).max(verifySignupBodyTokenMax)
+})
+
+export const verifySignupResponseEmailMax = 320;
+
+
+
+export const VerifySignupResponse = zod.object({
+  "status": zod.enum(['verified', 'already_verified']),
+  "email": zod.string().max(verifySignupResponseEmailMax)
+})
+
+
+/**
  * Accepts only a closed flow name and a sanitized provider error code. No identifiers, emails, passwords, tokens, or free text are accepted or logged.
  * @summary Record a privacy-safe authentication error code from the browser
  */
@@ -49,7 +70,7 @@ export const recordAuthClientEventBodyHttpStatusMax = 599;
 export const RecordAuthClientEventBody = zod.object({
   "flow": zod.enum(['email_login', 'signup_verify', 'recovery_verify']),
   "outcome": zod.enum(['error']),
-  "error_code": zod.enum(['invalid_credentials', 'email_not_confirmed', 'otp_expired', 'otp_disabled', 'over_request_rate_limit', 'over_email_send_rate_limit', 'user_banned', 'user_not_found', 'validation_failed', 'session_not_found', 'flow_state_expired', 'flow_state_not_found', 'bad_jwt', 'request_timeout', 'network_error', 'unexpected_failure', 'unknown']),
+  "error_code": zod.enum(['invalid_credentials', 'email_not_confirmed', 'otp_expired', 'token_expired_or_used', 'otp_disabled', 'over_request_rate_limit', 'over_email_send_rate_limit', 'user_banned', 'user_not_found', 'validation_failed', 'session_not_found', 'flow_state_expired', 'flow_state_not_found', 'bad_jwt', 'request_timeout', 'network_error', 'unexpected_failure', 'unknown']),
   "http_status": zod.int().min(recordAuthClientEventBodyHttpStatusMin).max(recordAuthClientEventBodyHttpStatusMax).optional()
 })
 

@@ -28,6 +28,7 @@ function createTestApp(options: {
   app.post("/api/join-request", (_req, res) => res.json({ ok: true }));
   app.post("/api/create-user", (_req, res) => res.json({ ok: true }));
   app.post("/api/admin/reset-password", (_req, res) => res.json({ ok: true }));
+  app.post("/api/auth/verify-signup", (_req, res) => res.json({ ok: true }));
   app.post("/api/visual-worksheets/email", (_req, res) => res.json({ ok: true }));
   app.get("/api/healthz/db", (_req, res) => res.json({ ok: true }));
   app.post("/api/webhooks/provider", (_req, res) => res.json({ ok: true }));
@@ -150,7 +151,7 @@ describe("HTTP security middleware", () => {
       },
     });
     await request(sensitiveApp).post("/api/join-request");
-    const sensitiveExceeded = await request(sensitiveApp).post("/api/join-request");
+    const sensitiveExceeded = await request(sensitiveApp).post("/api/auth/verify-signup");
     expect(sensitiveExceeded.status).toBe(429);
     expect(sensitiveExceeded.headers["retry-after"]).toBe("60");
     expect(sensitiveExceeded.body.error).toMatch(/בקשות/);

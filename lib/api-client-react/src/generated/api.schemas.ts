@@ -29,6 +29,28 @@ export interface PasswordResetRequestInput {
   identifier: string;
 }
 
+export interface AuthSignupVerificationInput {
+  /**
+     * @minLength 1
+     * @maxLength 4096
+     */
+  token: string;
+}
+
+export type AuthSignupVerificationResponseStatus = typeof AuthSignupVerificationResponseStatus[keyof typeof AuthSignupVerificationResponseStatus];
+
+
+export const AuthSignupVerificationResponseStatus = {
+  verified: 'verified',
+  already_verified: 'already_verified',
+} as const;
+
+export interface AuthSignupVerificationResponse {
+  status: AuthSignupVerificationResponseStatus;
+  /** @maxLength 320 */
+  email: string;
+}
+
 export type AuthClientEventInputFlow = typeof AuthClientEventInputFlow[keyof typeof AuthClientEventInputFlow];
 
 
@@ -52,6 +74,7 @@ export const AuthClientEventInputErrorCode = {
   invalid_credentials: 'invalid_credentials',
   email_not_confirmed: 'email_not_confirmed',
   otp_expired: 'otp_expired',
+  token_expired_or_used: 'token_expired_or_used',
   otp_disabled: 'otp_disabled',
   over_request_rate_limit: 'over_request_rate_limit',
   over_email_send_rate_limit: 'over_email_send_rate_limit',

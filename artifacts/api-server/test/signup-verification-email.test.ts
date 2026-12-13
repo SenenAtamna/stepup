@@ -16,6 +16,7 @@ vi.mock("../src/lib/email-delivery", async () => {
 });
 
 import { sendSignupVerificationEmail } from "../src/lib/invite-user";
+import { verifySignupVerificationToken } from "../src/lib/signup-verification-token";
 
 describe("sendSignupVerificationEmail", () => {
   const actionLink =
@@ -29,6 +30,7 @@ describe("sendSignupVerificationEmail", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    emailMocks.sendEmailViaProvider.mockReset();
     previousMailFrom = process.env.MAIL_FROM;
     previousAppPublicUrl = process.env.APP_PUBLIC_URL;
     previousEmailDisabled = process.env.EMAIL_DELIVERY_DISABLED;
@@ -52,37 +54,70 @@ describe("sendSignupVerificationEmail", () => {
       data: { properties: { action_link: actionLink } },
       error: null,
     });
-    generateLink.mockImplementation(async () => {
-      operations.push("generateLink");
-      return {
-        data: { properties: { action_link: actionLink } },
-        error: null,
-      };
-    });
+    const getUserById = vi.fn(async (userId: string) => ({
+      data: {
+        user: {
+          id: userId,
+          email,
+          email_confirmed_at: null,
+          app_metadata: { retained: "metadata" },
+        },
+      },
+      error: null,
+    }));
     const updateUserById = vi.fn(async (): Promise<{ error: unknown }> => {
       operations.push("updateUserById");
       return { error: null };
     });
     const admin = {
-      auth: { admin: { generateLink, updateUserById } },
-    } as unknown as SupabaseClient;
-    return { admin, generateLink, updateUserById, operations };
+      auth: { admin: { generateLink, getUserById, updateUserById } },
+      from(table: string) {
+        if (table !== "profiles") throw new Error("unexpected table");
+        return {
+          select() {
+            return {
+              eq(_column: string, value: string) {
+                return {
+                  async limit() {
+                    return {
+                      data: value === email ? [{ id: "new-user-id" }] : [],
+                      error: null,
+                    };
+                  },
+                };
+              },
+            };
+          },
+        };
+      },
+    };
+    return { admin: admin as unknown as SupabaseClient, generateLink, getUserById, updateUserById, operations };
   }
 
-  it("generates a magic link for the app callback and sends one welcome-verification email", async () => {
-    const { admin, generateLink } = fakeAdmin();
+  it("sends one signed verification link and updates only app metadata", async () => {
+    const { admin, generateLink, updateUserById, operations } = fakeAdmin();
     emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
     );
 
     const result = await sendSignupVerificationEmail(admin, email, "join-request-id");
 
-    expect(generateLink).toHaveBeenCalledWith({
-      type: "magiclink",
-      email,
-      options: { redirectTo: `${appUrl}/auth?type=signup` },
-    });
+    expect(generateLink).not.toHaveBeenCalled();
+    expect(updateUserById).toHaveBeenCalledTimes(1);
+    const updatedMetadata = updateUserById.mock.calls[0]?.[1].app_metadata;
+    expect(updateUserById).toHaveBeenCalledWith(
+      "new-user-id",
+      expect.objectContaining({
+        app_metadata: expect.objectContaining({
+          retained: "metadata",
+        }),
+      }),
+    );
+    expect(typeof updatedMetadata?.signup_verify_nonce).toBe("string");
+    expect(typeof updatedMetadata?.signup_verify_exp).toBe("number");
+    expect(updateUserById.mock.calls[0]?.[1]).not.toHaveProperty("password");
     expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledTimes(1);
+    expect(operations).toEqual(["updateUserById"]);
     expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
@@ -91,8 +126,8 @@ describe("sendSignupVerificationEmail", () => {
           from: mailFrom,
           to: [email],
           subject: "ברוכים הבאים ל‑StepUp — אימות כתובת האימייל שלך",
-          text: expect.stringContaining(actionLink),
-          html: expect.stringContaining(actionLink.replaceAll("&", "&amp;")),
+          text: expect.stringContaining(`${appUrl}/auth?type=signup&verify_token=`),
+          html: expect.stringContaining(`${appUrl}/auth?type=signup&amp;verify_token=`),
         }),
       }),
       { timeoutMs: 8_000 },
@@ -100,148 +135,74 @@ describe("sendSignupVerificationEmail", () => {
     expect(result).toEqual({ sent: true, provider: "resend" });
   });
 
-  it("sends the app-owned signup callback with an encoded token hash", async () => {
-    const { admin, generateLink } = fakeAdmin();
-    generateLink.mockResolvedValueOnce({
-      data: {
-        properties: {
-          hashed_token: "hash+/=",
-          action_link: actionLink,
-        },
-      },
-      error: null,
+  it("embeds an app-signed 24-hour token with the user id and nonce", async () => {
+    const { admin, generateLink, updateUserById } = fakeAdmin();
+    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
+    );
+
+    await sendSignupVerificationEmail(admin, email, "join-request-id", "new-user-id");
+
+    expect(generateLink).not.toHaveBeenCalled();
+    const body = emailMocks.sendEmailViaProvider.mock.calls[0]?.[0]?.body;
+    const text = typeof body?.text === "string" ? body.text : "";
+    const link = text.match(/https:\/\/stepup\.example\/auth\?[^\s]+/u)?.[0];
+    expect(link).toBeDefined();
+    const parsedLink = new URL(link!);
+    expect(parsedLink.searchParams.get("type")).toBe("signup");
+    const token = parsedLink.searchParams.get("verify_token");
+    expect(token).toBeTruthy();
+    expect(parsedLink.searchParams.has("token_hash")).toBe(false);
+    const payload = verifySignupVerificationToken(token!);
+    expect(payload).toMatchObject({
+      uid: "new-user-id",
+      n: updateUserById.mock.calls[0]?.[1].app_metadata.signup_verify_nonce,
+      exp: updateUserById.mock.calls[0]?.[1].app_metadata.signup_verify_exp,
     });
+    expect(payload?.exp).toBeGreaterThan(Date.now());
+    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
+      expect.anything(),
+      { timeoutMs: 8_000 },
+    );
+  });
+
+  it("uses the supplied user id without a profile lookup", async () => {
+    const { admin, getUserById, generateLink } = fakeAdmin();
+    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
+    );
+
+    await sendSignupVerificationEmail(admin, email, "join-request-id", "created-user-id");
+
+    expect(getUserById).toHaveBeenCalledWith("created-user-id");
+    expect(generateLink).not.toHaveBeenCalled();
+  });
+
+  it("fails safely if saving the single-use nonce fails and never sends email", async () => {
+    const { admin, updateUserById, generateLink } = fakeAdmin();
+    updateUserById.mockResolvedValueOnce({ error: new Error("private provider response") });
     emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
       new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
     );
 
     const result = await sendSignupVerificationEmail(admin, email, "join-request-id");
 
-    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: expect.objectContaining({
-          text: expect.stringContaining(
-            `${appUrl}/auth?type=signup&token_hash=hash%2B%2F%3D`,
-          ),
-        }),
-      }),
-      { timeoutMs: 8_000 },
-    );
-    expect(result).toEqual({ sent: true, provider: "resend" });
-  });
-
-  it("keeps the signup OTP type when Supabase omits verification_type", async () => {
-    const { admin, generateLink } = fakeAdmin();
-    generateLink.mockResolvedValueOnce({
-      data: {
-        properties: {
-          hashed_token: "signup-hash",
-          action_link: actionLink,
-        },
-      },
-      error: null,
-    });
-    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
-      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
-    );
-
-    await sendSignupVerificationEmail(admin, email, "join-request-id");
-
-    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: expect.objectContaining({
-          text: expect.stringContaining(
-            `${appUrl}/auth?type=signup&token_hash=signup-hash`,
-          ),
-        }),
-      }),
-      { timeoutMs: 8_000 },
-    );
-  });
-
-  it("preserves a magiclink verification_type in the app callback", async () => {
-    const { admin, generateLink } = fakeAdmin();
-    generateLink.mockResolvedValueOnce({
-      data: {
-        properties: {
-          hashed_token: "magiclink-hash",
-          verification_type: "magiclink",
-          action_link: actionLink,
-        },
-      },
-      error: null,
-    });
-    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
-      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
-    );
-
-    await sendSignupVerificationEmail(admin, email, "join-request-id");
-
-    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
-        body: expect.objectContaining({
-          text: expect.stringContaining(
-            `${appUrl}/auth?type=signup&otp_type=magiclink&token_hash=magiclink-hash`,
-          ),
-        }),
-      }),
-      { timeoutMs: 8_000 },
-    );
-  });
-
-  it("restores the new signup password after generateLink and before delivery", async () => {
-    const { admin, updateUserById, operations } = fakeAdmin();
-    emailMocks.sendEmailViaProvider.mockImplementationOnce(async () => {
-      operations.push("sendEmail");
-      return new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 });
-    });
-
-    const result = await sendSignupVerificationEmail(
-      admin,
-      email,
-      "join-request-id",
-      { userId: "new-user-id", password: "chosen-password-123" },
-    );
-
-    expect(result).toEqual({ sent: true, provider: "resend" });
-    expect(updateUserById).toHaveBeenCalledWith("new-user-id", {
-      password: "chosen-password-123",
-    });
-    expect(operations).toEqual(["generateLink", "updateUserById", "sendEmail"]);
-  });
-
-  it("does not send the verification email if restoring the password fails", async () => {
-    const { admin, updateUserById } = fakeAdmin();
-    updateUserById.mockResolvedValueOnce({
-      error: new Error("provider error containing private values"),
-    });
-
-    const result = await sendSignupVerificationEmail(
-      admin,
-      email,
-      "join-request-id",
-      { userId: "new-user-id", password: "chosen-password-123" },
-    );
-
     expect(result).toEqual({
       sent: false,
       provider: "supabase_auth",
-      errorCode: "signup_password_restore_failed",
+      errorCode: "signup_verification_token_persist_failed",
     });
+    expect(generateLink).not.toHaveBeenCalled();
     expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toContain(email);
-    expect(JSON.stringify(result)).not.toContain("chosen-password-123");
-    expect(JSON.stringify(result)).not.toContain("private values");
+    expect(JSON.stringify(result)).not.toContain("private provider response");
   });
 
-  it("returns only safe provider metadata when Supabase cannot generate a link", async () => {
-    const { admin, generateLink } = fakeAdmin();
-    generateLink.mockResolvedValueOnce({
-      data: null,
-      error: Object.assign(new Error(`failed for ${email} with secret token`), {
-        code: "over_request_rate_limit",
-        status: 429,
-      }),
+  it("returns only safe metadata when the user lookup fails", async () => {
+    const { admin, getUserById, generateLink } = fakeAdmin();
+    getUserById.mockResolvedValueOnce({
+      data: { user: null },
+      error: new Error(`failed for ${email} with secret token`),
     });
 
     const result = await sendSignupVerificationEmail(admin, email, "join-request-id");
@@ -249,9 +210,9 @@ describe("sendSignupVerificationEmail", () => {
     expect(result).toEqual({
       sent: false,
       provider: "supabase_auth",
-      errorCode: "over_request_rate_limit",
-      statusCode: 429,
+      errorCode: "signup_user_lookup_failed",
     });
+    expect(generateLink).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toContain(email);
     expect(JSON.stringify(result)).not.toContain("secret token");
     expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();

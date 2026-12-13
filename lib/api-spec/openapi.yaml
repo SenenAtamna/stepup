@@ -73,7 +73,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AuthSignupVerificationResponse" }
-        "400": { description: Token is invalid, expired, or already used }
+        "400": { description: "Token is invalid, expired, or already used" }
         "429": { description: Authentication request limit reached }
         "503": { description: Verification service is temporarily unavailable }
   /auth/client-event:
@@ -1791,6 +1791,7 @@ components:
             - invalid_credentials
             - email_not_confirmed
             - otp_expired
+            - token_expired_or_used
             - otp_disabled
             - over_request_rate_limit
             - over_email_send_rate_limit

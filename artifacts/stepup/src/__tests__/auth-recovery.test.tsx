@@ -409,6 +409,104 @@ describe("query-form auth links", () => {
 });
 
 describe("signup verification banner", () => {
+  it("redirects to the dashboard when the verified email matches the active session", async () => {
+    authState.getSession.mockResolvedValue({
+      data: {
+        session: {
+          user: {
+            id: "verified-user",
+            email: "verified@example.test",
+            user_metadata: {},
+          },
+        },
+      },
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("api/auth/verify-signup")) {
+        return new Response(
+          JSON.stringify({ status: "already_verified", email: "verified@example.test" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(null, { status: 200 });
+    }));
+    renderAuthAt("/auth?type=signup&verify_token=signed-session-token");
+
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+    expect(screen.queryByTestId("signup-verification-success")).toBeNull();
+  });
+
+  it("shows the resend action and reports only a closed code for a rejected signed token", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("api/auth/verify-signup")) {
+        return new Response(JSON.stringify({ code: "token_expired_or_used" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(null, { status: 200 });
+    }));
+    renderAuthAt("/auth?type=signup&verify_token=expired-signed-token");
+
+    expect((await screen.findByTestId("signup-verification-error")).textContent).toContain(
+      "קישור האימות כבר נוצל או שפג תוקפו",
+    );
+    expect(screen.getByRole("button", { name: "שלח שוב מייל אימות" })).toBeTruthy();
+    await waitFor(() => {
+      expect(telemetryBodies()).toContainEqual({
+        flow: "signup_verify",
+        outcome: "error",
+        error_code: "token_expired_or_used",
+        http_status: 400,
+      });
+    });
+  });
+
+  it.each([
+    ["query", "/auth?type=signup&verify_token=signed-query-token", "signed-query-token"],
+    ["fragment", "/auth?type=signup#verify_token=signed-fragment-token", "signed-fragment-token"],
+  ])("verifies a signed token from the %s, prefills email, and preserves the success banner", async (_form, url, token) => {
+    authState.getSession.mockResolvedValue({
+      data: { session: { user: { id: "other-user", email: "other@example.test", user_metadata: {} } } },
+    });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("api/auth/verify-signup")) {
+        return new Response(
+          JSON.stringify({ status: "verified", email: "verified@example.test" }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(null, { status: 200 });
+    }));
+    renderAuthAt(url);
+
+    expect(screen.getByRole("status").textContent).toContain("מאמתים את כתובת האימייל שלך");
+    expect((await screen.findByTestId("signup-verification-success")).textContent).toContain(
+      "כתובת האימייל אומתה בהצלחה! הזינו את הסיסמה שבחרתם כדי להיכנס לחשבון.",
+    );
+    expect((screen.getByLabelText("מספר זהות או אימייל") as HTMLInputElement).value)
+      .toBe("verified@example.test");
+    expect((screen.getByLabelText("סיסמה") as HTMLInputElement).value).toBe("");
+    expect(window.location.href).not.toContain(token);
+    expect(window.location.search).toBe("?type=signup");
+    expect(window.location.hash).toBe("");
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("api/auth/verify-signup"),
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ token }),
+      }),
+    );
+
+    fireEvent.change(screen.getByLabelText("סיסמה"), {
+      target: { value: "autofilled-password" },
+    });
+    expect(screen.getByTestId("signup-verification-success").textContent).toContain(
+      "כתובת האימייל אומתה בהצלחה",
+    );
+  });
+
   async function renderFailedSignupLink() {
     authState.getSession.mockResolvedValue({ data: { session: null } });
     authState.verifyOtp.mockResolvedValueOnce({
