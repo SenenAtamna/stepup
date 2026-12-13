@@ -71,6 +71,14 @@ beforeEach(() => {
 
 describe("password recovery callback", () => {
   it("opens password setup, consumes the session, and removes callback credentials from the URL", async () => {
+    authState.getSession.mockResolvedValue({
+      data: {
+        session: {
+          access_token: "temporary-access",
+          user: { id: "recovery-user", user_metadata: {} },
+        },
+      },
+    });
     window.history.replaceState(
       {},
       "",
