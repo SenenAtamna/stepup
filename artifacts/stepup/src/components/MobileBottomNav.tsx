@@ -9,6 +9,7 @@ export interface MobileBottomNavItem {
   icon: LucideIcon;
   isActive: (pathname: string, hash: string) => boolean;
   onPrefetch?: () => void;
+  onNavigate?: () => void;
 }
 
 interface MobileBottomNavProps {
@@ -92,7 +93,7 @@ export default function MobileBottomNav({
       data-testid="mobile-bottom-nav"
       className="fixed inset-x-0 bottom-0 z-40 flex items-stretch border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom,0px)] shadow-[0_-6px_24px_rgba(15,23,42,0.08)] backdrop-blur md:hidden print:hidden"
     >
-      {items.map(({ id, label, to, icon: Icon, isActive, onPrefetch }) => {
+      {items.map(({ id, label, to, icon: Icon, isActive, onPrefetch, onNavigate }) => {
         const active = isActive(pathname, hash);
         return (
           <Link
@@ -103,6 +104,7 @@ export default function MobileBottomNav({
             onPointerEnter={onPrefetch}
             onTouchStart={onPrefetch}
             onFocus={onPrefetch}
+            onClick={onNavigate}
             className={`flex min-h-[56px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1 text-[10px] font-medium leading-tight transition-colors focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary ${
               active
                 ? "bg-primary/5 text-primary font-bold"

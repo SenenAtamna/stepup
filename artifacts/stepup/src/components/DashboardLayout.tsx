@@ -50,6 +50,7 @@ import { useChildren } from '@/hooks/use-children';
 import { SystemMessageBell } from '@/components/SystemMessageBell';
 import MobileBottomNav, { type MobileBottomNavItem } from '@/components/MobileBottomNav';
 import { prefetchCalendarData } from "@/lib/calendar-prefetch";
+import { clearUnusableCalendarPrefetches } from "@/lib/calendar-query-cache";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -107,6 +108,10 @@ const DashboardLayout = ({
     void prefetchCalendarData(queryClient, user.id, therapist?.organizationId)
       .catch(() => undefined);
   }, [isOrganizationManager, queryClient, therapist?.organizationId, user?.id]);
+  const clearCalendarPrefetchErrors = useCallback(() => {
+    if (!user?.id) return;
+    clearUnusableCalendarPrefetches(queryClient, user.id);
+  }, [queryClient, user?.id]);
 
   useEffect(() => {
     if (!user?.id || isOrganizationManager) return;
@@ -299,6 +304,7 @@ const DashboardLayout = ({
           to: "/calendar",
           isActive: (pathname) => pathname === "/calendar",
           onPrefetch: prefetchCalendar,
+          onNavigate: clearCalendarPrefetchErrors,
         },
         {
           id: "tools",
@@ -331,6 +337,7 @@ const DashboardLayout = ({
                 : `text-slate-600 ${!isOrganizationManager && index < 4 ? "font-bold" : "font-medium"} hover:text-primary hover:bg-primary/5`
             }`}
             onClick={() => {
+              if (item.id === "calendar") clearCalendarPrefetchErrors();
               if (item.path) navigate(item.path);
               setIsMobileMenuOpen(false);
             }}

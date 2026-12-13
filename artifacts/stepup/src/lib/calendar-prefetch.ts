@@ -11,6 +11,7 @@ import {
 import { calendarSessionsQueryOptions } from "@/hooks/use-sessions";
 import { calendarWindowForDate } from "@/lib/calendar-window";
 import { occurrenceDateKey } from "@/lib/calendar-occurrences";
+import { clearUnusableCalendarPrefetches } from "@/lib/calendar-query-cache";
 
 export async function prefetchCalendarData(
   queryClient: QueryClient,
@@ -21,31 +22,35 @@ export async function prefetchCalendarData(
   const calendarWindow = calendarWindowForDate(activeDate);
   const weekStart = startOfWeek(activeDate, { weekStartsOn: 0 });
   const weekEnd = addDays(weekStart, 6);
-  const queries = [
-    queryClient.prefetchQuery(calendarPrivateChildrenQueryOptions(userId)),
-    queryClient.prefetchQuery(calendarEventsQueryOptions(
+  const privateChildrenQuery = calendarPrivateChildrenQueryOptions(userId);
+  const eventsQuery = calendarEventsQueryOptions(
       userId,
       calendarWindow.startDate,
       calendarWindow.endDate,
       organizationId || "",
-    )),
-    queryClient.prefetchQuery(calendarSessionsQueryOptions(
+    );
+  const sessionsQuery = calendarSessionsQueryOptions(
       userId,
       calendarWindow.startDate,
       calendarWindow.endDate,
       organizationId || "",
-    )),
-    queryClient.prefetchQuery(calendarTreatmentOccurrencesQueryOptions(
+    );
+  const occurrencesQuery = calendarTreatmentOccurrencesQueryOptions(
       userId,
       occurrenceDateKey(weekStart),
       occurrenceDateKey(weekEnd),
       organizationId || "",
-    )),
+    );
+  const queries = [
+    queryClient.prefetchQuery(privateChildrenQuery),
+    queryClient.prefetchQuery(eventsQuery),
+    queryClient.prefetchQuery(sessionsQuery),
+    queryClient.prefetchQuery(occurrencesQuery),
   ];
   if (organizationId) {
-    queries.push(queryClient.prefetchQuery(
-      calendarOrganizationChildrenQueryOptions(userId, organizationId),
-    ));
+    const organizationChildrenQuery = calendarOrganizationChildrenQueryOptions(userId, organizationId);
+    queries.push(queryClient.prefetchQuery(organizationChildrenQuery));
   }
   await Promise.all(queries);
+  clearUnusableCalendarPrefetches(queryClient, userId);
 }

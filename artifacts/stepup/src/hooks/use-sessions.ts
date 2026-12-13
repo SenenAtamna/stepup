@@ -117,7 +117,6 @@ export function calendarSessionsQueryOptions(
       const { data, error } = await supabase
         .from("sessions")
         .select(CALENDAR_SESSIONS_SELECT)
-        .eq("therapist_id", userId)
         .gte("date", start.toISOString())
         .lt("date", end.toISOString())
         .order("date", { ascending: false });

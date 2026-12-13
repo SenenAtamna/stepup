@@ -33,3 +33,28 @@ export function invalidateCalendarQueries(
 export function clearCalendarQueryCache(queryClient: QueryClient): void {
   queryClient.removeQueries({ predicate: (query) => isCalendarQueryKey(query.queryKey) });
 }
+
+export function clearUnusableCalendarPrefetches(
+  queryClient: QueryClient,
+  userId: string,
+): void {
+  const unusableQueries = queryClient.getQueryCache().findAll({
+    predicate: (query) => {
+      const [root, scope, queryUserId] = query.queryKey;
+      const isCalendarPrefetch =
+        (root === "calendar_events" && scope === userId)
+        || (root === "calendar-treatment-occurrences" && scope === userId)
+        || (root === "calendar-organization-children" && scope === userId)
+        || (root === "calendar-children-private" && scope === userId)
+        || (root === "sessions" && scope === "therapist" && queryUserId === userId);
+      const hasNoUsableData = query.state.data === undefined;
+      const failed = query.state.status === "error";
+      const cancelled = query.state.status === "pending" && query.state.fetchStatus === "idle";
+      return isCalendarPrefetch && hasNoUsableData && (failed || cancelled);
+    },
+  });
+
+  for (const query of unusableQueries) {
+    queryClient.removeQueries({ queryKey: query.queryKey, exact: true });
+  }
+}

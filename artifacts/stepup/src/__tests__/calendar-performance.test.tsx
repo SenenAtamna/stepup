@@ -9,6 +9,8 @@ const { state } = vi.hoisted(() => ({
   state: {
     selects: [] as string[],
     tables: [] as string[],
+    filters: [] as Array<{ table: string; method: string; column: string; value: unknown }>,
+    failingTables: [] as string[],
   },
 }));
 
@@ -28,22 +30,39 @@ vi.mock("@/lib/supabase", () => ({
     from: (table: string) => {
       state.tables.push(table);
       let builder: Record<string, unknown>;
-      const result = { data: [], error: null };
+      const result = () => state.failingTables.includes(table)
+        ? { data: null, error: { message: `failed ${table}` } }
+        : { data: [], error: null };
       builder = {
         select: (fields: string) => {
           state.selects.push(fields);
           return builder;
         },
-        eq: () => builder,
-        is: () => builder,
-        gte: () => builder,
-        lte: () => builder,
-        lt: () => builder,
-        order: async () => result,
+        eq: (column: string, value: unknown) => {
+          state.filters.push({ table, method: "eq", column, value });
+          return builder;
+        },
+        is: (column: string, value: unknown) => {
+          state.filters.push({ table, method: "is", column, value });
+          return builder;
+        },
+        gte: (column: string, value: unknown) => {
+          state.filters.push({ table, method: "gte", column, value });
+          return builder;
+        },
+        lte: (column: string, value: unknown) => {
+          state.filters.push({ table, method: "lte", column, value });
+          return builder;
+        },
+        lt: (column: string, value: unknown) => {
+          state.filters.push({ table, method: "lt", column, value });
+          return builder;
+        },
+        order: async () => result(),
         then: (
-          resolve: (value: typeof result) => unknown,
+          resolve: (value: ReturnType<typeof result>) => unknown,
           reject?: (reason: unknown) => unknown,
-        ) => Promise.resolve(result).then(resolve, reject),
+        ) => Promise.resolve(result()).then(resolve, reject),
       };
       return builder;
     },
@@ -59,6 +78,7 @@ import { prefetchCalendarData } from "@/lib/calendar-prefetch";
 import { calendarWindowForDate } from "@/lib/calendar-window";
 import {
   clearCalendarQueryCache,
+  clearUnusableCalendarPrefetches,
   invalidateCalendarQueries,
 } from "@/lib/calendar-query-cache";
 
@@ -66,6 +86,8 @@ afterEach(() => {
   cleanup();
   state.selects = [];
   state.tables = [];
+  state.filters = [];
+  state.failingTables = [];
 });
 
 describe("calendar loading performance", () => {
@@ -95,6 +117,29 @@ describe("calendar loading performance", () => {
       "id,therapist_id,child_id,schedule_slot_id,occurrence_date,start_time,end_time,attendance_status",
     );
     expect(state.selects).not.toContain("*");
+    const sessionsFilters = state.filters.filter((filter) => filter.table === "sessions");
+    const sessionWindowStart = new Date(`${window.startDate}T00:00:00`).toISOString();
+    const sessionWindowEnd = new Date(`${window.endDate}T00:00:00`);
+    sessionWindowEnd.setDate(sessionWindowEnd.getDate() + 1);
+    expect(sessionsFilters).toEqual(expect.arrayContaining([
+      { table: "sessions", method: "gte", column: "date", value: sessionWindowStart },
+      {
+        table: "sessions",
+        method: "lt",
+        column: "date",
+        value: sessionWindowEnd.toISOString(),
+      },
+    ]));
+    expect(sessionsFilters.some((filter) => filter.column === "therapist_id")).toBe(false);
+    expect(state.filters).toEqual(expect.arrayContaining([
+      expect.objectContaining({ table: "calendar_events", method: "eq", column: "therapist_id" }),
+      expect.objectContaining({ table: "calendar_events", method: "gte", column: "date" }),
+      expect.objectContaining({ table: "calendar_events", method: "lt", column: "date" }),
+      expect.objectContaining({ table: "calendar_treatment_occurrences", method: "eq", column: "therapist_id" }),
+      expect.objectContaining({ table: "calendar_treatment_occurrences", method: "gte", column: "occurrence_date" }),
+      expect.objectContaining({ table: "calendar_treatment_occurrences", method: "lte", column: "occurrence_date" }),
+      expect.objectContaining({ table: "children", method: "is", column: "organization_id" }),
+    ]));
 
     const eventsQuery = calendarEventsQueryOptions(
       "therapist-a",
@@ -128,6 +173,63 @@ describe("calendar loading performance", () => {
       window.endDate,
       "org-a",
     ).queryKey).toContain(window.key);
+  });
+
+  it("removes failed or cancelled calendar prefetches so navigation can retry cleanly", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    });
+    const activeDate = new Date(2026, 11, 13, 12);
+    const window = calendarWindowForDate(activeDate);
+    const sessionOptions = calendarSessionsQueryOptions(
+      "therapist-a",
+      window.startDate,
+      window.endDate,
+      "",
+    );
+    state.failingTables = ["sessions"];
+
+    await prefetchCalendarData(queryClient, "therapist-a", undefined, activeDate);
+    expect(queryClient.getQueryCache().find({
+      queryKey: sessionOptions.queryKey,
+      exact: true,
+    })).toBeUndefined();
+
+    await expect(queryClient.fetchQuery(sessionOptions)).rejects.toThrow("failed sessions");
+    expect(queryClient.getQueryCache().find({
+      queryKey: sessionOptions.queryKey,
+      exact: true,
+    })?.state.status).toBe("error");
+
+    clearUnusableCalendarPrefetches(queryClient, "therapist-a");
+    expect(queryClient.getQueryCache().find({
+      queryKey: sessionOptions.queryKey,
+      exact: true,
+    })).toBeUndefined();
+
+    const abortedQueryKey = ["sessions", "therapist", "therapist-a", "", "aborted-window"] as const;
+    const abortedPrefetch = queryClient.prefetchQuery({
+      queryKey: abortedQueryKey,
+      queryFn: ({ signal }) => new Promise<never>((_resolve, reject) => {
+        if (signal.aborted) {
+          reject(new Error("aborted"));
+          return;
+        }
+        signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      }),
+    });
+    await queryClient.cancelQueries({ queryKey: abortedQueryKey, exact: true });
+    await abortedPrefetch;
+    expect(queryClient.getQueryCache().find({
+      queryKey: abortedQueryKey,
+      exact: true,
+    })?.state.fetchStatus).toBe("idle");
+
+    clearUnusableCalendarPrefetches(queryClient, "therapist-a");
+    expect(queryClient.getQueryCache().find({
+      queryKey: abortedQueryKey,
+      exact: true,
+    })).toBeUndefined();
   });
 
   it("shows cached calendar data immediately without a cold-load skeleton", () => {
