@@ -47,14 +47,26 @@ describe("sendSignupVerificationEmail", () => {
   });
 
   function fakeAdmin() {
+    const operations: string[] = [];
     const generateLink = vi.fn().mockResolvedValue({
       data: { properties: { action_link: actionLink } },
       error: null,
     });
+    generateLink.mockImplementation(async () => {
+      operations.push("generateLink");
+      return {
+        data: { properties: { action_link: actionLink } },
+        error: null,
+      };
+    });
+    const updateUserById = vi.fn(async (): Promise<{ error: unknown }> => {
+      operations.push("updateUserById");
+      return { error: null };
+    });
     const admin = {
-      auth: { admin: { generateLink } },
+      auth: { admin: { generateLink, updateUserById } },
     } as unknown as SupabaseClient;
-    return { admin, generateLink };
+    return { admin, generateLink, updateUserById, operations };
   }
 
   it("generates a magic link for the app callback and sends one welcome-verification email", async () => {
@@ -175,6 +187,51 @@ describe("sendSignupVerificationEmail", () => {
       }),
       { timeoutMs: 8_000 },
     );
+  });
+
+  it("restores the new signup password after generateLink and before delivery", async () => {
+    const { admin, updateUserById, operations } = fakeAdmin();
+    emailMocks.sendEmailViaProvider.mockImplementationOnce(async () => {
+      operations.push("sendEmail");
+      return new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 });
+    });
+
+    const result = await sendSignupVerificationEmail(
+      admin,
+      email,
+      "join-request-id",
+      { userId: "new-user-id", password: "chosen-password-123" },
+    );
+
+    expect(result).toEqual({ sent: true, provider: "resend" });
+    expect(updateUserById).toHaveBeenCalledWith("new-user-id", {
+      password: "chosen-password-123",
+    });
+    expect(operations).toEqual(["generateLink", "updateUserById", "sendEmail"]);
+  });
+
+  it("does not send the verification email if restoring the password fails", async () => {
+    const { admin, updateUserById } = fakeAdmin();
+    updateUserById.mockResolvedValueOnce({
+      error: new Error("provider error containing private values"),
+    });
+
+    const result = await sendSignupVerificationEmail(
+      admin,
+      email,
+      "join-request-id",
+      { userId: "new-user-id", password: "chosen-password-123" },
+    );
+
+    expect(result).toEqual({
+      sent: false,
+      provider: "supabase_auth",
+      errorCode: "signup_password_restore_failed",
+    });
+    expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain(email);
+    expect(JSON.stringify(result)).not.toContain("chosen-password-123");
+    expect(JSON.stringify(result)).not.toContain("private values");
   });
 
   it("returns only safe provider metadata when Supabase cannot generate a link", async () => {

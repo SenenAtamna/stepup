@@ -132,9 +132,12 @@ async function attemptSignupVerificationEmail(
   admin: SupabaseClient,
   email: string,
   idempotencyKey?: string,
+  restorePassword?: { userId: string; password: string },
 ): Promise<SignupVerificationEmailResult> {
   try {
-    return await sendSignupVerificationEmail(admin, email, idempotencyKey);
+    return restorePassword
+      ? await sendSignupVerificationEmail(admin, email, idempotencyKey, restorePassword)
+      : await sendSignupVerificationEmail(admin, email, idempotencyKey);
   } catch {
     return {
       sent: false,
@@ -325,7 +328,41 @@ router.post("/join-request", async (req, res) => {
       admin,
       email,
       insertedRequest.id,
+      { userId: provisioned.userId, password },
     );
+    if (!emailDelivery.sent && emailDelivery.errorCode === "signup_password_restore_failed") {
+      let cleanupFailed = false;
+      try {
+        const { error: requestDeleteError } = await admin
+          .from("join_requests")
+          .delete()
+          .eq("id", insertedRequest.id);
+        if (requestDeleteError) cleanupFailed = true;
+      } catch {
+        cleanupFailed = true;
+      }
+      try {
+        const { error: userDeleteError } = await admin.auth.admin.deleteUser(
+          provisioned.userId,
+        );
+        if (userDeleteError) cleanupFailed = true;
+      } catch {
+        cleanupFailed = true;
+      }
+      req.log?.error(
+        {
+          provider: "supabase_auth",
+          errorCode: cleanupFailed
+            ? "signup_password_restore_cleanup_failed"
+            : "signup_password_restore_failed",
+          statusCode: 503,
+        },
+        "Public signup password restoration failed",
+      );
+      return res.status(503).json({
+        error: "לא ניתן להשלים את ההרשמה כרגע. נסו שוב מאוחר יותר.",
+      });
+    }
     if (!emailDelivery.sent) {
       req.log?.warn(
         {

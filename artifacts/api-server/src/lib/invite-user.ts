@@ -434,6 +434,7 @@ export async function sendSignupVerificationEmail(
   admin: SupabaseClient,
   email: string,
   idempotencyKey: string = randomUUID(),
+  restorePassword?: { userId: string; password: string },
 ): Promise<SignupVerificationEmailResult> {
   if (!process.env.MAIL_FROM) {
     return {
@@ -479,6 +480,27 @@ export async function sendSignupVerificationEmail(
           ? { statusCode: providerStatusCode(error) }
           : {}),
       };
+    }
+    if (restorePassword) {
+      try {
+        const { error: passwordRestoreError } = await admin.auth.admin.updateUserById(
+          restorePassword.userId,
+          { password: restorePassword.password },
+        );
+        if (passwordRestoreError) {
+          return {
+            sent: false,
+            provider: "supabase_auth",
+            errorCode: "signup_password_restore_failed",
+          };
+        }
+      } catch {
+        return {
+          sent: false,
+          provider: "supabase_auth",
+          errorCode: "signup_password_restore_failed",
+        };
+      }
     }
   } catch (error) {
     return {

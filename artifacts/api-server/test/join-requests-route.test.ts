@@ -402,6 +402,11 @@ async function startPublicSignupRoute(options: {
             },
           };
         },
+        delete() {
+          return {
+            eq: async () => ({ error: null }),
+          };
+        },
       };
     },
   };
@@ -433,6 +438,9 @@ async function startPublicSignupRoute(options: {
     Object.assign(req, {
       log: {
         warn: (fields: Record<string, unknown>, message: string) => {
+          requestLogs.push({ fields, message });
+        },
+        error: (fields: Record<string, unknown>, message: string) => {
           requestLogs.push({ fields, message });
         },
       },
@@ -517,6 +525,7 @@ describe("POST /join-request public signup", () => {
       expect.anything(),
       "noa@example.com",
       "signup-request-id",
+      { userId: "created-user-id", password: "safe-password-123" },
     );
     expect(started.insertedSignup()).toMatchObject({
       full_name: "נועה כהן",
@@ -542,6 +551,41 @@ describe("POST /join-request public signup", () => {
     });
     expect(immediateResend.status).toBe(429);
     expect(mocks.sendSignupVerificationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the new request and account when password restoration fails", async () => {
+    const started = await startPublicSignupRoute();
+    server = started.server;
+    mocks.sendSignupVerificationEmail.mockResolvedValueOnce({
+      sent: false,
+      provider: "supabase_auth",
+      errorCode: "signup_password_restore_failed",
+    });
+
+    const response = await fetch(started.url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-forwarded-for": "10.0.0.41",
+      },
+      body: JSON.stringify({
+        full_name: "נועה כהן",
+        email: "noa-restore-failed@example.com",
+        profession: "פיזיותרפיה",
+        password: "safe-password-123",
+      }),
+    });
+
+    expect(response.status).toBe(503);
+    expect(mocks.deleteUser).toHaveBeenCalledWith("created-user-id");
+    expect(started.requestLogs).toContainEqual(expect.objectContaining({
+      fields: expect.objectContaining({
+        errorCode: "signup_password_restore_failed",
+        statusCode: 503,
+      }),
+    }));
+    expect(JSON.stringify(started.requestLogs)).not.toContain("safe-password-123");
+    expect(JSON.stringify(started.requestLogs)).not.toContain("noa-restore-failed@example.com");
   });
 
   it("passes sanitized first-touch attribution to the linked Auth account", async () => {
