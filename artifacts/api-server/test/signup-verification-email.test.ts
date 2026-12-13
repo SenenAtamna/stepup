@@ -118,6 +118,65 @@ describe("sendSignupVerificationEmail", () => {
     expect(result).toEqual({ sent: true, provider: "resend" });
   });
 
+  it("keeps the signup OTP type when Supabase omits verification_type", async () => {
+    const { admin, generateLink } = fakeAdmin();
+    generateLink.mockResolvedValueOnce({
+      data: {
+        properties: {
+          hashed_token: "signup-hash",
+          action_link: actionLink,
+        },
+      },
+      error: null,
+    });
+    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
+    );
+
+    await sendSignupVerificationEmail(admin, email, "join-request-id");
+
+    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          text: expect.stringContaining(
+            `${appUrl}/auth?type=signup#token_hash=signup-hash`,
+          ),
+        }),
+      }),
+      { timeoutMs: 8_000 },
+    );
+  });
+
+  it("preserves a magiclink verification_type in the app callback", async () => {
+    const { admin, generateLink } = fakeAdmin();
+    generateLink.mockResolvedValueOnce({
+      data: {
+        properties: {
+          hashed_token: "magiclink-hash",
+          verification_type: "magiclink",
+          action_link: actionLink,
+        },
+      },
+      error: null,
+    });
+    emailMocks.sendEmailViaProvider.mockResolvedValueOnce(
+      new Response(JSON.stringify({ id: "resend-message-id" }), { status: 202 }),
+    );
+
+    await sendSignupVerificationEmail(admin, email, "join-request-id");
+
+    expect(emailMocks.sendEmailViaProvider).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({
+          text: expect.stringContaining(
+            `${appUrl}/auth?type=signup&otp_type=magiclink#token_hash=magiclink-hash`,
+          ),
+        }),
+      }),
+      { timeoutMs: 8_000 },
+    );
+  });
+
   it("returns only safe provider metadata when Supabase cannot generate a link", async () => {
     const { admin, generateLink } = fakeAdmin();
     generateLink.mockResolvedValueOnce({

@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 
-import { Lock, CreditCard, WifiOff, Eye, EyeOff } from 'lucide-react';
+import { Lock, CreditCard, WifiOff, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { BrandMark, StepUpWordmark } from "@/components/BrandMark";
 import PageLoader from "@/components/PageLoader";
 import { showSuccess, showError } from '@/utils/toast';
@@ -54,6 +54,13 @@ const Auth = () => {
   const [loginPasswordVisible, setLoginPasswordVisible] = useState(false);
   const [newPasswordVisible, setNewPasswordVisible] = useState(false);
   const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false);
+  const [isVerifyingSignup, setIsVerifyingSignup] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const callbackType = params.get("type");
+    const isSignupCallback = callbackType === "signup" || callbackType === "magiclink";
+    const hashParams = getAuthCallbackHashParams(window.location.hash);
+    return isSignupCallback && Boolean(hashParams.get("token_hash") || params.get("code"));
+  });
   const verifiedCallbackSessionRef = useRef(false);
   const callbackGuardRequiredRef = useRef(false);
   
@@ -111,7 +118,11 @@ const Auth = () => {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const callbackType = params.get("type");
-    const signupCallback = callbackType === "signup";
+    const signupCallback = callbackType === "signup" || callbackType === "magiclink";
+    const signupOtpType =
+      callbackType === "magiclink" || params.get("otp_type") === "magiclink"
+        ? "magiclink"
+        : "signup";
     const hashParams = getAuthCallbackHashParams(window.location.hash);
     const recoveryTokenHash =
       callbackType === "recovery" ? hashParams.get("token_hash") : null;
@@ -178,7 +189,7 @@ const Auth = () => {
           setPasswordLinkError("");
         } else if (signupTokenHash) {
           const { data, error } = await supabase.auth.verifyOtp({
-            type: "magiclink",
+            type: signupOtpType,
             token_hash: signupTokenHash,
           });
           if (error || !data.session) {
@@ -242,13 +253,15 @@ const Auth = () => {
           (callbackErrorCode === "otp_expired" ||
             (!signupTokenHash && !callbackCode && !hasDirectSessionTokens))
         ) {
+          setIsVerifyingSignup(false);
           setSignupVerificationNotice(true);
           setLoginFormError(
             "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
           );
         }
         if (signupCallbackVerified && session?.user) {
-          await checkAdminAndRedirect(session.user, { welcome: true });
+          const redirected = await checkAdminAndRedirect(session.user, { welcome: true });
+          if (!redirected) setIsVerifyingSignup(false);
           return;
         }
         if (session?.user && !callbackMode) {
@@ -272,6 +285,7 @@ const Auth = () => {
           );
         }
         if (signupCallback) {
+          setIsVerifyingSignup(false);
           setSignupVerificationNotice(true);
           setLoginFormError(
             "קישור האימות כבר נוצל או שפג תוקפו — אם כבר אימתם את החשבון אפשר להתחבר, או לשלוח קישור אימות חדש.",
@@ -282,6 +296,7 @@ const Auth = () => {
         }
         if (isConnectionError(e)) setServiceDown(true);
       }
+      if (signupCallback) setIsVerifyingSignup(false);
       setIsLoading(false);
     };
     void checkSession();
@@ -601,6 +616,24 @@ const Auth = () => {
       setIsLoading(false);
     }
   };
+
+  if (isVerifyingSignup) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center bg-slate-50 p-4"
+        dir="rtl"
+      >
+        <Card className="w-full max-w-md border-none shadow-xl">
+          <CardContent className="flex flex-col items-center gap-4 p-8 text-center">
+            <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-primary" />
+            <p role="status" className="text-base font-semibold text-slate-800">
+              מאמתים את כתובת האימייל שלך...
+            </p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
 
   if (isLoading && !id && !password) {
     return <PageLoader />;

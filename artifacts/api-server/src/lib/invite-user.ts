@@ -461,8 +461,12 @@ export async function sendSignupVerificationEmail(
     });
     const tokenHash = data?.properties?.hashed_token;
     const actionLink = data?.properties?.action_link || "";
+    const verificationType =
+      data?.properties?.verification_type === "magiclink" ? "magiclink" : "signup";
+    const callbackOtpType =
+      verificationType === "magiclink" ? "&otp_type=magiclink" : "";
     verificationLink = typeof tokenHash === "string" && tokenHash
-      ? `${publicAppOrigin()}/auth?type=signup#token_hash=${encodeURIComponent(tokenHash)}`
+      ? `${publicAppOrigin()}/auth?type=signup${callbackOtpType}#token_hash=${encodeURIComponent(tokenHash)}`
       : process.env.EMAIL_DELIVERY_TEST_MODE === "1"
         ? actionLink
         : "";

@@ -210,10 +210,19 @@ describe("login campaign analytics", () => {
     expect(track).not.toHaveBeenCalledWith("login_started", expect.anything());
   });
 
-  it("shows an unverified-account message and lets the user resend confirmation", async () => {
+  it.each([
+    [
+      "the error code",
+      { code: "email_not_confirmed", message: "Authentication failed" },
+    ],
+    [
+      "the error message",
+      { message: "Email not confirmed" },
+    ],
+  ])("shows an unverified-account message when Supabase identifies it by %s", async (_source, error) => {
     authState.signInWithPassword.mockResolvedValue({
       data: { user: null },
-      error: { code: "email_not_confirmed", message: "Email not confirmed" },
+      error,
     });
     const fetchMock = vi.mocked(fetch);
     const track = renderAuth();

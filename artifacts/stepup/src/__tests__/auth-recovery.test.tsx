@@ -196,9 +196,49 @@ describe("password recovery callback", () => {
       "קישור האימות כבר נוצל או שפג תוקפו",
     );
     expect(authState.verifyOtp).toHaveBeenCalledWith({
-      type: "magiclink",
+      type: "signup",
       token_hash: "already-used-signup-hash",
     });
+    expect(screen.getByRole("button", { name: "שלח שוב מייל אימות" })).toBeTruthy();
+  });
+
+  it("shows a verification loading card without login fields while signup verification is pending", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    let finishVerification: ((result: {
+      data: { session: null };
+      error: Error;
+    }) => void) | undefined;
+    authState.verifyOtp.mockReturnValueOnce(new Promise((resolve) => {
+      finishVerification = resolve;
+    }));
+    window.history.replaceState({}, "", "/auth?type=signup#token_hash=pending-signup-hash");
+
+    render(
+      <MemoryRouter initialEntries={["/auth?type=signup#token_hash=pending-signup-hash"]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "מאמתים את כתובת האימייל שלך",
+    );
+    expect(screen.queryByLabelText("מספר זהות או אימייל")).toBeNull();
+    expect(screen.queryByLabelText("סיסמה")).toBeNull();
+    expect(authState.verifyOtp).toHaveBeenCalledWith({
+      type: "signup",
+      token_hash: "pending-signup-hash",
+    });
+
+    finishVerification?.({
+      data: { session: null },
+      error: new Error("token already used"),
+    });
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "קישור האימות כבר נוצל או שפג תוקפו",
+    );
     expect(screen.getByRole("button", { name: "שלח שוב מייל אימות" })).toBeTruthy();
   });
 
@@ -217,8 +257,56 @@ describe("password recovery callback", () => {
 
     expect(await screen.findByText("Dashboard")).toBeTruthy();
     expect(authState.verifyOtp).toHaveBeenCalledWith({
-      type: "magiclink",
+      type: "signup",
       token_hash: "valid-signup-hash",
+    });
+  });
+
+  it("uses magiclink only when Supabase returned that verification type", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    window.history.replaceState(
+      {},
+      "",
+      "/auth?type=signup&otp_type=magiclink#token_hash=valid-magiclink-hash",
+    );
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          "/auth?type=signup&otp_type=magiclink#token_hash=valid-magiclink-hash",
+        ]}
+      >
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+    expect(authState.verifyOtp).toHaveBeenCalledWith({
+      type: "magiclink",
+      token_hash: "valid-magiclink-hash",
+    });
+  });
+
+  it("treats a direct magiclink callback as signup verification", async () => {
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    window.history.replaceState({}, "", "/auth?type=magiclink#token_hash=direct-magiclink-hash");
+
+    render(
+      <MemoryRouter initialEntries={["/auth?type=magiclink#token_hash=direct-magiclink-hash"]}>
+        <Routes>
+          <Route path="/auth" element={<Auth />} />
+          <Route path="/dashboard" element={<div>Dashboard</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+    expect(authState.verifyOtp).toHaveBeenCalledWith({
+      type: "magiclink",
+      token_hash: "direct-magiclink-hash",
     });
   });
 });
