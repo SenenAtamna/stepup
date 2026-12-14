@@ -764,8 +764,8 @@ paths:
   /meta/page-view:
     post:
       operationId: sendConsentedMetaPageView
-      summary: Send a consented public PageView to Meta Conversions API
-      description: Sends only allowlisted public PageViews after explicit Meta tracking consent. No signup, contact, or clinical data is accepted.
+      summary: Send an eligible public PageView to Meta Conversions API
+      description: Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, or clinical data is accepted.
       requestBody:
         required: true
         content:
@@ -780,15 +780,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/MetaPageViewResponse"
         "400": { description: Invalid request }
-        "403": { description: Tracking consent or production origin is required }
+        "403": { description: Production origin is required }
         "429": { description: Too many events }
         "502": { description: Meta could not accept the event }
         "503": { description: Meta Conversions API is not configured }
   /meta/complete-registration:
     post:
       operationId: sendConsentedMetaCompleteRegistration
-      summary: Send a consented successful public signup to Meta Conversions API
-      description: Sends only the fixed CompleteRegistration event after explicit consent. No signup, contact, identity, or clinical data is accepted.
+      summary: Send an eligible successful public signup to Meta Conversions API
+      description: Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, identity, or clinical data is accepted.
       requestBody:
         required: true
         content:
@@ -803,7 +803,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/MetaPageViewResponse"
         "400": { description: Invalid request }
-        "403": { description: Tracking consent or production origin is required }
+        "403": { description: Production origin is required }
         "429": { description: Too many events }
         "502": { description: Meta could not accept the event }
         "503": { description: Meta Conversions API is not configured }
@@ -2377,6 +2377,12 @@ components:
         consentAccepted:
           type: boolean
           enum: [true]
+        fbp:
+          type: string
+          pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
+        fbc:
+          type: string
+          pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
       required: [eventId, path, consentAccepted]
     MetaCompleteRegistrationInput:
       type: object
@@ -2388,6 +2394,12 @@ components:
         consentAccepted:
           type: boolean
           enum: [true]
+        fbp:
+          type: string
+          pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
+        fbc:
+          type: string
+          pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
       required: [eventId, consentAccepted]
     MetaPageViewResponse:
       type: object

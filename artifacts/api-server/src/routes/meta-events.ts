@@ -276,7 +276,7 @@ router.post("/meta/page-view", async (req, res): Promise<void> => {
   if (
     !parsed.success ||
     !parsed.data.consentAccepted ||
-    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "path", "consentAccepted"])
+    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "path", "consentAccepted", "fbp", "fbc"])
   ) {
     res.status(400).json({ error: "Invalid Meta PageView request" });
     return;
@@ -293,8 +293,8 @@ router.post("/meta/page-view", async (req, res): Promise<void> => {
       {
         userAgent: req.get("user-agent") ?? "",
         ipAddress: isIP(req.ip || "") ? req.ip : undefined,
-        fbp: getCookie(req, "_fbp"),
-        fbc: getCookie(req, "_fbc"),
+        fbp: parsed.data.fbp || getCookie(req, "_fbp"),
+        fbc: parsed.data.fbc || getCookie(req, "_fbc"),
       },
     );
     await deliverMetaEvent(req, res, event);
@@ -310,7 +310,7 @@ router.post("/meta/complete-registration", async (req, res): Promise<void> => {
   if (
     !parsed.success ||
     !parsed.data.consentAccepted ||
-    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "consentAccepted"])
+    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "consentAccepted", "fbp", "fbc"])
   ) {
     res.status(400).json({ error: "Invalid Meta registration request" });
     return;
@@ -322,8 +322,8 @@ router.post("/meta/complete-registration", async (req, res): Promise<void> => {
       {
         userAgent: req.get("user-agent") ?? "",
         ipAddress: isIP(req.ip || "") ? req.ip : undefined,
-        fbp: getCookie(req, "_fbp"),
-        fbc: getCookie(req, "_fbc"),
+        fbp: parsed.data.fbp || getCookie(req, "_fbp"),
+        fbc: parsed.data.fbc || getCookie(req, "_fbc"),
       },
     );
     await deliverMetaEvent(req, res, event);

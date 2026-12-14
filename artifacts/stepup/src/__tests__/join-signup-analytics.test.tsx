@@ -212,7 +212,7 @@ describe("signup campaign analytics", () => {
     ).toBeNull();
   });
 
-  it("keeps attribution after a failed request and places consent before signup", async () => {
+  it("keeps attribution after a failed request and keeps consent compact on mobile", async () => {
     invokeApi.mockResolvedValue({
       data: null,
       error: { message: "temporary error" },
@@ -222,7 +222,9 @@ describe("signup campaign analytics", () => {
 
     const consentBanner = screen.getByTestId("marketing-consent-banner");
     const joinPage = screen.getByTestId("join-page-root");
-    expect(consentBanner.className).toContain("relative");
+    expect(consentBanner.className).toContain("fixed");
+    expect(consentBanner.className).toContain("sm:relative");
+    expect(joinPage.className).toContain("pb-36");
     expect(joinPage.firstElementChild).toBe(consentBanner);
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
     await waitFor(() => expect(showError).toHaveBeenCalledWith(
@@ -237,7 +239,7 @@ describe("signup campaign analytics", () => {
     ).toBeNull();
   });
 
-  it("requests Google and Meta conversions only after signup is confirmed", async () => {
+  it("requests Meta conversion after account creation, before email verification", async () => {
     invokeApi.mockResolvedValue({
       data: { emailConfirmationRequired: true },
       error: null,

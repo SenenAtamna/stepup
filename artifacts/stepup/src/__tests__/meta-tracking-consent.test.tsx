@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import {
@@ -8,16 +8,25 @@ import {
   GoogleAdsTrackingPreferences,
   MetaTrackingPreferences,
 } from "../components/MetaTrackingConsent";
-import { getMetaTrackingConsent } from "../lib/meta-pixel";
+import {
+  clearMetaTrackingIdentifiers,
+  getMetaTrackingConsent,
+  trackMetaRegistration,
+} from "../lib/meta-pixel";
 import { getGoogleAdsTrackingConsent } from "../lib/google-ads";
 import { MetaPixelRouteTracker } from "../components/MetaPixelRouteTracker";
 
 afterEach(() => {
+  cleanup();
   window.localStorage.clear();
+  window.sessionStorage.clear();
+  clearMetaTrackingIdentifiers();
   delete window.umami;
   delete window.fbq;
   delete window._fbq;
   delete window.__stepupMetaPixelInitialized;
+  delete window.__stepupMetaPixelLastPageView;
+  delete window.__stepupMetaRegistrationSent;
   document.getElementById("stepup-meta-pixel-script")?.remove();
   vi.restoreAllMocks();
 });
@@ -38,7 +47,7 @@ describe("Meta tracking consent controls", () => {
     expect(banner.className).toContain("fixed");
     expect(banner.getAttribute("style")).toContain("safe-area-inset-bottom");
     expect(screen.getByRole("heading", { name: "בחירת מדידה ושיווק" })).toBeTruthy();
-    const accept = screen.getByRole("button", { name: "מאשר מדידה ושיווק" });
+    const accept = screen.getByRole("button", { name: "אישור" });
     const decline = screen.getByRole("button", { name: "רק הכרחיות" });
     expect(accept.className).toBe(decline.className);
     fireEvent.click(accept);
@@ -92,21 +101,18 @@ describe("Meta tracking consent controls", () => {
     expect(screen.queryByRole("complementary")).toBeNull();
   });
 
-  it("sends PageView immediately after explicit acceptance on a public route", async () => {
+  it("sends PageView with first-click fbc and fbp on the first public join visit", async () => {
+    document.cookie = "_fbp=fb.1.1730000000000.456789; Path=/";
     const serverPageView = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
     } as Response);
 
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/join?fbclid=test123"]}>
         <MetaPixelRouteTracker hostname="stepupapp.co" />
-        <MarketingTrackingConsentBanner />
+        <MarketingTrackingConsentBanner placement="join" />
       </MemoryRouter>,
     );
-
-    expect(window.fbq).toBeUndefined();
-    expect(document.getElementById("stepup-meta-pixel-script")).toBeNull();
-    fireEvent.click(screen.getByTestId("button-consent-accept"));
 
     await waitFor(() => {
       expect(
@@ -122,24 +128,57 @@ describe("Meta tracking consent controls", () => {
         }),
       );
     });
-
+    const request = JSON.parse(serverPageView.mock.calls[0]?.[1]?.body as string);
+    expect(request).toMatchObject({
+      path: "/join",
+      fbp: "fb.1.1730000000000.456789",
+    });
+    expect(request.fbc).toMatch(/^fb\.1\.\d{13}\.test123$/);
+    const pixelEvent = window.fbq?.queue?.find((call) =>
+      call[0] === "track" && call[1] === "PageView"
+    );
+    expect((pixelEvent?.[3] as { eventID?: string } | undefined)?.eventID).toBe(request.eventId);
+    expect(screen.getByTestId("marketing-consent-banner").className).toContain("fixed");
+    expect(screen.getByTestId("marketing-consent-banner").className).toContain("sm:relative");
   });
 
-  it("keeps the pixel off immediately after the necessary-only choice", () => {
-    const serverPageView = vi.spyOn(globalThis, "fetch");
+  it("essential-only choice prevents later Pixel and CAPI events and clears Meta cookies", async () => {
+    document.cookie = "_fbp=fb.1.1730000000000.456789; Path=/";
+    const serverPageView = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+    } as Response);
     render(
-      <MemoryRouter initialEntries={["/join"]}>
+      <MemoryRouter initialEntries={["/join?fbclid=test123"]}>
         <MetaPixelRouteTracker hostname="stepupapp.co" />
-        <MarketingTrackingConsentBanner />
+        <MarketingTrackingConsentBanner placement="join" />
       </MemoryRouter>,
     );
 
+    await waitFor(() => expect(serverPageView).toHaveBeenCalledTimes(1));
+    serverPageView.mockClear();
     fireEvent.click(screen.getByTestId("button-consent-essential-only"));
 
     expect(getMetaTrackingConsent()).toBe("rejected");
-    expect(window.fbq).toBeUndefined();
+    trackMetaRegistration("/join", "stepupapp.co");
+    expect(window.fbq?.queue?.filter((call) =>
+      call[0] === "track" && call[1] === "CompleteRegistration"
+    )).toHaveLength(0);
     expect(document.getElementById("stepup-meta-pixel-script")).toBeNull();
     expect(serverPageView).not.toHaveBeenCalled();
+    expect(document.cookie).not.toContain("_fbp=");
+    expect(document.cookie).not.toContain("_fbc=");
+  });
+
+  it("does not send Meta events from the authenticated calendar route", () => {
+    const serverEvents = vi.spyOn(globalThis, "fetch");
+    render(
+      <MemoryRouter initialEntries={["/calendar"]}>
+        <MetaPixelRouteTracker hostname="stepupapp.co" />
+      </MemoryRouter>,
+    );
+
+    expect(serverEvents).not.toHaveBeenCalled();
+    expect(document.getElementById("stepup-meta-pixel-script")).toBeNull();
   });
 
   it("does not show the banner on internal or privacy-center routes", () => {

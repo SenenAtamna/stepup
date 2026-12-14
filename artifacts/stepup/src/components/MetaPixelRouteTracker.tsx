@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
+  captureMetaClickIdentifier,
   getMetaTrackingConsent,
   META_CONSENT_CHANGE_EVENT,
   syncMetaPixelForRoute,
@@ -12,7 +13,7 @@ export function MetaPixelRouteTracker({
 }: {
   hostname?: string;
 } = {}) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const [consent, setConsent] = useState<MetaTrackingConsent>(
     getMetaTrackingConsent,
   );
@@ -29,8 +30,9 @@ export function MetaPixelRouteTracker({
   }, []);
 
   useEffect(() => {
+    captureMetaClickIdentifier(search, pathname, hostname);
     syncMetaPixelForRoute(pathname, consent, hostname);
-  }, [pathname, consent, hostname]);
+  }, [pathname, search, consent, hostname]);
 
   return null;
 }

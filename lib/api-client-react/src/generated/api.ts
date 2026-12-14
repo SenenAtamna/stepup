@@ -3040,8 +3040,8 @@ export const getSendConsentedMetaPageViewUrl = () => {
 }
 
 /**
- * Sends only allowlisted public PageViews after explicit Meta tracking consent. No signup, contact, or clinical data is accepted.
- * @summary Send a consented public PageView to Meta Conversions API
+ * Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, or clinical data is accepted.
+ * @summary Send an eligible public PageView to Meta Conversions API
  */
 export const sendConsentedMetaPageView = async (metaPageViewInput: MetaPageViewInput, options?: Parameters<typeof customFetch>[1]): Promise<MetaPageViewResponse> => {
 
@@ -3107,7 +3107,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendConsentedMetaPageViewMutationVariables = {data: BodyType<MetaPageViewInput>}
 
     /**
- * @summary Send a consented public PageView to Meta Conversions API
+ * @summary Send an eligible public PageView to Meta Conversions API
  */
 export const useSendConsentedMetaPageView = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendConsentedMetaPageView>>, TError,SendConsentedMetaPageViewMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
@@ -3129,8 +3129,8 @@ export const getSendConsentedMetaCompleteRegistrationUrl = () => {
 }
 
 /**
- * Sends only the fixed CompleteRegistration event after explicit consent. No signup, contact, identity, or clinical data is accepted.
- * @summary Send a consented successful public signup to Meta Conversions API
+ * Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, identity, or clinical data is accepted.
+ * @summary Send an eligible successful public signup to Meta Conversions API
  */
 export const sendConsentedMetaCompleteRegistration = async (metaCompleteRegistrationInput: MetaCompleteRegistrationInput, options?: Parameters<typeof customFetch>[1]): Promise<MetaPageViewResponse> => {
 
@@ -3196,7 +3196,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
     export type SendConsentedMetaCompleteRegistrationMutationVariables = {data: BodyType<MetaCompleteRegistrationInput>}
 
     /**
- * @summary Send a consented successful public signup to Meta Conversions API
+ * @summary Send an eligible successful public signup to Meta Conversions API
  */
 export const useSendConsentedMetaCompleteRegistration = <TError = ErrorType<void>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof sendConsentedMetaCompleteRegistration>>, TError,SendConsentedMetaCompleteRegistrationMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}

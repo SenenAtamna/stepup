@@ -91,8 +91,8 @@ describe("Meta PageView CAPI", () => {
       eventId: TEST_EVENT_ID,
       path: "/join",
       consentAccepted: true,
-    }, {
-      Cookie: "_fbp=fb.1.1730000000000.456789; _fbc=fb.1.1730000000000.AbCdEf123456",
+      fbp: "fb.1.1730000000000.456789",
+      fbc: "fb.1.1730000000000.AbCdEf123456",
     });
 
     expect(result.status).toBe(202);
@@ -132,8 +132,8 @@ describe("Meta PageView CAPI", () => {
     const result = await post("/meta/complete-registration", {
       eventId: TEST_EVENT_ID,
       consentAccepted: true,
-    }, {
-      Cookie: "_fbp=fb.1.1730000000000.456789",
+      fbp: "fb.1.1730000000000.456789",
+      fbc: "fb.1.1730000000000.AbCdEf123456",
     });
 
     expect(result.status).toBe(202);
@@ -148,6 +148,7 @@ describe("Meta PageView CAPI", () => {
           userAgent: "StepUp test browser",
           ipAddress: "127.0.0.1",
           fbp: "fb.1.1730000000000.456789",
+          fbc: "fb.1.1730000000000.AbCdEf123456",
         },
       ),
     ]);
@@ -160,6 +161,38 @@ describe("Meta PageView CAPI", () => {
     expect(payload.data[0].user_data).not.toHaveProperty("ph");
     expect(payload.data[0].user_data.client_ip_address).toBe("127.0.0.1");
     expect(payload.data[0]).not.toHaveProperty("custom_data");
+  });
+
+  it("prefers valid body identifiers and still falls back to first-party cookies", async () => {
+    const bodyIdentifiers = await post("/meta/page-view", {
+      eventId: TEST_EVENT_ID,
+      path: "/join",
+      consentAccepted: true,
+      fbp: "fb.1.1730000000000.111",
+      fbc: "fb.1.1730000000000.BodyClick",
+    }, {
+      Cookie: "_fbp=fb.1.1730000000000.222; _fbc=fb.1.1730000000000.CookieClick",
+    });
+    expect(bodyIdentifiers.status).toBe(202);
+    const bodyPayload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(bodyPayload.data[0].user_data).toMatchObject({
+      fbp: "fb.1.1730000000000.111",
+      fbc: "fb.1.1730000000000.BodyClick",
+    });
+
+    fetchMock.mockClear();
+    const cookieFallback = await post("/meta/complete-registration", {
+      eventId: TEST_EVENT_ID,
+      consentAccepted: true,
+    }, {
+      Cookie: "_fbp=fb.1.1730000000000.333; _fbc=fb.1.1730000000000.CookieClick",
+    });
+    expect(cookieFallback.status).toBe(202);
+    const cookiePayload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(cookiePayload.data[0].user_data).toMatchObject({
+      fbp: "fb.1.1730000000000.333",
+      fbc: "fb.1.1730000000000.CookieClick",
+    });
   });
 
   it("normalizes the token and pixel identifier without stripping mismatched quotes", async () => {

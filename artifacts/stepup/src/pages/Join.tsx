@@ -68,6 +68,7 @@ const Join = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [loading, setLoading] = useState(false);
+  const [marketingConsentBannerVisible, setMarketingConsentBannerVisible] = useState(false);
   const [signupTakingLonger, setSignupTakingLonger] = useState(false);
   const [sent, setSent] = useState(false);
   const [confirmationEmailPending, setConfirmationEmailPending] = useState(false);
@@ -289,10 +290,15 @@ const Join = () => {
   return (
     <main
       data-testid="join-page-root"
-      className="join-page min-h-[100dvh] px-4 pb-8 pt-4 sm:px-6 sm:pt-6"
+      className={`join-page min-h-[100dvh] px-4 ${
+        marketingConsentBannerVisible ? "pb-36 sm:pb-8" : "pb-8"
+      } pt-4 sm:px-6 sm:pt-6`}
       dir="rtl"
     >
-      <MarketingTrackingConsentBanner placement="flow" />
+      <MarketingTrackingConsentBanner
+        placement="join"
+        onVisibilityChange={setMarketingConsentBannerVisible}
+      />
       <div className="join-shell mx-auto max-w-[1080px]">
         <header className="join-header flex items-center justify-between">
           <button

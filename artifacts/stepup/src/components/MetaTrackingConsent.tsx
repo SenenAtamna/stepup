@@ -16,7 +16,7 @@ import {
   type GoogleAdsTrackingConsent,
 } from "@/lib/google-ads";
 
-const CONSENT_PROMPT_ROUTES = new Set(["/", "/join"]);
+const CONSENT_PROMPT_ROUTES = new Set(["/", "/join", "/pricing"]);
 const consentChoiceButtonClasses =
   "h-11 w-full rounded-xl border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 shadow-sm transition-colors hover:border-teal-300 hover:bg-teal-50 focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2";
 
@@ -76,7 +76,7 @@ export function MarketingTrackingConsentBanner({
   placement = "fixed",
 }: {
   onVisibilityChange?: (visible: boolean) => void;
-  placement?: "fixed" | "flow";
+  placement?: "fixed" | "flow" | "join";
 } = {}) {
   const { pathname } = useLocation();
   const { consent: metaConsent, choose: chooseMeta } = useMetaConsentChoice();
@@ -102,37 +102,57 @@ export function MarketingTrackingConsentBanner({
       data-testid="marketing-consent-banner"
       aria-labelledby="marketing-consent-heading"
       aria-describedby="marketing-consent-description"
-      className={`${placement === "flow" ? "relative w-full" : "fixed inset-x-3 bottom-3 max-h-[calc(100dvh-1.5rem)] sm:bottom-5"} z-[80] mx-auto max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)]`}
-      style={placement === "flow" ? undefined : {
+      className={`${placement === "flow"
+        ? "relative w-full"
+        : placement === "join"
+          ? "fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] max-h-[calc(100dvh-1rem)] sm:relative sm:inset-auto sm:w-full sm:max-h-none"
+          : "fixed inset-x-3 bottom-3 max-h-[calc(100dvh-1.5rem)] sm:bottom-5"} z-[80] mx-auto max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)]`}
+      style={placement === "flow" || placement === "join" ? undefined : {
         bottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)",
         maxHeight:
           "calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.5rem)",
       }}
     >
       <div className="h-1.5 bg-gradient-to-l from-teal-600 via-emerald-400 to-sky-400" />
-      <div className="bg-gradient-to-br from-white via-white to-teal-50/70 p-3 sm:p-5">
+      <div className={`bg-gradient-to-br from-white via-white to-teal-50/70 ${
+        placement === "join" ? "p-2.5 sm:p-5" : "p-3 sm:p-5"
+      }`}>
         <div className="flex items-start gap-3">
-          <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-100">
+          <span className={`mt-0.5 h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-50 text-teal-700 ring-1 ring-inset ring-teal-100 ${
+            placement === "join" ? "hidden sm:flex" : "flex"
+          }`}>
             <ShieldCheck aria-hidden="true" className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h2 id="marketing-consent-heading" className="text-base font-bold text-slate-900 sm:text-lg">
+              <h2 id="marketing-consent-heading" className={`font-bold text-slate-900 ${
+                placement === "join" ? "text-xs sm:text-lg" : "text-base sm:text-lg"
+              }`}>
                 בחירת מדידה ושיווק
               </h2>
               <span className="hidden rounded-full bg-teal-50 px-2.5 py-1 text-[11px] font-semibold text-teal-800 ring-1 ring-inset ring-teal-100 sm:inline-flex">
                 הבחירה שלך
               </span>
             </div>
-            <p id="marketing-consent-description" className="mt-1 text-xs leading-5 text-slate-600 sm:mt-2 sm:text-sm">
+            <p id="marketing-consent-description" className={`text-slate-600 ${
+              placement === "join"
+                ? "mt-0 text-[11px] leading-4 sm:mt-2 sm:text-sm sm:leading-5"
+                : "mt-1 text-xs leading-5 sm:mt-2 sm:text-sm"
+            }`}>
               המדידה פועלת בעמודי השיווק וההרשמה בלבד — לא בתיקי מטופלים.
             </p>
           </div>
         </div>
-        <div className="mt-3 flex flex-col gap-2 border-t border-teal-100 pt-2 sm:mt-4 sm:gap-3 sm:pt-3">
+        <div className={`flex flex-col gap-2 ${
+          placement === "join"
+            ? "mt-2 border-0 pt-0 sm:mt-4 sm:gap-3 sm:border-t sm:border-teal-100 sm:pt-3"
+            : "mt-3 border-t border-teal-100 pt-2 sm:mt-4 sm:gap-3 sm:pt-3"
+        }`}>
           <Link
             to="/privacy"
-            className="w-fit text-sm font-semibold text-teal-800 underline decoration-teal-300 underline-offset-4 hover:text-teal-950"
+            className={`w-fit text-sm font-semibold text-teal-800 underline decoration-teal-300 underline-offset-4 hover:text-teal-950 ${
+              placement === "join" ? "hidden sm:inline-block" : ""
+            }`}
           >
             פרטים נוספים ושינוי הבחירה
           </Link>
@@ -141,7 +161,9 @@ export function MarketingTrackingConsentBanner({
               type="button"
               data-testid="button-consent-essential-only"
               variant="outline"
-              className={consentChoiceButtonClasses}
+              className={`${consentChoiceButtonClasses} ${
+                placement === "join" ? "h-9 px-2 text-[11px] sm:h-11 sm:px-3 sm:text-sm" : ""
+              }`}
               onClick={() => chooseBoth("rejected")}
             >
               <CircleX aria-hidden="true" className="ms-1.5 h-4 w-4 text-slate-500" />
@@ -151,11 +173,13 @@ export function MarketingTrackingConsentBanner({
               type="button"
               data-testid="button-consent-accept"
               variant="outline"
-              className={consentChoiceButtonClasses}
+              className={`${consentChoiceButtonClasses} ${
+                placement === "join" ? "h-9 px-2 text-[11px] sm:h-11 sm:px-3 sm:text-sm" : ""
+              }`}
               onClick={() => chooseBoth("accepted")}
             >
               <CircleCheck aria-hidden="true" className="ms-1.5 h-4 w-4 text-teal-700" />
-              מאשר מדידה ושיווק
+              אישור
             </Button>
           </div>
         </div>
@@ -171,7 +195,7 @@ export function MetaTrackingPreferences() {
     ? "המדידה מאושרת"
     : consent === "rejected"
       ? "המדידה נדחתה"
-      : "עדיין לא נבחרה העדפה";
+      : "המדידה פועלת כברירת מחדל בעמודים הציבוריים";
 
   return (
     <div className="mt-5 rounded-2xl border border-slate-200 bg-slate-50 p-4 sm:p-5">
@@ -179,7 +203,7 @@ export function MetaTrackingPreferences() {
         <div>
           <p className="font-semibold text-slate-900">{status}</p>
           <p className="mt-1 text-xs leading-5 text-slate-600 sm:text-sm">
-            אפשר לאשר או לדחות מדידה של ביקורים והרשמות בעמודים הציבוריים באמצעות הדפדפן והשרת.
+            אפשר לכבות את מדידת הביקורים וההרשמות בעמודים הציבוריים באמצעות הדפדפן והשרת.
           </p>
         </div>
         <div className="flex shrink-0 gap-2">

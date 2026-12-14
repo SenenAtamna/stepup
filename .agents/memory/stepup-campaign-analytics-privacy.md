@@ -21,11 +21,11 @@ Keep StepUp's own signup totals separate from Meta-attributed conversions. The i
 
 **How to apply:** Label app-side signup totals distinctly from Meta results, and never make the app's internal count depend on Meta Pixel consent.
 
-Meta tracking must be opt-in and limited to public marketing routes. After explicit consent, PageView and successful-signup CompleteRegistration may each be sent through the browser Pixel and the app's CAPI route with the same event ID. CAPI may include only the fixed public URL, browser user-agent, and `_fbp`/`_fbc` identifiers; never send identity, IP, organization, form, or clinical fields. Keep automatic advanced matching disabled, and do not add another server sender without checking for an external Gateway or legacy source.
+Meta tracking is enabled by default only on public marketing and signup routes until the visitor chooses “רק הכרחיות”; never track authenticated or clinical routes. Public PageView and successful-signup CompleteRegistration use paired Pixel/CAPI events with one event ID. CAPI may include the fixed public URL, validated client IP, browser user-agent, and `_fbp`/`_fbc`; never send identity, organization, form, or clinical fields. Keep automatic advanced matching disabled, and do not add another server sender without checking for an external Gateway or legacy source.
 
-**Why:** StepUp handles sensitive clinical data. The current request explicitly required consented Pixel/CAPI registration events with matching IDs, while a second independent sender could duplicate conversions.
+**Why:** StepUp handles sensitive clinical data. Public-route opt-out applies only to marketing measurement; clinical data and routes remain excluded. A second independent sender could duplicate conversions.
 
-**How to apply:** Load Pixel/CAPI only after explicit consent and only on public routes, share the same generated ID between browser `eventID` and server `event_id`, and inspect external Meta sources before adding any additional sender.
+**How to apply:** Load Pixel/CAPI on eligible public routes unless essential-only is stored, clear local measurement identifiers on opt-out, share the same generated ID between browser `eventID` and server `event_id`, and inspect external Meta sources before adding any additional sender.
 
 For Meta deduplication, verify the active Conversions API Gateway's website origin and domain alias before routing the Pixel through it or adding another server sender. An active Gateway or a Business Manager dataset connection alone does not prove the Pixel is sending through the Gateway endpoint.
 

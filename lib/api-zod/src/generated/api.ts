@@ -888,16 +888,20 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
- * Sends only allowlisted public PageViews after explicit Meta tracking consent. No signup, contact, or clinical data is accepted.
- * @summary Send a consented public PageView to Meta Conversions API
+ * Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, or clinical data is accepted.
+ * @summary Send an eligible public PageView to Meta Conversions API
  */
 export const sendConsentedMetaPageViewBodyEventIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+export const sendConsentedMetaPageViewBodyFbpRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
+export const sendConsentedMetaPageViewBodyFbcRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
 
 
 export const SendConsentedMetaPageViewBody = zod.object({
   "eventId": zod.string().regex(sendConsentedMetaPageViewBodyEventIdRegExp),
   "path": zod.enum(['/', '/join', '/pricing']),
-  "consentAccepted": zod.literal(true)
+  "consentAccepted": zod.literal(true),
+  "fbp": zod.string().regex(sendConsentedMetaPageViewBodyFbpRegExp).optional(),
+  "fbc": zod.string().regex(sendConsentedMetaPageViewBodyFbcRegExp).optional()
 })
 
 export const SendConsentedMetaPageViewResponse = zod.object({
@@ -906,15 +910,19 @@ export const SendConsentedMetaPageViewResponse = zod.object({
 
 
 /**
- * Sends only the fixed CompleteRegistration event after explicit consent. No signup, contact, identity, or clinical data is accepted.
- * @summary Send a consented successful public signup to Meta Conversions API
+ * Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, identity, or clinical data is accepted.
+ * @summary Send an eligible successful public signup to Meta Conversions API
  */
 export const sendConsentedMetaCompleteRegistrationBodyEventIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
+export const sendConsentedMetaCompleteRegistrationBodyFbpRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
+export const sendConsentedMetaCompleteRegistrationBodyFbcRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
 
 
 export const SendConsentedMetaCompleteRegistrationBody = zod.object({
   "eventId": zod.string().regex(sendConsentedMetaCompleteRegistrationBodyEventIdRegExp),
-  "consentAccepted": zod.literal(true)
+  "consentAccepted": zod.literal(true),
+  "fbp": zod.string().regex(sendConsentedMetaCompleteRegistrationBodyFbpRegExp).optional(),
+  "fbc": zod.string().regex(sendConsentedMetaCompleteRegistrationBodyFbcRegExp).optional()
 })
 
 export const SendConsentedMetaCompleteRegistrationResponse = zod.object({
