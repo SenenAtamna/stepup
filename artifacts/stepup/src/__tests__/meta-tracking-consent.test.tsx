@@ -102,7 +102,7 @@ describe("Meta tracking consent controls", () => {
   });
 
   it("sends PageView with first-click fbc and fbp on the first public join visit", async () => {
-    document.cookie = "_fbp=fb.1.1730000000000.456789; Path=/";
+    document.cookie = "_fbp=fb.1.1730000000000.4567890123; Path=/";
     const serverPageView = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
     } as Response);
@@ -131,19 +131,19 @@ describe("Meta tracking consent controls", () => {
     const request = JSON.parse(serverPageView.mock.calls[0]?.[1]?.body as string);
     expect(request).toMatchObject({
       path: "/join",
-      fbp: "fb.1.1730000000000.456789",
+      fbp: "fb.1.1730000000000.4567890123",
     });
     expect(request.fbc).toMatch(/^fb\.1\.\d{13}\.test123$/);
     const pixelEvent = window.fbq?.queue?.find((call) =>
       call[0] === "track" && call[1] === "PageView"
     );
     expect((pixelEvent?.[3] as { eventID?: string } | undefined)?.eventID).toBe(request.eventId);
-    expect(screen.getByTestId("marketing-consent-banner").className).toContain("fixed");
-    expect(screen.getByTestId("marketing-consent-banner").className).toContain("sm:relative");
+    expect(screen.getByTestId("marketing-consent-banner").className).toContain("relative");
+    expect(screen.getByTestId("marketing-consent-banner").className).not.toContain("fixed");
   });
 
   it("essential-only choice prevents later Pixel and CAPI events and clears Meta cookies", async () => {
-    document.cookie = "_fbp=fb.1.1730000000000.456789; Path=/";
+    document.cookie = "_fbp=fb.1.1730000000000.4567890123; Path=/";
     const serverPageView = vi.spyOn(globalThis, "fetch").mockResolvedValue({
       ok: true,
     } as Response);

@@ -105,7 +105,7 @@ export function MarketingTrackingConsentBanner({
       className={`${placement === "flow"
         ? "relative w-full"
         : placement === "join"
-          ? "fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] max-h-[calc(100dvh-1rem)] sm:relative sm:inset-auto sm:w-full sm:max-h-none"
+          ? "relative w-full"
           : "fixed inset-x-3 bottom-3 max-h-[calc(100dvh-1.5rem)] sm:bottom-5"} z-[80] mx-auto max-w-3xl overflow-y-auto rounded-3xl border border-teal-100 bg-white p-0 shadow-[0_18px_60px_rgba(15,55,68,0.18)]`}
       style={placement === "flow" || placement === "join" ? undefined : {
         bottom: "calc(env(safe-area-inset-bottom, 0px) + 0.75rem)",
