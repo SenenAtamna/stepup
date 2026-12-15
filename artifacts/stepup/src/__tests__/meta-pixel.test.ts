@@ -62,7 +62,12 @@ describe("Meta Pixel consent and route guard", () => {
     expect(JSON.parse(serverPageView.mock.calls[0]?.[1]?.body as string)).toMatchObject({
       path: "/join",
       consentAccepted: true,
+      fbp: expect.stringMatching(/^fb\.1\.\d{10,13}\.\d{10}$/u),
+      externalId: expect.stringMatching(/^[0-9a-f-]{36}$/iu),
     });
+    expect(window.sessionStorage.getItem("stepup_meta_external_id_v1")).toBeTruthy();
+    expect(window.sessionStorage.getItem("stepup_meta_fbp_v1")).toBeTruthy();
+    expect(document.getElementById("stepup-meta-pixel-script")).not.toBeNull();
   });
 
   it("captures a first-touch fbclid as a session fbc and first-party cookie", () => {
@@ -74,7 +79,7 @@ describe("Meta Pixel consent and route guard", () => {
     );
 
     expect(fbc).toBe("fb.1.1730000000000.test123");
-    expect(getMetaTrackingIdentifiers().fbc).toBe(fbc);
+    expect(getMetaTrackingIdentifiers("/join", "stepupapp.co").fbc).toBe(fbc);
     expect(document.cookie).toContain(`_fbc=${encodeURIComponent(fbc || "")}`);
     expect(captureMetaClickIdentifier(
       "?fbclid=second-click",
@@ -112,19 +117,22 @@ describe("Meta Pixel consent and route guard", () => {
         method: "POST",
         credentials: "same-origin",
         keepalive: true,
-        body: JSON.stringify({
-          eventId,
-          path: "/pricing",
-          consentAccepted: true,
-        }),
       }),
     );
+    const pageViewBody = JSON.parse(serverPageView.mock.calls[0]?.[1]?.body as string);
+    expect(pageViewBody).toMatchObject({
+      eventId,
+      path: "/pricing",
+      consentAccepted: true,
+      fbp: expect.stringMatching(/^fb\.1\.\d{10,13}\.\d{10}$/u),
+      externalId: expect.stringMatching(/^[0-9a-f-]{36}$/iu),
+    });
     serverPageView.mockRestore();
   });
 
   it("sends matched browser and CAPI registration events only after success and consent", () => {
     setMetaTrackingConsent("accepted");
-    document.cookie = "_fbp=fb.1.1730000000000.456789; Path=/";
+    document.cookie = "_fbp=fb.1.1730000000000.4567890123; Path=/";
     const fbc = captureMetaClickIdentifier(
       "?fbclid=AbCdEf123456",
       "/join",
@@ -158,13 +166,37 @@ describe("Meta Pixel consent and route guard", () => {
         keepalive: true,
       }),
     );
-    expect(JSON.parse(serverRegistration.mock.calls[0]?.[1]?.body as string)).toEqual({
+    expect(JSON.parse(serverRegistration.mock.calls[0]?.[1]?.body as string)).toMatchObject({
       eventId,
       consentAccepted: true,
       fbc,
-      fbp: "fb.1.1730000000000.456789",
+      fbp: "fb.1.1730000000000.4567890123",
+      externalId: expect.stringMatching(/^[0-9a-f-]{36}$/iu),
     });
+    const registrationRequest = JSON.parse(
+      serverRegistration.mock.calls[0]?.[1]?.body as string,
+    );
+    expect(registrationRequest).not.toHaveProperty("email");
+    expect(registrationRequest).not.toHaveProperty("phone");
+    expect(registrationRequest).not.toHaveProperty("fullName");
     serverRegistration.mockRestore();
+  });
+
+  it("reuses the same anonymous session identifiers for PageView and signup", () => {
+    setMetaTrackingConsent("accepted");
+    const serverRequests = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+    } as Response);
+
+    syncMetaPixelForRoute("/join", "accepted", "stepupapp.co");
+    trackMetaRegistration("/join", "stepupapp.co");
+
+    expect(serverRequests).toHaveBeenCalledTimes(2);
+    const pageView = JSON.parse(serverRequests.mock.calls[0]?.[1]?.body as string);
+    const registration = JSON.parse(serverRequests.mock.calls[1]?.[1]?.body as string);
+    expect(registration.externalId).toBe(pageView.externalId);
+    expect(registration.fbp).toBe(pageView.fbp);
+    serverRequests.mockRestore();
   });
 
   it("does not send registration events after consent is rejected", () => {
@@ -182,8 +214,9 @@ describe("Meta Pixel consent and route guard", () => {
   });
 
   it("essential-only choice removes Meta identifiers and blocks future Pixel and CAPI events", () => {
-    document.cookie = "_fbp=fb.1.1730000000000.456789; Path=/";
+    document.cookie = "_fbp=fb.1.1730000000000.4567890123; Path=/";
     captureMetaClickIdentifier("?fbclid=test123", "/join", "stepupapp.co");
+    getMetaTrackingIdentifiers("/join", "stepupapp.co");
     setMetaTrackingConsent("rejected");
     const track = vi.fn();
     window.fbq = track;
@@ -199,7 +232,9 @@ describe("Meta Pixel consent and route guard", () => {
     expect(serverRequests).not.toHaveBeenCalled();
     expect(document.cookie).not.toContain("_fbp=");
     expect(document.cookie).not.toContain("_fbc=");
-    expect(getMetaTrackingIdentifiers()).toEqual({});
+    expect(window.sessionStorage.getItem("stepup_meta_fbp_v1")).toBeNull();
+    expect(window.sessionStorage.getItem("stepup_meta_external_id_v1")).toBeNull();
+    expect(getMetaTrackingIdentifiers("/join", "stepupapp.co")).toEqual({});
   });
 
   it("still sends consented CAPI registration if the browser Pixel is unavailable", () => {

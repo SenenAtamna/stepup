@@ -892,7 +892,7 @@ export const HealthCheckResponse = zod.object({
  * @summary Send an eligible public PageView to Meta Conversions API
  */
 export const sendConsentedMetaPageViewBodyEventIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
-export const sendConsentedMetaPageViewBodyFbpRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
+export const sendConsentedMetaPageViewBodyFbpRegExp = new RegExp('^fb\\.1\\.\\d{10,13}\\.\\d{10}$');
 export const sendConsentedMetaPageViewBodyFbcRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
 
 
@@ -915,7 +915,7 @@ export const SendConsentedMetaPageViewResponse = zod.object({
  * @summary Send an eligible successful public signup to Meta Conversions API
  */
 export const sendConsentedMetaCompleteRegistrationBodyEventIdRegExp = new RegExp('^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$');
-export const sendConsentedMetaCompleteRegistrationBodyFbpRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
+export const sendConsentedMetaCompleteRegistrationBodyFbpRegExp = new RegExp('^fb\\.1\\.\\d{10,13}\\.\\d{10}$');
 export const sendConsentedMetaCompleteRegistrationBodyFbcRegExp = new RegExp('^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$');
 
 

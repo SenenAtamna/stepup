@@ -2379,7 +2379,7 @@ components:
           enum: [true]
         fbp:
           type: string
-          pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
+          pattern: "^fb\\.1\\.\\d{10,13}\\.\\d{10}$"
         fbc:
           type: string
           pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
@@ -2399,7 +2399,7 @@ components:
           enum: [true]
         fbp:
           type: string
-          pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
+          pattern: "^fb\\.1\\.\\d{10,13}\\.\\d{10}$"
         fbc:
           type: string
           pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"

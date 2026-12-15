@@ -12,7 +12,7 @@ export interface MetaPageViewInput {
   eventId: string;
   path: MetaPageViewInputPath;
   consentAccepted: true;
-  /** @pattern ^fb\.\d{1,2}\.\d{10,13}\.[A-Za-z0-9_-]{1,200}$ */
+  /** @pattern ^fb\.1\.\d{10,13}\.\d{10}$ */
   fbp?: string;
   /** @pattern ^fb\.\d{1,2}\.\d{10,13}\.[A-Za-z0-9_-]{1,200}$ */
   fbc?: string;

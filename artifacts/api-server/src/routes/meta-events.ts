@@ -16,6 +16,7 @@ const RATE_LIMIT_MAX = 60;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 const META_COOKIE_PATTERN = /^fb\.\d{1,2}\.\d{10,13}\.[A-Za-z0-9_-]{1,200}$/;
+const META_FBP_PATTERN = /^fb\.1\.\d{10,13}\.\d{10}$/;
 
 type MetaEvent = {
   event_name: "PageView" | "CompleteRegistration";
@@ -86,7 +87,21 @@ export function normalizeMetaIpAddress(value: string | undefined): string | unde
 
   if (candidate.toLowerCase().startsWith("::ffff:")) {
     const mappedIpv4 = candidate.slice("::ffff:".length);
-    if (isIP(mappedIpv4) === 4) candidate = mappedIpv4;
+    if (isIP(mappedIpv4) === 4) {
+      candidate = mappedIpv4;
+    } else {
+      const mappedWords = mappedIpv4.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/iu);
+      if (mappedWords) {
+        const combined = (Number.parseInt(mappedWords[1]!, 16) << 16) |
+          Number.parseInt(mappedWords[2]!, 16);
+        candidate = [
+          (combined >>> 24) & 255,
+          (combined >>> 16) & 255,
+          (combined >>> 8) & 255,
+          combined & 255,
+        ].join(".");
+      }
+    }
   }
 
   const version = isIP(candidate);
@@ -169,7 +184,8 @@ function getCookie(req: Request, name: string): string | undefined {
   const prefix = `${name}=`;
   const item = rawCookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
   const value = item?.slice(prefix.length);
-  return value && META_COOKIE_PATTERN.test(value) ? value : undefined;
+  const pattern = name === "_fbp" ? META_FBP_PATTERN : META_COOKIE_PATTERN;
+  return value && pattern.test(value) ? value : undefined;
 }
 
 export function buildMetaPageViewEvent(
@@ -228,7 +244,7 @@ function buildMetaEvent(
     !containsControlCharacters(userAgent)
     ? userAgent
     : undefined;
-  const fbp = request.fbp && META_COOKIE_PATTERN.test(request.fbp) ? request.fbp : undefined;
+  const fbp = request.fbp && META_FBP_PATTERN.test(request.fbp) ? request.fbp : undefined;
   const fbc = request.fbc && META_COOKIE_PATTERN.test(request.fbc) ? request.fbc : undefined;
   const externalId = request.externalId &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(request.externalId)

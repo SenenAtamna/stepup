@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
+import { createHash } from "node:crypto";
 import { createServer, request as httpRequest, type Server } from "node:http";
 import { logger } from "../src/lib/logger";
 import router, {
   buildMetaCompleteRegistrationEvent,
   buildMetaPageViewEvent,
+  normalizeMetaIpAddress,
   normalizeMetaConfigValue,
   normalizeMetaPixelId,
 } from "../src/routes/meta-events";
 
 const TEST_EVENT_ID = "a210fd58-7912-4a6c-bba7-40a4db8b5589";
+const TEST_EXTERNAL_ID = "5147d7ee-9b83-4a34-99ea-0d32c92a8316";
+const TEST_EXTERNAL_ID_HASH = createHash("sha256").update(TEST_EXTERNAL_ID).digest("hex");
 
 describe("Meta PageView CAPI", () => {
   let server: Server;
@@ -64,6 +68,7 @@ describe("Meta PageView CAPI", () => {
             Origin: "https://stepupapp.co",
             "Content-Type": "application/json",
             "User-Agent": "StepUp test browser",
+            "X-Forwarded-For": "203.0.113.10",
             ...headers,
           },
         },
@@ -82,7 +87,10 @@ describe("Meta PageView CAPI", () => {
         },
       );
       request.on("error", reject);
-      request.end(JSON.stringify(body));
+      const requestBody = typeof body === "object" && body !== null && !Array.isArray(body)
+        ? { ...body, externalId: (body as Record<string, unknown>).externalId ?? TEST_EXTERNAL_ID }
+        : body;
+      request.end(JSON.stringify(requestBody));
     });
   }
 
@@ -91,7 +99,7 @@ describe("Meta PageView CAPI", () => {
       eventId: TEST_EVENT_ID,
       path: "/join",
       consentAccepted: true,
-      fbp: "fb.1.1730000000000.456789",
+      fbp: "fb.1.1730000000000.4567890123",
       fbc: "fb.1.1730000000000.AbCdEf123456",
     });
 
@@ -113,9 +121,10 @@ describe("Meta PageView CAPI", () => {
         },
         {
           userAgent: "StepUp test browser",
-          ipAddress: "127.0.0.1",
-          fbp: "fb.1.1730000000000.456789",
+          ipAddress: "203.0.113.10",
+          fbp: "fb.1.1730000000000.4567890123",
           fbc: "fb.1.1730000000000.AbCdEf123456",
+          externalId: TEST_EXTERNAL_ID,
         },
       ),
     ]);
@@ -125,14 +134,15 @@ describe("Meta PageView CAPI", () => {
     expect(payload.data[0].action_source).toBe("website");
     expect(payload.data[0].user_data).not.toHaveProperty("em");
     expect(payload.data[0].user_data).not.toHaveProperty("ph");
-    expect(payload.data[0].user_data.client_ip_address).toBe("127.0.0.1");
+    expect(payload.data[0].user_data.client_ip_address).toBe("203.0.113.10");
+    expect(payload.data[0].user_data.external_id).toBe(TEST_EXTERNAL_ID_HASH);
   });
 
   it("sends a consented CompleteRegistration with a fixed join URL and no signup data", async () => {
     const result = await post("/meta/complete-registration", {
       eventId: TEST_EVENT_ID,
       consentAccepted: true,
-      fbp: "fb.1.1730000000000.456789",
+      fbp: "fb.1.1730000000000.4567890123",
       fbc: "fb.1.1730000000000.AbCdEf123456",
     });
 
@@ -146,9 +156,10 @@ describe("Meta PageView CAPI", () => {
         { eventId: TEST_EVENT_ID },
         {
           userAgent: "StepUp test browser",
-          ipAddress: "127.0.0.1",
-          fbp: "fb.1.1730000000000.456789",
+          ipAddress: "203.0.113.10",
+          fbp: "fb.1.1730000000000.4567890123",
           fbc: "fb.1.1730000000000.AbCdEf123456",
+          externalId: TEST_EXTERNAL_ID,
         },
       ),
     ]);
@@ -159,7 +170,8 @@ describe("Meta PageView CAPI", () => {
     });
     expect(payload.data[0].user_data).not.toHaveProperty("em");
     expect(payload.data[0].user_data).not.toHaveProperty("ph");
-    expect(payload.data[0].user_data.client_ip_address).toBe("127.0.0.1");
+    expect(payload.data[0].user_data.client_ip_address).toBe("203.0.113.10");
+    expect(payload.data[0].user_data.external_id).toBe(TEST_EXTERNAL_ID_HASH);
     expect(payload.data[0]).not.toHaveProperty("custom_data");
   });
 
@@ -168,15 +180,15 @@ describe("Meta PageView CAPI", () => {
       eventId: TEST_EVENT_ID,
       path: "/join",
       consentAccepted: true,
-      fbp: "fb.1.1730000000000.111",
+      fbp: "fb.1.1730000000000.1111111111",
       fbc: "fb.1.1730000000000.BodyClick",
     }, {
-      Cookie: "_fbp=fb.1.1730000000000.222; _fbc=fb.1.1730000000000.CookieClick",
+      Cookie: "_fbp=fb.1.1730000000000.2222222222; _fbc=fb.1.1730000000000.CookieClick",
     });
     expect(bodyIdentifiers.status).toBe(202);
     const bodyPayload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
     expect(bodyPayload.data[0].user_data).toMatchObject({
-      fbp: "fb.1.1730000000000.111",
+      fbp: "fb.1.1730000000000.1111111111",
       fbc: "fb.1.1730000000000.BodyClick",
     });
 
@@ -185,12 +197,12 @@ describe("Meta PageView CAPI", () => {
       eventId: TEST_EVENT_ID,
       consentAccepted: true,
     }, {
-      Cookie: "_fbp=fb.1.1730000000000.333; _fbc=fb.1.1730000000000.CookieClick",
+      Cookie: "_fbp=fb.1.1730000000000.3333333333; _fbc=fb.1.1730000000000.CookieClick",
     });
     expect(cookieFallback.status).toBe(202);
     const cookiePayload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
     expect(cookiePayload.data[0].user_data).toMatchObject({
-      fbp: "fb.1.1730000000000.333",
+      fbp: "fb.1.1730000000000.3333333333",
       fbc: "fb.1.1730000000000.CookieClick",
     });
   });
@@ -215,7 +227,7 @@ describe("Meta PageView CAPI", () => {
     expect(() => normalizeMetaPixelId("not-a-pixel")).toThrow("Invalid Meta pixel identifier");
   });
 
-  it("omits invalid optional cookies and an invalid request IP", async () => {
+  it("omits invalid cookies and never sends a user agent without a public IP", async () => {
     const result = await post("/meta/page-view", {
       eventId: TEST_EVENT_ID,
       path: "/pricing",
@@ -227,9 +239,59 @@ describe("Meta PageView CAPI", () => {
 
     expect(result.status).toBe(202);
     const payload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
-    expect(payload.data[0].user_data).toEqual({
-      client_user_agent: "StepUp test browser",
+    expect(payload.data[0].user_data).toEqual({ external_id: TEST_EXTERNAL_ID_HASH });
+    expect(payload.data[0].user_data).not.toHaveProperty("client_user_agent");
+  });
+
+  it("selects the first public forwarded IPv6 address and normalizes address-port forms", async () => {
+    const result = await post("/meta/page-view", {
+      eventId: TEST_EVENT_ID,
+      path: "/join",
+      consentAccepted: true,
+    }, {
+      "X-Forwarded-For": "[2606:4700::1111]:443, 10.0.0.2",
     });
+
+    expect(result.status).toBe(202);
+    const payload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(payload.data[0].user_data.client_ip_address).toBe("2606:4700::1111");
+    expect(payload.data[0].user_data.client_user_agent).toBe("StepUp test browser");
+    expect(normalizeMetaIpAddress("203.0.113.7:443")).toBe("203.0.113.7");
+    expect(normalizeMetaIpAddress("::ffff:203.0.113.8")).toBe("203.0.113.8");
+    expect(normalizeMetaIpAddress("::ffff:cb00:7109")).toBe("203.0.113.9");
+    expect(normalizeMetaIpAddress("[2606:4700::1111]:443")).toBe("2606:4700::1111");
+    expect(normalizeMetaIpAddress("192.168.1.4")).toBeUndefined();
+    expect(normalizeMetaIpAddress("fe80::1234")).toBeUndefined();
+  });
+
+  it("skips private forwarded hops and selects the first public IPv4 candidate", async () => {
+    const result = await post("/meta/page-view", {
+      eventId: TEST_EVENT_ID,
+      path: "/pricing",
+      consentAccepted: true,
+    }, {
+      "X-Forwarded-For": "10.0.0.2, 203.0.113.25, 192.168.1.9",
+    });
+
+    expect(result.status).toBe(202);
+    const payload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(payload.data[0].user_data.client_ip_address).toBe("203.0.113.25");
+  });
+
+  it("uses Cloudflare and real-IP headers before the Express/socket fallback", async () => {
+    const result = await post("/meta/page-view", {
+      eventId: TEST_EVENT_ID,
+      path: "/",
+      consentAccepted: true,
+    }, {
+      "X-Forwarded-For": "10.0.0.2",
+      "CF-Connecting-IP": "[2606:4700::2222]:443",
+      "X-Real-IP": "203.0.113.30",
+    });
+
+    expect(result.status).toBe(202);
+    const payload = JSON.parse((fetchMock.mock.calls[0]?.[1] as RequestInit).body as string);
+    expect(payload.data[0].user_data.client_ip_address).toBe("2606:4700::2222");
   });
 
   it("logs only safe Graph diagnostics when Meta rejects an event", async () => {
@@ -288,6 +350,11 @@ describe("Meta PageView CAPI", () => {
       consentAccepted: true,
       email: "not-accepted@example.test",
     });
+    const registrationWithPhone = await post("/meta/complete-registration", {
+      eventId: TEST_EVENT_ID,
+      consentAccepted: true,
+      phone: "+972501234567",
+    });
     const registrationWithoutConsent = await post("/meta/complete-registration", {
       eventId: TEST_EVENT_ID,
       consentAccepted: false,
@@ -297,6 +364,7 @@ describe("Meta PageView CAPI", () => {
     expect(unapprovedPath.status).toBe(400);
     expect(noConsent.status).toBe(400);
     expect(registrationWithExtraData.status).toBe(400);
+    expect(registrationWithPhone.status).toBe(400);
     expect(registrationWithoutConsent.status).toBe(400);
     expect(fetchMock).not.toHaveBeenCalled();
   });
