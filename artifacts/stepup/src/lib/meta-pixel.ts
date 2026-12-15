@@ -14,12 +14,16 @@ const META_CONSENT_ANALYTICS_ROUTES = new Set([
 ]);
 const COMPLETE_REGISTRATION_ROUTE = "/join";
 const META_FBC_STORAGE_KEY = "stepup_meta_fbc_v1";
+const META_FBP_STORAGE_KEY = "stepup_meta_fbp_v1";
+const META_EXTERNAL_ID_STORAGE_KEY = "stepup_meta_external_id_v1";
 const META_REGISTRATION_SENT_KEY = "stepup_meta_complete_registration_sent_v1";
 const META_COOKIE_PATTERN = /^fb\.\d{1,2}\.\d{10,13}\.[A-Za-z0-9_-]{1,200}$/;
+const META_FBP_PATTERN = /^fb\.1\.\d{10,13}\.\d{10}$/;
 const META_CLICK_ID_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
+const SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 
 export type MetaConsentSurface = "banner" | "privacy_center";
-export type MetaTrackingIdentifiers = { fbc?: string; fbp?: string };
+export type MetaTrackingIdentifiers = { fbc?: string; fbp?: string; externalId?: string };
 
 type MetaPixelFunction = ((...args: unknown[]) => void) & {
   callMethod?: (...args: unknown[]) => void;
@@ -41,6 +45,8 @@ declare global {
 
 let memoryConsent: MetaTrackingConsent = null;
 let memoryFbc: string | undefined;
+let memoryFbp: string | undefined;
+let memoryExternalId: string | undefined;
 
 export function getMetaTrackingConsent(): MetaTrackingConsent {
   if (typeof window === "undefined") return memoryConsent;
@@ -103,10 +109,104 @@ function getMetaCookie(name: "_fbp" | "_fbc"): string | undefined {
   if (!value) return undefined;
   try {
     const decoded = decodeURIComponent(value);
-    return META_COOKIE_PATTERN.test(decoded) ? decoded : undefined;
+    return (name === "_fbp" ? META_FBP_PATTERN : META_COOKIE_PATTERN).test(decoded)
+      ? decoded
+      : undefined;
   } catch {
     return undefined;
   }
+}
+
+function createSessionUuid(): string {
+  try {
+    const generated = window.crypto.randomUUID();
+    if (SESSION_ID_PATTERN.test(generated)) return generated;
+  } catch {
+    // Fall through for browsers without randomUUID support.
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/gu, (character) => {
+    const value = Math.floor(Math.random() * 16);
+    return (character === "x" ? value : (value & 0x3) | 0x8).toString(16);
+  });
+}
+
+function createFbp(nowMs = Date.now()): string {
+  let randomNumber: number;
+  try {
+    const values = new Uint32Array(1);
+    window.crypto.getRandomValues(values);
+    randomNumber = 1_000_000_000 + (values[0]! % 9_000_000_000);
+  } catch {
+    randomNumber = 1_000_000_000 + Math.floor(Math.random() * 9_000_000_000);
+  }
+  return `fb.1.${Math.trunc(nowMs)}.${randomNumber}`;
+}
+
+function saveMetaFbp(fbp: string, hostname: string): void {
+  memoryFbp = fbp;
+  try {
+    window.sessionStorage.setItem(META_FBP_STORAGE_KEY, fbp);
+  } catch {
+    // Keep the identifier in memory when session storage is blocked.
+  }
+
+  if (typeof document === "undefined") return;
+  const domain = META_TRACKING_HOSTS.has(hostname.toLowerCase())
+    ? "; Domain=stepupapp.co"
+    : "";
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `_fbp=${encodeURIComponent(fbp)}; Path=/; Max-Age=7776000; SameSite=Lax${domain}${secure}`;
+}
+
+function getOrCreateMetaFbp(hostname: string): string {
+  const cookieFbp = getMetaCookie("_fbp");
+  if (cookieFbp) {
+    saveMetaFbp(cookieFbp, hostname);
+    return cookieFbp;
+  }
+
+  try {
+    const stored = window.sessionStorage.getItem(META_FBP_STORAGE_KEY);
+    if (stored && META_FBP_PATTERN.test(stored)) {
+      saveMetaFbp(stored, hostname);
+      return stored;
+    }
+  } catch {
+    // Use the in-memory value or create a new session identifier.
+  }
+
+  if (memoryFbp && META_FBP_PATTERN.test(memoryFbp)) {
+    saveMetaFbp(memoryFbp, hostname);
+    return memoryFbp;
+  }
+
+  const fbp = createFbp();
+  saveMetaFbp(fbp, hostname);
+  return fbp;
+}
+
+function getOrCreateMetaExternalId(): string {
+  try {
+    const stored = window.sessionStorage.getItem(META_EXTERNAL_ID_STORAGE_KEY);
+    if (stored && SESSION_ID_PATTERN.test(stored)) {
+      memoryExternalId = stored;
+      return stored;
+    }
+  } catch {
+    // Use the in-memory value or create a new session identifier.
+  }
+
+  if (memoryExternalId && SESSION_ID_PATTERN.test(memoryExternalId)) {
+    return memoryExternalId;
+  }
+
+  memoryExternalId = createSessionUuid();
+  try {
+    window.sessionStorage.setItem(META_EXTERNAL_ID_STORAGE_KEY, memoryExternalId);
+  } catch {
+    // Keep the identifier in memory for this page session.
+  }
+  return memoryExternalId;
 }
 
 function saveMetaFbc(fbc: string): void {
@@ -170,8 +270,18 @@ export function captureMetaClickIdentifier(
   return fbc;
 }
 
-export function getMetaTrackingIdentifiers(): MetaTrackingIdentifiers {
-  if (typeof window === "undefined" && typeof document === "undefined") return {};
+export function getMetaTrackingIdentifiers(
+  pathname: string = typeof window === "undefined" ? "" : window.location.pathname,
+  hostname: string = currentHostname(),
+): MetaTrackingIdentifiers {
+  if (
+    typeof window === "undefined" ||
+    !canTrackMetaPage(pathname, getMetaTrackingConsent(), hostname)
+  ) {
+    return {};
+  }
+
+  captureMetaClickIdentifier(window.location.search, pathname, hostname);
   let fbc = memoryFbc;
   try {
     const stored = window.sessionStorage.getItem(META_FBC_STORAGE_KEY);
@@ -183,19 +293,25 @@ export function getMetaTrackingIdentifiers(): MetaTrackingIdentifiers {
     // Use the first-party cookie fallback below.
   }
   fbc = fbc || getMetaCookie("_fbc");
-  const fbp = getMetaCookie("_fbp");
+  const fbp = getOrCreateMetaFbp(hostname);
+  const externalId = getOrCreateMetaExternalId();
   if (fbc) memoryFbc = fbc;
   return {
     ...(fbc ? { fbc } : {}),
-    ...(fbp ? { fbp } : {}),
+    fbp,
+    externalId,
   };
 }
 
 export function clearMetaTrackingIdentifiers(): void {
   memoryFbc = undefined;
+  memoryFbp = undefined;
+  memoryExternalId = undefined;
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.removeItem(META_FBC_STORAGE_KEY);
+    window.sessionStorage.removeItem(META_FBP_STORAGE_KEY);
+    window.sessionStorage.removeItem(META_EXTERNAL_ID_STORAGE_KEY);
   } catch {
     // Cookie expiration below still removes browser-managed identifiers.
   }
@@ -210,9 +326,12 @@ export function clearMetaTrackingIdentifiers(): void {
   }
 }
 
-function sendMetaServerPageView(eventId: string, pathname: string): void {
+function sendMetaServerPageView(
+  eventId: string,
+  pathname: string,
+  identifiers: MetaTrackingIdentifiers,
+): void {
   try {
-    const identifiers = getMetaTrackingIdentifiers();
     void fetch(`${import.meta.env.BASE_URL}api/meta/page-view`, {
       method: "POST",
       credentials: "same-origin",
@@ -232,9 +351,11 @@ function sendMetaServerPageView(eventId: string, pathname: string): void {
   }
 }
 
-function sendMetaServerCompleteRegistration(eventId: string): void {
+function sendMetaServerCompleteRegistration(
+  eventId: string,
+  identifiers: MetaTrackingIdentifiers,
+): void {
   try {
-    const identifiers = getMetaTrackingIdentifiers();
     void fetch(`${import.meta.env.BASE_URL}api/meta/complete-registration`, {
       method: "POST",
       credentials: "same-origin",
@@ -333,13 +454,15 @@ export function syncMetaPixelForRoute(
   }
 
   try {
+    captureMetaClickIdentifier(window.location.search, pathname, hostname);
+    const identifiers = getMetaTrackingIdentifiers(pathname, hostname);
     initializeMetaPixel();
     window.fbq?.("consent", "grant");
     const currentPage = `${hostname.toLowerCase()}${pathname}`;
     if (window.__stepupMetaPixelLastPageView === currentPage) return;
     const eventId = window.crypto.randomUUID();
     window.fbq?.("track", "PageView", {}, { eventID: eventId });
-    sendMetaServerPageView(eventId, pathname);
+    sendMetaServerPageView(eventId, pathname, identifiers);
     window.__stepupMetaPixelLastPageView = currentPage;
   } catch {
     // Meta tracking is optional and must never affect the product flow.
@@ -368,6 +491,8 @@ export function trackMetaRegistration(
   try {
     // Use one opaque event ID for browser/CAPI deduplication without sending
     // account, contact, organization, or clinical data.
+    captureMetaClickIdentifier(window.location.search, pathname, hostname);
+    const identifiers = getMetaTrackingIdentifiers(pathname, hostname);
     const eventId = window.crypto.randomUUID();
     window.__stepupMetaRegistrationSent = true;
     try {
@@ -380,7 +505,7 @@ export function trackMetaRegistration(
     } catch {
       // A browser Pixel failure must not suppress the consented CAPI event.
     }
-    sendMetaServerCompleteRegistration(eventId);
+    sendMetaServerCompleteRegistration(eventId, identifiers);
   } catch {
     // Meta tracking is optional and must never affect the completed signup.
   }

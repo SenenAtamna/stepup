@@ -1,4 +1,5 @@
 import { Router, type IRouter, type Request, type Response } from "express";
+import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import {
   SendConsentedMetaCompleteRegistrationBody,
@@ -23,10 +24,11 @@ type MetaEvent = {
   action_source: "website";
   event_source_url: string;
   user_data: {
-    client_user_agent: string;
+    client_user_agent?: string;
     client_ip_address?: string;
     fbp?: string;
     fbc?: string;
+    external_id?: string;
   };
 };
 
@@ -44,6 +46,69 @@ type MetaGraphResponse = {
 
 function requestIp(req: Request): string {
   return req.ip || "unknown";
+}
+
+function isInternalIp(ip: string): boolean {
+  if (isIP(ip) === 4) {
+    const [first, second] = ip.split(".").map(Number);
+    return first === 0 ||
+      first === 10 ||
+      first === 127 ||
+      (first === 169 && second === 254) ||
+      (first === 172 && second >= 16 && second <= 31) ||
+      (first === 192 && second === 168);
+  }
+
+  const normalized = ip.toLowerCase();
+  return normalized === "::" ||
+    normalized === "::1" ||
+    normalized.startsWith("fc") ||
+    normalized.startsWith("fd") ||
+    /^fe[89ab]/u.test(normalized) ||
+    normalized.startsWith("ff");
+}
+
+export function normalizeMetaIpAddress(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  let candidate = value.trim();
+  if (!candidate || containsControlCharacters(candidate)) return undefined;
+
+  if (candidate.startsWith("[")) {
+    const closingBracket = candidate.indexOf("]");
+    if (closingBracket < 0) return undefined;
+    const suffix = candidate.slice(closingBracket + 1);
+    if (suffix && !/^:\d+$/u.test(suffix)) return undefined;
+    candidate = candidate.slice(1, closingBracket);
+  } else if (candidate.includes(":") && candidate.split(":").length === 2) {
+    const [host, port] = candidate.split(":");
+    if (/^\d+$/u.test(port) && isIP(host) === 4) candidate = host;
+  }
+
+  if (candidate.toLowerCase().startsWith("::ffff:")) {
+    const mappedIpv4 = candidate.slice("::ffff:".length);
+    if (isIP(mappedIpv4) === 4) candidate = mappedIpv4;
+  }
+
+  const version = isIP(candidate);
+  if (!version || isInternalIp(candidate)) return undefined;
+  return candidate.toLowerCase();
+}
+
+export function extractMetaClientIp(req: Request): string | undefined {
+  const forwardedFor = req.get("x-forwarded-for");
+  const candidates = [
+    ...(forwardedFor ? forwardedFor.split(",") : []),
+    req.get("cf-connecting-ip"),
+    req.get("x-real-ip"),
+    req.ip,
+    req.socket.remoteAddress,
+  ];
+
+  for (const candidate of candidates) {
+    const normalized = normalizeMetaIpAddress(candidate);
+    if (normalized) return normalized;
+  }
+  return undefined;
 }
 
 export function normalizeMetaConfigValue(value: string | undefined): string | undefined {
@@ -109,7 +174,13 @@ function getCookie(req: Request, name: string): string | undefined {
 
 export function buildMetaPageViewEvent(
   input: { eventId: string; path: string },
-  request: { userAgent: string; ipAddress?: string; fbp?: string; fbc?: string },
+  request: {
+    userAgent: string;
+    ipAddress?: string;
+    fbp?: string;
+    fbc?: string;
+    externalId?: string;
+  },
   nowMs = Date.now(),
 ): MetaEvent {
   return buildMetaEvent("PageView", input.eventId, input.path, request, nowMs);
@@ -117,7 +188,13 @@ export function buildMetaPageViewEvent(
 
 export function buildMetaCompleteRegistrationEvent(
   input: { eventId: string },
-  request: { userAgent: string; ipAddress?: string; fbp?: string; fbc?: string },
+  request: {
+    userAgent: string;
+    ipAddress?: string;
+    fbp?: string;
+    fbc?: string;
+    externalId?: string;
+  },
   nowMs = Date.now(),
 ): MetaEvent {
   return buildMetaEvent("CompleteRegistration", input.eventId, "/join", request, nowMs);
@@ -127,28 +204,50 @@ function buildMetaEvent(
   eventName: MetaEvent["event_name"],
   eventId: string,
   path: string,
-  request: { userAgent: string; ipAddress?: string; fbp?: string; fbc?: string },
+  request: {
+    userAgent: string;
+    ipAddress?: string;
+    fbp?: string;
+    fbc?: string;
+    externalId?: string;
+  },
   nowMs: number,
 ): MetaEvent {
   if (!ALLOWED_PATHS.has(path) || (eventName === "CompleteRegistration" && path !== "/join")) {
     throw new Error("Unsupported Meta event path");
   }
   if (!eventId || eventId.length > 100) throw new Error("A valid event identifier is required");
-  const userAgent = request.userAgent.trim();
-  if (
-    !userAgent ||
-    userAgent.length > 500 ||
-    containsControlCharacters(userAgent)
-  ) {
-    throw new Error("A valid browser user agent is required");
-  }
   const eventTime = Math.floor(nowMs / 1000);
   if (!Number.isSafeInteger(eventTime) || eventTime <= 0) {
     throw new Error("A valid whole-second event time is required");
   }
-  const clientIpAddress = request.ipAddress && isIP(request.ipAddress)
-    ? request.ipAddress
+  const clientIpAddress = normalizeMetaIpAddress(request.ipAddress);
+  const userAgent = request.userAgent.trim();
+  const validUserAgent = userAgent &&
+    userAgent.length <= 500 &&
+    !containsControlCharacters(userAgent)
+    ? userAgent
     : undefined;
+  const fbp = request.fbp && META_COOKIE_PATTERN.test(request.fbp) ? request.fbp : undefined;
+  const fbc = request.fbc && META_COOKIE_PATTERN.test(request.fbc) ? request.fbc : undefined;
+  const externalId = request.externalId &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(request.externalId)
+    ? createHash("sha256").update(request.externalId.trim().toLowerCase()).digest("hex")
+    : undefined;
+  const userData: MetaEvent["user_data"] = {
+    ...(clientIpAddress
+      ? {
+          client_ip_address: clientIpAddress,
+          ...(validUserAgent ? { client_user_agent: validUserAgent } : {}),
+        }
+      : {}),
+    ...(fbp ? { fbp } : {}),
+    ...(fbc ? { fbc } : {}),
+    ...(externalId ? { external_id: externalId } : {}),
+  };
+  if (Object.keys(userData).length === 0) {
+    throw new Error("Meta event requires a public IP or a valid browser identifier");
+  }
 
   return {
     event_name: eventName,
@@ -156,12 +255,7 @@ function buildMetaEvent(
     event_id: eventId,
     action_source: "website",
     event_source_url: `https://stepupapp.co${path}`,
-    user_data: {
-      client_user_agent: userAgent,
-      ...(clientIpAddress ? { client_ip_address: clientIpAddress } : {}),
-      ...(request.fbp && META_COOKIE_PATTERN.test(request.fbp) ? { fbp: request.fbp } : {}),
-      ...(request.fbc && META_COOKIE_PATTERN.test(request.fbc) ? { fbc: request.fbc } : {}),
-    },
+    user_data: userData,
   };
 }
 
@@ -276,7 +370,7 @@ router.post("/meta/page-view", async (req, res): Promise<void> => {
   if (
     !parsed.success ||
     !parsed.data.consentAccepted ||
-    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "path", "consentAccepted", "fbp", "fbc"])
+    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "path", "consentAccepted", "fbp", "fbc", "externalId"])
   ) {
     res.status(400).json({ error: "Invalid Meta PageView request" });
     return;
@@ -292,9 +386,10 @@ router.post("/meta/page-view", async (req, res): Promise<void> => {
       { eventId: parsed.data.eventId, path: parsed.data.path },
       {
         userAgent: req.get("user-agent") ?? "",
-        ipAddress: isIP(req.ip || "") ? req.ip : undefined,
+        ipAddress: extractMetaClientIp(req),
         fbp: parsed.data.fbp || getCookie(req, "_fbp"),
         fbc: parsed.data.fbc || getCookie(req, "_fbc"),
+        externalId: parsed.data.externalId,
       },
     );
     await deliverMetaEvent(req, res, event);
@@ -310,7 +405,7 @@ router.post("/meta/complete-registration", async (req, res): Promise<void> => {
   if (
     !parsed.success ||
     !parsed.data.consentAccepted ||
-    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "consentAccepted", "fbp", "fbc"])
+    !hasOnlyAllowedBodyKeys(req.body, ["eventId", "consentAccepted", "fbp", "fbc", "externalId"])
   ) {
     res.status(400).json({ error: "Invalid Meta registration request" });
     return;
@@ -321,9 +416,10 @@ router.post("/meta/complete-registration", async (req, res): Promise<void> => {
       { eventId: parsed.data.eventId },
       {
         userAgent: req.get("user-agent") ?? "",
-        ipAddress: isIP(req.ip || "") ? req.ip : undefined,
+        ipAddress: extractMetaClientIp(req),
         fbp: parsed.data.fbp || getCookie(req, "_fbp"),
         fbc: parsed.data.fbc || getCookie(req, "_fbc"),
+        externalId: parsed.data.externalId,
       },
     );
     await deliverMetaEvent(req, res, event);

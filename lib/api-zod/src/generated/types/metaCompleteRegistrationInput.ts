@@ -14,4 +14,5 @@ export interface MetaCompleteRegistrationInput {
   fbp?: string;
   /** @pattern ^fb\.\d{1,2}\.\d{10,13}\.[A-Za-z0-9_-]{1,200}$ */
   fbc?: string;
+  externalId: string;
 }

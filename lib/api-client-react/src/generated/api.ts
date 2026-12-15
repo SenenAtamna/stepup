@@ -3040,7 +3040,7 @@ export const getSendConsentedMetaPageViewUrl = () => {
 }
 
 /**
- * Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, or clinical data is accepted.
+ * Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. Only a random anonymous session identifier and browser campaign cookies are accepted; no account, signup form, contact, or clinical data is accepted.
  * @summary Send an eligible public PageView to Meta Conversions API
  */
 export const sendConsentedMetaPageView = async (metaPageViewInput: MetaPageViewInput, options?: Parameters<typeof customFetch>[1]): Promise<MetaPageViewResponse> => {
@@ -3129,7 +3129,7 @@ export const getSendConsentedMetaCompleteRegistrationUrl = () => {
 }
 
 /**
- * Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, identity, or clinical data is accepted.
+ * Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. Only a random anonymous session identifier and browser campaign cookies are accepted; no account, signup form, contact, or clinical data is accepted.
  * @summary Send an eligible successful public signup to Meta Conversions API
  */
 export const sendConsentedMetaCompleteRegistration = async (metaCompleteRegistrationInput: MetaCompleteRegistrationInput, options?: Parameters<typeof customFetch>[1]): Promise<MetaPageViewResponse> => {

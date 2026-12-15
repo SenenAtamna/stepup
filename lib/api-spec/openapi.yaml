@@ -765,7 +765,7 @@ paths:
     post:
       operationId: sendConsentedMetaPageView
       summary: Send an eligible public PageView to Meta Conversions API
-      description: Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, or clinical data is accepted.
+      description: Sends only allowlisted public PageViews when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. Only a random anonymous session identifier and browser campaign cookies are accepted; no account, signup form, contact, or clinical data is accepted.
       requestBody:
         required: true
         content:
@@ -788,7 +788,7 @@ paths:
     post:
       operationId: sendConsentedMetaCompleteRegistration
       summary: Send an eligible successful public signup to Meta Conversions API
-      description: Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. No signup, contact, identity, or clinical data is accepted.
+      description: Sends only the fixed CompleteRegistration event when Meta tracking is enabled by default or explicitly accepted. Requests are blocked after opt-out. Only a random anonymous session identifier and browser campaign cookies are accepted; no account, signup form, contact, or clinical data is accepted.
       requestBody:
         required: true
         content:
@@ -2383,7 +2383,10 @@ components:
         fbc:
           type: string
           pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
-      required: [eventId, path, consentAccepted]
+        externalId:
+          type: string
+          format: uuid
+      required: [eventId, path, consentAccepted, externalId]
     MetaCompleteRegistrationInput:
       type: object
       additionalProperties: false
@@ -2400,7 +2403,10 @@ components:
         fbc:
           type: string
           pattern: "^fb\\.\\d{1,2}\\.\\d{10,13}\\.[A-Za-z0-9_-]{1,200}$"
-      required: [eventId, consentAccepted]
+        externalId:
+          type: string
+          format: uuid
+      required: [eventId, consentAccepted, externalId]
     MetaPageViewResponse:
       type: object
       properties:
