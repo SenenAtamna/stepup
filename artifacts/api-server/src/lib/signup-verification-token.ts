@@ -55,14 +55,29 @@ export function issueSignupVerificationToken(
 ): IssuedSignupVerificationToken {
   const nonce = randomUUID();
   const expiresAt = now + SIGNUP_VERIFICATION_LIFETIME_MS;
-  const payload: SignupVerificationTokenPayload = { uid: userId, n: nonce, exp: expiresAt };
-  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const signature = signatureFor(encodedPayload).toString("base64url");
   return {
-    token: `${encodedPayload}.${signature}`,
+    token: signSignupVerificationToken(userId, nonce, expiresAt),
     nonce,
     expiresAt,
   };
+}
+
+export function signSignupVerificationToken(
+  userId: string,
+  nonce: string,
+  expiresAt: number,
+): string {
+  if (
+    !userId.trim() ||
+    !nonce.trim() ||
+    !Number.isSafeInteger(expiresAt)
+  ) {
+    throw new Error("Invalid signup verification token fields");
+  }
+  const payload: SignupVerificationTokenPayload = { uid: userId, n: nonce, exp: expiresAt };
+  const encodedPayload = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const signature = signatureFor(encodedPayload).toString("base64url");
+  return `${encodedPayload}.${signature}`;
 }
 
 export function verifySignupVerificationToken(

@@ -28,6 +28,8 @@ export interface TherapistRow {
   is_admin: boolean;
   created_at: string;
   signupAttribution?: SignupAttribution;
+  email_verified?: boolean | null;
+  has_whatsapp_consent?: boolean;
 }
 
 export function useAllTherapists() {
@@ -109,6 +111,10 @@ export function useAllTherapists() {
       });
 
       const attributionByUserId = new Map<string, SignupAttribution>();
+      const verificationByUserId = new Map<
+        string,
+        { emailVerified: boolean; hasWhatsappConsent: boolean }
+      >();
       let nextAttributionError: string | null = null;
       try {
         const attributionResult = await invokeApi(
@@ -150,6 +156,31 @@ export function useAllTherapists() {
         nextAttributionError = "מקורות הגעה לא זמינים כרגע.";
       }
 
+      try {
+        const verificationResult = await invokeApi(
+          "admin/users/verification-status",
+          {},
+          { method: "GET" },
+        );
+        const statuses = verificationResult.data?.statuses;
+        if (!verificationResult.error && Array.isArray(statuses)) {
+          for (const entry of statuses) {
+            if (
+              typeof entry?.user_id !== "string" ||
+              typeof entry?.email_verified !== "boolean"
+            ) {
+              continue;
+            }
+            verificationByUserId.set(entry.user_id, {
+              emailVerified: entry.email_verified,
+              hasWhatsappConsent: entry.has_whatsapp_consent === true,
+            });
+          }
+        }
+      } catch {
+        // Keep the rest of the admin user list available if Auth status lookup fails.
+      }
+
       const rows: TherapistRow[] = (profiles || []).map((p: any) => ({
         id: p.id,
         full_name: p.full_name || "",
@@ -174,6 +205,9 @@ export function useAllTherapists() {
         is_admin: p.is_admin || false,
         created_at: p.created_at || p.updated_at,
         signupAttribution: attributionByUserId.get(p.id),
+        email_verified: verificationByUserId.get(p.id)?.emailVerified ?? null,
+        has_whatsapp_consent:
+          verificationByUserId.get(p.id)?.hasWhatsappConsent ?? false,
       }));
 
       setTherapists(rows);

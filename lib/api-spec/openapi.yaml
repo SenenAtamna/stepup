@@ -876,6 +876,65 @@ paths:
           description: System administrator access required
         "500":
           description: Signup data is temporarily unavailable
+  /admin/users/verification-status:
+    get:
+      operationId: getAdminUserVerificationStatuses
+      summary: List email verification states for system administrators
+      responses:
+        "200":
+          description: User IDs and email verification state only
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserVerificationStatusesResponse"
+        "401": { description: Missing or invalid session }
+        "403": { description: System administrator access required }
+        "503": { description: Authentication service unavailable }
+  /admin/users/{userId}/verification-link:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: createAdminUserVerificationLink
+      summary: Create a signed signup verification link for an administrator
+      description: Does not send email. Reuses a stored signup nonce when it has at least two hours remaining.
+      responses:
+        "200":
+          description: Signed verification link, expiry, and WhatsApp contact eligibility
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserVerificationLinkResponse"
+        "400": { description: Invalid user or email unavailable }
+        "401": { description: Missing or invalid session }
+        "403": { description: System administrator access required }
+        "409": { description: Email is already verified }
+        "429": { description: Verification-link rate limit reached }
+        "503": { description: Verification service unavailable }
+  /admin/users/{userId}/verify-email-manually:
+    parameters:
+      - name: userId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    post:
+      operationId: manuallyVerifyAdminUserEmail
+      summary: Confirm a user's email address after administrator review
+      responses:
+        "200":
+          description: Email verified and signup nonce invalidated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUserManualVerificationResponse"
+        "400": { description: Invalid user or email unavailable }
+        "401": { description: Missing or invalid session }
+        "403": { description: System administrator access required }
+        "409": { description: Email is already verified }
+        "429": { description: Verification rate limit reached }
+        "503": { description: Verification service unavailable }
   /school-clinic/children/{childId}/iep-draft:
     post:
       operationId: createOrganizationIepDraft
@@ -2460,6 +2519,8 @@ components:
         verification_status:
           type: string
           enum: [verified, awaiting_verification, unavailable]
+        whatsapp_phone_available: { type: boolean }
+        has_whatsapp_consent: { type: boolean }
       required:
         - id
         - user_id
@@ -2469,6 +2530,33 @@ components:
         - created_at
         - alert_state
         - verification_status
+    AdminUserVerificationStatusesResponse:
+      type: object
+      properties:
+        statuses:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: string, format: uuid }
+              email_verified: { type: boolean }
+              has_whatsapp_consent: { type: boolean }
+            required: [user_id, email_verified, has_whatsapp_consent]
+      required: [statuses]
+    AdminUserVerificationLinkResponse:
+      type: object
+      properties:
+        verificationUrl: { type: string, format: uri }
+        expiresAt: { type: string, format: date-time }
+        phone: { type: ["string", "null"], pattern: "^972[1-9][0-9]{7,8}$" }
+        hasWhatsappConsent: { type: boolean }
+      required: [verificationUrl, expiresAt, phone, hasWhatsappConsent]
+    AdminUserManualVerificationResponse:
+      type: object
+      properties:
+        success: { type: boolean, enum: [true] }
+        email_verified: { type: boolean, enum: [true] }
+      required: [success, email_verified]
     AdminSignupSummary:
       type: object
       properties:

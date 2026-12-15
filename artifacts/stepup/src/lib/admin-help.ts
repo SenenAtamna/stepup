@@ -99,6 +99,33 @@ export function sendEmailVerificationViaWhatsApp(
   );
 }
 
+/** Build a transactional account-verification message, not a marketing message. */
+export function buildDirectEmailVerificationWhatsAppMessage(
+  fullName: string,
+  verificationLink: string,
+  expiresAt: string,
+): string {
+  const greeting = fullName.trim() ? `שלום ${fullName.trim()},` : "שלום,";
+  const expiry = new Intl.DateTimeFormat("he-IL", {
+    dateStyle: "short",
+    timeStyle: "short",
+    timeZone: "Asia/Jerusalem",
+  }).format(new Date(expiresAt));
+  return `${greeting} כאן תמיכת StepUp. להשלמת אימות החשבון שפתחת וכניסה ישירה למערכת לחץ/י על הקישור האישי (תקף עד ${expiry}): ${verificationLink} — אם לא פתחת חשבון ב-StepUp ניתן להתעלם מהודעה זו.`;
+}
+
+export function sendDirectEmailVerificationViaWhatsApp(
+  phone: string,
+  fullName: string,
+  verificationLink: string,
+  expiresAt: string,
+): string | null {
+  return whatsAppUrlForNumber(
+    phone,
+    buildDirectEmailVerificationWhatsAppMessage(fullName, verificationLink, expiresAt),
+  );
+}
+
 /**
  * Build a WhatsApp welcome message for new therapists.
  */

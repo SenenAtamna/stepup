@@ -12,6 +12,8 @@ const { fixture, apiCall } = vi.hoisted(() => ({
       | "awaiting_verification"
       | "unavailable",
     whatsappAllowed: false,
+    whatsappPhoneAvailable: false,
+    hasWhatsappConsent: false,
     alertRequests: [] as Array<Record<string, unknown>>,
   },
   apiCall: vi.fn(),
@@ -105,17 +107,24 @@ describe("authenticated admin signup verification alert route", () => {
     fixture.isAdmin = true;
     fixture.verificationStatus = "awaiting_verification";
     fixture.whatsappAllowed = false;
+    fixture.whatsappPhoneAvailable = false;
+    fixture.hasWhatsappConsent = false;
     fixture.alertRequests = [];
     apiCall.mockImplementation(async (name: string) => {
-      if (name === "admin/signup-alerts/verification-whatsapp") {
+      if (name.includes("/verification-link")) {
         return {
           data: {
-            app_url: "https://stepupapp.co/auth",
+            verificationUrl: "https://stepupapp.co/auth?type=signup&verify_token=signed.payload",
+            expiresAt: "2027-01-01T10:00:00.000Z",
             phone: "0501234567",
-            full_name: "מטפלת חדשה",
+            hasWhatsappConsent: fixture.hasWhatsappConsent,
           },
           error: null,
         };
+      }
+      if (name.includes("/verify-email-manually")) {
+        fixture.verificationStatus = "verified";
+        return { data: { success: true, email_verified: true }, error: null };
       }
       if (name === "admin/signup-alerts") {
         return {
@@ -132,6 +141,8 @@ describe("authenticated admin signup verification alert route", () => {
                     created_at: new Date().toISOString(),
                     verification_status: fixture.verificationStatus,
                     whatsapp_allowed: fixture.whatsappAllowed,
+                    whatsapp_phone_available: fixture.whatsappPhoneAvailable,
+                    has_whatsapp_consent: fixture.hasWhatsappConsent,
                   },
                 ],
             summary: {
@@ -211,8 +222,9 @@ describe("authenticated admin signup verification alert route", () => {
     expect(screen.getAllByTestId(/^system-alert-new_user-/)).toHaveLength(1);
   });
 
-  it("opens a friendly WhatsApp verification draft for an opted-in therapist", async () => {
-    fixture.whatsappAllowed = true;
+  it("opens a direct transactional WhatsApp verification draft without consent", async () => {
+    fixture.whatsappPhoneAvailable = true;
+    fixture.hasWhatsappConsent = false;
     const whatsappWindow = {
       location: { href: "" },
       opener: window,
@@ -222,27 +234,72 @@ describe("authenticated admin signup verification alert route", () => {
 
     renderAdminAlerts();
     const button = await screen.findByRole("button", {
-      name: "הכנת תזכורת אימות בוואטסאפ למטפלת חדשה",
+      name: "קישור אימות בוואטסאפ למטפלת חדשה",
     });
+    expect(screen.getByText("ללא סימון דיוור — אימות חשבון בלבד")).toBeTruthy();
     fireEvent.click(button);
 
     await waitFor(() => {
       expect(openSpy).toHaveBeenCalledWith("about:blank", "_blank");
       expect(whatsappWindow.location.href).toContain("https://wa.me/972501234567?text=");
       expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
-        "שמנו לב שחשבון StepUp שלך עדיין לא אומת",
+        "כאן תמיכת StepUp. להשלמת אימות החשבון",
       );
       expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
-        "שלחנו עכשיו קישור אימות לכתובת האימייל שלך",
+        "https://stepupapp.co/auth?type=signup&verify_token=signed.payload",
       );
-      expect(decodeURIComponent(whatsappWindow.location.href)).toContain(
-        "https://stepupapp.co/auth",
+      expect(decodeURIComponent(whatsappWindow.location.href)).not.toContain("שלחנו עכשיו קישור");
+    });
+    expect(apiCall).toHaveBeenCalledWith(
+      "admin/users/new-user/verification-link",
+      {},
+      { method: "POST" },
+    );
+  });
+
+  it("copies a real verification link without requiring a phone number", async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    fixture.whatsappPhoneAvailable = false;
+
+    renderAdminAlerts();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "העתק קישור אימות למטפלת חדשה" }),
+    );
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(
+        "https://stepupapp.co/auth?type=signup&verify_token=signed.payload",
       );
     });
     expect(apiCall).toHaveBeenCalledWith(
-      "admin/signup-alerts/verification-whatsapp",
-      { request_id: "new-signup" },
+      "admin/users/new-user/verification-link",
+      {},
       { method: "POST" },
+    );
+  });
+
+  it("manually verifies a pending email after confirmation and refreshes the alert", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+
+    renderAdminAlerts();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "אמת ידנית את האימייל של מטפלת חדשה" }),
+    );
+
+    await waitFor(() => {
+      expect(apiCall).toHaveBeenCalledWith(
+        "admin/users/new-user/verify-email-manually",
+        {},
+        { method: "POST" },
+      );
+      expect(screen.getAllByText("האימייל אומת").length).toBeGreaterThan(0);
+    });
+    expect(window.confirm).toHaveBeenCalledWith(
+      "לאמת ידנית את כתובת האימייל של מטפלת חדשה?",
     );
   });
 

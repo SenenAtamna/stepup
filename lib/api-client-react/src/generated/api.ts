@@ -29,6 +29,9 @@ import type {
   AdaptiveSessionRecordInput,
   AdaptiveSessionRecordResponse,
   AdminSignupAlertsResponse,
+  AdminUserManualVerificationResponse,
+  AdminUserVerificationLinkResponse,
+  AdminUserVerificationStatusesResponse,
   AnnualWorkPlanGenerationInput,
   AnnualWorkPlanGenerationResponse,
   AuthClientEventInput,
@@ -3538,6 +3541,232 @@ export function useGetAdminSignupAlerts<TData = Awaited<ReturnType<typeof getAdm
 
 
 
+
+export const getGetAdminUserVerificationStatusesUrl = () => {
+
+
+
+
+  return `/api/admin/users/verification-status`
+}
+
+/**
+ * @summary List email verification states for system administrators
+ */
+export const getAdminUserVerificationStatuses = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminUserVerificationStatusesResponse> => {
+
+  return customFetch<AdminUserVerificationStatusesResponse>(getGetAdminUserVerificationStatusesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminUserVerificationStatusesQueryKey = () => {
+    return [
+    `/api/admin/users/verification-status`
+    ] as const;
+    }
+
+
+export const getGetAdminUserVerificationStatusesQueryOptions = <TData = Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminUserVerificationStatusesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>> = ({ signal }) => getAdminUserVerificationStatuses({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminUserVerificationStatusesQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>>
+export type GetAdminUserVerificationStatusesQueryError = ErrorType<void>
+
+
+/**
+ * @summary List email verification states for system administrators
+ */
+
+export function useGetAdminUserVerificationStatuses<TData = Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminUserVerificationStatuses>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminUserVerificationStatusesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAdminUserVerificationLinkUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/users/${userId}/verification-link`
+}
+
+/**
+ * Does not send email. Reuses a stored signup nonce when it has at least two hours remaining.
+ * @summary Create a signed signup verification link for an administrator
+ */
+export const createAdminUserVerificationLink = async (userId: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminUserVerificationLinkResponse> => {
+
+  return customFetch<AdminUserVerificationLinkResponse>(getCreateAdminUserVerificationLinkUrl(userId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getCreateAdminUserVerificationLinkMutationKey = () => ['createAdminUserVerificationLink'] as const;
+
+export const getCreateAdminUserVerificationLinkMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminUserVerificationLink>>, TError,CreateAdminUserVerificationLinkMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAdminUserVerificationLink>>, TError,CreateAdminUserVerificationLinkMutationVariables, TContext> => {
+
+const mutationKey = getCreateAdminUserVerificationLinkMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAdminUserVerificationLink>>, CreateAdminUserVerificationLinkMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  createAdminUserVerificationLink(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAdminUserVerificationLinkMutationResult = NonNullable<Awaited<ReturnType<typeof createAdminUserVerificationLink>>>
+
+    export type CreateAdminUserVerificationLinkMutationError = ErrorType<void>
+    export type CreateAdminUserVerificationLinkMutationVariables = {userId: string}
+
+    /**
+ * @summary Create a signed signup verification link for an administrator
+ */
+export const useCreateAdminUserVerificationLink = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAdminUserVerificationLink>>, TError,CreateAdminUserVerificationLinkMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAdminUserVerificationLink>>,
+        TError,
+        CreateAdminUserVerificationLinkMutationVariables,
+        TContext
+      > => {
+      return useMutation(getCreateAdminUserVerificationLinkMutationOptions(options));
+    }
+
+export const getManuallyVerifyAdminUserEmailUrl = (userId: string,) => {
+
+
+
+
+  return `/api/admin/users/${userId}/verify-email-manually`
+}
+
+/**
+ * @summary Confirm a user's email address after administrator review
+ */
+export const manuallyVerifyAdminUserEmail = async (userId: string, options?: Parameters<typeof customFetch>[1]): Promise<AdminUserManualVerificationResponse> => {
+
+  return customFetch<AdminUserManualVerificationResponse>(getManuallyVerifyAdminUserEmailUrl(userId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getManuallyVerifyAdminUserEmailMutationKey = () => ['manuallyVerifyAdminUserEmail'] as const;
+
+export const getManuallyVerifyAdminUserEmailMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manuallyVerifyAdminUserEmail>>, TError,ManuallyVerifyAdminUserEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof manuallyVerifyAdminUserEmail>>, TError,ManuallyVerifyAdminUserEmailMutationVariables, TContext> => {
+
+const mutationKey = getManuallyVerifyAdminUserEmailMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof manuallyVerifyAdminUserEmail>>, ManuallyVerifyAdminUserEmailMutationVariables> = (props) => {
+          const {userId} = props ?? {};
+
+          return  manuallyVerifyAdminUserEmail(userId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ManuallyVerifyAdminUserEmailMutationResult = NonNullable<Awaited<ReturnType<typeof manuallyVerifyAdminUserEmail>>>
+
+    export type ManuallyVerifyAdminUserEmailMutationError = ErrorType<void>
+    export type ManuallyVerifyAdminUserEmailMutationVariables = {userId: string}
+
+    /**
+ * @summary Confirm a user's email address after administrator review
+ */
+export const useManuallyVerifyAdminUserEmail = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof manuallyVerifyAdminUserEmail>>, TError,ManuallyVerifyAdminUserEmailMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof manuallyVerifyAdminUserEmail>>,
+        TError,
+        ManuallyVerifyAdminUserEmailMutationVariables,
+        TContext
+      > => {
+      return useMutation(getManuallyVerifyAdminUserEmailMutationOptions(options));
+    }
 
 export const getCreateOrganizationIepDraftUrl = (childId: string,) => {
 

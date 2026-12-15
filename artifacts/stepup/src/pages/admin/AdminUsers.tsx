@@ -12,7 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Search, Download, Trash2, Loader2, Users, KeyRound, FolderOpen, MessageCircle } from "lucide-react";
+import { Search, Download, Trash2, Loader2, Users, KeyRound, FolderOpen, MessageCircle, Copy, Check } from "lucide-react";
 import { useAllTherapists } from "@/hooks/use-all-therapists";
 import { useOrganizations } from "@/hooks/use-organizations";
 import { AddUserDialog } from "@/components/AddUserDialog";
@@ -26,7 +26,11 @@ import {
   subscriptionStatusLabel,
 } from "@/lib/admin-catalog";
 import { invokeApi } from "@/lib/apiClient";
-import { sendPasswordResetViaWhatsApp } from "@/lib/admin-help";
+import {
+  israeliPhoneToE164,
+  sendDirectEmailVerificationViaWhatsApp,
+  sendPasswordResetViaWhatsApp,
+} from "@/lib/admin-help";
 import { formatSignupAttributionLabel } from "@/lib/utm-attribution";
 
 const AdminUsers = () => {
@@ -41,6 +45,7 @@ const AdminUsers = () => {
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<string | null>(null);
   const [resetting, setResetting] = useState<string | null>(null);
+  const [verificationActionId, setVerificationActionId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
 
   const filtered = therapists.filter(
@@ -158,6 +163,88 @@ const AdminUsers = () => {
     }
   };
 
+  const handleWhatsAppVerification = async (therapist: (typeof therapists)[number]) => {
+    const whatsappWindow = window.open("about:blank", "_blank");
+    if (!whatsappWindow) {
+      showError("לא ניתן לפתוח חלון WhatsApp. בדוק שחסימת החלונות הקופצים כבויה.");
+      return;
+    }
+    whatsappWindow.opener = null;
+    setVerificationActionId(therapist.id);
+    try {
+      const { data, error } = await invokeApi(
+        `admin/users/${encodeURIComponent(therapist.id)}/verification-link`,
+        {},
+        { method: "POST" },
+      );
+      if (error) throw error;
+      if (
+        typeof data?.verificationUrl !== "string" ||
+        typeof data?.expiresAt !== "string" ||
+        typeof data?.phone !== "string"
+      ) {
+        throw new Error("לא ניתן להכין קישור אימות WhatsApp");
+      }
+      const whatsappUrl = sendDirectEmailVerificationViaWhatsApp(
+        data.phone,
+        therapist.full_name,
+        data.verificationUrl,
+        data.expiresAt,
+      );
+      if (!whatsappUrl) throw new Error("מספר הטלפון הישראלי אינו תקין");
+      whatsappWindow.location.href = whatsappUrl;
+      showSuccess("נפתחה טיוטת WhatsApp לאימות החשבון בלבד. יש ללחוץ שם על שליחה.");
+    } catch (error) {
+      whatsappWindow.close();
+      showError(error instanceof Error ? error.message : "לא ניתן להכין קישור אימות כרגע");
+    } finally {
+      setVerificationActionId(null);
+    }
+  };
+
+  const handleCopyVerificationLink = async (therapist: (typeof therapists)[number]) => {
+    setVerificationActionId(therapist.id);
+    try {
+      const { data, error } = await invokeApi(
+        `admin/users/${encodeURIComponent(therapist.id)}/verification-link`,
+        {},
+        { method: "POST" },
+      );
+      if (error) throw error;
+      if (typeof data?.verificationUrl !== "string" || !data.verificationUrl) {
+        throw new Error("לא ניתן ליצור קישור אימות");
+      }
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("העתקה ללוח אינה זמינה בדפדפן הזה");
+      }
+      await navigator.clipboard.writeText(data.verificationUrl);
+      showSuccess("קישור האימות הועתק ללוח");
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "לא ניתן להעתיק את קישור האימות");
+    } finally {
+      setVerificationActionId(null);
+    }
+  };
+
+  const handleManualVerification = async (therapist: (typeof therapists)[number]) => {
+    if (!window.confirm(`לאמת ידנית את כתובת האימייל של ${therapist.full_name}?`)) return;
+    setVerificationActionId(therapist.id);
+    try {
+      const { error } = await invokeApi(
+        `admin/users/${encodeURIComponent(therapist.id)}/verify-email-manually`,
+        {},
+        { method: "POST" },
+      );
+      if (error) throw error;
+      showSuccess("כתובת האימייל אומתה ידנית");
+      await refetch();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "לא ניתן לאמת את כתובת האימייל כרגע");
+    } finally {
+      setVerificationActionId(null);
+    }
+  };
+
   const exportCSV = () => {
     const headers = [
       "שם",
@@ -231,6 +318,7 @@ const AdminUsers = () => {
                 <TableRow>
                   <TableHead className="text-right">שם</TableHead>
                   <TableHead className="text-right">אימייל</TableHead>
+                  <TableHead className="text-right">אימות אימייל</TableHead>
                   <TableHead className="text-right">טלפון</TableHead>
                   <TableHead className="text-right">מספר זהות</TableHead>
                   <TableHead className="text-right">מקצוע</TableHead>
@@ -245,19 +333,19 @@ const AdminUsers = () => {
               <TableBody>
                 {loading ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="text-center py-8">
+                    <TableCell colSpan={12} className="text-center py-8">
                       <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
                     </TableCell>
                   </TableRow>
                 ) : error ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="text-center py-8">
+                    <TableCell colSpan={12} className="text-center py-8">
                       <AdminDataError message={error} onRetry={refetch} />
                     </TableCell>
                   </TableRow>
                 ) : filtered.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={11} className="text-center py-16">
+                    <TableCell colSpan={12} className="text-center py-16">
                       <div className="flex flex-col items-center justify-center gap-3">
                         <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
                           <Users className="w-6 h-6" />
@@ -286,6 +374,15 @@ const AdminUsers = () => {
                         </div>
                       </TableCell>
                       <TableCell className="text-xs" dir="ltr">{t.email || "-"}</TableCell>
+                      <TableCell>
+                        {t.email_verified === true ? (
+                          <Badge className="bg-emerald-50 text-emerald-700">אומת</Badge>
+                        ) : t.email_verified === false ? (
+                          <Badge className="bg-amber-50 text-amber-700">ממתין לאימות</Badge>
+                        ) : (
+                          <Badge variant="outline">לא זמין</Badge>
+                        )}
+                      </TableCell>
                       <TableCell className="text-xs" dir="ltr">{t.phone || "-"}</TableCell>
                       <TableCell>{t.id_number}</TableCell>
                       <TableCell>{t.profession || "-"}</TableCell>
@@ -306,6 +403,63 @@ const AdminUsers = () => {
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1">
+                          {t.email_verified === false ? (
+                            <>
+                              {israeliPhoneToE164(t.phone || "") ? (
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0"
+                                    onClick={() => void handleWhatsAppVerification(t)}
+                                    disabled={deleting === t.id || resetting === t.id || verificationActionId === t.id}
+                                    title="פתיחת טיוטת אימות חשבון בלבד בוואטסאפ"
+                                    aria-label={`קישור אימות בוואטסאפ ל${t.full_name}`}
+                                  >
+                                    {verificationActionId === t.id ? (
+                                      <Loader2 className="w-4 h-4 animate-spin" />
+                                    ) : (
+                                      <MessageCircle className="w-4 h-4 text-emerald-600" />
+                                    )}
+                                  </Button>
+                                  {!t.has_whatsapp_consent ? (
+                                    <span
+                                      className="max-w-28 text-[10px] leading-tight text-slate-500"
+                                      data-testid={`verification-consent-note-${t.id}`}
+                                    >
+                                      ללא סימון דיוור — אימות חשבון בלבד
+                                    </span>
+                                  ) : null}
+                                </>
+                              ) : null}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                onClick={() => void handleCopyVerificationLink(t)}
+                                disabled={deleting === t.id || resetting === t.id || verificationActionId === t.id}
+                                title="העתקת קישור אימות"
+                                aria-label={`העתק קישור אימות ל${t.full_name}`}
+                              >
+                                {verificationActionId === t.id ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Copy className="w-4 h-4 text-slate-600" />
+                                )}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                onClick={() => void handleManualVerification(t)}
+                                disabled={deleting === t.id || resetting === t.id || verificationActionId === t.id}
+                                title="אימות ידני של כתובת האימייל"
+                                aria-label={`אמת ידנית את האימייל של ${t.full_name}`}
+                              >
+                                <Check className="w-4 h-4 text-emerald-700" />
+                              </Button>
+                            </>
+                          ) : null}
                           <Button
                             asChild
                             variant="outline"

@@ -20,4 +20,6 @@ export interface AdminSignupAlert {
   /** @nullable */
   alert_state: AdminSignupAlertAlertState;
   verification_status: AdminSignupAlertVerificationStatus;
+  whatsapp_phone_available?: boolean;
+  has_whatsapp_consent?: boolean;
 }

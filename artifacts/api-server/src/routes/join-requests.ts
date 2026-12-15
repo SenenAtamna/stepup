@@ -635,6 +635,11 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
               created_at: request.created_at,
               alert_state: alertStateByRequestId.get(request.id) ?? null,
               verification_status: "unavailable" as const,
+              whatsapp_phone_available: Boolean(
+                contact?.phone &&
+                /^(?:\+972|972|0)[1-9][0-9]{7,8}$/.test(contact.phone.replace(/[\s\-().]/g, "")),
+              ),
+              has_whatsapp_consent: contact?.service_updates_consent === true,
             };
           }
           user = data.user;
@@ -649,6 +654,11 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
             created_at: request.created_at,
             alert_state: alertStateByRequestId.get(request.id) ?? null,
             verification_status: "unavailable" as const,
+              whatsapp_phone_available: Boolean(
+                contact?.phone &&
+                /^(?:\+972|972|0)[1-9][0-9]{7,8}$/.test(contact.phone.replace(/[\s\-().]/g, "")),
+              ),
+              has_whatsapp_consent: contact?.service_updates_consent === true,
           };
         }
 
@@ -673,6 +683,11 @@ router.get("/admin/signup-alerts", async (req, res): Promise<void> => {
             contact.phone &&
             /^(?:\+972|972|0)[1-9][0-9]{7,8}$/.test(contact.phone.replace(/[\s\-().]/g, "")),
           ),
+          whatsapp_phone_available: Boolean(
+            contact?.phone &&
+            /^(?:\+972|972|0)[1-9][0-9]{7,8}$/.test(contact.phone.replace(/[\s\-().]/g, "")),
+          ),
+          has_whatsapp_consent: contact?.service_updates_consent === true,
           verification_status: user
             ? emailConfirmedAt
               ? "verified"

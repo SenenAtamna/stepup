@@ -15,6 +15,8 @@ export interface SystemAlert {
   alert_state?: "reviewed" | "dismissed" | null;
   verification_status?: "verified" | "awaiting_verification" | "unavailable";
   whatsapp_allowed?: boolean;
+  whatsapp_phone_available?: boolean;
+  has_whatsapp_consent?: boolean;
   signupAttribution?: SignupAttribution;
 }
 
@@ -28,6 +30,8 @@ type NewUserRecord = {
   alert_state?: "reviewed" | "dismissed" | null;
   verification_status: "verified" | "awaiting_verification" | "unavailable";
   whatsapp_allowed?: boolean;
+  whatsapp_phone_available?: boolean;
+  has_whatsapp_consent?: boolean;
   signupAttribution?: SignupAttribution;
 };
 
@@ -64,6 +68,8 @@ export function buildNewUserAlerts(
       ...(request.alert_state ? { alert_state: request.alert_state } : {}),
       verification_status: request.verification_status,
       whatsapp_allowed: request.whatsapp_allowed === true,
+      whatsapp_phone_available: request.whatsapp_phone_available === true,
+      has_whatsapp_consent: request.has_whatsapp_consent === true,
       ...(request.signupAttribution
         ? { signupAttribution: request.signupAttribution }
         : {}),

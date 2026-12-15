@@ -996,13 +996,59 @@ export const GetAdminSignupAlertsResponse = zod.object({
   "status": zod.string(),
   "created_at": zod.coerce.date(),
   "alert_state": zod.union([zod.literal('reviewed'),zod.literal('dismissed'),zod.literal(null)]).nullable(),
-  "verification_status": zod.enum(['verified', 'awaiting_verification', 'unavailable'])
+  "verification_status": zod.enum(['verified', 'awaiting_verification', 'unavailable']),
+  "whatsapp_phone_available": zod.boolean().optional(),
+  "has_whatsapp_consent": zod.boolean().optional()
 })),
   "summary": zod.object({
   "total": zod.number().min(getAdminSignupAlertsResponseSummaryTotalMin).multipleOf(getAdminSignupAlertsResponseSummaryTotalMultipleOf),
   "last30Days": zod.number().min(getAdminSignupAlertsResponseSummaryLast30DaysMin).multipleOf(getAdminSignupAlertsResponseSummaryLast30DaysMultipleOf),
   "last24Hours": zod.number().min(getAdminSignupAlertsResponseSummaryLast24HoursMin).multipleOf(getAdminSignupAlertsResponseSummaryLast24HoursMultipleOf)
 })
+})
+
+
+/**
+ * @summary List email verification states for system administrators
+ */
+export const GetAdminUserVerificationStatusesResponse = zod.object({
+  "statuses": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "email_verified": zod.boolean(),
+  "has_whatsapp_consent": zod.boolean()
+}))
+})
+
+
+/**
+ * Does not send email. Reuses a stored signup nonce when it has at least two hours remaining.
+ * @summary Create a signed signup verification link for an administrator
+ */
+export const CreateAdminUserVerificationLinkParams = zod.object({
+  "userId": zod.uuid()
+})
+
+export const createAdminUserVerificationLinkResponsePhoneRegExp = new RegExp('^972[1-9][0-9]{7,8}$');
+
+
+export const CreateAdminUserVerificationLinkResponse = zod.object({
+  "verificationUrl": zod.url(),
+  "expiresAt": zod.coerce.date(),
+  "phone": zod.string().regex(createAdminUserVerificationLinkResponsePhoneRegExp).nullable(),
+  "hasWhatsappConsent": zod.boolean()
+})
+
+
+/**
+ * @summary Confirm a user's email address after administrator review
+ */
+export const ManuallyVerifyAdminUserEmailParams = zod.object({
+  "userId": zod.uuid()
+})
+
+export const ManuallyVerifyAdminUserEmailResponse = zod.object({
+  "success": zod.literal(true),
+  "email_verified": zod.literal(true)
 })
 
 

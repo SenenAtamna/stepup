@@ -880,6 +880,8 @@ export interface AdminSignupAlert {
   /** @nullable */
   alert_state: AdminSignupAlertAlertState;
   verification_status: AdminSignupAlertVerificationStatus;
+  whatsapp_phone_available?: boolean;
+  has_whatsapp_consent?: boolean;
 }
 
 export interface AdminSignupSummary {
@@ -894,6 +896,32 @@ export interface AdminSignupSummary {
 export interface AdminSignupAlertsResponse {
   requests: AdminSignupAlert[];
   summary: AdminSignupSummary;
+}
+
+export type AdminUserVerificationStatusesResponseStatusesItem = {
+  user_id: string;
+  email_verified: boolean;
+  has_whatsapp_consent: boolean;
+};
+
+export interface AdminUserVerificationStatusesResponse {
+  statuses: AdminUserVerificationStatusesResponseStatusesItem[];
+}
+
+export interface AdminUserVerificationLinkResponse {
+  verificationUrl: string;
+  expiresAt: string;
+  /**
+     * @nullable
+     * @pattern ^972[1-9][0-9]{7,8}$
+     */
+  phone: string | null;
+  hasWhatsappConsent: boolean;
+}
+
+export interface AdminUserManualVerificationResponse {
+  success: true;
+  email_verified: true;
 }
 
 export type OrganizationIepDraftInputPeriod = typeof OrganizationIepDraftInputPeriod[keyof typeof OrganizationIepDraftInputPeriod];
