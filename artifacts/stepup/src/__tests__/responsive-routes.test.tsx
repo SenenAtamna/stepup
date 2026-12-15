@@ -171,6 +171,7 @@ vi.mock("@/hooks/use-children", () => ({
     data: fixture.hasPrivateChildren
       ? [fixture.childName ? { ...child, name: fixture.childName } : child]
       : [],
+    isFetched: true,
     isLoading: false,
     error: null,
   }),

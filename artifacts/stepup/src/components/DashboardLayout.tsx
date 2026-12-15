@@ -65,6 +65,7 @@ const DashboardLayout = ({
 }: DashboardLayoutProps) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const isOrganizationRoute = location.pathname.startsWith("/organization");
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -100,21 +101,31 @@ const DashboardLayout = ({
     therapist?.organizationRole === "manager" && !therapist?.isAdmin;
   // Managers who also keep private patients retain the private navigation;
   // manager-only accounts keep the organization-only sidebar.
-  const { data: privateChildren = [] } = useChildren(isManagerRole);
-  const isOrganizationManager = isManagerRole && privateChildren.length === 0;
+  const {
+    data: privateChildren = [],
+    isFetched: privateChildrenFetched,
+  } = useChildren(isManagerRole && !isOrganizationRoute);
+  const isOrganizationManager =
+    isManagerRole && privateChildrenFetched && privateChildren.length === 0;
   const prefetchCalendar = useCallback(() => {
-    if (!user?.id || isOrganizationManager) return;
+    if (!user?.id || isOrganizationManager || isOrganizationRoute) return;
     void import("@/pages/Calendar");
     void prefetchCalendarData(queryClient, user.id, therapist?.organizationId)
       .catch(() => undefined);
-  }, [isOrganizationManager, queryClient, therapist?.organizationId, user?.id]);
+  }, [
+    isOrganizationManager,
+    isOrganizationRoute,
+    queryClient,
+    therapist?.organizationId,
+    user?.id,
+  ]);
   const clearCalendarPrefetchErrors = useCallback(() => {
     if (!user?.id) return;
     clearUnusableCalendarPrefetches(queryClient, user.id);
   }, [queryClient, user?.id]);
 
   useEffect(() => {
-    if (!user?.id || isOrganizationManager) return;
+    if (!user?.id || isOrganizationManager || isOrganizationRoute) return;
     let idleCallbackId: number | undefined;
     const timer = window.setTimeout(() => {
       if ("requestIdleCallback" in window) {
@@ -129,7 +140,7 @@ const DashboardLayout = ({
         window.cancelIdleCallback(idleCallbackId);
       }
     };
-  }, [isOrganizationManager, prefetchCalendar, user?.id]);
+  }, [isOrganizationManager, isOrganizationRoute, prefetchCalendar, user?.id]);
 
   const openOrganizations = () => {
     setIsMobileMenuOpen(false);
