@@ -31,6 +31,11 @@ import {
   type AnnualPlanSessionPeriod,
   type AnnualWorkPlan,
 } from "../lib/annual-work-plan-docx";
+import {
+  getOpenAIFastModel,
+  getOpenAIQualityModel,
+  normalizeOpenAIModel,
+} from "@workspace/integrations-openai-ai-server";
 import { callOpenAIWithRetry, normalizeProfession } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
@@ -48,12 +53,15 @@ import {
 
 const router: IRouter = Router();
 router.use("/annual-work-plans", requireAuth);
-const DEFAULT_ANNUAL_WORK_PLAN_MODEL = "gpt-5";
 const ORGANIZATION_BASIC_DRAFT_OVERVIEW =
   "טיוטת בסיס הכוללת את המטרות המאושרות בלבד. יש להשלים פעילויות, אסטרטגיות ומדדי הצלחה לפני שימוש.";
 
 export function getAnnualWorkPlanModel(): string {
-  return process.env.ANNUAL_WORK_PLAN_MODEL?.trim() || DEFAULT_ANNUAL_WORK_PLAN_MODEL;
+  return normalizeOpenAIModel(
+    process.env.ANNUAL_WORK_PLAN_MODEL,
+    getOpenAIQualityModel(),
+    "ANNUAL_WORK_PLAN_MODEL",
+  );
 }
 
 export function sanitizeAnnualPlanText(
@@ -1570,7 +1578,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       logCallDiagnostics: true,
     };
     const coreConfig = {
-      model: getAnnualWorkPlanModel(),
+      model: getAnnualWorkPlanModel() || getOpenAIFastModel(),
       temperature: 0.3,
       // The expanded structured plan can exceed 14k completion tokens; the
       // provider otherwise returns an empty body at the exact configured cap.

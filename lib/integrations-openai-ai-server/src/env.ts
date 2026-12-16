@@ -10,13 +10,13 @@ export const DEFAULT_QUALITY_MODEL = "gpt-6.1-sol";
 
 const PING_TTL_MS = 60_000;
 const PING_TIMEOUT_MS = 10_000;
-const UNSUPPORTED_INTEGRATION_MODELS = new Set([
-  "gpt-5-nano",
-  "gpt-5-mini",
-  "gpt-5",
-  "gpt-4o",
-  "gpt-4o-mini",
-]);
+const UNSUPPORTED_MODEL_REPLACEMENTS: Record<string, string> = {
+  "gpt-4o-mini": DEFAULT_FAST_MODEL,
+  "gpt-5-nano": DEFAULT_FAST_MODEL,
+  "gpt-4o": DEFAULT_QUALITY_MODEL,
+  "gpt-5-mini": DEFAULT_QUALITY_MODEL,
+  "gpt-5": DEFAULT_QUALITY_MODEL,
+};
 const warnedUnsupportedModels = new Set<string>();
 
 let cachedClient: OpenAI | undefined;
@@ -28,16 +28,17 @@ export function normalizeOpenAIModel(
   settingName: string,
 ): string {
   const model = configuredModel?.trim();
-  if (!model || !UNSUPPORTED_INTEGRATION_MODELS.has(model.toLowerCase())) {
-    return model || fallbackModel;
-  }
-  if (!warnedUnsupportedModels.has(model.toLowerCase())) {
-    warnedUnsupportedModels.add(model.toLowerCase());
+  if (!model) return fallbackModel;
+  const replacement = UNSUPPORTED_MODEL_REPLACEMENTS[model.toLowerCase()];
+  if (!replacement) return model;
+  const warningKey = `${settingName}:${model.toLowerCase()}`;
+  if (!warnedUnsupportedModels.has(warningKey)) {
+    warnedUnsupportedModels.add(warningKey);
     console.warn(
-      `[openai] ${settingName} selected an unavailable integration model; using ${fallbackModel}.`,
+      `[openai] ${settingName} selected an unavailable integration model; using ${replacement}.`,
     );
   }
-  return fallbackModel;
+  return replacement;
 }
 
 export function getOpenAIFastModel(): string {
