@@ -36,8 +36,57 @@ type NewUserRecord = {
 };
 
 const NEW_USER_ALERT_WINDOW_DAYS = 30;
+const AI_FAILURE_ALERT_WINDOW_DAYS = 30;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const SIGNUP_ALERT_STATE_EVENT = "stepup:signup-alert-state-changed";
+
+type AiFailureAuditRow = {
+  id: string;
+  target_id: string | null;
+  details: unknown;
+  created_at: string;
+};
+
+export function buildAiGenerationFailureAlerts(
+  rows: AiFailureAuditRow[],
+  now = Date.now(),
+): SystemAlert[] {
+  const cutoff = now - AI_FAILURE_ALERT_WINDOW_DAYS * DAY_IN_MS;
+  return rows.flatMap((row) => {
+    const createdAt = Date.parse(row.created_at);
+    const details =
+      row.details && typeof row.details === "object"
+        ? row.details as Record<string, unknown>
+        : {};
+    const errorCode =
+      typeof details.error_code === "string" && /^[a-z0-9_-]{1,64}$/i.test(details.error_code)
+        ? details.error_code
+        : null;
+    const model =
+      typeof details.model === "string" && /^gpt-[a-z0-9.-]{1,64}$/i.test(details.model)
+        ? details.model
+        : null;
+    if (
+      details.task_type !== "session_note_improvement" ||
+      !errorCode ||
+      !model ||
+      !Number.isFinite(createdAt) ||
+      createdAt < cutoff ||
+      createdAt > now
+    ) {
+      return [];
+    }
+    return [{
+      id: `ai-failure-${row.id}`,
+      type: "ai_generation_failure",
+      message: `כשל טכני בניסוח תיעוד מפגש · ${model} · ${errorCode}`,
+      target_id: row.target_id || "",
+      target_name: "שירות AI — תיעוד מפגש",
+      created_at: row.created_at,
+      is_read: false,
+    }];
+  });
+}
 
 export function buildNewUserAlerts(
   requests: NewUserRecord[],
@@ -115,6 +164,17 @@ export function useSystemAlerts({
       }
       alertsList.push(
         ...buildNewUserAlerts((signupAlertData?.requests || []) as NewUserRecord[]),
+      );
+
+      const { data: aiFailureRows, error: aiFailureError } = await supabase
+        .from("audit_log")
+        .select("id, target_id, details, created_at")
+        .eq("action", "ai_generation_failure")
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (aiFailureError) throw aiFailureError;
+      alertsList.push(
+        ...buildAiGenerationFailureAlerts((aiFailureRows || []) as AiFailureAuditRow[]),
       );
 
       const { data: expiring, error: expiringError } = await supabase

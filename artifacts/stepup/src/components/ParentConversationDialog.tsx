@@ -232,7 +232,7 @@ const ParentConversationDialog = ({
               variant="outline"
               size="sm"
               onClick={() => void handleComposeReport()}
-              disabled={saving || aiLoading}
+              disabled={saving || aiLoading || !(originalNotes ?? notes).trim()}
               className="w-full gap-1.5 rounded-xl border-primary/30 text-primary hover:bg-primary/5 sm:w-auto"
             >
               {aiLoading ? (

@@ -1,6 +1,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import { userFacingGenerationMessage } from "@/lib/generation-alerts";
 
+const SMART_CONTENT_REQUEST_TIMEOUT_MS = 35_000;
+
 function generationError(
   raw: string | null | undefined,
   fallback: string,
@@ -25,11 +27,22 @@ export async function invokeSmartContent(
   body: Record<string, unknown>,
   options: { signal?: AbortSignal } = {},
 ): Promise<{ data: any; error: any }> {
+  const controller = new AbortController();
+  let timedOut = false;
+  let timeoutId: number | undefined;
+  const abortFromCaller = () => controller.abort();
   try {
     const token = await getAccessToken();
     if (!token) {
       return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
     }
+
+    if (options.signal?.aborted) controller.abort();
+    else options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+    timeoutId = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, SMART_CONTENT_REQUEST_TIMEOUT_MS);
 
     const response = await fetch(
       `${import.meta.env.BASE_URL}api/generate-smart-content`,
@@ -39,7 +52,7 @@ export async function invokeSmartContent(
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        signal: options.signal,
+        signal: controller.signal,
         body: JSON.stringify(body),
       },
     );
@@ -64,7 +77,20 @@ export async function invokeSmartContent(
 
     return { data: json, error: null };
   } catch (err: any) {
+    if (timedOut) {
+      return {
+        data: null,
+        error: generationError(
+          "בקשת ה-AI ארכה זמן רב מדי. נסו שוב בעוד מספר שניות.",
+          "בקשת ה-AI ארכה זמן רב מדי. נסו שוב בעוד מספר שניות.",
+          "ai_timeout",
+        ),
+      };
+    }
     return { data: null, error: err };
+  } finally {
+    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    options.signal?.removeEventListener("abort", abortFromCaller);
   }
 }
 

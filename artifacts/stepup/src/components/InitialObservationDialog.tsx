@@ -405,7 +405,11 @@ const InitialObservationDialog = ({
                   variant="outline"
                   size="sm"
                   onClick={() => void handleComposeObservation(index)}
-                  disabled={saving || aiLoadingIndex !== null}
+                  disabled={
+                    saving ||
+                    aiLoadingIndex !== null ||
+                    !(originalDescriptions[index] ?? observation.description).trim()
+                  }
                   className="w-full gap-1.5 rounded-xl border-primary/30 text-primary hover:bg-primary/5 sm:w-auto"
                 >
                   {aiLoadingIndex === index ? (

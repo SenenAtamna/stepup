@@ -160,6 +160,73 @@ function getServiceRoleClient() {
   return serviceRoleClient;
 }
 
+const SESSION_NOTE_AI_UNAVAILABLE_MESSAGE =
+  "שירות ה-AI אינו זמין כרגע, אנא נסה שוב בעוד מספר שניות.";
+
+async function recordSessionNoteAiFailure(
+  userId: string,
+  model: string,
+  errorCode: string,
+) {
+  const event = {
+    taskType: "session_note_improvement",
+    errorCode,
+    model,
+    userId,
+  };
+  logger.error(event, "Session note AI generation failed");
+
+  try {
+    const { error } = await getServiceRoleClient().from("audit_log").insert({
+      admin_id: null,
+      action: "ai_generation_failure",
+      target_type: "profile",
+      target_id: userId,
+      details: {
+        task_type: "session_note_improvement",
+        error_code: errorCode,
+        model,
+      },
+    });
+    if (error) {
+      logger.error(
+        { taskType: event.taskType, errorCode: "admin_alert_persist_failed", model },
+        "Could not persist session note AI failure alert",
+      );
+    }
+  } catch {
+    logger.error(
+      { taskType: event.taskType, errorCode: "admin_alert_persist_failed", model },
+      "Could not persist session note AI failure alert",
+    );
+  }
+}
+
+function sessionNoteAiFailureMetadata(error: unknown) {
+  const candidate = error as { code?: unknown; status?: unknown; message?: unknown } | null;
+  const outputContractFailure =
+    typeof candidate?.message === "string" &&
+    candidate.message.includes("JSON validation failed for type=session_note_improvement");
+  if (outputContractFailure) {
+    return { status: 502, errorCode: "invalid_model_output" };
+  }
+  const status =
+    typeof candidate?.status === "number" &&
+    Number.isInteger(candidate.status) &&
+    candidate.status >= 400 &&
+    candidate.status < 600
+      ? candidate.status
+      : null;
+  const providerCode =
+    typeof candidate?.code === "string" && /^[a-z0-9_-]{1,64}$/i.test(candidate.code)
+      ? candidate.code
+      : null;
+  return {
+    status: 503,
+    errorCode: providerCode || (status ? `provider_http_${status}` : "provider_unavailable"),
+  };
+}
+
 const TYPE_CHECK_RE = /type_check|check constraint|violates check/i;
 
 function firstSelectedRow(data: any) {
@@ -509,6 +576,13 @@ export async function executeSmartContent(
     const config = TaskConfig[normalizedType] || TaskConfig.briefing;
     const aiRetry = {
       ...options.aiRetry,
+      ...(normalizedType === "session_note_improvement"
+        ? {
+            maxAttempts: 2,
+            overallTimeoutMs: 35_000,
+            suppressClinicalContentLogs: true,
+          }
+        : {}),
       usageContext: {
         therapistId: user.id,
         childId: childId || null,
@@ -1493,7 +1567,14 @@ export async function executeSmartContent(
         noteResult = restorePatientName(noteResult, childData?.name);
         noteResult = normalizeAutismWording(noteResult);
         if (!noteResult?.note || typeof noteResult.note !== "string") {
-          return { status: 500, payload: { error: "ניסוח הדיווח נכשל, אנא נסה שוב" } };
+          await recordSessionNoteAiFailure(user.id, config.model, "invalid_model_output");
+          return {
+            status: 502,
+            payload: {
+              error: SESSION_NOTE_AI_UNAVAILABLE_MESSAGE,
+              code: "invalid_model_output",
+            },
+          };
         }
         return { status: 200, payload: { success: true, data: { note: noteResult.note } } };
       } else if (normalizedType === "session_preparation") {
@@ -1820,6 +1901,17 @@ export async function executeSmartContent(
         return { status: 400, payload: { error: "Unknown type" } };
       }
     } catch (aiError: any) {
+      if (normalizedType === "session_note_improvement") {
+        const failure = sessionNoteAiFailureMetadata(aiError);
+        await recordSessionNoteAiFailure(user.id, config.model, failure.errorCode);
+        return {
+          status: failure.status,
+          payload: {
+            error: SESSION_NOTE_AI_UNAVAILABLE_MESSAGE,
+            code: failure.errorCode,
+          },
+        };
+      }
       if (normalizedType === "session_preparation") {
         const failure =
           aiError?.message === "session_preparation_contract_failed"

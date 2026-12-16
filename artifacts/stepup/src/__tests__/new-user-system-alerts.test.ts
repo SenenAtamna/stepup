@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildNewUserAlerts } from "@/hooks/use-system-alerts";
+import {
+  buildAiGenerationFailureAlerts,
+  buildNewUserAlerts,
+} from "@/hooks/use-system-alerts";
 
 describe("new user system alerts", () => {
   const now = Date.parse("2026-10-19T12:00:00.000Z");
@@ -113,5 +116,33 @@ describe("new user system alerts", () => {
       is_read: true,
       alert_state: "reviewed",
     });
+  });
+
+  it("shows technical AI failures without exposing clinical audit details", () => {
+    const alerts = buildAiGenerationFailureAlerts(
+      [{
+        id: "failure-1",
+        target_id: "therapist-1",
+        created_at: "2026-10-19T10:00:00.000Z",
+        details: {
+          task_type: "session_note_improvement",
+          error_code: "provider_unavailable",
+          model: "gpt-5-nano",
+          clinical_text: "אין להציג את תוכן המטופל",
+        },
+      }],
+      now,
+    );
+
+    expect(alerts).toEqual([{
+      id: "ai-failure-failure-1",
+      type: "ai_generation_failure",
+      message: "כשל טכני בניסוח תיעוד מפגש · gpt-5-nano · provider_unavailable",
+      target_id: "therapist-1",
+      target_name: "שירות AI — תיעוד מפגש",
+      created_at: "2026-10-19T10:00:00.000Z",
+      is_read: false,
+    }]);
+    expect(JSON.stringify(alerts)).not.toContain("אין להציג את תוכן המטופל");
   });
 });

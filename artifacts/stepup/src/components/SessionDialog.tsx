@@ -865,31 +865,106 @@ const SessionDialog = ({
     return Object.fromEntries(entries);
   };
 
+  const getStructuredSessionDraftFields = (): Record<string, string | string[]> => {
+    if (professionSessionForm) {
+      return getProfessionSessionFields(professionSessionForm);
+    }
+
+    const fields: Record<string, string | string[]> = {};
+    const add = (label: string, value: string | string[] | undefined) => {
+      if (Array.isArray(value)) {
+        const clean = value.map((item) => item.trim()).filter(Boolean);
+        if (clean.length) fields[label] = clean;
+      } else if (typeof value === "string" && value.trim()) {
+        fields[label] = value.trim();
+      }
+    };
+
+    if (isOccupationalTherapy) {
+      add("פורמט המפגש", sessionSetting);
+      add("מוקד העיסוק במפגש", focusDomains);
+      add("רמת עוררות וויסות חושי", sensoryRegulation);
+      add("איכות מוטורית וויסות כוח", motorQuality);
+      add("רמת תיווך נדרשת", assistanceLevel);
+    } else if (isSpeechLanguagePathology) {
+      add("פורמט המפגש", sessionSetting);
+      add("ערוץ תקשורת עיקרי במפגש", communicationMode);
+      add("מוקד שפתי-תקשורתי", languageDomains);
+      add("מובנות הדיבור / דיוק ההפקה", speechClarity);
+      add("רמת וסוג הרמז שסייעו", cueType);
+    } else if (isPhysicalTherapy) {
+      add("מרחב הפעילות", activitySpace);
+      add("מוקד מוטורי במפגש", motorDomains);
+      add("שליטה תנועתית ויציבות", postureBalance);
+      add("סיבולת ועמידות במאמץ", endurance);
+      add("רמת תמיכה ובטיחות", supportSafety);
+    } else if (isEmotionalTherapy) {
+      add("פורמט המפגש", sessionSetting);
+      add("ערוץ הבעה ומשחק מרכזי", expressionMediums);
+      add("ויסות רגשי והתמודדות עם גבולות/תסכול", frustrationTolerance);
+      add("איכות הקשר והברית הטיפולית", therapeuticAlliance);
+      add("תמה מרכזית שעלתה במפגש", sessionTheme);
+    } else if (isBehaviorAnalysis) {
+      add("סביבת ההתערבות", behaviorSetting);
+      add("תדירות הופעת התנהגות מאתגרת", targetBehaviorFrequency);
+      add("היענות להוראות הצוות", instructionCompliance);
+      add("שימוש בהתנהגות חילופית", replacementBehavior);
+      add("רמת תיווך נוכחית", promptLevel);
+    } else if (isClassTeacher) {
+      add("מסגרת הלמידה", learningSetting);
+      add("התארגנות וניהול למידה", executiveFunctioning);
+      add("התאמות והנגשות שיושמו בשיעור", appliedAccommodations);
+      add("הבנת החומר והתקדמות", comprehensionLevel);
+      add("השתתפות והתנהלות קבוצתית", socialParticipation);
+    } else {
+      for (const metric of metrics) add(metric.label, selections[metric.id]);
+    }
+
+    return fields;
+  };
+
   const handleComposeReport = async () => {
-    const sourceNotes = notes.trim();
-    if (!sourceNotes) {
-      showError("כתוב/י בקצרה מה היה במפגש לפני שליחת התיעוד ל-AI");
+    const sourceNotes = (professionSessionForm
+      ? String(professionAnswers.notes || "")
+      : notes).trim();
+    if (!hasInput) {
+      showError("הזינו נקודות או שדות מפגש כדי לסדר ב-AI");
       return;
     }
     setAiLoading(true);
     try {
-      const { data, error } = await invokeSmartContent({
-        type: "session_note_improvement",
-        childId,
-        sessionDraft: buildSessionNoteDraftContext(
+      const sessionDraft = {
+        ...buildSessionNoteDraftContext(
           sourceNotes,
           childGoals
             .filter((goal) => selectedGoals.includes(goal.id))
             .map((goal) => goal.description),
-          sessionType,
+          sessionSetting || sessionType,
         ),
+        sessionFields: getStructuredSessionDraftFields(),
+        engagement,
+        worksheet: worksheet.trim() || undefined,
+        success: success.trim() || undefined,
+        initiative: initiative.trim() || undefined,
+        helpfulSupport: helpfulSupport.trim() || undefined,
+        nextStep: nextStep.trim() || undefined,
+        observationLocation: observationLocation.trim() || undefined,
+      };
+      const { data, error } = await invokeSmartContent({
+        type: "session_note_improvement",
+        childId,
+        sessionDraft,
       });
 
       if (error || !data?.data?.note) {
         showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
       } else {
         if (originalNotes === null) setOriginalNotes(sourceNotes);
-        setNotes(data.data.note);
+        if (professionSessionForm) {
+          setProfessionAnswers((current) => ({ ...current, notes: data.data.note }));
+        } else {
+          setNotes(data.data.note);
+        }
         setAiPrepared(true);
         showSuccess("ה-AI סידר את התיעוד. עברו עליו ולחצו שוב לשמירה");
       }
@@ -902,7 +977,11 @@ const SessionDialog = ({
 
   const handleRevertNotes = () => {
     if (originalNotes !== null) {
-      setNotes(originalNotes);
+      if (professionSessionForm) {
+        setProfessionAnswers((current) => ({ ...current, notes: originalNotes }));
+      } else {
+        setNotes(originalNotes);
+      }
       setOriginalNotes(null);
       setAiPrepared(false);
     }
@@ -2280,6 +2359,11 @@ const SessionDialog = ({
                   {aiLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                   {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
                 </Button>
+                {!hasAnyInput ? (
+                  <p className="text-xs text-muted-foreground">
+                    הזינו נקודות או שדות מפגש כדי לסדר ב-AI
+                  </p>
+                ) : null}
                 {originalNotes !== null && !aiLoading && (
                   <>
                     <Button

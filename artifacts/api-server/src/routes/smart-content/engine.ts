@@ -89,7 +89,12 @@ const FAST_MODEL = getOpenAIFastModel();
 const QUALITY_MODEL = getOpenAIQualityModel();
 const SHORT_REPORT_MODEL = "gpt-5-nano";
 
-const TaskConfig: Record<string, { model: string; temperature: number; maxTokens: number }> = {
+const TaskConfig: Record<string, {
+  model: string;
+  temperature: number;
+  maxTokens: number;
+  timeoutMs?: number;
+}> = {
   // Short, high-volume reports use the nano model. The longer clinical
   // generations keep the existing fast/quality model split.
   initial_iep:        { model: FAST_MODEL,    temperature: 0.3,  maxTokens: 8000 },
@@ -98,7 +103,12 @@ const TaskConfig: Record<string, { model: string; temperature: number; maxTokens
   parent_snapshot:    { model: SHORT_REPORT_MODEL, temperature: 0.35, maxTokens: 8192 },
   intervention_alert: { model: FAST_MODEL,    temperature: 0.3,  maxTokens: 4000 },
   briefing:           { model: SHORT_REPORT_MODEL, temperature: 0.35, maxTokens: 8192 },
-  session_note_improvement: { model: SHORT_REPORT_MODEL, temperature: 0.25, maxTokens: 8192 },
+  session_note_improvement: {
+    model: SHORT_REPORT_MODEL,
+    temperature: 0.25,
+    maxTokens: 8192,
+    timeoutMs: 30_000,
+  },
   session_preparation: { model: FAST_MODEL, temperature: 0.35, maxTokens: 4500 },
   health_check:       { model: FAST_MODEL,    temperature: 0.0,  maxTokens: 100  },
 };
@@ -1197,6 +1207,11 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
     let parsed = JSON.parse(cleaned);
     if (!parsed || typeof parsed !== 'object') return null;
 
+    if (expectedType === "session_note_improvement") {
+      const note = sessionNoteFromParsed(parsed);
+      return note ? { note } : null;
+    }
+
     // Type-specific validation — lenient: at least one required key must exist
     if (expectedType === 'initial_iep') {
       if (!Array.isArray(parsed.goals)) return null;
@@ -1343,6 +1358,11 @@ export function salvageJsonResponse(text: string, expectedType: string): any | n
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
 
+  if (expectedType === "session_note_improvement") {
+    const note = sessionNoteFromParsed(parsed);
+    return note ? { note } : null;
+  }
+
   // ── Partial acceptance per type: keep valid pieces, fill gaps ──
   if (expectedType === 'initial_iep') {
     const rawGoals = Array.isArray(parsed.goals) ? parsed.goals : [];
@@ -1453,6 +1473,27 @@ export function salvageJsonResponse(text: string, expectedType: string): any | n
 
   // health_check and unknown types: no salvage
   return null;
+}
+
+function sessionNoteFromParsed(parsed: any): string {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return "";
+  const candidates = [
+    parsed.note,
+    parsed.improvedNote,
+    parsed.formattedNote,
+    parsed.content,
+    parsed.text,
+  ];
+  for (const candidate of candidates) {
+    const value =
+      typeof candidate === "string"
+        ? candidate
+        : candidate && typeof candidate === "object" && !Array.isArray(candidate)
+          ? candidate.note ?? candidate.text
+          : null;
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return "";
 }
 
 
@@ -3690,6 +3731,7 @@ export async function callOpenAIWithRetry(
     model: string;
     temperature: number;
     maxTokens: number;
+    timeoutMs?: number;
     responseFormat?: any;
     reasoningEffort?: "low";
   },
@@ -3720,13 +3762,15 @@ export async function callOpenAIWithRetry(
   const safeSystemPrompt = redactText(systemPrompt, redaction);
   const safeUserPrompt = redactText(userPrompt, redaction);
 
-  const connection = await pingOpenAI();
-  if (!connection.ok) {
-    throw new Error(
-      connection.error?.includes(OPENAI_API_KEY_ENV)
-        ? `אין חיבור לשרת ה-AI. בדקו ש-${OPENAI_API_KEY_ENV} מוגדר.`
-        : `אין חיבור לשרת ה-AI (${connection.error || "ping failed"}). נסו שוב בעוד רגע.`,
-    );
+  if (expectedType !== "session_note_improvement") {
+    const connection = await pingOpenAI();
+    if (!connection.ok) {
+      throw new Error(
+        connection.error?.includes(OPENAI_API_KEY_ENV)
+          ? `אין חיבור לשרת ה-AI. בדקו ש-${OPENAI_API_KEY_ENV} מוגדר.`
+          : `אין חיבור לשרת ה-AI (${connection.error || "ping failed"}). נסו שוב בעוד רגע.`,
+      );
+    }
   }
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -3744,6 +3788,11 @@ export async function callOpenAIWithRetry(
         const startedAt = Date.now();
         const isGpt5OrNewer = /^(gpt-5|o\d)/.test(model);
         const fallbackTokenLimit = Math.min(config.maxTokens, 16000);
+        const remainingMs = deadline - Date.now();
+        if (remainingMs <= 0) throw new Error("ai_timeout");
+        const timeoutMs = config.timeoutMs
+          ? Math.min(config.timeoutMs, remainingMs)
+          : undefined;
         const response = await openai.chat.completions.create({
           model,
           messages: [
@@ -3762,7 +3811,7 @@ export async function callOpenAIWithRetry(
                 max_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
               }),
           response_format: config.responseFormat ?? { type: 'json_object' },
-        });
+        }, timeoutMs ? { timeout: timeoutMs } : undefined);
 
         const usage = response.usage;
         const finishReason = response.choices?.[0]?.finish_reason ?? "unknown";

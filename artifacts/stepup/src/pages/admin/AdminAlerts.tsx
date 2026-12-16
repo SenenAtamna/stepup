@@ -25,6 +25,7 @@ const typeConfig: Record<string, { label: string; icon: LucideIcon; color: strin
   inactive: { label: "מטפל לא פעיל", icon: UserX, color: "bg-slate-50 text-slate-600" },
   org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },
   new_user: { label: "משתמש חדש", icon: UserPlus, color: "bg-emerald-50 text-emerald-700" },
+  ai_generation_failure: { label: "כשל בשירות AI", icon: AlertTriangle, color: "bg-red-50 text-red-700" },
 };
 const ALERTS_PER_PAGE = 12;
 

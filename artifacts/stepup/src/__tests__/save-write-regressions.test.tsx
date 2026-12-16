@@ -71,7 +71,10 @@ function makeChildrenTable() {
   };
 }
 
-function renderSession(agreedGoals?: readonly AgreedGoal[]) {
+function renderSession(
+  agreedGoals?: readonly AgreedGoal[],
+  profession?: string,
+) {
   return render(
     <SessionDialog
       childId={CHILD_ID}
@@ -81,6 +84,7 @@ function renderSession(agreedGoals?: readonly AgreedGoal[]) {
       onSuccess={mockOnSuccess}
       trigger={<button type="button">פתח תיעוד בדיקה</button>}
       agreedGoals={agreedGoals}
+      profession={profession}
     />,
   );
 }
@@ -142,6 +146,31 @@ describe("session and template save error boundaries", () => {
     fireEvent.click(screen.getByTestId("button-session-metric-cooperation-3"));
     expect(screen.queryByTestId("unknown-session-metric-cooperation")).toBeNull();
     expect(screen.getByTestId("button-session-metric-cooperation-3").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("sends structured professional goals without notes and updates the form", async () => {
+    renderSession([GOAL], "ריפוי בעיסוק");
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: `סמן: ${GOAL.description}` }),
+    );
+    const composeButton = screen.getByRole("button", { name: "סדר דיווח מקצועי" });
+    expect(composeButton).toBeEnabled();
+    fireEvent.click(composeButton);
+
+    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
+    const request = mockInvokeSmartContent.mock.calls[0][0];
+    expect(request.sessionDraft.notes).toBe("");
+    expect(request.sessionDraft.goals).toEqual([GOAL.description]);
+    expect(request.sessionDraft.sessionFields).toMatchObject({
+      "מטרות תל״א / תח״י שנעבדו במפגש": [GOAL.description],
+    });
+    expect(
+      await screen.findByPlaceholderText(
+        "תארי בקצרה: מה הילד ביצע, אילו אתגרים עלו בביצוע המטלה, כיצד הגיב לתיווך ולהתאמות, ומה נצפה בסיום...",
+      ),
+    ).toHaveValue("תיעוד מקצועי מסודר");
   });
 
   afterEach(() => {

@@ -33,6 +33,8 @@ const fixtures = vi.hoisted(() => ({
   lastPrompt: "",
   lastSystemPrompt: "",
   aiCallCount: 0,
+  openAiRequests: [] as Array<{ request: any; options: any }>,
+  pingOpenAI: vi.fn(async () => ({ ok: true })),
   insertError: null as { message: string } | null,
   sessionEvidenceError: null as { message: string; code?: string } | null,
   sessionEvidenceReject: null as Error | null,
@@ -51,12 +53,13 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
   OPENAI_API_KEY_ENV: "AI_INTEGRATIONS_OPENAI_API_KEY",
   getOpenAIFastModel: () => "fast-model",
   getOpenAIQualityModel: () => "quality-model",
-  pingOpenAI: async () => ({ ok: true }),
+  pingOpenAI: fixtures.pingOpenAI,
   openai: {
     chat: {
       completions: {
-        create: async (request: any) => {
+        create: async (request: any, options: any) => {
           fixtures.aiCallCount += 1;
+          fixtures.openAiRequests.push({ request, options });
           if (fixtures.providerFailure) throw new Error("simulated provider outage");
           fixtures.lastPrompt = String(request?.messages?.[1]?.content || "");
           fixtures.lastSystemPrompt = String(request?.messages?.[0]?.content || "");
@@ -234,6 +237,8 @@ describe("session preparation generation route", () => {
     fixtures.lastPrompt = "";
     fixtures.lastSystemPrompt = "";
     fixtures.aiCallCount = 0;
+    fixtures.openAiRequests = [];
+    fixtures.pingOpenAI.mockClear();
     fixtures.insertError = null;
     fixtures.sessionEvidenceError = null;
     fixtures.sessionEvidenceReject = null;
@@ -339,6 +344,67 @@ describe("session preparation generation route", () => {
     });
     expect(Object.keys(usage || {}).sort()).not.toContain("patientName");
     expect(JSON.stringify(usage)).not.toContain("Synthetic child");
+    expect(fixtures.pingOpenAI).not.toHaveBeenCalled();
+    expect(fixtures.openAiRequests[0]).toMatchObject({
+      request: {
+        model: "gpt-5-nano",
+        max_completion_tokens: 8192,
+      },
+      options: { timeout: 30_000 },
+    });
+  });
+
+  it("normalizes a fenced alternate note key into a non-empty note", async () => {
+    fixtures.aiContent = '```json\n{"improvedNote":"  ניסוח חלופי ומאומת  "}\n```';
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_note_improvement",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDraft: { sessionFields: { "משך המפגש": "30 דקות" } },
+      },
+    );
+
+    expect(result.status).toBe(200);
+    expect(result.payload.data.note).toBe("ניסוח חלופי ומאומת");
+    expect(fixtures.pingOpenAI).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 and writes a technical admin alert after provider failure", async () => {
+    fixtures.providerFailure = true;
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_note_improvement",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDraft: { notes: "תוכן קליני סינתטי שאסור לרשום בהתראה" },
+      },
+    );
+
+    expect(result.status).toBe(503);
+    expect(result.payload).toMatchObject({
+      code: "provider_unavailable",
+      error: "שירות ה-AI אינו זמין כרגע, אנא נסה שוב בעוד מספר שניות.",
+    });
+    expect(result.payload.data?.note).toBeUndefined();
+    expect(fixtures.pingOpenAI).not.toHaveBeenCalled();
+    const alert = fixtures.insertedRows.find((row) => row.action === "ai_generation_failure");
+    expect(alert).toMatchObject({
+      admin_id: null,
+      target_type: "profile",
+      target_id: "therapist-1",
+      details: {
+        task_type: "session_note_improvement",
+        error_code: "provider_unavailable",
+        model: "gpt-5-nano",
+      },
+    });
+    expect(JSON.stringify(alert)).not.toContain("תוכן קליני סינתטי");
+    expect(JSON.stringify(alert)).not.toContain("Synthetic child");
   });
 
   it("rejects a private summary with no documented sessions before calling AI", async () => {
