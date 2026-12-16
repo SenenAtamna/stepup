@@ -92,7 +92,12 @@ router.get("/healthz/db", async (_req, res) => {
 
 router.get("/healthz/openai", async (_req, res) => {
   try {
-    const { pingOpenAI, isOpenAIConfigured, getOpenAIFastModel } = await import(
+    const {
+      pingOpenAI,
+      isOpenAIConfigured,
+      getOpenAIFastModel,
+      getOpenAIQualityModel,
+    } = await import(
       "@workspace/integrations-openai-ai-server"
     );
     if (!isOpenAIConfigured()) {
@@ -101,19 +106,28 @@ router.get("/healthz/openai", async (_req, res) => {
         message: "שירות יצירת התוכן אינו זמין כרגע.",
       });
     }
-    const ping = await pingOpenAI(true);
-    if (!ping.ok) {
+    const models = [...new Set([getOpenAIFastModel(), getOpenAIQualityModel()])];
+    const started = Date.now();
+    const checks = await Promise.all(models.map((model) => pingOpenAI(model, true)));
+    const failed = checks.find((check) => !check.ok);
+    if (failed) {
       return res.status(503).json({
         status: "unavailable",
         error: "שירות יצירת התוכן אינו זמין כרגע.",
-        latencyMs: ping.latencyMs,
-        model: getOpenAIFastModel(),
+        latencyMs: Date.now() - started,
+        model: failed.model,
+        models: checks.map((check) => ({
+          model: check.model,
+          ok: check.ok,
+          errorCode: check.error,
+        })),
       });
     }
     return res.json({
       status: "ok",
-      latencyMs: ping.latencyMs,
-      model: ping.model,
+      latencyMs: Date.now() - started,
+      model: getOpenAIFastModel(),
+      models: checks.map((check) => ({ model: check.model, ok: check.ok })),
     });
   } catch {
     return res.status(503).json({
@@ -203,7 +217,12 @@ async function checkSupabaseStorage(): Promise<HealthCheck> {
 async function checkOpenAI(): Promise<HealthCheck> {
   const start = Date.now();
   try {
-    const { pingOpenAI, isOpenAIConfigured } = await import(
+    const {
+      pingOpenAI,
+      isOpenAIConfigured,
+      getOpenAIFastModel,
+      getOpenAIQualityModel,
+    } = await import(
       "@workspace/integrations-openai-ai-server"
     );
     
@@ -211,19 +230,20 @@ async function checkOpenAI(): Promise<HealthCheck> {
       return { status: "ok", latency_ms: 0, error: "Not configured (optional)" };
     }
 
-    const ping = await pingOpenAI(true);
-    
-    if (!ping.ok) {
+    const models = [...new Set([getOpenAIFastModel(), getOpenAIQualityModel()])];
+    const checks = await Promise.all(models.map((model) => pingOpenAI(model, true)));
+    const failed = checks.find((check) => !check.ok);
+    if (failed) {
       return {
         status: "error",
-        latency_ms: ping.latencyMs,
+        latency_ms: Date.now() - start,
         error: "שירות יצירת התוכן אינו זמין כרגע.",
       };
     }
 
     return {
       status: "ok",
-      latency_ms: ping.latencyMs,
+      latency_ms: Date.now() - start,
     };
   } catch {
     return {

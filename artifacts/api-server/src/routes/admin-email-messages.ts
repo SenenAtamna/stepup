@@ -19,6 +19,7 @@ import { logger } from "../lib/logger";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { callOpenAIWithRetry } from "./smart-content/engine";
 import { enforceAiUsageCap } from "../lib/ai-usage-caps";
+import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 
 const router: IRouter = Router();
 const MAX_RECIPIENTS = 100;
@@ -26,7 +27,7 @@ const MAX_SUBJECT_LENGTH = 120;
 const MAX_CONTENT_LENGTH = 10_000;
 const MAX_TEMPLATE_NAME_LENGTH = 100;
 const MAX_DRAFT_PROMPT_LENGTH = 4_000;
-const DRAFT_MODEL = "gpt-5-nano";
+const DRAFT_MODEL = getOpenAIFastModel();
 const DRAFT_MAX_TOKENS = 4_000;
 const DEFAULT_DRAFT_LANGUAGE = "hebrew";
 const DEFAULT_DRAFT_TONE = "professional";

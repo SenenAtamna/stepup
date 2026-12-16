@@ -1216,6 +1216,10 @@ function validateJsonResponse(text: string, expectedType: string): any | null {
       const note = sessionNoteFromParsed(parsed);
       return note ? { note } : null;
     }
+    if (expectedType === "ecological_candidate_selection") {
+      const candidateIds = normalizeEcologicalCandidateIds(parsed.candidateIds);
+      return candidateIds ? { candidateIds } : null;
+    }
 
     // Type-specific validation — lenient: at least one required key must exist
     if (expectedType === 'initial_iep') {
@@ -1367,6 +1371,10 @@ export function salvageJsonResponse(text: string, expectedType: string): any | n
     const note = sessionNoteFromParsed(parsed);
     return note ? { note } : null;
   }
+  if (expectedType === "ecological_candidate_selection") {
+    const candidateIds = normalizeEcologicalCandidateIds(parsed.candidateIds);
+    return candidateIds ? { candidateIds, _salvaged: true } : null;
+  }
 
   // ── Partial acceptance per type: keep valid pieces, fill gaps ──
   if (expectedType === 'initial_iep') {
@@ -1486,6 +1494,7 @@ function sessionNoteFromParsed(parsed: any): string {
     parsed.note,
     parsed.improvedNote,
     parsed.formattedNote,
+    parsed.draft,
     parsed.content,
     parsed.text,
   ];
@@ -1499,6 +1508,16 @@ function sessionNoteFromParsed(parsed: any): string {
     if (typeof value === "string" && value.trim()) return value.trim();
   }
   return "";
+}
+
+function normalizeEcologicalCandidateIds(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > 100) return null;
+  if (!value.every(
+    (item) => typeof item === "string" && item.trim().length > 0 && item.trim().length <= 128,
+  )) {
+    return null;
+  }
+  return [...new Set(value.map((item) => (item as string).trim()))];
 }
 
 
@@ -3788,7 +3807,7 @@ export async function callOpenAIWithRetry(
         lastModel = model;
         console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${model} type=${expectedType}`);
         const startedAt = Date.now();
-        const isGpt5OrNewer = /^(?:gpt-\d+(?:\.\d+)?|o\d+)/i.test(model);
+        const isGpt5OrNewer = /^(?:gpt-(?:5|6)|o\d+)/i.test(model);
         const fallbackTokenLimit = Math.min(config.maxTokens, 16000);
         const remainingMs = deadline - Date.now();
         if (remainingMs <= 0) throw new Error("ai_timeout");
@@ -3808,7 +3827,7 @@ export async function callOpenAIWithRetry(
             ...(isGpt5OrNewer
               ? {
                   max_completion_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
-                  ...(config.reasoningEffort && /^gpt-5/i.test(model)
+                  ...(config.reasoningEffort && /^(?:gpt-(?:5|6)|o\d+)/i.test(model)
                     ? { reasoning_effort: config.reasoningEffort }
                     : {}),
                 }

@@ -120,16 +120,19 @@ describe("new user system alerts", () => {
     });
   });
 
-  it("shows technical AI failures without exposing clinical audit details", () => {
+  it("shows all technical AI failures without exposing clinical audit details", () => {
     const alerts = buildAiGenerationFailureAlerts(
       [{
         id: "failure-1",
-        target_id: "therapist-1",
+        target_id: null,
         created_at: "2026-10-19T10:00:00.000Z",
         details: {
-          task_type: "session_note_improvement",
+          task_type: "organization_parent_update",
+          route: "/api/school-clinic/children/:childId/reports",
+          status_code: 503,
           error_code: "provider_unavailable",
-          model: "gpt-5-nano",
+          model: "gpt-6-luna",
+          used_fallback: true,
           clinical_text: "אין להציג את תוכן המטופל",
         },
       }],
@@ -139,9 +142,9 @@ describe("new user system alerts", () => {
     expect(alerts).toEqual([{
       id: "ai-failure-failure-1",
       type: "ai_generation_failure",
-      message: "כשל טכני בניסוח תיעוד מפגש · gpt-5-nano · provider_unavailable",
-      target_id: "therapist-1",
-      target_name: "משתמש/ת therapist-1",
+      message: "כשל AI · עדכון הורים ארגוני · /api/school-clinic/children/:childId/reports · fallback כן · gpt-6-luna · provider_unavailable · HTTP 503",
+      target_id: "",
+      target_name: "שירות AI — עדכון הורים ארגוני",
       created_at: "2026-10-19T10:00:00.000Z",
       is_read: false,
     }]);

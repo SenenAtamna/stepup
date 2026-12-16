@@ -386,10 +386,10 @@ router.post("/children/:childId/private-ecological", async (req, res): Promise<v
               })),
           }),
           { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
-          "initial_iep",
+          "ecological_candidate_selection",
           undefined,
           {
-            maxAttempts: 1,
+            maxAttempts: 2,
             overallTimeoutMs: 45_000,
             suppressClinicalContentLogs: true,
             usageContext: {

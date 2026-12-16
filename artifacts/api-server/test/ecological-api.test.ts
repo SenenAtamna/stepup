@@ -282,6 +282,7 @@ describe("ecological HTTP boundary", () => {
     fixture.manager = true;
     const response = await post({ action: "draft", sourceIds: ["source"] });
     expect(response.status).toBe(200);
+    expect(fixture.model.mock.calls[0]?.[3]).toBe("ecological_candidate_selection");
     expect(fixture.model.mock.calls[0]?.[5]?.usageContext).toEqual({
       therapistId: "verified-user",
       childId: child,

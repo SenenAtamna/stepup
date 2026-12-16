@@ -33,8 +33,12 @@ const TASK_ROUTES: Record<string, string> = {
   organization_parent_update: "/api/school-clinic/children/:childId/reports",
   organization_treatment_summary: "/api/school-clinic/children/:childId/reports",
   parent_snapshot: "/api/generate-smart-content",
-  private_ecological_iep: "/api/private-ecological/shared",
+  private_ecological_iep: "/api/children/:childId/private-ecological",
   progress_check: "/api/generate-smart-content",
+  report: "/api/generate-smart-content",
+  summary: "/api/generate-smart-content",
+  iep: "/api/generate-smart-content",
+  parent_update: "/api/generate-smart-content",
   session_note_improvement: "/api/generate-smart-content",
   session_preparation: "/api/generate-smart-content",
 };
@@ -43,6 +47,11 @@ const ALERT_DEDUPE_WINDOW_MS = 5 * 60_000;
 const MAX_DEDUPE_ENTRIES = 1_000;
 const lastAlertByKey = new Map<string, number>();
 let cachedAuditClient: ReturnType<typeof createClient> | null = null;
+type AuditLogInsertClient = {
+  from: (table: "audit_log") => {
+    insert: (row: Record<string, unknown>) => Promise<{ error: unknown }>;
+  };
+};
 
 function normalizedTaskType(value: unknown): string {
   return typeof value === "string" && /^[a-z][a-z0-9_-]{0,79}$/i.test(value)
@@ -62,8 +71,13 @@ function normalizedErrorCode(value: unknown): string {
     : "provider_unavailable";
 }
 
-function validStatusCode(value: unknown): 502 | 503 | null {
-  return value === 502 || value === 503 ? value : null;
+function validStatusCode(value: unknown): number | null {
+  return typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 100 &&
+    value <= 599
+    ? value
+    : null;
 }
 
 export function classifyAiGenerationFailure(error: unknown): AiFailureMetadata {
@@ -170,7 +184,8 @@ export async function recordAiGenerationFailureAlert(input: {
       console.warn("[ai-alert] audit log is not configured");
       return false;
     }
-    const { error } = await client.from("audit_log").insert({
+    const auditLog = (client as unknown as AuditLogInsertClient).from("audit_log");
+    const { error } = await auditLog.insert({
       admin_id: null,
       action: "ai_generation_failure",
       target_type: "ai_generation",

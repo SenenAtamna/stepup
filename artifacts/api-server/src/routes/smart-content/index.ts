@@ -1,5 +1,6 @@
 // @ts-nocheck
 import {
+  getOpenAIFastModel,
   getOpenAIQualityModel,
   pingOpenAI,
 } from "@workspace/integrations-openai-ai-server";
@@ -70,6 +71,10 @@ import {
 import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
 import { enqueueDocumentDelivery } from "../../lib/document-deliveries";
 import type { AIUsageContext } from "../../lib/ai-usage";
+import {
+  classifyAiGenerationFailure,
+  recordAiGenerationFailureAlert,
+} from "../../lib/ai-failure-alerts";
 import { logger } from "../../lib/logger";
 import {
   countUniqueDocumentedSessions,
@@ -163,68 +168,9 @@ function getServiceRoleClient() {
 const SESSION_NOTE_AI_UNAVAILABLE_MESSAGE =
   "שירות ה-AI אינו זמין כרגע, אנא נסה שוב בעוד מספר שניות.";
 
-async function recordSessionNoteAiFailure(
-  userId: string,
-  model: string,
-  errorCode: string,
-) {
-  const event = {
-    taskType: "session_note_improvement",
-    errorCode,
-    model,
-    userId,
-  };
-  logger.error(event, "Session note AI generation failed");
-
-  try {
-    const { error } = await getServiceRoleClient().from("audit_log").insert({
-      admin_id: null,
-      action: "ai_generation_failure",
-      target_type: "profile",
-      target_id: userId,
-      details: {
-        task_type: "session_note_improvement",
-        error_code: errorCode,
-        model,
-      },
-    });
-    if (error) {
-      logger.error(
-        { taskType: event.taskType, errorCode: "admin_alert_persist_failed", model },
-        "Could not persist session note AI failure alert",
-      );
-    }
-  } catch {
-    logger.error(
-      { taskType: event.taskType, errorCode: "admin_alert_persist_failed", model },
-      "Could not persist session note AI failure alert",
-    );
-  }
-}
-
 function sessionNoteAiFailureMetadata(error: unknown) {
-  const candidate = error as { code?: unknown; status?: unknown; message?: unknown } | null;
-  const outputContractFailure =
-    typeof candidate?.message === "string" &&
-    candidate.message.includes("JSON validation failed for type=session_note_improvement");
-  if (outputContractFailure) {
-    return { status: 502, errorCode: "invalid_model_output" };
-  }
-  const status =
-    typeof candidate?.status === "number" &&
-    Number.isInteger(candidate.status) &&
-    candidate.status >= 400 &&
-    candidate.status < 600
-      ? candidate.status
-      : null;
-  const providerCode =
-    typeof candidate?.code === "string" && /^[a-z0-9_-]{1,64}$/i.test(candidate.code)
-      ? candidate.code
-      : null;
-  return {
-    status: 503,
-    errorCode: providerCode || (status ? `provider_http_${status}` : "provider_unavailable"),
-  };
+  const failure = classifyAiGenerationFailure(error);
+  return { status: failure.statusCode, errorCode: failure.errorCode };
 }
 
 const TYPE_CHECK_RE = /type_check|check constraint|violates check/i;
@@ -503,24 +449,28 @@ export async function executeSmartContent(
     if (normalizedType === "health_check") {
       const start = Date.now();
       try {
-        const ping = await pingOpenAI(true);
+        const models = [...new Set([getOpenAIFastModel(), getOpenAIQualityModel()])];
+        const checks = await Promise.all(models.map((model) => pingOpenAI(model, true)));
         const latencyMs = Date.now() - start;
-        if (!ping.ok) {
-          return { status: 200, payload: {
+        const failed = checks.find((check) => !check.ok);
+        if (failed) {
+          return { status: 503, payload: {
             success: false,
-            error: ping.error || "openai ping failed",
+            error: "שירות יצירת התוכן אינו זמין כרגע.",
+            code: failed.error || "provider_unavailable",
             latencyMs,
-            model: TaskConfig.health_check.model,
+            models: checks.map((check) => ({ model: check.model, ok: check.ok })),
           } };
         }
         return { status: 200, payload: {
           success: true,
-          data: { status: "ok", latencyMs, model: ping.model || TaskConfig.health_check.model },
+          data: { status: "ok", latencyMs, models: checks.map((check) => check.model) },
         } };
       } catch (e: any) {
-        return { status: 200, payload: {
+        return { status: 503, payload: {
           success: false,
-          error: e.message,
+          error: "שירות יצירת התוכן אינו זמין כרגע.",
+          code: classifyAiGenerationFailure(e).errorCode,
           latencyMs: Date.now() - start,
         } };
       }
@@ -1567,7 +1517,6 @@ export async function executeSmartContent(
         noteResult = restorePatientName(noteResult, childData?.name);
         noteResult = normalizeAutismWording(noteResult);
         if (!noteResult?.note || typeof noteResult.note !== "string") {
-          await recordSessionNoteAiFailure(user.id, config.model, "invalid_model_output");
           return {
             status: 502,
             payload: {
@@ -1903,7 +1852,6 @@ export async function executeSmartContent(
     } catch (aiError: any) {
       if (normalizedType === "session_note_improvement") {
         const failure = sessionNoteAiFailureMetadata(aiError);
-        await recordSessionNoteAiFailure(user.id, config.model, failure.errorCode);
         return {
           status: failure.status,
           payload: {
@@ -1925,8 +1873,9 @@ export async function executeSmartContent(
           "Session preparation generation did not produce usable content",
         );
       } else {
+        const failure = classifyAiGenerationFailure(aiError);
         console.error(
-          `[generate-smart-content] AI call failed: ${aiError.message}`,
+          `[generate-smart-content] AI call failed with ${failure.errorCode}.`,
         );
       }
       const fallbackName = childData?.name || "מטופל";
@@ -2597,6 +2546,16 @@ export async function executeSmartContent(
       }
     }
 
+    if (usedFallback) {
+      await recordAiGenerationFailureAlert({
+        taskType: normalizedType,
+        route: "/api/generate-smart-content",
+        model: config.model,
+        statusCode: 200,
+        errorCode: sessionPreparationFailureCode || "deterministic_fallback",
+        usedFallback: true,
+      });
+    }
     return { status: 200, payload: {
       success: true,
       data: result,
@@ -2941,6 +2900,16 @@ router.post("/goal-recommendations", async (req, res) => {
       const safeRecommendations = recommendations.length > 0
         ? recommendations
         : fallbackGoalRecommendations(goalBank, child);
+      if (recommendations.length === 0) {
+        await recordAiGenerationFailureAlert({
+          taskType: "goal_recommendations",
+          route: "/api/goal-recommendations",
+          model: TaskConfig.goal_recommendations.model,
+          statusCode: 200,
+          errorCode: "deterministic_fallback",
+          usedFallback: true,
+        });
+      }
       return res.status(200).json({
         recommendations: safeRecommendations.map((recommendation) => ({
           ...recommendation,
@@ -2953,7 +2922,16 @@ router.post("/goal-recommendations", async (req, res) => {
             : "לא נמצאו מספיק נתונים להמלצה. אפשר לבחור מטרות ידנית.",
       });
     } catch (error: any) {
-      console.warn("[goal-recommendations] AI recommendation failed:", error?.message);
+      const failure = classifyAiGenerationFailure(error);
+      console.warn(`[goal-recommendations] AI recommendation failed with ${failure.errorCode}.`);
+      await recordAiGenerationFailureAlert({
+        taskType: "goal_recommendations",
+        route: "/api/goal-recommendations",
+        model: TaskConfig.goal_recommendations.model,
+        statusCode: 200,
+        errorCode: failure.errorCode,
+        usedFallback: true,
+      });
       return res.status(200).json({
         recommendations: fallbackGoalRecommendations(goalBank, child).map((recommendation) => ({
           ...recommendation,
@@ -3090,9 +3068,17 @@ router.post("/generate-smart-content", async (req, res) => {
       // Catch unexpected setup failures so an app close can never turn into an
       // unhandled rejection that kills the background work.
       void runGenerationJob(job.id, supabaseClient, user, body, { resume: false }).catch(
-        async (error: any) => {
-          const message = error?.message || "generation_failed";
-          console.error(`[generate-smart-content] Background job crashed: ${message}`);
+        async () => {
+          const message = "background_job_failed";
+          console.error("[generate-smart-content] Background job crashed.");
+          await recordAiGenerationFailureAlert({
+            taskType: jobType,
+            route: "/api/generate-smart-content",
+            model: getOpenAIFastModel(),
+            statusCode: 503,
+            errorCode: message,
+            usedFallback: false,
+          });
           failJob(job.id, message);
           try {
             await updateDurableJob(job.id, {

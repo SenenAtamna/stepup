@@ -59,7 +59,11 @@ describe("OpenAI integration env", () => {
     expect(getOpenAIFastModel()).toBe("gpt-6-luna");
     expect(getOpenAIQualityModel()).toBe("gpt-6.1-sol");
     expect(normalizeOpenAIModel("gpt-4o", "verified-fallback", "TEST_MODEL"))
-      .toBe("verified-fallback");
+      .toBe("gpt-6.1-sol");
+    expect(normalizeOpenAIModel("gpt-5-nano", "verified-fallback", "TEST_MODEL"))
+      .toBe("gpt-6-luna");
+    expect(normalizeOpenAIModel("gpt-5-mini", "verified-fallback", "TEST_MODEL"))
+      .toBe("gpt-6.1-sol");
   });
 
   it("keeps other explicit integration model overrides", () => {

@@ -375,8 +375,8 @@ router.post(path, async (req, res): Promise<void> => {
             id: item.id, domain: item.domainLabel, goal: item.goal, objectives: item.objectives, activity: item.activity,
           })) }),
           { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
-          "initial_iep", undefined,
-          { maxAttempts: 1, overallTimeoutMs: 45_000, suppressClinicalContentLogs: true,
+          "ecological_candidate_selection", undefined,
+          { maxAttempts: 2, overallTimeoutMs: 45_000, suppressClinicalContentLogs: true,
             usageContext: {
               therapistId: auth.actor,
               childId: auth.child,

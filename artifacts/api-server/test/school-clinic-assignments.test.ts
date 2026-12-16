@@ -1,6 +1,7 @@
 import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
+import { AiGenerationError } from "../src/lib/ai-failure-alerts";
 
 vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
@@ -1028,6 +1029,36 @@ describe("school/clinic care-team regression coverage", () => {
         code: "organization_summary_requires_documented_session",
       });
       expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+    });
+  });
+
+  it("returns a server error for organization report provider failures", async () => {
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+      sessions.push({
+        id: "summary-provider-error-session",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: mocks.userId,
+        session_date: "2026-11-18",
+        note: "תיעוד סינתטי לבדיקת תקלה",
+        form_data: {},
+      });
+      mocks.callOpenAIWithRetry.mockRejectedValueOnce(
+        new AiGenerationError({ statusCode: 503, errorCode: "provider_unavailable" }),
+      );
+
+      const response = await request(
+        baseUrl,
+        `/school-clinic/children/${childId}/reports`,
+        { method: "POST", body: JSON.stringify({ type: "summary" }) },
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: "provider_unavailable" });
     });
   });
 

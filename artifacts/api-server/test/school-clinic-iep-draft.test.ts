@@ -1,5 +1,6 @@
 import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AiGenerationError } from "../src/lib/ai-failure-alerts";
 
 vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
@@ -16,8 +17,8 @@ vi.mock("@supabase/supabase-js", () => ({
 }));
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
-  getOpenAIFastModel: () => "gpt-4o-mini",
-  getOpenAIQualityModel: () => "gpt-4o",
+  getOpenAIFastModel: () => "gpt-6-luna",
+  getOpenAIQualityModel: () => "gpt-6.1-sol",
 }));
 
 vi.mock("../src/routes/smart-content/engine", () => ({
@@ -477,7 +478,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
       expect(prompt).not.toContain("NOTE_FROM_COWORKER_DO_NOT_USE");
       expect(expectedType).toBe("initial_iep");
       expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[2]).toMatchObject({
-        model: "gpt-4o",
+        model: "gpt-6.1-sol",
         maxTokens: 8000,
       });
       expect(redaction).toEqual({ patientName: currentChild.name });
@@ -505,6 +506,17 @@ describe("organization IEP AI draft privacy and authorization", () => {
         }
       }
       expect(queryLog.every((query) => query.operation === "select")).toBe(true);
+    });
+  });
+
+  it("returns a server error for provider failure instead of a client-validation error", async () => {
+    await withServer(async (baseUrl) => {
+      mocks.callOpenAIWithRetry.mockRejectedValueOnce(
+        new AiGenerationError({ statusCode: 503, errorCode: "ai_timeout" }),
+      );
+      const response = await requestDraft(baseUrl);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ code: "ai_timeout" });
     });
   });
 
@@ -536,6 +548,28 @@ describe("organization IEP AI draft privacy and authorization", () => {
         "taskType",
         "therapistId",
       ]);
+    });
+  });
+
+  it("returns a server error for organization parent-conversation provider failures", async () => {
+    await withServer(async (baseUrl) => {
+      mocks.callOpenAIWithRetry.mockRejectedValueOnce(
+        new AiGenerationError({ statusCode: 502, errorCode: "invalid_model_output" }),
+      );
+      const response = await fetch(
+        `${baseUrl}/school-clinic/children/${childId}/parent-conversation/draft`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer test-token",
+            "Content-Type": "application/json",
+            "x-organization-id": organizationId,
+          },
+          body: JSON.stringify({ notes: "סיכום שיחה לצורך בדיקה", method: "phone" }),
+        },
+      );
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ code: "invalid_model_output" });
     });
   });
 

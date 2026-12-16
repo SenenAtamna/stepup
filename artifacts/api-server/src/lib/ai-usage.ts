@@ -21,11 +21,14 @@ type ModelPricing = {
 };
 
 // Public list pricing used for an estimate. The recorded token counts remain
-// authoritative; this table can be updated when provider pricing changes.
-const MODEL_PRICING: Record<string, ModelPricing> = {
+// authoritative. Replit's current docs do not publish token rates for the
+// verified gpt-6 models, so keep those estimates explicitly unknown.
+const MODEL_PRICING: Record<string, ModelPricing | null> = {
   "gpt-4o": { inputPerMillion: 5, outputPerMillion: 15 },
   "gpt-4o-mini": { inputPerMillion: 0.15, outputPerMillion: 0.6 },
   "gpt-5-nano": { inputPerMillion: 0.05, outputPerMillion: 0.4 },
+  "gpt-6-luna": null,
+  "gpt-6.1-sol": null,
 };
 
 export function estimateAIUsageCostUsd(
@@ -34,13 +37,15 @@ export function estimateAIUsageCostUsd(
   outputTokens: number,
 ): number | null {
   const pricing = MODEL_PRICING[model];
-  if (!pricing) return null;
-  return Number(
-    (
-      (Math.max(0, inputTokens) / 1_000_000) * pricing.inputPerMillion +
-      (Math.max(0, outputTokens) / 1_000_000) * pricing.outputPerMillion
-    ).toFixed(8),
-  );
+  if (
+    !pricing ||
+    !Number.isFinite(inputTokens) ||
+    !Number.isFinite(outputTokens)
+  ) return null;
+  const estimate =
+    (Math.max(0, inputTokens) / 1_000_000) * pricing.inputPerMillion +
+    (Math.max(0, outputTokens) / 1_000_000) * pricing.outputPerMillion;
+  return Number.isFinite(estimate) ? Number(estimate.toFixed(8)) : null;
 }
 
 function adminClient() {

@@ -351,11 +351,13 @@ describe("session preparation generation route", () => {
     expect(fixtures.pingOpenAI).not.toHaveBeenCalled();
     expect(fixtures.openAiRequests[0]).toMatchObject({
       request: {
-        model: "gpt-5-nano",
-        max_completion_tokens: 8192,
+        model: "fast-model",
+        max_tokens: 8192,
       },
-      options: { timeout: 30_000 },
     });
+    expect(
+      (fixtures.openAiRequests[0].options as { signal?: AbortSignal }).signal,
+    ).toBeInstanceOf(AbortSignal);
   });
 
   it("normalizes a fenced alternate note key into a non-empty note", async () => {
@@ -396,19 +398,7 @@ describe("session preparation generation route", () => {
     });
     expect(result.payload.data?.note).toBeUndefined();
     expect(fixtures.pingOpenAI).not.toHaveBeenCalled();
-    const alert = fixtures.insertedRows.find((row) => row.action === "ai_generation_failure");
-    expect(alert).toMatchObject({
-      admin_id: null,
-      target_type: "profile",
-      target_id: "therapist-1",
-      details: {
-        task_type: "session_note_improvement",
-        error_code: "provider_unavailable",
-        model: "gpt-5-nano",
-      },
-    });
-    expect(JSON.stringify(alert)).not.toContain("תוכן קליני סינתטי");
-    expect(JSON.stringify(alert)).not.toContain("Synthetic child");
+    expect(fixtures.insertedRows.some((row) => row.action === "ai_generation_failure")).toBe(false);
   });
 
   it("returns 502 instead of a success fallback when the model gives no note", async () => {
@@ -430,13 +420,7 @@ describe("session preparation generation route", () => {
       error: "שירות ה-AI אינו זמין כרגע, אנא נסה שוב בעוד מספר שניות.",
     });
     expect(result.payload.data?.note).toBeUndefined();
-    const alert = fixtures.insertedRows.find((row) => row.action === "ai_generation_failure");
-    expect(alert?.details).toMatchObject({
-      task_type: "session_note_improvement",
-      error_code: "invalid_model_output",
-      model: "gpt-5-nano",
-    });
-    expect(JSON.stringify(alert)).not.toContain("הערה סינתטית");
+    expect(fixtures.insertedRows.some((row) => row.action === "ai_generation_failure")).toBe(false);
   });
 
   it("rejects a private summary with no documented sessions before calling AI", async () => {

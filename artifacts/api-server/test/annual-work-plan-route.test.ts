@@ -318,7 +318,11 @@ vi.mock("../src/lib/session-preparation-goals", () => ({
 }));
 
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
-  getOpenAIQualityModel: () => "synthetic-test-model",
+  getOpenAIQualityModel: () => "gpt-6.1-sol",
+  normalizeOpenAIModel: (model: string | undefined, fallback: string) =>
+    model === "gpt-4o" || model === "gpt-5-mini" || model === "gpt-5"
+      ? "gpt-6.1-sol"
+      : model || fallback,
 }));
 
 vi.mock("../src/routes/smart-content/engine", () => ({
@@ -452,7 +456,7 @@ describe("annual work plan API", () => {
     const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];
     expect(coreConfig.maxTokens).toBe(28000);
     expect(coreConfig.reasoningEffort).toBe("low");
-    expect(retry.fallbackModel).toBe("synthetic-test-model");
+    expect(retry.fallbackModel).toBe("gpt-6.1-sol");
     expect(retry.logCallDiagnostics).toBe(true);
     expect(`${systemPrompt}\n${userPrompt}`).not.toContain(fixtures.child.name);
     expect(userPrompt).toContain("תחילת שנה");
@@ -463,12 +467,12 @@ describe("annual work plan API", () => {
     expect(redaction.patientName).toBe(fixtures.child.name);
     expect(retry.usageContext.taskType).toBe("annual_work_plan");
     expect(userPrompt).not.toContain("approved-goal-database-id");
-    expect(coreConfig.model).toBe("gpt-5");
+    expect(coreConfig.model).toBe("gpt-6.1-sol");
     expect(fixtures.prompts).toHaveLength(2);
     expect(fixtures.prompts[1][3]).toBe("annual_work_plan_activities");
     expect(fixtures.prompts[1][2].maxTokens).toBeGreaterThanOrEqual(20000);
     expect(fixtures.prompts[1][2].reasoningEffort).toBe("low");
-    expect(fixtures.prompts[1][5].fallbackModel).toBe("synthetic-test-model");
+    expect(fixtures.prompts[1][5].fallbackModel).toBe("gpt-6.1-sol");
 
     const zip = await JSZip.loadAsync(Buffer.from(response.body.docxBase64, "base64"));
     const documentXml = await zip.file("word/document.xml")!.async("string");
@@ -567,7 +571,7 @@ describe("annual work plan API", () => {
 
     expect(response.status).toBe(200);
     expect(fixtures.prompts).toHaveLength(2);
-    expect(fixtures.prompts.map((call: any[]) => call[2].model)).toEqual(["gpt-5-mini", "gpt-5-mini"]);
+    expect(fixtures.prompts.map((call: any[]) => call[2].model)).toEqual(["gpt-6.1-sol", "gpt-6.1-sol"]);
   });
 
   it("generates and verifies a synthetic annual-plan DOCX through the API route", async () => {

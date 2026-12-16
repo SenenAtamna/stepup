@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 import { Router, type Request, type Response } from "express";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import {
+  getOpenAIFastModel,
+  getOpenAIQualityModel,
+} from "@workspace/integrations-openai-ai-server";
+import { recordAiGenerationFailureAlert } from "../lib/ai-failure-alerts";
+import {
   buildGenericAiJobCompletionEmail,
   sendGenericAiJobCompletionEmail,
 } from "../lib/ai-job-email";
@@ -312,6 +317,12 @@ function apiOrigin() {
   return `http://127.0.0.1:${port}/api`;
 }
 
+function modelForAiTask(taskType: string): string {
+  return taskType === "annual_work_plan" || taskType === "organization_iep_draft"
+    ? getOpenAIQualityModel()
+    : getOpenAIFastModel();
+}
+
 async function makeNotification(input: {
   therapistId: string;
   jobId: string;
@@ -403,6 +414,7 @@ async function runDetached(input: {
 
   let status = "completed";
   let errorCode: string | undefined;
+  let statusCode: number | undefined;
   let secureDocumentDeliveryQueued = false;
   try {
     const response = await fetch(`${apiOrigin()}${input.route.route}`, {
@@ -416,6 +428,7 @@ async function runDetached(input: {
       body: JSON.stringify(input.route.input),
       signal: AbortSignal.timeout(12 * 60_000),
     });
+    statusCode = response.status;
     if (!response.ok) {
       status = "failed";
       try {
@@ -429,8 +442,21 @@ async function runDetached(input: {
       errorCode ||= `http_${response.status}`;
     } else if (input.route.route === "/generate-smart-content") {
       try {
-        const payload = await response.json() as { secureDocumentDeliveryQueued?: unknown };
+        const payload = await response.json() as {
+          secureDocumentDeliveryQueued?: unknown;
+          usedFallback?: unknown;
+        };
         secureDocumentDeliveryQueued = payload.secureDocumentDeliveryQueued === true;
+        if (payload.usedFallback === true) {
+          await recordAiGenerationFailureAlert({
+            taskType: input.route.taskType,
+            route: input.route.route,
+            model: modelForAiTask(input.route.taskType),
+            statusCode: 200,
+            errorCode: "deterministic_fallback",
+            usedFallback: true,
+          });
+        }
       } catch {
         // If no explicit delivery confirmation is returned, keep the generic
         // completion email as a fallback.
@@ -439,6 +465,17 @@ async function runDetached(input: {
   } catch {
     status = "failed";
     errorCode = "background_route_failed";
+    statusCode = 503;
+  }
+  if (status === "failed") {
+    await recordAiGenerationFailureAlert({
+      taskType: input.route.taskType,
+      route: input.route.route,
+      model: modelForAiTask(input.route.taskType),
+      statusCode: statusCode === 502 ? 502 : 503,
+      errorCode: errorCode || "background_route_failed",
+      usedFallback: false,
+    });
   }
 
   const finishedAt = new Date().toISOString();

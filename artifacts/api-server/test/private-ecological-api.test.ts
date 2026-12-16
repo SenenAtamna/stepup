@@ -4,7 +4,9 @@ import { emptyEcoContext, emptyEcoContribution } from "@workspace/stepup-catalog
 
 const fixture = vi.hoisted(() => ({
   rpc: vi.fn(),
+  model: vi.fn(),
   owner: true,
+  hasEvidence: false,
 }));
 
 vi.mock("@supabase/supabase-js", () => ({
@@ -25,13 +27,14 @@ vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
 }));
 vi.mock("../src/routes/smart-content/engine", () => ({
-  callOpenAIWithRetry: vi.fn(),
+  callOpenAIWithRetry: fixture.model,
 }));
 vi.mock("@workspace/integrations-openai-ai-server", () => ({
   getOpenAIFastModel: () => "fixture-model",
 }));
 
 import router from "../src/routes/private-ecological";
+import { clinicalDomains } from "../src/lib/ecological-knowledge";
 
 const childId = "20000000-0000-4000-8000-000000000001";
 const contributionId = "30000000-0000-4000-8000-000000000001";
@@ -66,7 +69,12 @@ function workspace() {
       profession: "occupational_therapist",
       version: 1,
       created_at: "2026-12-07T10:00:00.000Z",
-      content: emptyEcoContribution(),
+      content: {
+        ...emptyEcoContribution(),
+        domainEvidence: fixture.hasEvidence
+          ? { [clinicalDomains("occupational_therapist", 6)[0].domain_id]: "תצפית סינתטית" }
+          : {},
+      },
     }],
     plans: [],
   };
@@ -77,7 +85,9 @@ beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_ANON_KEY", "fixture-anon");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture-service");
   fixture.owner = true;
+  fixture.hasEvidence = false;
   fixture.rpc.mockReset();
+  fixture.model.mockReset().mockResolvedValue({ candidateIds: [] });
   fixture.rpc.mockImplementation(async (_name: string, args: Record<string, unknown>) => {
     if (args.p_action === "read") return { data: workspace(), error: null };
     if (args.p_action === "access_list") return { data: { access: [] }, error: null };
@@ -100,6 +110,19 @@ afterEach(async () => {
 });
 
 describe("private ecological TALA API boundary", () => {
+  it("uses the candidate-ID response contract for private ecological drafts", async () => {
+    fixture.hasEvidence = true;
+    const response = await fetch(`${baseUrl}/children/${childId}/private-ecological?schoolYear=2026-2027&period=beginning`, {
+      method: "POST",
+      headers: authHeaders,
+      body: JSON.stringify({ action: "draft", sourceIds: [contributionId] }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(fixture.model).toHaveBeenCalledOnce();
+    expect(fixture.model.mock.calls[0]?.[3]).toBe("ecological_candidate_selection");
+  });
+
   it("requires a verified user and returns the private workspace without organization access", async () => {
     const unauthenticated = await fetch(`${baseUrl}/children/${childId}/private-ecological?schoolYear=2026-2027&period=beginning`);
     expect(unauthenticated.status).toBe(401);

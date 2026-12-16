@@ -14,8 +14,8 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
       },
     },
   },
-  getOpenAIFastModel: () => "gpt-4o-mini",
-  getOpenAIQualityModel: () => "gpt-4o",
+  getOpenAIFastModel: () => "gpt-6-luna",
+  getOpenAIQualityModel: () => "gpt-6.1-sol",
   pingOpenAI: mocks.pingOpenAI,
   OPENAI_API_KEY_ENV: "AI_INTEGRATIONS_OPENAI_API_KEY",
 }));
@@ -60,7 +60,7 @@ describe("annual work plan model fallback", () => {
       "safe system prompt",
       "safe user prompt",
       {
-        model: "gpt-5",
+        model: "gpt-6-luna",
         temperature: 0.3,
         maxTokens: 28000,
         reasoningEffort: "low",
@@ -69,24 +69,27 @@ describe("annual work plan model fallback", () => {
       {},
       {
         maxAttempts: 1,
-        fallbackModel: "gpt-4o",
+        fallbackModel: "gpt-6.1-sol",
         logCallDiagnostics: true,
       },
     );
 
     expect(result).toEqual({ status: "ready" });
     expect(mocks.createCompletion).toHaveBeenCalledTimes(2);
+    expect(mocks.pingOpenAI).not.toHaveBeenCalled();
     const [primaryRequest, fallbackRequest] = mocks.createCompletion.mock.calls.map(([request]) => request);
     expect(primaryRequest).toMatchObject({
-      model: "gpt-5",
+      model: "gpt-6-luna",
       max_completion_tokens: 28000,
       reasoning_effort: "low",
     });
     expect(fallbackRequest).toMatchObject({
-      model: "gpt-4o",
-      max_tokens: 16000,
+      model: "gpt-6.1-sol",
+      max_completion_tokens: 16000,
     });
-    expect(fallbackRequest).not.toHaveProperty("reasoning_effort");
+    expect(primaryRequest).not.toHaveProperty("temperature");
+    expect(fallbackRequest).not.toHaveProperty("temperature");
+    expect(fallbackRequest).toMatchObject({ reasoning_effort: "low" });
 
     const diagnosticLines = vi.mocked(console.info).mock.calls.map(([message, data]) => `${message} ${data}`);
     expect(diagnosticLines).toHaveLength(2);
@@ -108,7 +111,7 @@ describe("annual work plan model fallback", () => {
       "system prompt",
       "user prompt",
       {
-        model: "gpt-5",
+        model: "gpt-6-luna",
         temperature: 0.3,
         maxTokens: 20000,
         reasoningEffort: "low",
@@ -117,13 +120,14 @@ describe("annual work plan model fallback", () => {
       {},
       {
         maxAttempts: 1,
-        fallbackModel: "gpt-4o",
+        fallbackModel: "gpt-6.1-sol",
         logCallDiagnostics: true,
       },
     );
 
     expect(result).toEqual({ status: "complete" });
     expect(mocks.createCompletion).toHaveBeenCalledTimes(2);
+    expect(mocks.pingOpenAI).not.toHaveBeenCalled();
     expect(vi.mocked(console.info).mock.calls[0]?.[1]).toContain('"finish_reason":"length"');
     expect(vi.mocked(console.info).mock.calls[1]?.[1]).toContain('"fallback_used":true');
   });

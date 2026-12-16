@@ -39,6 +39,26 @@ const NEW_USER_ALERT_WINDOW_DAYS = 30;
 const AI_FAILURE_ALERT_WINDOW_DAYS = 30;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const SIGNUP_ALERT_STATE_EVENT = "stepup:signup-alert-state-changed";
+const AI_TASK_LABELS: Record<string, string> = {
+  adaptive_session_preparation: "הכנת מפגש מסתגלת",
+  admin_email_draft: "טיוטת אימייל למנהל",
+  annual_work_plan: "תוכנית עבודה שנתית",
+  briefing: "תדריך",
+  goal_recommendations: "המלצות מטרות",
+  home_practice_suggestions: "הצעות לתרגול בבית",
+  initial_iep: "תל״א ראשונית",
+  intervention_alert: "התראת התערבות",
+  organization_ecological_iep: "תל״א אקולוגית ארגונית",
+  organization_iep_draft: "טיוטת תל״א ארגונית",
+  organization_parent_conversation_draft: "טיוטת שיחת הורים ארגונית",
+  organization_parent_update: "עדכון הורים ארגוני",
+  organization_treatment_summary: "סיכום טיפול ארגוני",
+  parent_snapshot: "עדכון להורים",
+  private_ecological_iep: "תל״א אקולוגית פרטית",
+  progress_check: "סיכום התקדמות",
+  session_note_improvement: "ניסוח תיעוד מפגש",
+  session_preparation: "הכנת מפגש",
+};
 
 type AiFailureAuditRow = {
   id: string;
@@ -58,16 +78,35 @@ export function buildAiGenerationFailureAlerts(
       row.details && typeof row.details === "object"
         ? row.details as Record<string, unknown>
         : {};
+    const taskType =
+      typeof details.task_type === "string" && /^[a-z][a-z0-9_-]{0,79}$/i.test(details.task_type)
+        ? details.task_type.toLowerCase()
+        : null;
+    const errorCodeValue = details.error_code ?? details.errorCode;
     const errorCode =
-      typeof details.error_code === "string" && /^[a-z0-9_-]{1,64}$/i.test(details.error_code)
-        ? details.error_code
+      typeof errorCodeValue === "string" && /^[a-z0-9_-]{1,64}$/i.test(errorCodeValue)
+        ? errorCodeValue
         : null;
     const model =
       typeof details.model === "string" && /^gpt-[a-z0-9.-]{1,64}$/i.test(details.model)
         ? details.model
         : null;
+    const routeValue = details.route;
+    const route =
+      typeof routeValue === "string" && /^\/api\/[a-z0-9/:{}_-]{1,160}$/i.test(routeValue)
+        ? routeValue
+        : "/api/generate-smart-content";
+    const statusCodeValue = details.status_code ?? details.statusCode;
+    const statusCode =
+      typeof statusCodeValue === "number" &&
+      Number.isInteger(statusCodeValue) &&
+      statusCodeValue >= 100 &&
+      statusCodeValue <= 599
+        ? statusCodeValue
+        : null;
+    const usedFallback = details.used_fallback === true || details.usedFallback === true;
     if (
-      details.task_type !== "session_note_improvement" ||
+      !taskType ||
       !errorCode ||
       !model ||
       !Number.isFinite(createdAt) ||
@@ -76,14 +115,14 @@ export function buildAiGenerationFailureAlerts(
     ) {
       return [];
     }
+    const taskLabel = AI_TASK_LABELS[taskType] || taskType;
+    const statusLabel = statusCode ? ` · HTTP ${statusCode}` : "";
     return [{
       id: `ai-failure-${row.id}`,
       type: "ai_generation_failure",
-      message: `כשל טכני בניסוח תיעוד מפגש · ${model} · ${errorCode}`,
-      target_id: row.target_id || "",
-      target_name: row.target_id
-        ? `משתמש/ת ${row.target_id}`
-        : "שירות AI — תיעוד מפגש",
+      message: `כשל AI · ${taskLabel} · ${route} · fallback ${usedFallback ? "כן" : "לא"} · ${model} · ${errorCode}${statusLabel}`,
+      target_id: "",
+      target_name: `שירות AI — ${taskLabel}`,
       created_at: row.created_at,
       is_read: false,
     }];

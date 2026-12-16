@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   authenticateOrganization: vi.fn(),
   hasDocumentingChildAssignment: vi.fn(),
   sendGenericAiJobCompletionEmail: vi.fn(),
+  recordAiGenerationFailureAlert: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
@@ -23,6 +24,13 @@ vi.mock("../src/lib/ai-job-email", async (importOriginal) => {
   return {
     ...actual,
     sendGenericAiJobCompletionEmail: mocks.sendGenericAiJobCompletionEmail,
+  };
+});
+vi.mock("../src/lib/ai-failure-alerts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/ai-failure-alerts")>();
+  return {
+    ...actual,
+    recordAiGenerationFailureAlert: mocks.recordAiGenerationFailureAlert,
   };
 });
 
@@ -103,6 +111,7 @@ beforeEach(() => {
   vi.stubEnv("PORT", "8080");
   mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
   mocks.sendGenericAiJobCompletionEmail.mockResolvedValue(true);
+  mocks.recordAiGenerationFailureAlert.mockReset().mockResolvedValue(true);
   mocks.authenticateOrganization.mockResolvedValue({
     organizationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
@@ -162,6 +171,38 @@ describe("shared background AI jobs", () => {
     expect(tables.ai_generation_jobs).toHaveLength(1);
     expect(JSON.stringify(tables.ai_generation_jobs[0].request)).not.toContain("clinical text must not persist");
     releaseRoute?.();
+  });
+
+  it("records provider failures from detached workers as technical admin alerts", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ code: "provider_unavailable" }), {
+        status: 502,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ) as typeof fetch;
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .send({
+        operation: "smart_content",
+        childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        input: { type: "progress_check", instructions: "private clinical text" },
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(mocks.recordAiGenerationFailureAlert).toHaveBeenCalledOnce());
+    expect(mocks.recordAiGenerationFailureAlert).toHaveBeenCalledWith({
+      taskType: "progress_check",
+      route: "/generate-smart-content",
+      model: "gpt-6-luna",
+      statusCode: 502,
+      errorCode: "provider_unavailable",
+      usedFallback: false,
+    });
+    expect(JSON.stringify(mocks.recordAiGenerationFailureAlert.mock.calls)).not.toContain("private clinical text");
   });
 
   it("starts organization annual-plan jobs only for active documenting assignments", async () => {

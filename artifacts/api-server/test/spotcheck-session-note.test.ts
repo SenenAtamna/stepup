@@ -39,12 +39,12 @@ const draft = {
 };
 
 describe('short report model routing', () => {
-  it('uses gpt-5-nano only for the short report paths', () => {
-    expect(TaskConfig.briefing.model).toBe('gpt-5-nano');
-    expect(TaskConfig.parent_snapshot.model).toBe('gpt-5-nano');
-    expect(TaskConfig.session_note_improvement.model).toBe('gpt-5-nano');
-    expect(TaskConfig.progress_check.model).not.toBe('gpt-5-nano');
-    expect(TaskConfig.initial_iep.model).not.toBe('gpt-5-nano');
+  it('uses the verified fast model consistently across text-generation tasks', () => {
+    expect(TaskConfig.briefing.model).toBe('gpt-6-luna');
+    expect(TaskConfig.parent_snapshot.model).toBe('gpt-6-luna');
+    expect(TaskConfig.session_note_improvement.model).toBe('gpt-6-luna');
+    expect(TaskConfig.progress_check.model).toBe('gpt-6-luna');
+    expect(TaskConfig.initial_iep.model).toBe('gpt-6-luna');
   });
 });
 

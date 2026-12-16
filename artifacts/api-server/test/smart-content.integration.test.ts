@@ -560,8 +560,8 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(json.usedFallback).toBe(false);
 
       const events = await waitForUsageEvents(userA.id, ["briefing"]);
-      expect(events.some((event) => event.model === "gpt-5-nano")).toBe(true);
-      const nanoEvent = events.find((event) => event.model === "gpt-5-nano");
+      expect(events.some((event) => event.model === "gpt-6-luna")).toBe(true);
+      const nanoEvent = events.find((event) => event.model === "gpt-6-luna");
       expect(typeof Number(nanoEvent?.estimated_cost_usd)).toBe("number");
       expect(Number(nanoEvent?.estimated_cost_usd)).toBeGreaterThanOrEqual(0);
     });
@@ -580,8 +580,8 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(json.usedFallback).toBe(false);
 
       const events = await waitForUsageEvents(userA.id, ["parent_snapshot"]);
-      expect(events.some((event) => event.model === "gpt-5-nano")).toBe(true);
-      const nanoEvent = events.find((event) => event.model === "gpt-5-nano");
+      expect(events.some((event) => event.model === "gpt-6-luna")).toBe(true);
+      const nanoEvent = events.find((event) => event.model === "gpt-6-luna");
       expect(typeof Number(nanoEvent?.estimated_cost_usd)).toBe("number");
       expect(Number(nanoEvent?.estimated_cost_usd)).toBeGreaterThanOrEqual(0);
     });
@@ -594,7 +594,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       const originalCreate = completions.create;
       models.retrieve = async () => ({ id: "mock-model" });
       completions.create = async () => {
-        throw new Error("simulated gpt-5-nano failure");
+        throw new Error("simulated gpt-6-luna failure");
       };
 
       try {
@@ -607,7 +607,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
         expect(json.usedFallback).toBe(true);
         expect(json.data?.kind).toBe("parent_snapshot");
         expect(typeof json.data?.summary).toBe("string");
-        expect(json.data.summary).not.toContain("simulated gpt-5-nano failure");
+        expect(json.data.summary).not.toContain("simulated gpt-6-luna failure");
         expect(json.data.summary).not.toContain("partial");
 
         const savedResponse = await fetch(
@@ -620,7 +620,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
         expect(savedRows).toHaveLength(1);
         expect(savedRows[0].content?.summary).toBe(json.data.summary);
         expect(savedRows[0].content?.summary).not.toContain("partial");
-        expect(savedRows[0].ai_model).toBe("gpt-5-nano (fallback)");
+      expect(savedRows[0].ai_model).toBe("gpt-6-luna (fallback)");
       } finally {
         models.retrieve = originalRetrieve;
         completions.create = originalCreate;

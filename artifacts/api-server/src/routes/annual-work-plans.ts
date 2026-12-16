@@ -16,7 +16,6 @@ import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { VISUAL_WORKSHEET_CATALOG } from "../lib/visual-worksheets";
 import { canUseOrganizationGoalForProfession } from "../lib/adaptive-session-rules";
 import { displayAnnualPlanDomainLabel } from "../lib/annual-plan-domain-label";
-import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import {
   ANNUAL_WORK_PLAN_PERIOD_LABELS,
   createAnnualSessionLayout,
@@ -32,7 +31,6 @@ import {
   type AnnualWorkPlan,
 } from "../lib/annual-work-plan-docx";
 import {
-  getOpenAIFastModel,
   getOpenAIQualityModel,
   normalizeOpenAIModel,
 } from "@workspace/integrations-openai-ai-server";
@@ -1578,7 +1576,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       logCallDiagnostics: true,
     };
     const coreConfig = {
-      model: getAnnualWorkPlanModel() || getOpenAIFastModel(),
+      model: getAnnualWorkPlanModel(),
       temperature: 0.3,
       // The expanded structured plan can exceed 14k completion tokens; the
       // provider otherwise returns an empty body at the exact configured cap.
