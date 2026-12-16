@@ -7,6 +7,7 @@ export {
   getOpenAIClient,
   getOpenAIConfig,
   getOpenAIFastModel,
+  normalizeOpenAIModel,
   getOpenAIQualityModel,
   isOpenAIConfigured,
   pingOpenAI,

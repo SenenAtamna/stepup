@@ -3,26 +3,56 @@ import OpenAI from "openai";
 export const OPENAI_API_KEY_ENV = "AI_INTEGRATIONS_OPENAI_API_KEY";
 export const OPENAI_BASE_URL_ENV = "AI_INTEGRATIONS_OPENAI_BASE_URL";
 export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
-/** Fast default for parent updates, summaries, notes, health checks. */
-export const DEFAULT_FAST_MODEL = "gpt-4o-mini";
-/** Stronger default for yearly תל"א. Still much faster than gpt-5. */
-export const DEFAULT_QUALITY_MODEL = "gpt-4o";
+/** Verified through the configured Replit OpenAI integration smoke check. */
+export const DEFAULT_FAST_MODEL = "gpt-6-luna";
+/** Verified through the configured Replit OpenAI integration smoke check. */
+export const DEFAULT_QUALITY_MODEL = "gpt-6.1-sol";
 
 const PING_TTL_MS = 60_000;
+const PING_TIMEOUT_MS = 10_000;
+const UNSUPPORTED_INTEGRATION_MODELS = new Set([
+  "gpt-5-nano",
+  "gpt-5-mini",
+  "gpt-5",
+  "gpt-4o",
+  "gpt-4o-mini",
+]);
+const warnedUnsupportedModels = new Set<string>();
 
 let cachedClient: OpenAI | undefined;
-let lastPing:
-  | { ok: true; at: number; model: string }
-  | { ok: false; at: number; error: string }
-  | null = null;
+const successfulPings = new Map<string, number>();
+
+export function normalizeOpenAIModel(
+  configuredModel: string | undefined,
+  fallbackModel: string,
+  settingName: string,
+): string {
+  const model = configuredModel?.trim();
+  if (!model || !UNSUPPORTED_INTEGRATION_MODELS.has(model.toLowerCase())) {
+    return model || fallbackModel;
+  }
+  if (!warnedUnsupportedModels.has(model.toLowerCase())) {
+    warnedUnsupportedModels.add(model.toLowerCase());
+    console.warn(
+      `[openai] ${settingName} selected an unavailable integration model; using ${fallbackModel}.`,
+    );
+  }
+  return fallbackModel;
+}
 
 export function getOpenAIFastModel(): string {
-  return process.env.AI_INTEGRATIONS_OPENAI_FAST_MODEL?.trim() || DEFAULT_FAST_MODEL;
+  return normalizeOpenAIModel(
+    process.env.AI_INTEGRATIONS_OPENAI_FAST_MODEL,
+    DEFAULT_FAST_MODEL,
+    "AI_INTEGRATIONS_OPENAI_FAST_MODEL",
+  );
 }
 
 export function getOpenAIQualityModel(): string {
-  return (
-    process.env.AI_INTEGRATIONS_OPENAI_QUALITY_MODEL?.trim() || DEFAULT_QUALITY_MODEL
+  return normalizeOpenAIModel(
+    process.env.AI_INTEGRATIONS_OPENAI_QUALITY_MODEL,
+    DEFAULT_QUALITY_MODEL,
+    "AI_INTEGRATIONS_OPENAI_QUALITY_MODEL",
   );
 }
 
@@ -52,37 +82,65 @@ export function getOpenAIClient(): OpenAI {
 
 export function resetOpenAIClientForTests(): void {
   cachedClient = undefined;
-  lastPing = null;
+  successfulPings.clear();
+  warnedUnsupportedModels.clear();
 }
 
 export async function pingOpenAI(
-  force = false,
+  targetModelOrForce: string | boolean = getOpenAIFastModel(),
+  forceArgument = false,
 ): Promise<{ ok: boolean; latencyMs: number; model?: string; error?: string }> {
-  if (!force && lastPing?.ok && Date.now() - lastPing.at < PING_TTL_MS) {
-    return { ok: true, latencyMs: 0, model: lastPing.model };
+  const targetModel =
+    typeof targetModelOrForce === "string"
+      ? targetModelOrForce
+      : getOpenAIFastModel();
+  const force = typeof targetModelOrForce === "boolean" ? targetModelOrForce : forceArgument;
+  const cachedAt = successfulPings.get(targetModel);
+  if (!force && cachedAt !== undefined && Date.now() - cachedAt < PING_TTL_MS) {
+    return { ok: true, latencyMs: 0, model: targetModel };
   }
 
   const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PING_TIMEOUT_MS);
   try {
     const client = getOpenAIClient();
-    const model = getOpenAIFastModel();
     try {
-      await client.models.retrieve(model);
+      await client.models.retrieve(targetModel, { signal: controller.signal });
     } catch {
-      const probe = await client.chat.completions.create({
-        model,
-        messages: [{ role: "user", content: "ping" }],
-        max_tokens: 1,
-      });
+      const probe = await client.chat.completions.create(
+        {
+          model: targetModel,
+          messages: [{ role: "user", content: "Reply OK." }],
+          max_completion_tokens: 1,
+        },
+        { signal: controller.signal },
+      );
       if (!probe?.id) {
-        throw new Error("OpenAI ping returned an empty response");
+        return {
+          ok: false,
+          latencyMs: Date.now() - started,
+          model: targetModel,
+          error: "empty_response",
+        };
       }
     }
-    lastPing = { ok: true, at: Date.now(), model };
-    return { ok: true, latencyMs: Date.now() - started, model };
+    successfulPings.set(targetModel, Date.now());
+    return { ok: true, latencyMs: Date.now() - started, model: targetModel };
   } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
-    lastPing = { ok: false, at: Date.now(), error };
-    return { ok: false, latencyMs: Date.now() - started, error };
+    const candidate = err as { code?: unknown; name?: unknown; status?: unknown } | null;
+    const error =
+      controller.signal.aborted ||
+      candidate?.name === "AbortError" ||
+      candidate?.name === "APIConnectionTimeoutError"
+        ? "ai_timeout"
+        : typeof candidate?.code === "string" && /^[a-z0-9_-]{1,64}$/i.test(candidate.code)
+          ? candidate.code.toLowerCase()
+          : typeof candidate?.status === "number"
+            ? `provider_http_${candidate.status}`
+            : "provider_unavailable";
+    return { ok: false, latencyMs: Date.now() - started, model: targetModel, error };
+  } finally {
+    clearTimeout(timer);
   }
 }

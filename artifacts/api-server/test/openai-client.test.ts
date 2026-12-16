@@ -7,6 +7,7 @@ import {
   getOpenAIFastModel,
   getOpenAIQualityModel,
   isOpenAIConfigured,
+  normalizeOpenAIModel,
   resetOpenAIClientForTests,
 } from "@workspace/integrations-openai-ai-server";
 
@@ -43,12 +44,26 @@ describe("OpenAI integration env", () => {
     });
   });
 
-  it("uses gpt-4o-mini for fast work and gpt-4o for תל\"א unless overridden", () => {
+  it("uses live-verified fast and quality models unless overridden", () => {
     delete process.env.AI_INTEGRATIONS_OPENAI_FAST_MODEL;
     delete process.env.AI_INTEGRATIONS_OPENAI_QUALITY_MODEL;
     expect(getOpenAIFastModel()).toBe(DEFAULT_FAST_MODEL);
     expect(getOpenAIQualityModel()).toBe(DEFAULT_QUALITY_MODEL);
-    expect(DEFAULT_FAST_MODEL).toBe("gpt-4o-mini");
-    expect(DEFAULT_QUALITY_MODEL).toBe("gpt-4o");
+    expect(DEFAULT_FAST_MODEL).toBe("gpt-6-luna");
+    expect(DEFAULT_QUALITY_MODEL).toBe("gpt-6.1-sol");
+  });
+
+  it("normalizes integration models rejected by the live smoke check", () => {
+    process.env.AI_INTEGRATIONS_OPENAI_FAST_MODEL = "gpt-4o-mini";
+    process.env.AI_INTEGRATIONS_OPENAI_QUALITY_MODEL = "gpt-5";
+    expect(getOpenAIFastModel()).toBe("gpt-6-luna");
+    expect(getOpenAIQualityModel()).toBe("gpt-6.1-sol");
+    expect(normalizeOpenAIModel("gpt-4o", "verified-fallback", "TEST_MODEL"))
+      .toBe("verified-fallback");
+  });
+
+  it("keeps other explicit integration model overrides", () => {
+    process.env.AI_INTEGRATIONS_OPENAI_FAST_MODEL = "gpt-6.1-sol";
+    expect(getOpenAIFastModel()).toBe("gpt-6.1-sol");
   });
 });

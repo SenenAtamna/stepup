@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { createClient } from "@supabase/supabase-js";
-import { openai, getOpenAIFastModel, getOpenAIQualityModel, pingOpenAI, OPENAI_API_KEY_ENV } from "@workspace/integrations-openai-ai-server";
+import { openai, getOpenAIFastModel, getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import { jsonrepair } from "jsonrepair";
 import { PROFESSION_TEMPLATES } from "./guidelines";
 import {
@@ -22,6 +22,11 @@ import {
 import { redactText, restorePatientName, type RedactionContext } from "./redaction";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
 import { recordAIUsage, type AIUsageContext } from "../../lib/ai-usage";
+import {
+  AiGenerationError,
+  classifyAiGenerationFailure,
+  recordAiGenerationFailureAlert,
+} from "../../lib/ai-failure-alerts";
 import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
 import { VISUAL_WORKSHEET_CATALOG } from "../../lib/visual-worksheets";
 import type { AdaptiveSessionEvidence } from "../../lib/clinical-session-evidence";
@@ -87,7 +92,7 @@ export interface GoalRecommendation {
 
 const FAST_MODEL = getOpenAIFastModel();
 const QUALITY_MODEL = getOpenAIQualityModel();
-const SHORT_REPORT_MODEL = "gpt-5-nano";
+const SHORT_REPORT_MODEL = FAST_MODEL;
 
 const TaskConfig: Record<string, {
   model: string;
@@ -3744,17 +3749,24 @@ export async function callOpenAIWithRetry(
     logCallDiagnostics?: boolean;
     usageContext?: AIUsageContext;
     suppressClinicalContentLogs?: boolean;
+    route?: string;
     onAdaptiveValidationFailure?: (diagnostics: {
       failed_field_paths: string[];
       received_top_level_key_types: Record<string, string>;
     }) => void;
   } = {},
 ): Promise<any> {
-  let lastError = '';
   const MAX_ATTEMPTS = retry.maxAttempts ?? 3;
-  const deadline = retry.overallTimeoutMs
-    ? Date.now() + retry.overallTimeoutMs
-    : Number.POSITIVE_INFINITY;
+  const isLongGeneration =
+    expectedType === "initial_iep" ||
+    expectedType.startsWith("annual_work_plan");
+  const overallTimeoutMs = retry.overallTimeoutMs ?? (isLongGeneration ? 120_000 : 45_000);
+  const deadline = Date.now() + overallTimeoutMs;
+  let lastFailure: ReturnType<typeof classifyAiGenerationFailure> = {
+    statusCode: 503,
+    errorCode: "provider_unavailable",
+  };
+  let lastModel = config.model;
 
   // PHI egress guard: redact patient-identifying details from BOTH prompts
   // immediately before anything is sent to the AI provider. Structured patterns
@@ -3762,56 +3774,53 @@ export async function callOpenAIWithRetry(
   const safeSystemPrompt = redactText(systemPrompt, redaction);
   const safeUserPrompt = redactText(userPrompt, redaction);
 
-  if (expectedType !== "session_note_improvement") {
-    const connection = await pingOpenAI();
-    if (!connection.ok) {
-      throw new Error(
-        connection.error?.includes(OPENAI_API_KEY_ENV)
-          ? `אין חיבור לשרת ה-AI. בדקו ש-${OPENAI_API_KEY_ENV} מוגדר.`
-          : `אין חיבור לשרת ה-AI (${connection.error || "ping failed"}). נסו שוב בעוד רגע.`,
-      );
-    }
-  }
-
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      if (Date.now() > deadline) {
-        throw new Error("ai_timeout");
-      }
       // Exponential backoff: 0ms, 1000ms, 2000ms
       if (attempt > 1) {
         await new Promise((r) => setTimeout(r, (attempt - 1) * 1000));
       }
+      if (Date.now() >= deadline) {
+        throw new Error("ai_timeout");
+      }
 
       const requestWithModel = async (model: string, fallbackUsed: boolean) => {
+        lastModel = model;
         console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${model} type=${expectedType}`);
         const startedAt = Date.now();
-        const isGpt5OrNewer = /^(gpt-5|o\d)/.test(model);
+        const isGpt5OrNewer = /^(?:gpt-\d+(?:\.\d+)?|o\d+)/i.test(model);
         const fallbackTokenLimit = Math.min(config.maxTokens, 16000);
         const remainingMs = deadline - Date.now();
         if (remainingMs <= 0) throw new Error("ai_timeout");
         const timeoutMs = config.timeoutMs
           ? Math.min(config.timeoutMs, remainingMs)
-          : undefined;
-        const response = await openai.chat.completions.create({
-          model,
-          messages: [
-            { role: 'system', content: safeSystemPrompt },
-            { role: 'user', content: safeUserPrompt },
-          ],
-          ...(isGpt5OrNewer
-            ? {
-                max_completion_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
-                ...(config.reasoningEffort && /^gpt-5/.test(model)
-                  ? { reasoning_effort: config.reasoningEffort }
-                  : {}),
-              }
-            : {
-                temperature: config.temperature,
-                max_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
-              }),
-          response_format: config.responseFormat ?? { type: 'json_object' },
-        }, timeoutMs ? { timeout: timeoutMs } : undefined);
+          : remainingMs;
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
+        let response;
+        try {
+          response = await openai.chat.completions.create({
+            model,
+            messages: [
+              { role: 'system', content: safeSystemPrompt },
+              { role: 'user', content: safeUserPrompt },
+            ],
+            ...(isGpt5OrNewer
+              ? {
+                  max_completion_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
+                  ...(config.reasoningEffort && /^gpt-5/i.test(model)
+                    ? { reasoning_effort: config.reasoningEffort }
+                    : {}),
+                }
+              : {
+                  temperature: config.temperature,
+                  max_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
+                }),
+            response_format: config.responseFormat ?? { type: 'json_object' },
+          }, { signal: controller.signal });
+        } finally {
+          clearTimeout(timeout);
+        }
 
         const usage = response.usage;
         const finishReason = response.choices?.[0]?.finish_reason ?? "unknown";
@@ -3858,15 +3867,13 @@ export async function callOpenAIWithRetry(
       const { content } = completion;
 
       if (!content) {
-        lastError = completion.finishReason === "length"
-          ? "AI response reached token limit (finish_reason=length)"
-          : 'No content in response';
-        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
+        lastFailure = { statusCode: 502, errorCode: "invalid_model_output" };
+        console.warn(`[generate-smart-content] Attempt ${attempt} returned no usable content.`);
         continue;
       }
       if (completion.finishReason === "length") {
-        lastError = "AI response reached token limit (finish_reason=length)";
-        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
+        lastFailure = { statusCode: 502, errorCode: "invalid_model_output" };
+        console.warn(`[generate-smart-content] Attempt ${attempt} reached the output limit.`);
         continue;
       }
 
@@ -3896,25 +3903,29 @@ export async function callOpenAIWithRetry(
         }
       }
 
-      lastError = `JSON validation failed for type=${expectedType}`;
-      if (retry.suppressClinicalContentLogs) {
-        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}`);
-      } else {
-        console.warn(`[generate-smart-content] Attempt ${attempt}: ${lastError}. Raw response omitted.`);
-      }
+      lastFailure = { statusCode: 502, errorCode: "invalid_model_output" };
+      console.warn(`[generate-smart-content] Attempt ${attempt} returned an invalid output shape.`);
     } catch (err: any) {
-      lastError = err?.message || String(err);
-      const status = err?.status;
-      console.warn(retry.suppressClinicalContentLogs
-        ? `[generate-smart-content] Attempt ${attempt} failed. Provider error details omitted.`
-        : `[generate-smart-content] Attempt ${attempt} exception: ${lastError}`);
+      lastFailure = classifyAiGenerationFailure(err);
+      console.warn(
+        `[generate-smart-content] Attempt ${attempt} failed with ${lastFailure.errorCode}.`,
+      );
       // 429 rate limit: always retry; 5xx: retry; 4xx client errors: fail fast
-      if (status && status >= 400 && status < 500 && status !== 429) break;
+      const status = (err as { status?: unknown })?.status;
+      if (typeof status === "number" && status >= 400 && status < 500 && status !== 429) break;
     }
   }
 
-  // All attempts exhausted — throw so the caller's catch block can use the fallback
-  throw new Error(`[generate-smart-content] All ${MAX_ATTEMPTS} attempts failed for type=${expectedType}. Last error: ${lastError}`);
+  const taskType = retry.usageContext?.taskType || expectedType;
+  await recordAiGenerationFailureAlert({
+    taskType,
+    route: retry.route,
+    model: lastModel,
+    statusCode: lastFailure.statusCode,
+    errorCode: lastFailure.errorCode,
+    usedFallback: false,
+  });
+  throw new AiGenerationError(lastFailure);
 }
 
 export { TaskConfig };
