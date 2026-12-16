@@ -157,7 +157,7 @@ const SessionDialog = ({
   const isEmotionalTherapy = Boolean(emotionalTherapyForm);
   const isBehaviorAnalysis = Boolean(behaviorAnalysisForm);
   const isClassTeacher = Boolean(classTeacherForm);
-  const isFreeTextSessionMode = !professionSessionForm;
+  const [isFreeTextSessionMode, setIsFreeTextSessionMode] = useState(true);
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = onOpenChange ?? setInternalOpen;
@@ -307,29 +307,41 @@ const SessionDialog = ({
       setPersistedObservations(obs);
       setParentSummary(readStoredParentSummary(obs));
       setObservationLocation(readObservationField(obs, "מיקום התצפית"));
-       if (professionSessionForm) {
-         const hydratedAnswers = Object.fromEntries(
-           getSessionFormFields(professionSessionForm)
-             .filter((field) => field.id !== "session_date" && field.id !== "session_time")
-             .map((field) => {
-               const storedValue = readObservationField(obs, field.label);
-               if (field.id === "notes" && !storedValue && obs) {
-                 return [field.id, obs];
-               }
-               if (field.type === "multi_select") {
-                 return [
-                   field.id,
-                   storedValue
-                     .split(";")
-                     .map((value) => value.trim())
-                     .filter(Boolean),
-                 ];
-               }
-               return [field.id, storedValue];
-             }),
-         ) as Record<string, string | string[]>;
-         setProfessionAnswers(hydratedAnswers);
-       }
+        let hydratedProfessionAnswers: Record<string, string | string[]> = {};
+        let hasStoredProfessionFields = false;
+        if (professionSessionForm) {
+          const formFields = getSessionFormFields(professionSessionForm).filter(
+            (field) => field.id !== "session_date" && field.id !== "session_time",
+          );
+          hasStoredProfessionFields = Boolean(
+            session &&
+              (formFields.some(
+                (field) =>
+                  field.id !== "notes" && Boolean(readObservationField(obs, field.label)),
+              ) ||
+                parseWorkedGoalIds(obs).length > 0),
+          );
+          hydratedProfessionAnswers = Object.fromEntries(
+            formFields.map((field) => {
+              const storedValue = readObservationField(obs, field.label);
+              if (field.id === "notes" && !storedValue && obs && !hasStoredProfessionFields) {
+                return [field.id, obs];
+              }
+              if (field.type === "multi_select") {
+                return [
+                  field.id,
+                  storedValue
+                    .split(";")
+                    .map((value) => value.trim())
+                    .filter(Boolean),
+                ];
+              }
+              return [field.id, storedValue];
+            }),
+          );
+          setProfessionAnswers(hydratedProfessionAnswers);
+        }
+        setIsFreeTextSessionMode(!hasStoredProfessionFields);
       const storedGoalProgress = parseGoalProgress(obs);
 
       if (isOccupationalTherapy && session) {
@@ -595,7 +607,11 @@ const SessionDialog = ({
       }
       // Keep older structured notes intact when they are opened in the new
       // free-text editor. The therapist can then edit the complete original.
-      setNotes(stripSessionSettingLine(stripGeneratedMetricLines(stripWorkedGoalMarker(obs))));
+      setNotes(
+        professionSessionForm
+          ? String(hydratedProfessionAnswers.notes || "")
+          : stripSessionSettingLine(stripGeneratedMetricLines(stripWorkedGoalMarker(obs))),
+      );
 
       const fetchGoals = async () => {
         try {
@@ -691,6 +707,21 @@ const SessionDialog = ({
     value: string | string[],
   ) => {
     setProfessionAnswers((current) => ({ ...current, [fieldId]: value }));
+    if (fieldId === "notes") {
+      setNotes(Array.isArray(value) ? value.join("; ") : value);
+    }
+  };
+
+  const handleDocumentationModeChange = (nextIsFreeText: boolean) => {
+    if (nextIsFreeText === isFreeTextSessionMode) return;
+    if (nextIsFreeText) {
+      setNotes(String(professionAnswers.notes || notes));
+    } else {
+      setProfessionAnswers((current) => ({ ...current, notes }));
+    }
+    setOriginalNotes(null);
+    setAiPrepared(false);
+    setIsFreeTextSessionMode(nextIsFreeText);
   };
 
   const toggleProfessionGoal = (goalId: string) => {
@@ -820,7 +851,9 @@ const SessionDialog = ({
         : typeof value === "string" && value.trim().length > 0,
     ) || selectedGoals.length > 0,
   );
-  const hasInput = professionSessionForm
+  const hasInput = isFreeTextSessionMode
+    ? hasAnyInput
+    : professionSessionForm
     ? hasProfessionSessionInput
     : isOccupationalTherapy
     ? hasOccupationalTherapyInput
@@ -866,7 +899,7 @@ const SessionDialog = ({
   };
 
   const getStructuredSessionDraftFields = (): Record<string, string | string[]> => {
-    if (professionSessionForm) {
+    if (professionSessionForm && !isFreeTextSessionMode) {
       return getProfessionSessionFields(professionSessionForm);
     }
 
@@ -924,9 +957,11 @@ const SessionDialog = ({
   };
 
   const handleComposeReport = async () => {
-    const sourceNotes = (professionSessionForm
-      ? String(professionAnswers.notes || "")
-      : notes).trim();
+    const sourceNotes = (
+      professionSessionForm && !isFreeTextSessionMode
+        ? String(professionAnswers.notes || "")
+        : notes
+    ).trim();
     if (!hasInput) {
       showError("הזינו נקודות או שדות מפגש כדי לסדר ב-AI");
       return;
@@ -962,13 +997,15 @@ const SessionDialog = ({
         showError(error?.message || "ניסוח הדיווח נכשל, אנא נסה שוב");
       } else {
         if (originalNotes === null) setOriginalNotes(sourceNotes);
-        if (professionSessionForm) {
+        if (professionSessionForm && !isFreeTextSessionMode) {
           setProfessionAnswers((current) => ({ ...current, notes: data.data.note }));
-        } else {
-          setNotes(data.data.note);
+        }
+        setNotes(data.data.note);
+        if (professionSessionForm && isFreeTextSessionMode) {
+          setProfessionAnswers((current) => ({ ...current, notes: data.data.note }));
         }
         setAiPrepared(true);
-        showSuccess("ה-AI סידר את התיעוד. עברו עליו ולחצו שוב לשמירה");
+        showSuccess("ה-AI סידר את התיעוד. עברו על הנוסח ובחרו אם לשמור או לערוך עוד.");
       }
     } catch (e: any) {
       showError(e?.message || "ניסוח הדיווח נכשל");
@@ -979,10 +1016,12 @@ const SessionDialog = ({
 
   const handleRevertNotes = () => {
     if (originalNotes !== null) {
-      if (professionSessionForm) {
+      if (professionSessionForm && !isFreeTextSessionMode) {
         setProfessionAnswers((current) => ({ ...current, notes: originalNotes }));
-      } else {
-        setNotes(originalNotes);
+      }
+      setNotes(originalNotes);
+      if (professionSessionForm && isFreeTextSessionMode) {
+        setProfessionAnswers((current) => ({ ...current, notes: originalNotes }));
       }
       setOriginalNotes(null);
       setAiPrepared(false);
@@ -1031,9 +1070,21 @@ const SessionDialog = ({
 
   const buildObservations = () => {
     if (isFreeTextSessionMode) {
+      const retainedProfessionFields = professionSessionForm
+        ? Object.entries(getProfessionSessionFields(professionSessionForm))
+            .filter(([label]) =>
+              label !==
+              getSessionFormFields(professionSessionForm).find((field) => field.id === "notes")
+                ?.label,
+            )
+            .map(([label, value]) =>
+              `**${label}:** ${Array.isArray(value) ? value.join("; ") : value}`,
+            )
+        : [];
       return [
         sessionType ? `**מסגרת / סוג מפגש:** ${sessionType}` : "",
         notes.trim(),
+        ...retainedProfessionFields,
       ].filter(Boolean).join("\n");
     }
     if (professionSessionForm) {
@@ -1172,10 +1223,6 @@ const SessionDialog = ({
     }
     if (session?.is_locked) {
       showError("המפגש נעול ולא ניתן לערוך אותו");
-      return;
-    }
-    if (!aiPrepared) {
-      await handleComposeReport();
       return;
     }
     if (!isFreeTextSessionMode && professionSessionForm) {
@@ -1472,6 +1519,38 @@ const SessionDialog = ({
               </div>
             </div>
 
+            {professionSessionForm && (
+              <div
+                className="flex w-full gap-2 rounded-xl bg-slate-100 p-1"
+                role="group"
+                aria-label="מצב תיעוד"
+                data-testid="session-documentation-mode"
+              >
+                <Button
+                  type="button"
+                  variant={isFreeTextSessionMode ? "default" : "ghost"}
+                  aria-pressed={isFreeTextSessionMode}
+                  onClick={() => handleDocumentationModeChange(true)}
+                  disabled={loading || aiLoading}
+                  data-testid="button-session-mode-free-text"
+                  className="min-h-10 flex-1 rounded-lg text-xs md:text-sm"
+                >
+                  תיעוד חופשי
+                </Button>
+                <Button
+                  type="button"
+                  variant={!isFreeTextSessionMode ? "default" : "ghost"}
+                  aria-pressed={!isFreeTextSessionMode}
+                  onClick={() => handleDocumentationModeChange(false)}
+                  disabled={loading || aiLoading}
+                  data-testid="button-session-mode-structured"
+                  className="min-h-10 flex-1 rounded-lg text-xs md:text-sm"
+                >
+                  טופס מקצועי מובנה
+                </Button>
+              </div>
+            )}
+
              {isFreeTextSessionMode ? (
                <section className="space-y-3">
                  <div className="space-y-1">
@@ -1594,6 +1673,22 @@ const SessionDialog = ({
                    ))}
                  </section>
                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleComposeReport}
+                      disabled={aiLoading || loading || !hasInput}
+                      data-testid="button-session-compose-free-text"
+                      className="gap-1.5 rounded-xl border-primary/30 text-xs text-primary hover:bg-primary/5 md:text-sm"
+                    >
+                      {aiLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3.5 w-3.5" />
+                      )}
+                      {aiLoading ? "מסדר..." : originalNotes !== null ? "סדר שוב" : "סדר דיווח מקצועי"}
+                    </Button>
                    {aiPrepared && (
                      <span className="text-[10px] text-primary/70 bg-primary/5 border border-primary/10 rounded-full px-2 py-1">
                        הניסוח נערך בעזרת AI — אפשר לערוך אותו ואז לשמור
@@ -2569,11 +2664,9 @@ const SessionDialog = ({
                 {loading ? <Loader2 className="w-4 h-4 md:w-5 md:h-5 animate-spin ml-2" /> : <Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />}
                 {loading
                   ? "שומר..."
-                  : !aiPrepared
-                    ? "שלח ל-AI לסידור"
-                    : savedSessionId
-                      ? "שמור עדכון"
-                      : "שמור תיעוד מפגש"}
+                  : savedSessionId
+                    ? "שמור עדכון"
+                    : "שמור תיעוד מפגש"}
               </Button>
               <Button type="button" variant="outline" onClick={() => closeDialog(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base">
                 {savedSessionId ? "סגור" : "ביטול"}

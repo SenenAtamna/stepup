@@ -93,9 +93,6 @@ async function submitSession() {
   fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
   const notes = await screen.findByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...");
   fireEvent.change(notes, { target: { value: "תיאור שנשאר בטופס במקרה של כשל" } });
-  fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
-  await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
-  fireEvent.change(notes, { target: { value: "תיאור שנשאר בטופס במקרה של כשל" } });
   for (const metric of ["cooperation", "focus", "progress"]) {
     fireEvent.click(screen.getByTestId(`button-session-metric-${metric}-3`));
   }
@@ -152,6 +149,9 @@ describe("session and template save error boundaries", () => {
     renderSession([GOAL], "ריפוי בעיסוק");
     fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
 
+    expect(screen.getByTestId("button-session-mode-free-text").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(screen.getByTestId("button-session-mode-structured"));
+    expect(screen.getByTestId("button-session-mode-structured").getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(
       await screen.findByRole("button", { name: `סמן: ${GOAL.description}` }),
     );
@@ -226,9 +226,6 @@ describe("session and template save error boundaries", () => {
       "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
     );
     fireEvent.change(notes, { target: { value: "תיאור שנשמר בזמן טעינת המטרות" } });
-    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
-    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
-    fireEvent.change(notes, { target: { value: "תיאור שנשמר בזמן טעינת המטרות" } });
     for (const metric of ["cooperation", "focus", "progress"]) {
       fireEvent.click(screen.getByTestId(`button-session-metric-${metric}-3`));
     }
@@ -290,24 +287,123 @@ describe("session and template save error boundaries", () => {
     expect((notes as HTMLTextAreaElement).value).toBe("נדרש תיווך להשלמת המשימה");
   });
 
-  it("saves a private free-text session without chart metrics or selected goals", async () => {
+  it("saves a private free-text session in one click without AI", async () => {
     renderSession();
     fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
     const notes = await screen.findByPlaceholderText(
       "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
     );
     fireEvent.change(notes, { target: { value: "תועד תיאור חופשי של המפגש." } });
-    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
-    await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
 
     await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
     const inserted = mockSessionInsert.mock.calls[0][0][0];
-    expect(inserted.observations).toContain("תיעוד מקצועי מסודר");
+    expect(inserted.observations).toContain("תועד תיאור חופשי של המפגש.");
+    expect(mockInvokeSmartContent).not.toHaveBeenCalled();
     expect(inserted.observations).not.toContain("שיתוף פעולה:");
     expect(inserted.observations).not.toContain("מיקוד וריכוז:");
     expect(inserted.observations).not.toContain("התקדמות במפגש:");
     expect(mockChildrenUpdate).not.toHaveBeenCalled();
+  });
+
+  it("defaults recognized-profession sessions to free text and keeps notes across mode changes", async () => {
+    renderSession([], "ריפוי בעיסוק");
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+
+    expect(screen.getByTestId("button-session-mode-free-text").getAttribute("aria-pressed")).toBe("true");
+    const freeText = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(freeText, { target: { value: "הערה שנשמרת במעבר בין המצבים." } });
+    fireEvent.click(screen.getByTestId("button-session-mode-structured"));
+    expect(
+      (await screen.findByPlaceholderText(
+        "תארי בקצרה: מה הילד ביצע, אילו אתגרים עלו בביצוע המטלה, כיצד הגיב לתיווך ולהתאמות, ומה נצפה בסיום...",
+      ) as HTMLTextAreaElement).value,
+    ).toBe("הערה שנשמרת במעבר בין המצבים.");
+    fireEvent.change(
+      screen.getByPlaceholderText(
+        "תארי בקצרה: מה הילד ביצע, אילו אתגרים עלו בביצוע המטלה, כיצד הגיב לתיווך ולהתאמות, ומה נצפה בסיום...",
+      ),
+      { target: { value: "עדכון שנכתב בטופס המקצועי." } },
+    );
+
+    fireEvent.click(screen.getByTestId("button-session-mode-free-text"));
+    expect(
+      (screen.getByPlaceholderText(
+        "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+      ) as HTMLTextAreaElement).value,
+    ).toBe("עדכון שנכתב בטופס המקצועי.");
+  });
+
+  it("saves a structured profession note directly without invoking AI", async () => {
+    renderSession([], "גננת");
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    fireEvent.click(await screen.findByTestId("button-session-mode-structured"));
+    const notes = await screen.findByPlaceholderText(
+      "אפשר לתאר את הפעילות, השתתפות הילד/ה ומה נצפה בפועל.",
+    );
+    fireEvent.change(notes, { target: { value: "תיעוד מקצועי ללא סידור AI." } });
+    fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
+
+    await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+    expect(mockSessionInsert.mock.calls[0][0][0].observations).toContain(
+      "**מה התרחש במפגש?:** תיעוד מקצועי ללא סידור AI.",
+    );
+    expect(mockInvokeSmartContent).not.toHaveBeenCalled();
+  });
+
+  it("still saves therapist text after the optional AI helper fails", async () => {
+    mockInvokeSmartContent.mockResolvedValue({
+      data: null,
+      error: { message: "AI unavailable" },
+    });
+    renderSession([], "ריפוי בעיסוק");
+    fireEvent.click(screen.getByRole("button", { name: "פתח תיעוד בדיקה" }));
+    const notes = await screen.findByPlaceholderText(
+      "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
+    );
+    fireEvent.change(notes, { target: { value: "תיעוד ידני אחרי כשל AI." } });
+    fireEvent.click(screen.getByTestId("button-session-compose-free-text"));
+    await waitFor(() => expect(mockShowError).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole("button", { name: "שמור תיעוד מפגש" }));
+    await waitFor(() => expect(mockSessionInsert).toHaveBeenCalledTimes(1));
+    expect(mockSessionInsert.mock.calls[0][0][0].observations).toContain(
+      "תיעוד ידני אחרי כשל AI.",
+    );
+  });
+
+  it("opens an existing structured session in structured mode and restores its fields", async () => {
+    render(
+      <SessionDialog
+        childId={CHILD_ID}
+        childName="ילד בדיקה"
+        profession="ריפוי בעיסוק"
+        session={{
+          id: "existing-structured-session",
+          date: "2025-01-15T10:30:00.000Z",
+          observations: [
+            "**סביבת הפעילות:** חדר טיפולים בריפוי בעיסוק",
+            "**תיאור מהלך המפגש וההתערבות (כתיבה חופשית):** תיעוד קודם שנשמר",
+          ].join("\n"),
+        }}
+        open
+        agreedGoals={[]}
+        onSuccess={mockOnSuccess}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("button-session-mode-structured").getAttribute("aria-pressed"))
+        .toBe("true"),
+    );
+    expect(screen.getAllByText("חדר טיפולים בריפוי בעיסוק").length).toBeGreaterThan(0);
+    expect(
+      (screen.getByPlaceholderText(
+        "תארי בקצרה: מה הילד ביצע, אילו אתגרים עלו בביצוע המטלה, כיצד הגיב לתיווך ולהתאמות, ומה נצפה בסיום...",
+      ) as HTMLTextAreaElement).value,
+    ).toBe("תיעוד קודם שנשמר");
   });
 
   it("sends a selected goal as context for note improvement", async () => {
@@ -319,7 +415,7 @@ describe("session and template save error boundaries", () => {
     fireEvent.change(notes, { target: { value: "הערה קצרה לשיפור." } });
     await screen.findByRole("button", { name: /סמן: להשתתף בפעילות משותפת/ });
     fireEvent.click(screen.getByRole("button", { name: /סמן: להשתתף בפעילות משותפת/ }));
-    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    fireEvent.click(screen.getByTestId("button-session-compose-free-text"));
 
     await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
     expect(mockInvokeSmartContent.mock.calls[0][0].sessionDraft).toMatchObject({
@@ -365,7 +461,7 @@ describe("session and template save error boundaries", () => {
       "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
     );
     fireEvent.change(notes, { target: { value: "מפגש שנבחר לאחר המעבר לשעון קיץ." } });
-    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    fireEvent.click(screen.getByTestId("button-session-compose-free-text"));
     await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
     fireEvent.change(notes, { target: { value: "מפגש שנבחר לאחר המעבר לשעון קיץ." } });
     for (const metric of ["cooperation", "focus", "progress"]) {
@@ -404,7 +500,7 @@ describe("session and template save error boundaries", () => {
       "ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד...",
     );
     fireEvent.change(notes, { target: { value: "שיחקנו במשחק התאמה והיא ביקשה עוד סיבוב" } });
-    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    fireEvent.click(screen.getByTestId("button-session-compose-free-text"));
 
     await waitFor(() => {
       expect(mockInvokeSmartContent).toHaveBeenCalledWith({
@@ -446,7 +542,7 @@ describe("session and template save error boundaries", () => {
       screen.getByPlaceholderText("ספרו בקצרה מה עשיתם, איך המטופל השתתף ומה חשוב לתעד..."),
       { target: { value: "תרגלנו בקשת עזרה במשחק." } },
     );
-    fireEvent.click(screen.getByRole("button", { name: "שלח ל-AI לסידור" }));
+    fireEvent.click(screen.getByTestId("button-session-compose-free-text"));
     await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
     fireEvent.click(await screen.findByRole("button", { name: "שמור תיעוד מפגש" }));
 
