@@ -34,6 +34,8 @@ describe("new user system alerts", () => {
         is_read: false,
         verification_status: "awaiting_verification",
         whatsapp_allowed: false,
+        whatsapp_phone_available: false,
+        has_whatsapp_consent: false,
       },
     ]);
   });
@@ -139,7 +141,7 @@ describe("new user system alerts", () => {
       type: "ai_generation_failure",
       message: "כשל טכני בניסוח תיעוד מפגש · gpt-5-nano · provider_unavailable",
       target_id: "therapist-1",
-      target_name: "שירות AI — תיעוד מפגש",
+      target_name: "משתמש/ת therapist-1",
       created_at: "2026-10-19T10:00:00.000Z",
       is_read: false,
     }]);

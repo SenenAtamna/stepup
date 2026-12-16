@@ -157,7 +157,7 @@ const SessionDialog = ({
   const isEmotionalTherapy = Boolean(emotionalTherapyForm);
   const isBehaviorAnalysis = Boolean(behaviorAnalysisForm);
   const isClassTeacher = Boolean(classTeacherForm);
-  const isFreeTextSessionMode = true;
+  const isFreeTextSessionMode = !professionSessionForm;
   const [internalOpen, setInternalOpen] = useState(false);
   const open = controlledOpen ?? internalOpen;
   const setOpen = onOpenChange ?? setInternalOpen;
@@ -933,6 +933,7 @@ const SessionDialog = ({
     }
     setAiLoading(true);
     try {
+      const sessionFields = getStructuredSessionDraftFields();
       const sessionDraft = {
         ...buildSessionNoteDraftContext(
           sourceNotes,
@@ -941,14 +942,15 @@ const SessionDialog = ({
             .map((goal) => goal.description),
           sessionSetting || sessionType,
         ),
-        sessionFields: getStructuredSessionDraftFields(),
-        engagement,
-        worksheet: worksheet.trim() || undefined,
-        success: success.trim() || undefined,
-        initiative: initiative.trim() || undefined,
-        helpfulSupport: helpfulSupport.trim() || undefined,
-        nextStep: nextStep.trim() || undefined,
-        observationLocation: observationLocation.trim() || undefined,
+        ...(Object.keys(sessionFields).length ? { sessionFields } : {}),
+        ...(worksheet.trim() ? { worksheet: worksheet.trim() } : {}),
+        ...(success.trim() ? { success: success.trim() } : {}),
+        ...(initiative.trim() ? { initiative: initiative.trim() } : {}),
+        ...(helpfulSupport.trim() ? { helpfulSupport: helpfulSupport.trim() } : {}),
+        ...(nextStep.trim() ? { nextStep: nextStep.trim() } : {}),
+        ...(observationLocation.trim()
+          ? { observationLocation: observationLocation.trim() }
+          : {}),
       };
       const { data, error } = await invokeSmartContent({
         type: "session_note_improvement",

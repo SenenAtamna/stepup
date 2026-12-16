@@ -156,7 +156,7 @@ describe("session and template save error boundaries", () => {
       await screen.findByRole("button", { name: `סמן: ${GOAL.description}` }),
     );
     const composeButton = screen.getByRole("button", { name: "סדר דיווח מקצועי" });
-    expect(composeButton).toBeEnabled();
+    expect((composeButton as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(composeButton);
 
     await waitFor(() => expect(mockInvokeSmartContent).toHaveBeenCalledTimes(1));
@@ -166,11 +166,10 @@ describe("session and template save error boundaries", () => {
     expect(request.sessionDraft.sessionFields).toMatchObject({
       "מטרות תל״א / תח״י שנעבדו במפגש": [GOAL.description],
     });
-    expect(
-      await screen.findByPlaceholderText(
-        "תארי בקצרה: מה הילד ביצע, אילו אתגרים עלו בביצוע המטלה, כיצד הגיב לתיווך ולהתאמות, ומה נצפה בסיום...",
-      ),
-    ).toHaveValue("תיעוד מקצועי מסודר");
+    const generatedNote = await screen.findByPlaceholderText(
+      "תארי בקצרה: מה הילד ביצע, אילו אתגרים עלו בביצוע המטלה, כיצד הגיב לתיווך ולהתאמות, ומה נצפה בסיום...",
+    );
+    expect((generatedNote as HTMLTextAreaElement).value).toBe("תיעוד מקצועי מסודר");
   });
 
   afterEach(() => {

@@ -33,7 +33,7 @@ const fixtures = vi.hoisted(() => ({
   lastPrompt: "",
   lastSystemPrompt: "",
   aiCallCount: 0,
-  openAiRequests: [] as Array<{ request: any; options: any }>,
+  openAiRequests: [] as Array<{ request: unknown; options: unknown }>,
   pingOpenAI: vi.fn(async () => ({ ok: true })),
   insertError: null as { message: string } | null,
   sessionEvidenceError: null as { message: string; code?: string } | null,
@@ -57,7 +57,7 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
   openai: {
     chat: {
       completions: {
-        create: async (request: any, options: any) => {
+        create: async (request: any, options: unknown) => {
           fixtures.aiCallCount += 1;
           fixtures.openAiRequests.push({ request, options });
           if (fixtures.providerFailure) throw new Error("simulated provider outage");
@@ -79,6 +79,10 @@ vi.mock("@supabase/supabase-js", () => ({
       const query = {
         select: () => query,
         eq: () => query,
+        insert: async (rows: Record<string, unknown> | Record<string, unknown>[]) => {
+          fixtures.insertedRows.push(...(Array.isArray(rows) ? rows : [rows]));
+          return { error: null };
+        },
         maybeSingle: async () => {
           if (table === "system_settings") fixtures.serviceSettingsQueryCount += 1;
           return {
@@ -405,6 +409,34 @@ describe("session preparation generation route", () => {
     });
     expect(JSON.stringify(alert)).not.toContain("תוכן קליני סינתטי");
     expect(JSON.stringify(alert)).not.toContain("Synthetic child");
+  });
+
+  it("returns 502 instead of a success fallback when the model gives no note", async () => {
+    fixtures.aiContent = JSON.stringify({ note: "  " });
+    const result = await executeSmartContent(
+      makeSupabaseFixture(),
+      { id: "therapist-1" },
+      {
+        type: "session_note_improvement",
+        childId: "child-1",
+        profession: "occupational_therapy",
+        sessionDraft: { notes: "הערה סינתטית" },
+      },
+    );
+
+    expect(result.status).toBe(502);
+    expect(result.payload).toMatchObject({
+      code: "invalid_model_output",
+      error: "שירות ה-AI אינו זמין כרגע, אנא נסה שוב בעוד מספר שניות.",
+    });
+    expect(result.payload.data?.note).toBeUndefined();
+    const alert = fixtures.insertedRows.find((row) => row.action === "ai_generation_failure");
+    expect(alert?.details).toMatchObject({
+      task_type: "session_note_improvement",
+      error_code: "invalid_model_output",
+      model: "gpt-5-nano",
+    });
+    expect(JSON.stringify(alert)).not.toContain("הערה סינתטית");
   });
 
   it("rejects a private summary with no documented sessions before calling AI", async () => {

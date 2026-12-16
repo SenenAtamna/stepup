@@ -39,6 +39,10 @@ describe("smart-content request timeout", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const pending = invokeSmartContent({ type: "session_note_improvement" });
+    for (let turn = 0; turn < 8 && fetchMock.mock.calls.length === 0; turn += 1) {
+      await Promise.resolve();
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(35_000);
     const result = await pending;
 

@@ -29,7 +29,7 @@ export async function invokeSmartContent(
 ): Promise<{ data: any; error: any }> {
   const controller = new AbortController();
   let timedOut = false;
-  let timeoutId: number | undefined;
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const abortFromCaller = () => controller.abort();
   try {
     const token = await getAccessToken();
@@ -39,7 +39,7 @@ export async function invokeSmartContent(
 
     if (options.signal?.aborted) controller.abort();
     else options.signal?.addEventListener("abort", abortFromCaller, { once: true });
-    timeoutId = window.setTimeout(() => {
+    timeoutId = setTimeout(() => {
       timedOut = true;
       controller.abort();
     }, SMART_CONTENT_REQUEST_TIMEOUT_MS);
@@ -89,7 +89,7 @@ export async function invokeSmartContent(
     }
     return { data: null, error: err };
   } finally {
-    if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    if (timeoutId !== undefined) clearTimeout(timeoutId);
     options.signal?.removeEventListener("abort", abortFromCaller);
   }
 }

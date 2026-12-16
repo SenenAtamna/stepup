@@ -81,7 +81,9 @@ export function buildAiGenerationFailureAlerts(
       type: "ai_generation_failure",
       message: `כשל טכני בניסוח תיעוד מפגש · ${model} · ${errorCode}`,
       target_id: row.target_id || "",
-      target_name: "שירות AI — תיעוד מפגש",
+      target_name: row.target_id
+        ? `משתמש/ת ${row.target_id}`
+        : "שירות AI — תיעוד מפגש",
       created_at: row.created_at,
       is_read: false,
     }];

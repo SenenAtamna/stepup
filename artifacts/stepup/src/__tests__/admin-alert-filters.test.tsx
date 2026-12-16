@@ -61,4 +61,27 @@ describe("admin alert filtering", () => {
     expect(screen.queryByText("מטפל ראשון")).toBeNull();
     expect(screen.getByText("מוצגות 1 מתוך 1 התראות")).toBeTruthy();
   });
+
+  it("renders a technical session-note failure as an admin alert", () => {
+    fixture.alerts = [
+      {
+        id: "ai-failure-failure-1",
+        type: "ai_generation_failure",
+        message: "כשל טכני בניסוח תיעוד מפגש · gpt-5-nano · provider_unavailable",
+        target_id: "therapist-1",
+        target_name: "משתמש/ת therapist-1",
+        created_at: "2026-10-19T10:00:00.000Z",
+        is_read: false,
+      },
+    ];
+
+    render(<AdminAlerts />);
+
+    const row = screen.getByTestId(
+      "system-alert-ai_generation_failure-ai-failure-failure-1",
+    );
+    expect(row.textContent).toContain("כשל בשירות AI");
+    expect(row.textContent).toContain("כשל טכני בניסוח תיעוד מפגש · gpt-5-nano · provider_unavailable");
+    expect(row.textContent).toContain("משתמש/ת therapist-1");
+  });
 });
