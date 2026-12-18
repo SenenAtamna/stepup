@@ -99,6 +99,16 @@ const ANNUAL_WORK_PLAN_ERROR_COPY: Record<string, { title: string; message: stri
   },
 };
 const SAFE_ANNUAL_WORK_PLAN_ERROR_CODES = new Set(Object.keys(ANNUAL_WORK_PLAN_ERROR_COPY));
+const PRE_LLM_DATA_ERROR_CODES = new Set([
+  "session_evidence_unavailable",
+  "session_count_unavailable",
+  "session_lookup_unavailable",
+  "adaptive_evidence_unavailable",
+  "organization_session_evidence_unavailable",
+  "organization_session_count_unavailable",
+  "organization_session_evidence_incomplete",
+  "organization_adaptive_evidence_unavailable",
+]);
 
 function safeJobErrorCode(taskType: string, value: unknown): value is string {
   if (typeof value !== "string" || !/^[a-z0-9_-]{1,80}$/i.test(value)) return false;
@@ -468,14 +478,19 @@ async function runDetached(input: {
     statusCode = 503;
   }
   if (status === "failed") {
-    await recordAiGenerationFailureAlert({
-      taskType: input.route.taskType,
-      route: input.route.route,
-      model: modelForAiTask(input.route.taskType),
-      statusCode: statusCode === 502 ? 502 : 503,
-      errorCode: errorCode || "background_route_failed",
-      usedFallback: false,
-    });
+    const failureCode = errorCode || "background_route_failed";
+    if (statusCode !== undefined && statusCode >= 500) {
+      await recordAiGenerationFailureAlert({
+        taskType: input.route.taskType,
+        route: input.route.route,
+        model: PRE_LLM_DATA_ERROR_CODES.has(failureCode)
+          ? null
+          : modelForAiTask(input.route.taskType),
+        statusCode,
+        errorCode: failureCode,
+        usedFallback: false,
+      });
+    }
   }
 
   const finishedAt = new Date().toISOString();
@@ -488,6 +503,7 @@ async function runDetached(input: {
       status,
       targetRoute,
       errorCode: errorCode ?? null,
+      httpStatusCode: statusCode ?? null,
       secureDocumentDeliveryQueued,
     },
     finished_at: finishedAt,

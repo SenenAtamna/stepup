@@ -89,6 +89,59 @@ describe("AI generation failure alerts", () => {
     });
   });
 
+  it.each([400, 401, 403, 404, 409, 422, 429])(
+    "does not record an AI failure alert for HTTP %i",
+    async (statusCode) => {
+      const recorded = await recordAiGenerationFailureAlert({
+        taskType: "annual_work_plan",
+        model: "gpt-6-luna",
+        statusCode,
+        errorCode: "child_profile_incomplete",
+        usedFallback: false,
+      });
+
+      expect(recorded).toBe(false);
+      expect(fixtures.insert).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    "child_profile_incomplete",
+    "approved_goal_required",
+    "session_preparation_profile_incomplete",
+    "child_access_denied",
+  ])("does not record a business prerequisite code: %s", async (errorCode) => {
+    const recorded = await recordAiGenerationFailureAlert({
+      taskType: "annual_work_plan",
+      model: "gpt-6-luna",
+      statusCode: 503,
+      errorCode,
+      usedFallback: false,
+    });
+
+    expect(recorded).toBe(false);
+    expect(fixtures.insert).not.toHaveBeenCalled();
+  });
+
+  it("preserves a nullable model and the original server status in alert metadata", async () => {
+    const recorded = await recordAiGenerationFailureAlert({
+      taskType: "session_preparation",
+      model: null,
+      statusCode: 500,
+      errorCode: "session_evidence_unavailable",
+      usedFallback: false,
+    });
+
+    expect(recorded).toBe(true);
+    expect(fixtures.insert.mock.calls[0]?.[0]).toMatchObject({
+      details: {
+        model: null,
+        status_code: 500,
+        error_code: "session_evidence_unavailable",
+      },
+    });
+  });
+
   it("maps provider timeouts, invalid output, and upstream 4xx to safe API statuses", () => {
     expect(classifyAiGenerationFailure({ name: "AbortError" })).toEqual({
       statusCode: 503,

@@ -46,6 +46,18 @@ const TASK_ROUTES: Record<string, string> = {
 const ALERT_DEDUPE_WINDOW_MS = 5 * 60_000;
 const MAX_DEDUPE_ENTRIES = 1_000;
 const lastAlertByKey = new Map<string, number>();
+const BUSINESS_OR_PREREQUISITE_ERROR_CODES = new Set([
+  "child_profile_incomplete",
+  "child_age_invalid",
+  "unsupported_profession",
+  "profile_profession_mismatch",
+  "organization_profile_incomplete",
+  "approved_goal_required",
+  "approved_goal_unusable",
+  "invalid_approved_goals",
+  "asd_social_goal_required",
+  "child_access_denied",
+]);
 let cachedAuditClient: ReturnType<typeof createClient> | null = null;
 type AuditLogInsertClient = {
   from: (table: "audit_log") => {
@@ -163,7 +175,7 @@ function shouldSuppressAlert(key: string, now: number): boolean {
 export async function recordAiGenerationFailureAlert(input: {
   taskType: string;
   route?: string;
-  model: string;
+  model: string | null;
   statusCode?: number;
   errorCode: string;
   usedFallback: boolean;
@@ -171,10 +183,16 @@ export async function recordAiGenerationFailureAlert(input: {
   if (process.env.NODE_ENV === "test") return false;
   const taskType = normalizedTaskType(input.taskType);
   const route = TASK_ROUTES[taskType] || "/api/ai-generation";
-  const model = normalizedModel(input.model);
   const statusCode = validStatusCode(input.statusCode);
   const errorCode = normalizedErrorCode(input.errorCode);
   const usedFallback = input.usedFallback === true;
+  if (statusCode !== null && statusCode >= 400 && statusCode < 500) {
+    return false;
+  }
+  if (isBusinessOrPrerequisiteFailure(errorCode)) {
+    return false;
+  }
+  const model = input.model === null ? null : normalizedModel(input.model);
   const dedupeKey = `${taskType}|${route}|${model}|${usedFallback}`;
   if (shouldSuppressAlert(dedupeKey, Date.now())) return false;
 
@@ -208,6 +226,11 @@ export async function recordAiGenerationFailureAlert(input: {
     console.warn("[ai-alert] could not persist technical alert");
     return false;
   }
+}
+
+function isBusinessOrPrerequisiteFailure(errorCode: string): boolean {
+  return BUSINESS_OR_PREREQUISITE_ERROR_CODES.has(errorCode)
+    || errorCode.startsWith("session_preparation_");
 }
 
 export function resetAiFailureAlertRateLimitForTests(): void {

@@ -301,6 +301,8 @@ describe("shared background AI jobs", () => {
     expect(tables.generation_notifications[0].title).not.toContain(childId);
     expect(tables.generation_notifications[0].message).not.toContain(childId);
     expect(tables.ai_generation_jobs[0].error_message).toBeNull();
+    expect(tables.ai_generation_jobs[0].result.httpStatusCode).toBe(422);
+    expect(mocks.recordAiGenerationFailureAlert).not.toHaveBeenCalled();
     tables.organization_memberships = [{
       user_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       organization_id: organizationId,
@@ -318,6 +320,103 @@ describe("shared background AI jobs", () => {
     expect(recent.body.notifications[0]).toMatchObject({
       errorCode: "profile_profession_mismatch",
       message: "לא ניתן להפיק תוכנית שנתית כיוון שפרופיל הילד/ה שמור למקצוע שונה מהתפקיד שלך בארגון. יש לעדכן את התפקיד הארגוני או את פרופיל הילד/ה בהתאם.",
+    });
+  });
+
+  it.each([400, 401, 403, 404, 409, 422, 429])(
+    "preserves HTTP %i business errors without creating an AI failure alert",
+    async (statusCode) => {
+      const app = express();
+      app.use(express.json());
+      app.use(aiJobsRouter);
+      globalThis.fetch = vi.fn(async () => ({
+        ok: false,
+        status: statusCode,
+        json: async () => ({ code: "child_profile_incomplete" }),
+      } as Response)) as typeof fetch;
+
+      const response = await request(app).post("/ai-jobs/start")
+        .set("Authorization", "Bearer token-user-a")
+        .send({
+          operation: "annual_work_plan",
+          childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+          input: {},
+        });
+
+      expect(response.status).toBe(202);
+      await vi.waitFor(() => expect(tables.ai_generation_jobs[0]).toMatchObject({
+        status: "error",
+        error_code: "child_profile_incomplete",
+        result: { httpStatusCode: statusCode },
+      }));
+      expect(tables.generation_notifications[0]).toMatchObject({
+        kind: "error",
+        message: "יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל הילד/ה לפני הפקת התוכנית.",
+      });
+      expect(mocks.recordAiGenerationFailureAlert).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves an original 500 response status in a real background failure alert", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ code: "provider_unavailable" }), {
+        status: 500,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ) as typeof fetch;
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .send({
+        operation: "smart_content",
+        childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        input: { type: "progress_check" },
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(mocks.recordAiGenerationFailureAlert).toHaveBeenCalledOnce());
+    expect(mocks.recordAiGenerationFailureAlert).toHaveBeenCalledWith({
+      taskType: "progress_check",
+      route: "/generate-smart-content",
+      model: "gpt-6-luna",
+      statusCode: 500,
+      errorCode: "provider_unavailable",
+      usedFallback: false,
+    });
+    expect(tables.ai_generation_jobs[0]?.result?.httpStatusCode).toBe(500);
+  });
+
+  it("does not attribute pre-model session evidence failures to a model", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ code: "session_evidence_unavailable" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ) as typeof fetch;
+
+    const response = await request(app).post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .send({
+        operation: "smart_content",
+        childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        input: { type: "progress_check" },
+      });
+
+    expect(response.status).toBe(202);
+    await vi.waitFor(() => expect(mocks.recordAiGenerationFailureAlert).toHaveBeenCalledOnce());
+    expect(mocks.recordAiGenerationFailureAlert).toHaveBeenCalledWith({
+      taskType: "progress_check",
+      route: "/generate-smart-content",
+      model: null,
+      statusCode: 503,
+      errorCode: "session_evidence_unavailable",
+      usedFallback: false,
     });
   });
 
