@@ -139,18 +139,38 @@ describe("authenticated mobile bottom navigation", () => {
     });
   });
 
-  it("reserves safe-area and content space above the fixed bar", () => {
+  it("renders the floating dock with safe-area and scroll clearance", () => {
     const nav = render(<NavigationHarness initialPath="/dashboard" />)
       .getByRole("navigation", { name: "ניווט מהיר" });
-    expect(nav.className).toContain("md:hidden");
-    expect(nav.className).toContain("print:hidden");
-    expect(nav.className).toContain("pb-[env(safe-area-inset-bottom,0px)]");
-    expect(screen.getByTestId("mobile-nav-home").className).toContain("min-h-[56px]");
+    expect(nav.className).toContain("mobile-bottom-nav");
+    expect(nav.className).toContain("backdrop-blur-xl");
+    expect(nav.className).toContain("rounded-[24px]");
+    expect(source("../globals.css")).toContain("-webkit-backdrop-filter: blur(24px)");
+    expect(source("../globals.css")).toContain("background-color: rgb(255 255 255 / 0.97)");
+    const dock = screen.getByTestId("mobile-nav-dock");
+    expect(dock.className).toContain("fixed");
+    expect(dock.className).toContain("z-40");
+    expect(dock.className).toContain("pointer-events-none");
+    expect(dock.className).toContain("md:hidden");
+    expect(dock.className).toContain("print:hidden");
+    expect(dock.className).toContain("pb-[max(0.75rem,env(safe-area-inset-bottom))]");
+    const activeHome = screen.getByTestId("mobile-nav-home");
+    expect(activeHome.className).toContain("bg-[#E6F4F1]");
+    expect(activeHome.className).toContain("text-[#146C64]");
+    expect(activeHome.className).not.toContain("bg-primary/5");
+    expect(activeHome.querySelector("svg")?.getAttribute("stroke-width")).toBe("2.25");
+    expect(screen.getByTestId("mobile-nav-calendar").querySelector("svg")
+      ?.getAttribute("stroke-width")).toBe("1.8");
+    expect(screen.getByTestId("mobile-nav-home").className).toContain("min-h-[50px]");
     expect(source("../components/DashboardLayout.tsx"))
-      .toContain("pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]");
+      .toContain("pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]");
     expect(source("../components/AdminLayout.tsx"))
-      .toContain("pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]");
+      .toContain("pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))]");
     expect(source("../pages/ChildProfile.tsx"))
       .toContain("bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))]");
+    expect(source("../components/ui/dialog.tsx")).toContain("z-50");
+    expect(source("../components/ui/sheet.tsx")).toContain("z-50");
+    expect(source("../components/DashboardLayout.tsx")).toContain("hidden xl:flex");
+    expect(source("../components/AdminLayout.tsx")).toContain("hidden xl:flex");
   });
 });

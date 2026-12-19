@@ -439,7 +439,7 @@ const DashboardLayout = ({
       </aside>
 
       {/* Main Content */}
-      <main className="min-w-0 max-w-full flex-1 p-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))] md:pb-4 xl:p-6 print:pb-0">
+      <main className="min-w-0 max-w-full flex-1 p-3 pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] sm:p-4 sm:pb-[calc(5.75rem+env(safe-area-inset-bottom,0px))] md:pb-4 xl:p-6 print:pb-0">
         <div className="hidden xl:flex items-center justify-start gap-1 mb-2" dir="rtl">
           <GenerationNotifier compact />
           <SystemMessageBell compact />
