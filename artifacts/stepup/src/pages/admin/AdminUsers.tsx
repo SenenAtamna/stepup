@@ -33,6 +33,7 @@ import {
 } from "@/lib/admin-help";
 import { formatSignupAttributionLabel } from "@/lib/utm-attribution";
 import { formatAppDate } from "@/lib/utils";
+import { TableRowsSkeleton } from "@/components/ui/page-skeletons";
 
 const AdminUsers = () => {
   const {
@@ -381,13 +382,9 @@ const AdminUsers = () => {
                   <TableHead className="text-right">פעולות</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody aria-busy={loading} aria-label={loading ? "טוען תוכן" : undefined} data-testid={loading ? "table-rows-skeleton" : undefined}>
                 {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={12} className="text-center py-8">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton columns={12} />
                 ) : error ? (
                   <TableRow>
                     <TableCell colSpan={12} className="text-center py-8">

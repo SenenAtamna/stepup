@@ -1078,21 +1078,12 @@ img {
   height: 76px;
 }
 
-.stepup-loader-medallion--contained {
-  width: 88px;
-  height: 88px;
-}
-
 .stepup-loader-pulse-track {
   opacity: 1;
 }
 
 .stepup-loader--fullscreen .stepup-loader-status {
   color: #94a3b8;
-}
-
-.stepup-loader--contained .stepup-loader-status {
-  color: #64748b;
 }
 
 .stepup-loader-pulse-line {
@@ -1121,16 +1112,6 @@ img {
   stroke-dashoffset: 880;
   animation: stepup-loader-ring var(--stepup-loader-cycle) linear infinite;
   animation-delay: var(--stepup-loader-phase);
-}
-
-.stepup-loader--contained .stepup-loader-mark-wrap {
-  width: 7rem;
-  height: 7rem;
-}
-
-.stepup-loader--contained .stepup-loader-mark {
-  width: 72px;
-  height: 72px;
 }
 
 @keyframes stepup-loader-pulse-line {

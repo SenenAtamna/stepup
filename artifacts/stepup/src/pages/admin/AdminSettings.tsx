@@ -10,6 +10,8 @@ import { supabase } from "@/lib/supabase";
 import { invokeApi } from "@/lib/apiClient";
 import { showSuccess, showError } from "@/utils/toast";
 import { useSystemSettings } from "@/hooks/use-system-settings";
+import { InlineLoader } from "@/components/InlineLoader";
+import { PageContentSkeleton } from "@/components/ui/page-skeletons";
 import type { MultiPatientUpgradeRequest, MultiPatientUpgradeRequestStatus } from "@/lib/models";
 import {
   DEFAULT_FREE_CHILD_LIMIT,
@@ -158,9 +160,7 @@ const AdminSettings = () => {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        </div>
+        <PageContentSkeleton showHeading={false} />
       ) : (
         <>
           <Card className="border-none">
@@ -228,9 +228,7 @@ const AdminSettings = () => {
                 את החשבון דרך ניהול המנוי.
               </p>
               {upgradeRequestsLoading ? (
-                <div className="flex items-center justify-center py-8">
-                  <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                </div>
+                <InlineLoader label="טוען בקשות הרחבה…" className="min-h-24" />
               ) : upgradeRequests.length === 0 ? (
                 <div className="rounded-xl bg-slate-50 p-5 text-center text-sm text-slate-500">
                   אין עדיין בקשות הרחבה.

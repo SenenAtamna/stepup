@@ -3,6 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { AlertCircle, ArrowRight, CheckCircle2, Download, FileText, Loader2, RefreshCw, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthProvider";
+import { InlineLoader } from "@/components/InlineLoader";
 import {
   DOCUMENT_DOWNLOAD_TOKEN_KEY,
   documentDownloadReturnPath,
@@ -155,8 +156,9 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, token, organization, ecological, preparation, tokenStorageKey]);
 
-  if (loading) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
-  if (!tokenReady) return <div className="min-h-screen flex items-center justify-center"><Loader2 className="animate-spin" /></div>;
+  if (loading || !tokenReady) {
+    return <InlineLoader label="טוען את המסמך…" className="min-h-screen" />;
+  }
   if (!session) {
     const authReturnPath = token
       ? `${returnPath}?token=${encodeURIComponent(token)}`
@@ -292,8 +294,7 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
           </>
         ) : (
           <div className="max-w-sm mx-auto p-6 text-center space-y-4">
-            <Loader2 className="w-9 h-9 mx-auto text-primary animate-spin" />
-            <h1 className="font-bold">מכינים תצוגה מקדימה {preparingTarget}</h1>
+            <InlineLoader label={`מכינים תצוגה מקדימה ${preparingTarget}…`} className="min-h-24" />
             <p className="text-sm text-slate-600">המסמך יופיע כאן, ולאחר מכן תוכלו לבחור להוריד אותו.</p>
           </div>
         )}

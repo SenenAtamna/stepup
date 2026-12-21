@@ -3,7 +3,7 @@ import React, { type ReactNode } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import PageLoader from "@/components/PageLoader";
+import { ContentLoader } from "@/components/PageLoader";
 import TherapistShell from "@/components/TherapistShell";
 import { useTherapist } from "@/hooks/use-therapist";
 import { Therapist } from "@/lib/models";
@@ -113,20 +113,15 @@ describe("TherapistShell loading", () => {
     expect(invokeApi).not.toHaveBeenCalled();
   });
 
-  it("uses the same branded pulse in contained route loading", () => {
-    const { container } = render(<PageLoader variant="contained" />);
-    const loader = screen.getByRole("status", { name: "טוען את StepUp" });
+  it("uses a quiet accessible skeleton for contained route loading", () => {
+    const { container } = render(<ContentLoader />);
+    const loader = screen.getByRole("status", { name: "טוען תוכן" });
 
-    expect(loader.className).toContain("stepup-loader--contained");
-    expect(container.querySelector(".stepup-loader-pulse-line")).toBeTruthy();
-    expect(container.querySelector(".stepup-loader-pulse-head")).toBeTruthy();
-    expect(container.querySelector(".stepup-loader-pulse-track")).toBeTruthy();
-    expect(container.querySelector("[data-testid='stepup-loader-progress-ring']")).toBeTruthy();
-    expect(container.querySelector("[data-ring-arc='true']")).toBeTruthy();
-    expect(container.querySelector("svg[data-animated='true']")).toBeTruthy();
-    expect(screen.getByText("StepUp")).toBeTruthy();
-    expect(container.querySelector(".stepup-loader-aura")).toBeNull();
-    expect(loader.className).not.toContain("bg-white");
+    expect(loader.getAttribute("aria-busy")).toBe("true");
+    expect(loader.getAttribute("data-testid")).toBe("page-content-skeleton");
+    expect(screen.queryByText("StepUp")).toBeNull();
+    expect(screen.queryByText("מכינים את המסך הבא...")).toBeNull();
+    expect(container.querySelector(".stepup-loader-brand")).toBeNull();
   });
 
   it("keeps the branded fullscreen loader until the therapist profile is ready", () => {
@@ -171,7 +166,7 @@ describe("TherapistShell loading", () => {
     expect(screen.getByText("תוכן הדשבורד")).toBeTruthy();
   });
 
-  it("keeps the fullscreen loader until the first route chunk is ready", async () => {
+  it("uses a quiet in-shell skeleton until the route chunk is ready", async () => {
     mockedUseTherapist.mockReturnValue(readyTherapist());
 
     let resolveDashboard!: (module: { default: React.ComponentType }) => void;
@@ -182,8 +177,9 @@ describe("TherapistShell loading", () => {
 
     renderShellWithRoutes(<LazyDashboard />);
 
-    const initialLoader = screen.getByRole("status", { name: "טוען את StepUp" });
-    expect(initialLoader.className).toContain("stepup-loader--fullscreen");
+    const initialLoader = screen.getByRole("status", { name: "טוען תוכן" });
+    expect(initialLoader.getAttribute("data-testid")).toBe("page-content-skeleton");
+    expect(screen.queryByText("StepUp")).toBeNull();
 
     await act(async () => {
       resolveDashboard({
@@ -192,6 +188,6 @@ describe("TherapistShell loading", () => {
     });
 
     expect(await screen.findByText("הדשבורד מוכן")).toBeTruthy();
-    expect(screen.queryByRole("status", { name: "טוען את StepUp" })).toBeNull();
+    expect(screen.queryByRole("status", { name: "טוען תוכן" })).toBeNull();
   });
 });

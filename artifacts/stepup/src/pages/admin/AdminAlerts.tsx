@@ -17,6 +17,7 @@ import { AdminDataError } from "@/components/AdminDataError";
 import { showError, showSuccess } from "@/utils/toast";
 import { invokeApi } from "@/lib/apiClient";
 import { sendDirectEmailVerificationViaWhatsApp } from "@/lib/admin-help";
+import { TableRowsSkeleton } from "@/components/ui/page-skeletons";
 
 import type { LucideIcon } from "lucide-react";
 
@@ -270,13 +271,9 @@ const AdminAlerts = () => {
                   <TableHead className="text-right">טיפול</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody aria-busy={loading} aria-label={loading ? "טוען תוכן" : undefined} data-testid={loading ? "table-rows-skeleton" : undefined}>
                 {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton columns={6} />
                 ) : error ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-center py-8">

@@ -15,13 +15,6 @@ import { useChildren } from "@/hooks/use-children";
 import { WhatsNewEmailOptInPrompt } from "@/components/WhatsNewEmailOptInPrompt";
 import { useAuth } from "@/components/AuthProvider";
 
-function InitialRouteReady({ onReady }: { onReady: () => void }) {
-  React.useEffect(() => {
-    onReady();
-  }, [onReady]);
-  return null;
-}
-
 /**
  * Persistent therapist chrome. Child routes render through <Outlet /> so
  * moving between dashboard / child / helpers does not remount the sidebar
@@ -40,7 +33,6 @@ export default function TherapistShell() {
   const { user } = useAuth();
   const [action, setAction] = React.useState<"retry" | "signout" | null>(null);
   const [actionError, setActionError] = React.useState<string | null>(null);
-  const [initialRouteReady, setInitialRouteReady] = React.useState(false);
   const [trialWelcomeShownUserId, setTrialWelcomeShownUserId] = React.useState<string | null>(null);
   const trialWelcomeSessionKey = therapist?.id
     ? `stepup:trial-welcome-shown:v1:${therapist.id}`
@@ -64,10 +56,6 @@ export default function TherapistShell() {
       // State still suppresses the second prompt for this mounted visit.
     }
   }, [therapist?.id]);
-  const markInitialRouteReady = React.useCallback(() => {
-    setInitialRouteReady(true);
-  }, []);
-
   const retry = async () => {
     setAction("retry");
     setActionError(null);
@@ -128,11 +116,8 @@ export default function TherapistShell() {
       <TherapistSystemMessagesRealtimeSync userId={therapist.id} />
       <DashboardLayout therapist={therapist} onProfileUpdate={refetch}>
         <RouteErrorBoundary>
-          <Suspense fallback={initialRouteReady ? <ContentLoader /> : <PageLoader />}>
-            <>
-              <Outlet />
-              {!initialRouteReady && <InitialRouteReady onReady={markInitialRouteReady} />}
-            </>
+          <Suspense fallback={<ContentLoader />}>
+            <Outlet />
           </Suspense>
         </RouteErrorBoundary>
       </DashboardLayout>

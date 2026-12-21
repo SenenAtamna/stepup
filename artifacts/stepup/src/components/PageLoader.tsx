@@ -1,5 +1,6 @@
 import React from "react";
 import { BrandMark, STEPUP_BRAND_COLORS, StepUpWordmark } from "@/components/BrandMark";
+import { PageContentSkeleton } from "@/components/ui/page-skeletons";
 
 type PageLoaderProps = {
   variant?: "fullscreen" | "contained";
@@ -61,20 +62,18 @@ function LoadingProgressRing() {
   );
 }
 
-function LivingPulseLogo({ variant }: { variant: "fullscreen" | "contained" }) {
-  const dark = variant === "fullscreen";
-
+function LivingPulseLogo() {
   return (
     <div className="stepup-loader-brand flex flex-col items-center" aria-hidden="true">
       <div className="stepup-loader-mark-wrap relative flex items-center justify-center">
         <LoadingProgressRing />
-        <div className={dark ? "stepup-loader-medallion stepup-loader-medallion--dark" : "stepup-loader-medallion stepup-loader-medallion--contained"}>
+        <div className="stepup-loader-medallion stepup-loader-medallion--dark">
           <BrandMark animated className="stepup-loader-mark relative z-10 h-[76px] w-[76px]" />
         </div>
       </div>
       <StepUpWordmark
-        className={`stepup-loader-wordmark mt-6 text-2xl font-extrabold sm:text-[1.7rem] ${dark ? "" : "mt-6"}`}
-        tone={dark ? "dark" : "light"}
+        className="stepup-loader-wordmark mt-6 text-2xl font-extrabold sm:text-[1.7rem]"
+        tone="dark"
       />
     </div>
   );
@@ -89,19 +88,7 @@ export default function PageLoader({ variant = "fullscreen" }: PageLoaderProps) 
   } as React.CSSProperties;
 
   if (variant === "contained") {
-    return (
-      <div
-        className="stepup-loader stepup-loader--contained flex flex-col items-center justify-center py-12 md:py-16"
-        dir="rtl"
-        role="status"
-        aria-live="polite"
-        aria-label="טוען את StepUp"
-        style={style}
-      >
-        <LivingPulseLogo variant="contained" />
-        <p className="stepup-loader-status mt-2.5 text-sm">מכינים את המסך הבא...</p>
-      </div>
-    );
+    return <PageContentSkeleton />;
   }
 
   return (
@@ -114,16 +101,16 @@ export default function PageLoader({ variant = "fullscreen" }: PageLoaderProps) 
       style={style}
     >
       <div className="relative z-10 flex flex-col items-center text-center">
-        <LivingPulseLogo variant="fullscreen" />
+        <LivingPulseLogo />
         <p className="stepup-loader-status mt-2.5 text-sm font-medium sm:text-base">
-          מכינים את מרחב הטיפול שלך...
+          מכינים את מרחב העבודה שלך...
         </p>
       </div>
     </div>
   );
 }
 
-/** In-layout loader keeps the sidebar mounted during a route change. */
+/** In-layout loader keeps the active shell mounted during a route change. */
 export function ContentLoader() {
-  return <PageLoader variant="contained" />;
+  return <PageContentSkeleton />;
 }

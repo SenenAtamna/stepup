@@ -149,6 +149,29 @@ describe("admin user signup attribution", () => {
     ).toBeNull();
   });
 
+  it("uses the shared table skeleton while users are loading", () => {
+    mocks.useAllTherapists.mockReturnValue({
+      therapists: [],
+      loading: true,
+      error: null,
+      attributionError: null,
+      pwaTelemetryAvailable: true,
+      pwaSummary: null,
+      refetch: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <AdminUsers />
+      </MemoryRouter>,
+    );
+
+    const loadingRows = screen.getByTestId("table-rows-skeleton");
+    expect(loadingRows.getAttribute("aria-busy")).toBe("true");
+    expect(loadingRows.querySelectorAll("tr")).toHaveLength(4);
+    expect(loadingRows.querySelectorAll("td")).toHaveLength(48);
+  });
+
   it("shows installed PWA status and includes admins and users without a profession in the filter", () => {
     render(
       <MemoryRouter>

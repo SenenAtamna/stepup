@@ -21,6 +21,7 @@ import { invokeApi } from "@/lib/apiClient";
 import ForceDeleteOrganizationDialog from "@/components/ForceDeleteOrganizationDialog";
 import { organizationShareUrl } from "@/lib/organization-paths";
 import { OrganizationFeaturesPanel } from "@/components/OrganizationFeaturesPanel";
+import { TableRowsSkeleton } from "@/components/ui/page-skeletons";
 
 const AdminOrganizations = () => {
   const { organizations, loading, error, refetch } = useOrganizations();
@@ -114,13 +115,9 @@ const AdminOrganizations = () => {
                   <TableHead className="text-right">פעולות</TableHead>
                 </TableRow>
               </TableHeader>
-              <TableBody>
+              <TableBody aria-busy={loading} aria-label={loading ? "טוען תוכן" : undefined} data-testid={loading ? "table-rows-skeleton" : undefined}>
                 {loading ? (
-                  <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8">
-                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-primary" />
-                    </TableCell>
-                  </TableRow>
+                  <TableRowsSkeleton columns={7} />
                 ) : error ? (
                   <TableRow>
                     <TableCell colSpan={7} className="text-center py-8">

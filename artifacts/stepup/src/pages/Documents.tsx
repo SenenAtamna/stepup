@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { CalendarDays, Download, FileText, Loader2, Search } from "lucide-react";
+import { InlineLoader } from "@/components/InlineLoader";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -151,9 +152,8 @@ export default function Documents() {
 
       {isLoading ? (
         <Card>
-          <CardContent className="flex items-center justify-center gap-2 py-14 text-sm text-slate-500" role="status">
-            <Loader2 className="h-5 w-5 animate-spin" />
-            טוען מסמכים...
+          <CardContent className="p-0">
+            <InlineLoader label="טוען מסמכים…" className="min-h-56" />
           </CardContent>
         </Card>
       ) : isError && documents.length === 0 ? (
