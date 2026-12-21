@@ -2,11 +2,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildChromeIntentUrl,
+  buildPwaInstallContinuePath,
+  clearExistingUserPwaInstall,
+  cleanPwaInstallQueryFromUrl,
+  consumeExistingUserPwaInstall,
   consumePostVerificationInstallGuide,
   detectPwaEnvironment,
   hasDeferredInstallPrompt,
   installPwaInstallListeners,
   promptForPwaInstall,
+  queueExistingUserPwaInstall,
   queuePostVerificationInstallGuide,
 } from "@/lib/pwa-install";
 
@@ -142,5 +147,36 @@ describe("post-verification install gate", () => {
       maxTouchPoints: 5,
     }))).toBe(true);
     expect(consumePostVerificationInstallGuide()).toEqual({ continueTo: "/dashboard" });
+  });
+});
+
+describe("existing-user install link handoff", () => {
+  it("cleans install=1 without dropping other query parameters or the hash", () => {
+    window.history.replaceState({}, "", "/dashboard?install=1&source=wa#patient-list");
+    expect(buildPwaInstallContinuePath(
+      "/dashboard",
+      "?install=1&source=wa",
+      "#patient-list",
+    )).toBe("/dashboard?source=wa#patient-list");
+    expect(cleanPwaInstallQueryFromUrl()).toBe(true);
+    expect(`${window.location.pathname}${window.location.search}${window.location.hash}`).toBe(
+      "/dashboard?source=wa#patient-list",
+    );
+    expect(cleanPwaInstallQueryFromUrl()).toBe(false);
+  });
+
+  it("keeps the requested destination in session storage until it is consumed", () => {
+    queueExistingUserPwaInstall("/dashboard?source=email#patient-list");
+    expect(window.sessionStorage.getItem("stepup:pwa-install-existing-user-pending")).toContain(
+      "/dashboard?source=email#patient-list",
+    );
+    expect(consumeExistingUserPwaInstall()).toEqual({
+      continueTo: "/dashboard?source=email#patient-list",
+    });
+    expect(consumeExistingUserPwaInstall()).toBeNull();
+
+    queueExistingUserPwaInstall("//outside.example");
+    expect(consumeExistingUserPwaInstall()).toEqual({ continueTo: "/dashboard" });
+    clearExistingUserPwaInstall();
   });
 });

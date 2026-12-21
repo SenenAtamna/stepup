@@ -7,6 +7,7 @@ import "./PwaInstallGuide.css";
 
 export type PwaInstallGuideProps = {
   platform: "ios" | "android" | "desktop";
+  entry?: "post-verification" | "existing-user";
   isInAppBrowser: boolean;
   canPromptInstall: boolean;
   onInstall: () => Promise<void>;
@@ -28,6 +29,7 @@ const androidSteps = [
 
 export function PwaInstallGuide({
   platform,
+  entry = "post-verification",
   isInAppBrowser,
   canPromptInstall,
   onInstall,
@@ -38,6 +40,7 @@ export function PwaInstallGuide({
 }: PwaInstallGuideProps) {
   const [activeStep, setActiveStep] = useState(0);
   const [installing, setInstalling] = useState(false);
+  const isExistingUser = entry === "existing-user";
   const showSafariGuide = platform === "ios" && !isInAppBrowser;
   const showAndroidGuide = platform === "android" && !isInAppBrowser && !canPromptInstall;
 
@@ -71,14 +74,24 @@ export function PwaInstallGuide({
           <header className="stepup-guide-brand">
             <span className="stepup-guide-mark"><BrandMark className="stepup-guide-heart" /></span>
             <StepUpWordmark className="stepup-guide-wordmark" />
-            <span className="stepup-verified" data-testid="install-verified-status"><Check size={15} strokeWidth={2.5} /> החשבון אומת</span>
+            {!isExistingUser && (
+              <span className="stepup-verified" data-testid="install-verified-status">
+                <Check size={15} strokeWidth={2.5} /> החשבון אומת
+              </span>
+            )}
           </header>
 
           <div className="stepup-guide-layout">
             <section className="stepup-guide-copy">
-              <div className="stepup-kicker"><span className="stepup-kicker-dot" /> עוד רגע מתחילות</div>
+              <div className="stepup-kicker">
+                <span className="stepup-kicker-dot" /> {isExistingUser ? "גישה מהירה לעבודה" : "עוד רגע מתחילות"}
+              </div>
               <DialogHeader className="stepup-guide-heading">
-                <DialogTitle>החשבון אומת בהצלחה — הוסיפי את StepUp למסך הבית</DialogTitle>
+                <DialogTitle>
+                  {isExistingUser
+                    ? "שמרי את StepUp במסך הבית"
+                    : "החשבון אומת בהצלחה — הוסיפי את StepUp למסך הבית"}
+                </DialogTitle>
                 <DialogDescription id="stepup-install-description">
                   גישה מהירה ללוח העבודה, בדיוק בין טיפול לטיפול.
                 </DialogDescription>
@@ -217,7 +230,11 @@ export function PwaInstallGuide({
                     ))}
                   </div>
                 </div>
-                <p className="stepup-ios-footnote">בפתיחה הראשונה, התחברי פעם אחת כדי להתחיל.</p>
+                <p className="stepup-ios-footnote">
+                  {isExistingUser
+                    ? "ההתקנה אופציונלית; אפשר להמשיך לעבוד גם בלי להוסיף למסך הבית."
+                    : "בפתיחה הראשונה, התחברי פעם אחת כדי להתחיל."}
+                </p>
               </section>
             )}
 

@@ -22,11 +22,18 @@ export type BeforeInstallPromptEvent = Event & {
 
 export const POST_VERIFICATION_INSTALL_EVENT = "stepup:pwa-post-verification";
 export const INSTALL_PROMPT_STATE_EVENT = "stepup:pwa-install-prompt-state";
+export const OPEN_PWA_INSTALL_GUIDE_EVENT = "stepup:pwa-open-install-guide";
+export const PWA_INSTALL_GUIDE_STATE_EVENT = "stepup:pwa-install-guide-state";
+export const PWA_INSTALL_BANNER_DISMISSED_KEY = "stepup_pwa_banner_dismissed_v1";
+export const PWA_INSTALL_COMPLETED_KEY = "stepup_pwa_install_completed_v1";
 const POST_VERIFICATION_INSTALL_KEY = "stepup:pwa-install-after-verification";
+const EXISTING_INSTALL_PENDING_KEY = "stepup:pwa-install-existing-user-pending";
 
 type PostVerificationInstallDetail = { continueTo: string };
 
 let deferredInstallPrompt: BeforeInstallPromptEvent | null = null;
+let pendingExistingInstall: string | null = null;
+let pwaInstallGuideOpen = false;
 
 export function detectPwaEnvironment(input: PwaEnvironmentInput): PwaEnvironment {
   const userAgent = input.userAgent.toLowerCase();
@@ -120,6 +127,90 @@ export async function promptForPwaInstall() {
 
 function safeContinuePath(path: string) {
   return path.startsWith("/") && !path.startsWith("//") ? path : "/dashboard";
+}
+
+export function buildPwaInstallContinuePath(pathname: string, search: string, hash: string) {
+  const params = new URLSearchParams(search);
+  params.delete("install");
+  const cleanSearch = params.toString();
+  return safeContinuePath(`${pathname}${cleanSearch ? `?${cleanSearch}` : ""}${hash}`);
+}
+
+export function cleanPwaInstallQueryFromUrl(target: Window = window) {
+  const url = new URL(target.location.href);
+  if (url.searchParams.get("install") !== "1") return false;
+  url.searchParams.delete("install");
+  const nextUrl = `${url.pathname}${url.search}${url.hash}`;
+  target.history.replaceState(target.history.state, "", nextUrl);
+  return true;
+}
+
+export function queueExistingUserPwaInstall(continueTo: string, target: Window = window) {
+  const safePath = safeContinuePath(continueTo);
+  pendingExistingInstall = safePath;
+  try {
+    target.sessionStorage.setItem(EXISTING_INSTALL_PENDING_KEY, JSON.stringify({ continueTo: safePath }));
+  } catch {
+    // The in-memory value still survives navigation within this tab.
+  }
+}
+
+export function consumeExistingUserPwaInstall(target: Window = window) {
+  if (pendingExistingInstall) {
+    const continueTo = pendingExistingInstall;
+    pendingExistingInstall = null;
+    try {
+      target.sessionStorage.removeItem(EXISTING_INSTALL_PENDING_KEY);
+    } catch {
+      // The in-memory request has already been consumed.
+    }
+    return { continueTo };
+  }
+  try {
+    const stored = target.sessionStorage.getItem(EXISTING_INSTALL_PENDING_KEY);
+    if (!stored) return null;
+    target.sessionStorage.removeItem(EXISTING_INSTALL_PENDING_KEY);
+    const parsed: unknown = JSON.parse(stored);
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "continueTo" in parsed &&
+      typeof parsed.continueTo === "string"
+    ) {
+      return { continueTo: safeContinuePath(parsed.continueTo) };
+    }
+  } catch {
+    try {
+      target.sessionStorage.removeItem(EXISTING_INSTALL_PENDING_KEY);
+    } catch {
+      // There is no persisted state left to consume.
+    }
+  }
+  return null;
+}
+
+export function clearExistingUserPwaInstall(target: Window = window) {
+  pendingExistingInstall = null;
+  try {
+    target.sessionStorage.removeItem(EXISTING_INSTALL_PENDING_KEY);
+  } catch {
+    // Session storage is optional.
+  }
+}
+
+export function requestPwaInstallGuide(target: Window = window) {
+  target.dispatchEvent(new Event(OPEN_PWA_INSTALL_GUIDE_EVENT));
+}
+
+export function announcePwaInstallGuideState(open: boolean, target: Window = window) {
+  pwaInstallGuideOpen = open;
+  target.dispatchEvent(
+    new CustomEvent<{ open: boolean }>(PWA_INSTALL_GUIDE_STATE_EVENT, { detail: { open } }),
+  );
+}
+
+export function isPwaInstallGuideOpen() {
+  return pwaInstallGuideOpen;
 }
 
 export function queuePostVerificationInstallGuide(

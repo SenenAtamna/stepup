@@ -35,6 +35,7 @@ import DashboardQuickActions from '@/components/DashboardQuickActions';
 import SessionDialog from '@/components/SessionDialog';
 import QuickSessionLog from '@/components/QuickSessionLog';
 import PrivateWorkspaceHeader from '@/components/PrivateWorkspaceHeader';
+import PwaInstallBanner from '@/components/PwaInstallBanner';
 import MorningBriefing from '@/components/MorningBriefing';
 import PrivateDashboardSectionCards, {
   type PrivateDashboardSection,
@@ -598,6 +599,7 @@ const Dashboard = () => {
           hasOrganization={Boolean(therapist?.organizationId)}
           userName={welcomeName}
         />
+        <PwaInstallBanner />
         <section
           className="overflow-hidden rounded-3xl border border-[#cfe1dc] bg-gradient-to-br from-white via-[#f5faf8] to-[#eaf5f1] shadow-sm"
           data-testid="new-therapist-empty-dashboard"
@@ -656,6 +658,7 @@ const Dashboard = () => {
           hasOrganization={Boolean(therapist?.organizationId)}
           userName={welcomeName}
         />
+        <PwaInstallBanner />
         {children.length > 0 && (
           <TherapistContactReminder
             therapist={therapist}

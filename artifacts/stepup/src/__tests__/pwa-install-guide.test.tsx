@@ -4,11 +4,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { PwaInstallGuide } from "@/components/PwaInstallGuide";
 import PwaPostVerificationInstall from "@/components/PwaPostVerificationInstall";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { queuePostVerificationInstallGuide } from "@/lib/pwa-install";
+import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { clearExistingUserPwaInstall, queuePostVerificationInstallGuide } from "@/lib/pwa-install";
+
+const mockAuthState = vi.hoisted(() => ({
+  user: null as null | { id: string },
+  loading: false,
+}));
+
+vi.mock("@/components/AuthProvider", () => ({
+  useAuth: () => mockAuthState,
+}));
 
 afterEach(() => {
   cleanup();
+  mockAuthState.user = null;
+  mockAuthState.loading = false;
+  window.sessionStorage.clear();
+  clearExistingUserPwaInstall();
+  window.history.replaceState({}, "", "/");
 });
 
 function renderGuide(platform: "ios" | "android", overrides: Partial<React.ComponentProps<typeof PwaInstallGuide>> = {}) {
@@ -134,5 +148,101 @@ describe("post-verification PWA guide", () => {
       if (descriptor) Object.defineProperty(navigator, name, descriptor);
       else Reflect.deleteProperty(navigator, name);
     }
+  });
+
+  it("opens from install=1 after login, cleans the URL, and returns to the original page", async () => {
+    const names = ["userAgent", "platform", "maxTouchPoints"] as const;
+    const descriptors = new Map(names.map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)]));
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" });
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "iPhone" });
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+    mockAuthState.user = null;
+    window.history.replaceState({}, "", "/dashboard?install=1&source=wa#patient-list");
+
+    function CurrentLocation() {
+      const location = useLocation();
+      return <span data-testid="current-location">{`${location.pathname}${location.search}${location.hash}`}</span>;
+    }
+    function RequireLogin() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate("/auth")}>Continue to sign in</button>;
+    }
+    function FinishLogin() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate("/dashboard?source=wa#patient-list")}>Finish sign in</button>;
+    }
+    const renderPage = () => (
+      <BrowserRouter>
+        <PwaPostVerificationInstall />
+        <Routes>
+          <Route path="/dashboard" element={<RequireLogin />} />
+          <Route path="/auth" element={<FinishLogin />} />
+        </Routes>
+        <CurrentLocation />
+      </BrowserRouter>
+    );
+    render(renderPage());
+
+    expect(screen.queryByTestId("pwa-install-guide")).toBeNull();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(window.location.search).toBe("?source=wa");
+    expect(window.sessionStorage.getItem("stepup:pwa-install-existing-user-pending")).toContain(
+      "/dashboard?source=wa#patient-list",
+    );
+
+    fireEvent.click(screen.getByText("Continue to sign in"));
+    mockAuthState.user = { id: "existing-therapist" };
+    fireEvent.click(screen.getByText("Finish sign in"));
+    expect(await screen.findByTestId("pwa-install-guide")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "שמרי את StepUp במסך הבית" })).toBeTruthy();
+    expect(screen.queryByTestId("install-verified-status")).toBeNull();
+    expect(window.sessionStorage.getItem("stepup:pwa-install-existing-user-pending")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("continue-to-workboard"));
+    expect(screen.getByTestId("current-location").textContent).toBe(
+      "/dashboard?source=wa#patient-list",
+    );
+
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(navigator, name, descriptor);
+      else Reflect.deleteProperty(navigator, name);
+    }
+  });
+
+  it("cleans the install link but does not open while already installed", async () => {
+    const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn(() => ({ matches: true })),
+    });
+    const names = ["userAgent", "platform", "maxTouchPoints"] as const;
+    const descriptors = new Map(names.map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)]));
+    Object.defineProperty(navigator, "userAgent", { configurable: true, value: "iPhone" });
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "iPhone" });
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+    mockAuthState.user = { id: "existing-therapist" };
+    window.history.replaceState({}, "", "/dashboard?install=1");
+
+    render(
+      <BrowserRouter>
+        <PwaPostVerificationInstall />
+        <Routes><Route path="/dashboard" element={<div>Dashboard destination</div>} /></Routes>
+      </BrowserRouter>,
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.queryByTestId("pwa-install-guide")).toBeNull();
+    expect(window.location.search).toBe("");
+    expect(window.sessionStorage.getItem("stepup:pwa-install-existing-user-pending")).toBeNull();
+
+    for (const [name, descriptor] of descriptors) {
+      if (descriptor) Object.defineProperty(navigator, name, descriptor);
+      else Reflect.deleteProperty(navigator, name);
+    }
+    if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
+    else Reflect.deleteProperty(window, "matchMedia");
   });
 });

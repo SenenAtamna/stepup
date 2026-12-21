@@ -49,8 +49,10 @@ import { useSupportMessages } from '@/hooks/use-support-messages';
 import { useChildren } from '@/hooks/use-children';
 import { SystemMessageBell } from '@/components/SystemMessageBell';
 import MobileBottomNav, { type MobileBottomNavItem } from '@/components/MobileBottomNav';
+import PwaInstallMenuItem from '@/components/PwaInstallMenuItem';
 import { prefetchCalendarData } from "@/lib/calendar-prefetch";
 import { clearUnusableCalendarPrefetches } from "@/lib/calendar-query-cache";
+import { getPwaEnvironment } from "@/lib/pwa-install";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -66,6 +68,7 @@ const DashboardLayout = ({
   const navigate = useNavigate();
   const location = useLocation();
   const isOrganizationRoute = location.pathname.startsWith("/organization");
+  const pwaEnvironment = getPwaEnvironment();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -384,10 +387,13 @@ const DashboardLayout = ({
           <ProfileSettingsDialog therapist={therapist} onSuccess={onProfileUpdate} />
           <ContactAdminDialog variant="sidebar" />
           <SupportInboxDialog support={support} />
+          {!isOrganizationManager && !isOrganizationRoute && (
+            <PwaInstallMenuItem onSelect={() => setIsMobileMenuOpen(false)} />
+          )}
           <AdminWhatsAppHelp variant="sidebar" preset="support" />
         </div>
 
-        {deferredPrompt && (
+        {deferredPrompt && !pwaEnvironment.isMobileOrTablet && (
           <Button
             variant="outline"
             className="w-full justify-start gap-2 text-primary border-primary/20 bg-primary/5 h-10 mt-2 text-sm"
