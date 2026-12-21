@@ -217,7 +217,7 @@
 .stepup-ios-tap-marker[data-step="3"] { left: 72% !important; top: 78% !important; width: 23% !important; height: 15% !important; }
 .stepup-ios-tap-marker[data-step="4"] { left: 5% !important; top: 72% !important; width: 90% !important; height: 15% !important; }
 .stepup-ios-tap-marker[data-step="5"] { left: 79% !important; top: 3% !important; width: 18% !important; height: 13% !important; }
-.stepup-ios-tap-label[data-step="5"] { left: 78% !important; top: 34% !important; }
+.stepup-ios-tap-label[data-step="5"] { left: 16% !important; top: 78% !important; }
 .stepup-ios-tap-label { min-height: 27px; padding: 6px 10px; font-size: 12px; }
 .stepup-ios-tap-label svg { width: 14px; height: 14px; }
 .stepup-screenshot-stage.is-android { max-width: none; aspect-ratio: 4 / 3; min-height: 250px; max-height: 360px; }

@@ -65,6 +65,7 @@ afterEach(() => {
   cleanup();
   authState.user = null;
   authState.loading = false;
+  window.history.replaceState({}, "", "/");
   window.sessionStorage.clear();
   clearExistingUserPwaInstall();
   for (const removeListener of promptListenerCleanups.splice(0)) removeListener();

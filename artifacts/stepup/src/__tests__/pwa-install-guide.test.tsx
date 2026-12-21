@@ -91,7 +91,10 @@ describe("post-verification PWA guide", () => {
       expect(screen.getByTestId("ios-tap-marker").getAttribute("data-step")).toBe(String(index));
     }
     fireEvent.click(screen.getByTestId("ios-step-6"));
-    expect(screen.getByTestId("ios-home-screen")).toBeTruthy();
+    const iosHomeScreen = screen.getByTestId("ios-home-screen");
+    expect(iosHomeScreen).toBeTruthy();
+    expect(iosHomeScreen.querySelectorAll(".stepup-home-app")).toHaveLength(12);
+    expect(iosHomeScreen.querySelectorAll(".stepup-home-dock-tile")).toHaveLength(4);
     expect(screen.queryByTestId("ios-tap-marker")).toBeNull();
     expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 6 מתוך 6");
     fireEvent.click(screen.getByTestId("ios-step-4"));
@@ -166,10 +169,15 @@ describe("post-verification PWA guide", () => {
     expect(screen.getByText("לחצי כאן")).toBeTruthy();
     act(() => vi.advanceTimersByTime(3200));
     expect(screen.getByTestId("android-step-visual").textContent).toContain("התקנת אפליקציה");
+    expect(screen.getByTestId("android-step-visual").textContent).toContain("Install app / Add to Home screen");
     fireEvent.click(screen.getByTestId("android-step-3"));
-    expect(screen.getByTestId("android-step-visual").textContent).toContain("התקנת StepUp");
+    const confirmVisual = screen.getByTestId("android-step-visual");
+    expect(confirmVisual.textContent).toContain("התקנת StepUp");
+    expect(confirmVisual.querySelector(".stepup-android-target-install")).toBeTruthy();
     fireEvent.click(screen.getByTestId("android-step-4"));
-    expect(screen.getByTestId("android-home-screen")).toBeTruthy();
+    const androidHomeScreen = screen.getByTestId("android-home-screen");
+    expect(androidHomeScreen.querySelectorAll(".stepup-home-app")).toHaveLength(12);
+    expect(androidHomeScreen.querySelectorAll(".stepup-home-dock-tile")).toHaveLength(4);
     expect(screen.getByTestId("android-carousel-paused")).toBeTruthy();
     cleanup();
     vi.useRealTimers();
