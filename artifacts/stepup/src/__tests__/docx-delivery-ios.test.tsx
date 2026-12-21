@@ -2,6 +2,8 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const convertToHtml = vi.hoisted(() => vi.fn());
 const supabaseMock = vi.hoisted(() => ({
@@ -24,6 +26,10 @@ import { deliverDocxDocument, getDocxPlatformInfo } from "@/lib/docx-delivery";
 const navigatorPropertyNames = ["userAgent", "platform", "maxTouchPoints", "standalone"] as const;
 const originalNavigatorProperties = new Map(
   navigatorPropertyNames.map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)]),
+);
+const documentDownloadPage = readFileSync(
+  resolve(__dirname, "../pages/DocumentDownload.tsx"),
+  "utf8",
 );
 
 function setNavigatorValues(values: Record<string, string | number | boolean>) {
@@ -53,6 +59,13 @@ afterEach(() => {
 });
 
 describe("iOS Word document handoff", () => {
+  it("keeps a visible in-app return path and safe-area padding on the secure download page", () => {
+    expect(documentDownloadPage).toContain('navigate("/dashboard")');
+    expect(documentDownloadPage).toContain('data-testid="button-back-to-workboard"');
+    expect(documentDownloadPage).toContain("env(safe-area-inset-top,0px)");
+    expect(documentDownloadPage).toContain("env(safe-area-inset-bottom,0px)");
+  });
+
   it("detects iPhone PWA and iPadOS desktop-mode devices", () => {
     expect(getDocxPlatformInfo({
       userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",

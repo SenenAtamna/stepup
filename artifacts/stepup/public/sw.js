@@ -1,4 +1,5 @@
-const CACHE_NAME = 'stepup-v11';
+const CACHE_NAME = 'stepup-v12';
+const APP_SHELL_URL = new URL('index.html', self.registration.scope).href;
 const ASSET_PATHS = [
   './',
   'index.html',
@@ -40,22 +41,37 @@ self.addEventListener('fetch', (event) => {
   const requestUrl = new URL(event.request.url);
   const isApiRequest =
     requestUrl.origin === self.location.origin &&
-    (requestUrl.pathname.includes('/api/') || requestUrl.pathname.endsWith('/api'));
+    /(?:^|\/)api(?:\/|$)/.test(requestUrl.pathname);
+  const isSupabaseRequest =
+    requestUrl.origin !== self.location.origin ||
+    /\/(?:auth|rest|storage|functions|realtime)\/v1(?:\/|$)/.test(requestUrl.pathname);
 
-  // API responses contain user-specific state. Never serve them from the
-  // offline shell cache, even if a previous worker version cached a match.
+  // Never use Cache Storage for APIs, Supabase, external origins, private
+  // requests, or non-GET methods.
   if (
     event.request.method !== 'GET' ||
     isApiRequest ||
+    isSupabaseRequest ||
+    event.request.headers.has('authorization') ||
     event.request.cache === 'no-store'
   ) {
     event.respondWith(fetch(event.request));
     return;
   }
 
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(async () => {
+        const cache = await caches.open(CACHE_NAME);
+        return (await cache.match(event.request)) || (await cache.match(APP_SHELL_URL)) || Response.error();
+      }),
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request).then((response) => {
-      return response || fetch(event.request);
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request).then((response) => response || fetch(event.request)),
+    ),
   );
 });

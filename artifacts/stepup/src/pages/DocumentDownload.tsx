@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { AlertCircle, CheckCircle2, Download, FileText, Loader2, RefreshCw, Share2 } from "lucide-react";
+import { AlertCircle, ArrowRight, CheckCircle2, Download, FileText, Loader2, RefreshCw, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/AuthProvider";
 import {
@@ -212,8 +212,17 @@ const DocumentDownload = ({ organization = false, ecological = false, preparatio
   };
 
   return (
-    <main dir="rtl" className="min-h-screen bg-slate-50 p-4 sm:p-6">
+      <main
+        dir="rtl"
+        className="min-h-[100dvh] bg-slate-50 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-[calc(env(safe-area-inset-top,0px)+1rem)] sm:px-6"
+      >
       <section className="mx-auto max-w-4xl rounded-2xl bg-white border shadow-sm overflow-hidden">
+        <nav className="border-b px-4 py-3" aria-label="ניווט במסמך">
+          <Button type="button" variant="ghost" onClick={() => navigate("/dashboard")} className="gap-2" data-testid="button-back-to-workboard">
+            <ArrowRight className="h-4 w-4" />
+            חזרה ללוח העבודה
+          </Button>
+        </nav>
         {!token ? (
           <div className="p-6 text-center space-y-4">
             <AlertCircle className="w-9 h-9 mx-auto text-amber-600" />

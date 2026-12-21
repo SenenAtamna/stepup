@@ -12,6 +12,14 @@ const indexHtml = readFileSync(
   new URL("../../index.html", import.meta.url),
   "utf8",
 );
+const mainTs = readFileSync(
+  new URL("../main.tsx", import.meta.url),
+  "utf8",
+);
+const supabaseClient = readFileSync(
+  new URL("../integrations/supabase/client.ts", import.meta.url),
+  "utf8",
+);
 
 describe("PWA navigation and API cache boundaries", () => {
   it("keeps every same-origin application route in the installed app scope", () => {
@@ -31,16 +39,31 @@ describe("PWA navigation and API cache boundaries", () => {
     expect(indexHtml).toContain('name="apple-mobile-web-app-capable" content="yes"');
   });
 
-  it("never serves API requests or no-store requests from the offline cache", () => {
-    expect(serviceWorker).toContain("requestUrl.pathname.includes('/api/')");
+  it("registers the service worker for installed app updates", () => {
+    expect(mainTs).toContain('navigator.serviceWorker.register("/sw.js", { scope: "/" })');
+  });
+
+  it("uses network-first navigation and never caches APIs, Supabase, or private requests", () => {
+    expect(serviceWorker).toContain("event.request.mode === 'navigate'");
+    expect(serviceWorker).toContain("fetch(event.request).catch(async () =>");
+    expect(serviceWorker).toContain("cache.match(APP_SHELL_URL)");
+    expect(serviceWorker).toContain("requestUrl.origin !== self.location.origin");
+    expect(serviceWorker).toContain("auth|rest|storage|functions|realtime");
+    expect(serviceWorker).toContain("event.request.method !== 'GET'");
+    expect(serviceWorker).toContain("event.request.headers.has('authorization')");
     expect(serviceWorker).toContain("event.request.cache === 'no-store'");
     expect(serviceWorker).toContain("event.respondWith(fetch(event.request))");
   });
 
   it("activates the newest worker and removes stale StepUp caches", () => {
-    expect(serviceWorker).toMatch(/const CACHE_NAME = 'stepup-v\d+'/);
+    expect(serviceWorker).toContain("const CACHE_NAME = 'stepup-v12'");
     expect(serviceWorker).toContain("self.skipWaiting()");
     expect(serviceWorker).toContain("self.clients.claim()");
     expect(serviceWorker).toContain("caches.delete(cacheName)");
+  });
+
+  it("keeps Supabase sessions persistent and refreshable when the app resumes", () => {
+    expect(supabaseClient).toContain("persistSession: true");
+    expect(supabaseClient).toContain("autoRefreshToken: true");
   });
 });

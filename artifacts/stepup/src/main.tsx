@@ -7,6 +7,10 @@ import { DocxPreviewProvider } from "./components/DocxPreviewProvider";
 import { installPwaInstallListeners } from "./lib/pwa-install";
 import "./globals.css";
 
+if ("serviceWorker" in navigator) {
+  void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => undefined);
+}
+
 installPwaInstallListeners();
 configureWebApiAuth(supabase);
 
