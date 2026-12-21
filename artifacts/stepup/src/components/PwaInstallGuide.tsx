@@ -93,8 +93,8 @@ export const ANDROID_INSTALL_STEPS = [
 const IOS_TAP_MARKERS = [
   { left: "20%", top: "82%", width: "16%", height: "12%", badgeLeft: "48%", badgeTop: "72%", shape: "pill" },
   { left: "17%", top: "44%", width: "66%", height: "13%", badgeLeft: "50%", badgeTop: "37%", shape: "row" },
-  { left: "72%", top: "85%", width: "23%", height: "12%", badgeLeft: "83%", badgeTop: "78%", shape: "pill" },
-  { left: "5%", top: "72%", width: "90%", height: "15%", badgeLeft: "74%", badgeTop: "64%", shape: "row" },
+  { left: "70%", top: "82%", width: "25%", height: "14.8%", badgeLeft: "82.5%", badgeTop: "76%", shape: "pill" },
+  { left: "8%", top: "71%", width: "84%", height: "9%", badgeLeft: "74%", badgeTop: "64%", shape: "row" },
   { left: "79%", top: "3%", width: "18%", height: "13%", badgeLeft: "51%", badgeTop: "21%", shape: "pill" },
 ] as const;
 const androidSteps = [

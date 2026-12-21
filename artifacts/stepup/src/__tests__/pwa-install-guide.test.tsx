@@ -95,8 +95,24 @@ describe("post-verification PWA guide", () => {
         expect(screen.getByText("לחצי כאן").querySelector("svg")?.getAttribute("class")).toContain("lucide-arrow-down");
       }
       if (index === 3) {
-        expect(screen.getByTestId("ios-tap-marker").getAttribute("style")).toContain("top: 85%");
-        expect(screen.getByText("לחצי כאן").getAttribute("style")).toContain("left: 83%");
+        const marker = screen.getByTestId("ios-tap-marker");
+        const label = screen.getByText("לחצי כאן");
+        expect(marker.getAttribute("style")).toContain("left: 70%");
+        expect(marker.getAttribute("style")).toContain("top: 82%");
+        expect(marker.getAttribute("style")).toContain("width: 25%");
+        expect(marker.getAttribute("style")).toContain("height: 14.8%");
+        expect(label.getAttribute("style")).toContain("left: 82.5%");
+        expect(label.getAttribute("style")).toContain("top: 76%");
+      }
+      if (index === 4) {
+        const marker = screen.getByTestId("ios-tap-marker");
+        const label = screen.getByText("לחצי כאן");
+        expect(marker.getAttribute("style")).toContain("left: 8%");
+        expect(marker.getAttribute("style")).toContain("top: 71%");
+        expect(marker.getAttribute("style")).toContain("width: 84%");
+        expect(marker.getAttribute("style")).toContain("height: 9%");
+        expect(label.getAttribute("style")).toContain("left: 74%");
+        expect(label.getAttribute("style")).toContain("top: 64%");
       }
     }
     fireEvent.click(screen.getByTestId("ios-step-6"));

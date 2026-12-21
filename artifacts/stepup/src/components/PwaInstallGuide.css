@@ -224,12 +224,12 @@
 .stepup-ios-screenshot { object-fit: cover; object-position: 50% 50%; border-radius: 10px; }
 .stepup-ios-tap-marker[data-step="1"] { left: 20% !important; top: 82% !important; width: 16% !important; height: 12% !important; }
 .stepup-ios-tap-marker[data-step="2"] { left: 17% !important; top: 44% !important; width: 66% !important; height: 13% !important; }
-.stepup-ios-tap-marker[data-step="3"] { left: 72% !important; top: 85% !important; width: 23% !important; height: 12% !important; }
-.stepup-ios-tap-marker[data-step="4"] { left: 5% !important; top: 72% !important; width: 90% !important; height: 15% !important; }
+.stepup-ios-tap-marker[data-step="3"] { left: 70% !important; top: 82% !important; width: 25% !important; height: 14.8% !important; }
+.stepup-ios-tap-marker[data-step="4"] { left: 8% !important; top: 71% !important; width: 84% !important; height: 9% !important; }
 .stepup-ios-tap-marker[data-step="5"] { left: 79% !important; top: 3% !important; width: 18% !important; height: 13% !important; }
 .stepup-ios-tap-label[data-step="5"] { left: 16% !important; top: 78% !important; }
 .stepup-ios-tap-label[data-step="2"] { left: 50% !important; top: 37% !important; }
-.stepup-ios-tap-label[data-step="3"] { left: 83% !important; top: 78% !important; }
+.stepup-ios-tap-label[data-step="3"] { left: 82.5% !important; top: 76% !important; }
 .stepup-ios-tap-label { min-height: 27px; padding: 6px 10px; font-size: 12px; }
 .stepup-ios-tap-label svg { width: 14px; height: 14px; }
 .stepup-screenshot-stage.is-android { max-width: none; aspect-ratio: 4 / 3; min-height: 250px; max-height: 360px; }
