@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ArrowDownToLine, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, MousePointer2, Smartphone } from "lucide-react";
+import { ArrowDown, ArrowDownToLine, ArrowLeft, Check, ChevronLeft, ChevronRight, Copy, ExternalLink, MousePointer2, Pause, Play, Smartphone } from "lucide-react";
 import { BrandMark, StepUpWordmark } from "./BrandMark";
 import { Button } from "./ui/button";
 import "./PwaInstallGuide.css";
@@ -92,8 +92,8 @@ export const ANDROID_INSTALL_STEPS = [
 ] as const;
 const IOS_TAP_MARKERS = [
   { left: "20%", top: "82%", width: "16%", height: "12%", badgeLeft: "48%", badgeTop: "72%", shape: "pill" },
-  { left: "17%", top: "44%", width: "66%", height: "13%", badgeLeft: "67%", badgeTop: "36%", shape: "row" },
-  { left: "72%", top: "78%", width: "23%", height: "15%", badgeLeft: "52%", badgeTop: "69%", shape: "pill" },
+  { left: "17%", top: "44%", width: "66%", height: "13%", badgeLeft: "50%", badgeTop: "37%", shape: "row" },
+  { left: "72%", top: "85%", width: "23%", height: "12%", badgeLeft: "83%", badgeTop: "78%", shape: "pill" },
   { left: "5%", top: "72%", width: "90%", height: "15%", badgeLeft: "74%", badgeTop: "64%", shape: "row" },
   { left: "79%", top: "3%", width: "18%", height: "13%", badgeLeft: "51%", badgeTop: "21%", shape: "pill" },
 ] as const;
@@ -101,6 +101,7 @@ const androidSteps = [
   "פתחי את תפריט Chrome בלחיצה על ⋮ בפינה העליונה.",
   "בחרי ״התקנת אפליקציה״ או ״הוספה למסך הבית״.",
 ] as const;
+const AUTO_ADVANCE_MS = 4200;
 
 function StepUpHomeScreen({ platform }: { platform: "ios" | "android" }) {
   return (
@@ -224,6 +225,7 @@ export function PwaInstallGuide({
     && requestedStep <= (initialPlatform === "android" ? ANDROID_INSTALL_STEPS.length : IOS_INSTALL_STEPS.length);
   const [activeStep, setActiveStep] = useState(hasValidPreviewStep ? requestedStep - 1 : 0);
   const [autoAdvance, setAutoAdvance] = useState(!hasValidPreviewStep);
+  const [progressElapsed, setProgressElapsed] = useState(0);
   const [selectedPlatform, setSelectedPlatform] = useState<"ios" | "android">(() => {
     if (typeof window !== "undefined") {
       const requestedPlatform = new URLSearchParams(window.location.search).get("platform");
@@ -235,6 +237,9 @@ export function PwaInstallGuide({
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onContinueRef = useRef(onContinue);
+  const progressElapsedRef = useRef(0);
+  const progressStartedAtRef = useRef(0);
+  const advanceTimerRef = useRef<number | null>(null);
   onContinueRef.current = onContinue;
   const isPublicPage = presentation === "public-page";
   const isExistingUser = entry === "existing-user";
@@ -248,12 +253,38 @@ export function PwaInstallGuide({
   const carouselStepCount = carouselSteps.length;
 
   useEffect(() => {
+    if (!showStepCarousel || guidePlatform !== "ios" || typeof window === "undefined") return;
+    const images = IOS_INSTALL_STEPS.slice(0, -1).map(({ image }) => {
+      const preload = new window.Image();
+      preload.decoding = "async";
+      preload.src = `${import.meta.env.BASE_URL}pwa-guide/${image}`;
+      return preload;
+    });
+    return () => {
+      images.forEach((image) => {
+        image.onload = null;
+        image.onerror = null;
+      });
+    };
+  }, [guidePlatform, showStepCarousel]);
+
+  useEffect(() => {
     if (!showStepCarousel || !autoAdvance || typeof window === "undefined") return;
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
-    if (reduceMotion?.matches) return;
-    const timer = window.setInterval(() => setActiveStep((step) => (step + 1) % carouselStepCount), 3200);
-    return () => window.clearInterval(timer);
-  }, [autoAdvance, carouselStepCount, showStepCarousel]);
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+
+    const remaining = Math.max(0, AUTO_ADVANCE_MS - progressElapsedRef.current);
+    progressStartedAtRef.current = Date.now();
+    const timer = window.setTimeout(() => {
+      progressElapsedRef.current = 0;
+      setProgressElapsed(0);
+      setActiveStep((step) => (step + 1) % carouselStepCount);
+    }, remaining);
+    advanceTimerRef.current = timer;
+    return () => {
+      window.clearTimeout(timer);
+      if (advanceTimerRef.current === timer) advanceTimerRef.current = null;
+    };
+  }, [activeStep, autoAdvance, carouselStepCount, guidePlatform, showStepCarousel]);
 
   useEffect(() => {
     if (isPublicPage || typeof document === "undefined") return;
@@ -303,12 +334,30 @@ export function PwaInstallGuide({
   const selectPlatform = (nextPlatform: "ios" | "android") => {
     setSelectedPlatform(nextPlatform);
     setActiveStep(0);
+    progressElapsedRef.current = 0;
+    setProgressElapsed(0);
     setAutoAdvance(true);
   };
 
   const selectStep = (step: number) => {
     setActiveStep(step);
+    progressElapsedRef.current = 0;
+    setProgressElapsed(0);
     setAutoAdvance(false);
+  };
+
+  const toggleAutoAdvance = () => {
+    if (autoAdvance) {
+      const elapsed = Math.min(
+        AUTO_ADVANCE_MS,
+        progressElapsedRef.current + Math.max(0, Date.now() - progressStartedAtRef.current),
+      );
+      progressElapsedRef.current = elapsed;
+      setProgressElapsed(elapsed);
+      setAutoAdvance(false);
+      return;
+    }
+    setAutoAdvance(true);
   };
 
   const install = async () => {
@@ -470,8 +519,9 @@ export function PwaInstallGuide({
                   <span>{guidePlatform === "android" ? "Chrome · Android" : "Safari · iPhone"}</span>
                   <span data-testid={`${guidePlatform}-step-status`}>שלב {activeStep + 1} מתוך {carouselStepCount}</span>
                 </div>
-                <div className={`stepup-ios-screenshot-frame${guidePlatform === "android" ? " is-android" : ""}`}>
-                  <div className={`stepup-screenshot-stage${guidePlatform === "android" ? ` is-android${activeStep === 3 ? " is-home-screen" : ""}` : ""}`}>
+                <div className="stepup-carousel-slide" key={`${guidePlatform}-${activeStep}`}>
+                  <div className={`stepup-ios-screenshot-frame${guidePlatform === "android" ? " is-android" : ""}`}>
+                    <div className={`stepup-screenshot-stage${guidePlatform === "android" ? ` is-android${activeStep === 3 ? " is-home-screen" : ""}` : ""}`}>
                     {guidePlatform === "android" ? (
                       <AndroidInstallVisual step={activeStep} alt={ANDROID_INSTALL_STEPS[activeStep].alt} />
                     ) : activeStep === IOS_INSTALL_STEPS.length - 1 ? (
@@ -511,33 +561,40 @@ export function PwaInstallGuide({
                             top: IOS_TAP_MARKERS[activeStep].badgeTop,
                           }}
                         >
-                          <MousePointer2 size={11} strokeWidth={2.6} />
+                          {activeStep === 1 || activeStep === 2
+                            ? <ArrowDown size={14} strokeWidth={2.8} />
+                            : <MousePointer2 size={11} strokeWidth={2.6} />}
                           לחצי כאן
                         </span>
                       </div>
                     )}
+                    </div>
+                  </div>
+                  <div className="stepup-ios-step-copy" aria-live="polite">
+                    <h2>{carouselSteps[activeStep].title}</h2>
+                    <p>{carouselSteps[activeStep].instruction}</p>
                   </div>
                 </div>
-                <div className="stepup-ios-step-copy" aria-live="polite">
-                  <h2>{carouselSteps[activeStep].title}</h2>
-                  <p>{carouselSteps[activeStep].instruction}</p>
+                <div
+                  className="stepup-carousel-progress"
+                  role="img"
+                  aria-label="התקדמות להצגת השלב הבא"
+                  data-testid={`${guidePlatform}-carousel-progress`}
+                >
+                  <span
+                    key={`${guidePlatform}-${activeStep}`}
+                    className="stepup-carousel-progress-fill"
+                    style={{
+                      animationDelay: `-${progressElapsed}ms`,
+                      animationPlayState: autoAdvance ? "running" : "paused",
+                    }}
+                  />
                 </div>
                 <div className="stepup-ios-carousel-controls">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="stepup-carousel-arrow"
-                    onClick={() => selectStep(Math.max(0, activeStep - 1))}
-                    disabled={activeStep === 0}
-                    aria-label="השלב הקודם"
-                    data-testid="ios-step-previous"
-                  >
-                    <ChevronRight size={18} /> הקודם
-                  </Button>
                   <div className="stepup-ios-step-buttons" role="group" aria-label="בחירת שלב">
-                      {carouselSteps.map((step, index) => (
+                    {carouselSteps.map((step, index) => (
                       <button
-                          key={"image" in step ? step.image : step.id}
+                        key={"image" in step ? step.image : step.id}
                         type="button"
                         className={activeStep === index ? "is-active" : ""}
                         aria-label={`שלב ${index + 1}: ${step.title}`}
@@ -549,6 +606,28 @@ export function PwaInstallGuide({
                       </button>
                     ))}
                   </div>
+                  <div className="stepup-carousel-action-row">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="stepup-carousel-arrow"
+                    onClick={() => selectStep(Math.max(0, activeStep - 1))}
+                    disabled={activeStep === 0}
+                    aria-label="השלב הקודם"
+                    data-testid="ios-step-previous"
+                  >
+                    <ChevronRight size={16} className="stepup-carousel-arrow-icon" /> הקודם
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="stepup-carousel-play"
+                    onClick={toggleAutoAdvance}
+                    aria-pressed={autoAdvance}
+                    data-testid={`${guidePlatform}-carousel-play-pause`}
+                  >
+                    {autoAdvance ? <><Pause size={14} /> השהיה</> : <><Play size={14} /> ניגון אוטומטי</>}
+                  </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -558,14 +637,10 @@ export function PwaInstallGuide({
                     aria-label="השלב הבא"
                     data-testid="ios-step-next"
                   >
-                    הבא <ChevronLeft size={18} />
+                    הבא <ChevronLeft size={16} className="stepup-carousel-arrow-icon" />
                   </Button>
                 </div>
-                {!autoAdvance && (
-                  <span className="stepup-carousel-paused" data-testid={`${guidePlatform}-carousel-paused`}>
-                    ההצגה האוטומטית נעצרה
-                  </span>
-                )}
+                </div>
               </section>
             )}
 

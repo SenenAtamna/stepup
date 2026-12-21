@@ -16,6 +16,7 @@ const authState = vi.hoisted(() => ({
   user: null as null | { id: string },
   loading: false,
 }));
+const installGuideCss = readFileSync(resolve(process.cwd(), "src/components/PwaInstallGuide.css"), "utf8");
 
 vi.mock("@/components/AuthProvider", () => ({
   useAuth: () => authState,
@@ -140,6 +141,26 @@ describe("public PWA installation guide", () => {
     expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
     expect(screen.getByTestId("android-step-visual").getAttribute("aria-label")).toContain("Chrome");
     expect(screen.queryByTestId("android-install-fallback")).toBeNull();
+  });
+
+  it("restarts the slide timer on platform changes and reserves bottom space for Safari", () => {
+    setBrowser();
+    vi.useFakeTimers();
+    renderPublicPage();
+
+    act(() => vi.advanceTimersByTime(2100));
+    fireEvent.click(screen.getByTestId("install-platform-android"));
+    expect(screen.getByTestId("android-step-status").textContent).toBe("שלב 1 מתוך 4");
+    act(() => vi.advanceTimersByTime(4199));
+    expect(screen.getByTestId("android-step-status").textContent).toBe("שלב 1 מתוך 4");
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId("android-step-status").textContent).toBe("שלב 2 מתוך 4");
+    expect(installGuideCss).toContain(
+      "padding: 10px 8px calc(5.5rem + env(safe-area-inset-bottom, 0px))",
+    );
+
+    cleanup();
+    vi.useRealTimers();
   });
 
   it("opens the Android tab directly from a platform query for preview and sharing", () => {

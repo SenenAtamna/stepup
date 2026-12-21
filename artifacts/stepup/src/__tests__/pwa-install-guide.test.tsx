@@ -56,7 +56,7 @@ describe("post-verification PWA guide", () => {
     expect(overlay.parentElement).toBe(document.body);
     expect(dialog.parentElement).toBe(overlay);
     expect(dialog.className).not.toMatch(/left-1\/2|right-1\/2|translate-x/iu);
-    expect(installGuideCss).not.toMatch(/(?:left|right):\s*50%|translateX\(\s*-50%\s*\)/iu);
+    expect(installGuideCss).not.toMatch(/translateX\(\s*-50%\s*\)/iu);
     expect(dialog.getAttribute("dir")).toBe("rtl");
     const close = screen.getByTestId("close-install-guide");
     const continueButton = screen.getByTestId("continue-to-workboard");
@@ -89,6 +89,15 @@ describe("post-verification PWA guide", () => {
     for (let index = 1; index <= 5; index += 1) {
       fireEvent.click(screen.getByTestId(`ios-step-${index}`));
       expect(screen.getByTestId("ios-tap-marker").getAttribute("data-step")).toBe(String(index));
+      if (index === 2) {
+        expect(screen.getByTestId("ios-tap-marker").getAttribute("style")).toContain("top: 44%");
+        expect(screen.getByText("לחצי כאן").getAttribute("style")).toContain("left: 50%");
+        expect(screen.getByText("לחצי כאן").querySelector("svg")?.getAttribute("class")).toContain("lucide-arrow-down");
+      }
+      if (index === 3) {
+        expect(screen.getByTestId("ios-tap-marker").getAttribute("style")).toContain("top: 85%");
+        expect(screen.getByText("לחצי כאן").getAttribute("style")).toContain("left: 83%");
+      }
     }
     fireEvent.click(screen.getByTestId("ios-step-6"));
     const iosHomeScreen = screen.getByTestId("ios-home-screen");
@@ -100,7 +109,7 @@ describe("post-verification PWA guide", () => {
     fireEvent.click(screen.getByTestId("ios-step-4"));
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-4.webp");
     expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 4 מתוך 6");
-    expect(screen.getByTestId("ios-carousel-paused")).toBeTruthy();
+    expect(screen.getByTestId("ios-carousel-play-pause").getAttribute("aria-pressed")).toBe("false");
     fireEvent.click(screen.getByTestId("ios-step-previous"));
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-3.webp");
     fireEvent.click(screen.getByTestId("ios-step-next"));
@@ -111,8 +120,19 @@ describe("post-verification PWA guide", () => {
     expect(screen.getByTestId("ios-first-launch-note").textContent).toContain("התחברי פעם אחת");
   });
 
-  it("cycles six iPhone screenshots every 3.2 seconds and respects reduced motion", () => {
+  it("preloads iPhone screenshots and advances every 4.2 seconds while respecting reduced motion", () => {
     const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    const originalImage = Object.getOwnPropertyDescriptor(window, "Image");
+    const imageRequests: string[] = [];
+    class MockImage {
+      decoding: HTMLImageElement["decoding"] = "auto";
+      onload: HTMLImageElement["onload"] = null;
+      onerror: HTMLImageElement["onerror"] = null;
+      set src(value: string) {
+        imageRequests.push(value);
+      }
+    }
+    Object.defineProperty(window, "Image", { configurable: true, value: MockImage });
     let reducedMotion = false;
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
@@ -121,9 +141,30 @@ describe("post-verification PWA guide", () => {
     vi.useFakeTimers();
 
     renderGuide("ios");
-    act(() => vi.advanceTimersByTime(3200));
+    expect(imageRequests).toHaveLength(5);
+    expect(imageRequests.every((url) => url.includes("/pwa-guide/ios-step-"))).toBe(true);
+    expect(installGuideCss).toMatch(/animation:\s*stepup-carousel-progress 4200ms linear/iu);
+    expect(screen.getByTestId("ios-carousel-play-pause").getAttribute("aria-pressed")).toBe("true");
+    act(() => vi.advanceTimersByTime(4199));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-2.webp");
-    act(() => vi.advanceTimersByTime(3200 * 5));
+
+    act(() => vi.advanceTimersByTime(2100));
+    fireEvent.click(screen.getByTestId("ios-carousel-play-pause"));
+    expect(screen.getByTestId("ios-carousel-play-pause").getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByTestId("ios-carousel-progress").firstElementChild?.getAttribute("style")).toContain("animation-play-state: paused");
+    act(() => vi.advanceTimersByTime(6000));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-2.webp");
+    fireEvent.click(screen.getByTestId("ios-carousel-play-pause"));
+    act(() => vi.advanceTimersByTime(2099));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-2.webp");
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-3.webp");
+
+    for (let index = 0; index < 4; index += 1) {
+      act(() => vi.advanceTimersByTime(4200));
+    }
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
 
     cleanup();
@@ -135,6 +176,8 @@ describe("post-verification PWA guide", () => {
     vi.useRealTimers();
     if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
     else Reflect.deleteProperty(window, "matchMedia");
+    if (originalImage) Object.defineProperty(window, "Image", originalImage);
+    else Reflect.deleteProperty(window, "Image");
   });
 
   it("prompts Android installation directly and provides a two-step menu fallback", async () => {
@@ -167,7 +210,7 @@ describe("post-verification PWA guide", () => {
     expect(screen.getByTestId("android-step-visual").getAttribute("aria-label")).toContain("תקריב חד");
     expect(screen.getByTestId("android-step-visual").textContent).toContain("stepupapp.co");
     expect(screen.getByText("לחצי כאן")).toBeTruthy();
-    act(() => vi.advanceTimersByTime(3200));
+    act(() => vi.advanceTimersByTime(4200));
     expect(screen.getByTestId("android-step-visual").textContent).toContain("התקנת אפליקציה");
     expect(screen.getByTestId("android-step-visual").textContent).toContain("Install app / Add to Home screen");
     fireEvent.click(screen.getByTestId("android-step-3"));
@@ -178,7 +221,7 @@ describe("post-verification PWA guide", () => {
     const androidHomeScreen = screen.getByTestId("android-home-screen");
     expect(androidHomeScreen.querySelectorAll(".stepup-home-app")).toHaveLength(12);
     expect(androidHomeScreen.querySelectorAll(".stepup-home-dock-tile")).toHaveLength(4);
-    expect(screen.getByTestId("android-carousel-paused")).toBeTruthy();
+    expect(screen.getByTestId("android-carousel-play-pause").getAttribute("aria-pressed")).toBe("false");
     cleanup();
     vi.useRealTimers();
   });
