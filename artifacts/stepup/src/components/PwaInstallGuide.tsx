@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownToLine, ArrowLeft, Check, ChevronLeft, Copy, ExternalLink, Plus, Share, Smartphone, MoreVertical, Menu } from "lucide-react";
-import { BrandMark, StepUpWordmark } from "./BrandMark";
+import { ArrowDownToLine, ArrowLeft, Check, Copy, ExternalLink, Smartphone } from "lucide-react";
+import { BrandMark, STEPUP_LOGO_SRC, StepUpWordmark } from "./BrandMark";
 import { Button } from "./ui/button";
 import "./PwaInstallGuide.css";
 
@@ -17,14 +17,15 @@ export type PwaInstallGuideProps = {
   copied: boolean;
 };
 
-const safariSteps = [
-  { label: "פתיחת השיתוף", title: "פותחים את תפריט השיתוף", description: "הקישי על שיתוף, או פתחי את תפריט Safari (≡ / •••) ליד stepupapp.co ובחרי ״שיתוף״.", kind: "share" },
-  { label: "הוספה למסך הבית", title: "בוחרים הוספה למסך הבית", description: "מצאי את האפשרות ברשימת הפעולות.", kind: "sheet" },
-  { label: "אישור והוספה", title: "מוסיפים את StepUp", description: "הקישי על הוספה בפינה העליונה.", kind: "confirm" },
+const iosSteps = [
+  { label: "פותחים שיתוף או תפריט Safari" },
+  { label: "בוחרים הוספה למסך הבית" },
+  { label: "מקישים על הוספה" },
 ] as const;
 const androidSteps = [
-  { label: "פתיחת התפריט", title: "פותחים את תפריט הדפדפן", description: "הקישי על ⋮ בפינה העליונה.", kind: "menu" },
-  { label: "בחירת התקנה", title: "בוחרים התקנת אפליקציה", description: "אפשר לבחור גם ״הוספה למסך הבית״.", kind: "install" },
+  { label: "פותחים את תפריט Chrome" },
+  { label: "בוחרים הוספה למסך הבית" },
+  { label: "מאשרים את ההתקנה" },
 ] as const;
 
 export function PwaInstallGuide({
@@ -45,17 +46,18 @@ export function PwaInstallGuide({
   const onContinueRef = useRef(onContinue);
   onContinueRef.current = onContinue;
   const isExistingUser = entry === "existing-user";
-  const showSafariGuide = platform === "ios" && !isInAppBrowser;
-  const showAndroidGuide = platform === "android" && !isInAppBrowser && !canPromptInstall;
+  const showMiniPlayer = !isInAppBrowser && (
+    platform === "ios" || (platform === "android" && !canPromptInstall)
+  );
+  const miniSteps = platform === "ios" ? iosSteps : androidSteps;
 
   useEffect(() => {
-    if ((!showSafariGuide && !showAndroidGuide) || typeof window === "undefined") return;
+    if (!showMiniPlayer || typeof window === "undefined") return;
     const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (reduceMotion?.matches) return;
-    const stepCount = showSafariGuide ? safariSteps.length : androidSteps.length;
-    const timer = window.setInterval(() => setActiveStep((step) => (step + 1) % stepCount), 2800);
+    const timer = window.setInterval(() => setActiveStep((step) => (step + 1) % 3), 2000);
     return () => window.clearInterval(timer);
-  }, [showSafariGuide, showAndroidGuide]);
+  }, [showMiniPlayer]);
 
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -191,19 +193,21 @@ export function PwaInstallGuide({
                   )}
                 </div>
               ) : platform === "android" ? (
-                <div className="stepup-guidance-card" data-testid="android-install-guidance">
-                  <div className="stepup-guidance-icon"><Smartphone size={19} /></div>
-                  <div>
-                    <h2>{canPromptInstall ? "StepUp מוכנה להוספה" : "פותחים את תפריט Chrome"}</h2>
-                    <p>{canPromptInstall ? "התקיני את StepUp כדי לפתוח את לוח העבודה ממסך הבית." : "בתפריט הדפדפן בחרי ״התקנת האפליקציה״ או ״הוספה למסך הבית״."}</p>
-                  </div>
-                  {canPromptInstall && (
+                canPromptInstall ? (
+                  <div className="stepup-android-one-tap" data-testid="android-install-guidance">
+                    <div className="stepup-android-install-identity">
+                      <BrandMark className="stepup-android-app-icon" />
+                      <div>
+                        <h2>StepUp מוכנה להתקנה</h2>
+                        <p>הוסיפי את האפליקציה למסך הבית בלחיצה אחת.</p>
+                      </div>
+                    </div>
                     <Button className="stepup-install-button" onClick={() => void install()} disabled={installing} data-testid="android-install">
                       <ArrowDownToLine size={18} />
-                      {installing ? "מתקינה…" : "התקנת StepUp למסך הבית"}
+                      {installing ? "מתקינה…" : "התקנת האפליקציה בלחיצה אחת"}
                     </Button>
-                  )}
-                </div>
+                  </div>
+                ) : null
               ) : platform === "ios" ? (
                 <div className="stepup-ios-note" data-testid="ios-first-launch-note">
                   <span className="stepup-note-check"><Check size={16} /></span>
@@ -221,153 +225,72 @@ export function PwaInstallGuide({
 
             </section>
 
-            {showSafariGuide && (
-              <section className="stepup-safari-section" aria-label="הדגמת הוספה למסך הבית">
-                <div className="stepup-safari-topline">
-                  <div>
-                    <span className="stepup-safari-eyebrow">Safari · iPhone</span>
-                    <h2>כך זה נראה</h2>
-                  </div>
-                  <span className="stepup-step-count" data-testid="safari-step-status">{String(activeStep + 1).padStart(2, "0")} <i>/ 03</i></span>
+            {showMiniPlayer && (
+              <section className="stepup-mini-demo" aria-label="הדגמת התקנה קצרה">
+                <div className="stepup-mini-player" data-testid="install-mini-player">
+                  <svg
+                    className="stepup-mini-svg"
+                    viewBox="0 0 360 144"
+                    role="img"
+                    aria-label={platform === "ios" ? "אנימציה של הוספת StepUp ממסך Safari" : "אנימציה של הוספת StepUp מ-Chrome"}
+                    preserveAspectRatio="xMidYMid meet"
+                    data-testid="install-mini-svg"
+                  >
+                    <g className="stepup-mini-scene stepup-mini-scene-one" data-testid="mini-scene-1">
+                      <rect x="10" y="9" width="340" height="126" rx="15" fill="#fff" stroke="#dce9e6" />
+                      <text x="180" y="43" textAnchor="middle" direction="ltr" className="stepup-mini-domain">stepupapp.co</text>
+                      <line x1="24" y1="88" x2="336" y2="88" stroke="#e7efed" />
+                      {platform === "ios" ? (
+                        <>
+                          <circle className="stepup-mini-pulse" cx="78" cy="111" r="17" />
+                          <path d="M78 119V102M71 109l7-7 7 7M68 116v6h20v-6" className="stepup-mini-share-icon" />
+                          <text x="78" y="132" textAnchor="middle" className="stepup-mini-label">שיתוף</text>
+                          <circle className="stepup-mini-pulse stepup-mini-pulse-delayed" cx="282" cy="111" r="17" />
+                          <text x="282" y="116" textAnchor="middle" className="stepup-mini-menu-glyph">≡ / •••</text>
+                          <text x="282" y="132" textAnchor="middle" className="stepup-mini-label">תפריט</text>
+                        </>
+                      ) : (
+                        <>
+                          <circle className="stepup-mini-pulse" cx="282" cy="52" r="17" />
+                          <text x="282" y="58" textAnchor="middle" className="stepup-mini-menu-glyph">⋮</text>
+                          <text x="282" y="82" textAnchor="middle" className="stepup-mini-label">תפריט Chrome</text>
+                        </>
+                      )}
+                      <text x="180" y="73" textAnchor="middle" className="stepup-mini-browser-name">{platform === "ios" ? "Safari" : "Chrome"}</text>
+                    </g>
+                    <g className="stepup-mini-scene stepup-mini-scene-two" data-testid="mini-scene-2">
+                      <rect x="28" y="12" width="304" height="120" rx="16" fill="#fff" stroke="#dce9e6" />
+                      <rect x="43" y="23" width="274" height="98" rx="12" fill="#f8fbfa" />
+                      <text x="180" y="45" textAnchor="middle" className="stepup-mini-browser-name">פעולות בדפדפן</text>
+                      <line x1="58" y1="56" x2="302" y2="56" stroke="#e3ece9" />
+                      <rect x="53" y="66" width="254" height="42" rx="10" fill="#e6f4f1" />
+                      <circle className="stepup-mini-pulse" cx="77" cy="87" r="18" />
+                      <path d="M77 79v16M69 87h16" stroke="#146c64" strokeWidth="2.5" strokeLinecap="round" />
+                      <text x="190" y="92" textAnchor="middle" className="stepup-mini-action">הוספה למסך הבית</text>
+                    </g>
+                    <g className="stepup-mini-scene stepup-mini-scene-three" data-testid="mini-scene-3">
+                      <rect x="10" y="9" width="340" height="126" rx="15" fill="#fff" stroke="#dce9e6" />
+                      <text x="180" y="30" textAnchor="middle" className="stepup-mini-browser-name">אישור הוספה</text>
+                      <image href={STEPUP_LOGO_SRC} x="151" y="39" width="58" height="58" preserveAspectRatio="xMidYMid meet" />
+                      <text x="180" y="109" textAnchor="middle" className="stepup-mini-action">StepUp</text>
+                      <rect x="268" y="16" width="65" height="28" rx="14" fill="#146c64" />
+                      <text x="300" y="35" textAnchor="middle" className="stepup-mini-add">הוסף</text>
+                      <circle className="stepup-mini-pulse" cx="300" cy="30" r="21" />
+                    </g>
+                  </svg>
                 </div>
-                <div className="stepup-safari-device">
-                  <div className="stepup-safari-screen" data-testid="safari-simulator">
-                    {activeStep === 0 && (
-                      <>
-                        <div className="stepup-page-placeholder">
-                          <div className="stepup-sim-brand"><BrandMark className="stepup-sim-mark" /><span>StepUp</span></div>
-                          <div className="stepup-sim-line wide" /><div className="stepup-sim-line short" />
-                          <div className="stepup-sim-content"><span /><span /><span /></div>
-                        </div>
-                        <div className="stepup-browser-toolbar">
-                          <div className="stepup-safari-domain-bar" dir="ltr">
-                            <span>stepupapp.co</span>
-                            <span className="stepup-safari-menu-control" aria-label="תפריט Safari, סימן ≡ או שלוש נקודות" data-testid="safari-menu-control">
-                              <Menu size={13} aria-hidden="true" /><span>•••</span>
-                            </span>
-                          </div>
-                          <Share className="toolbar-share" aria-hidden="true" />
-                        </div>
-                        <span className="stepup-tap-halo" aria-hidden="true" />
-                        <span className="stepup-tap-cue" aria-hidden="true">שיתוף / תפריט</span>
-                      </>
-                    )}
-                    {activeStep === 1 && (
-                      <>
-                        <div className="stepup-share-backdrop">
-                          <div className="stepup-browser-url faded" dir="ltr"><span>stepupapp.co</span></div>
-                          <div className="stepup-faded-content"><span /><span /><span /></div>
-                        </div>
-                        <div className="stepup-share-sheet">
-                          <div className="stepup-sheet-handle" />
-                          <div className="stepup-sheet-label">שיתוף</div>
-                          <div className="stepup-neutral-browser-row"><span className="stepup-neutral-icon" /><span className="stepup-neutral-url" dir="ltr">stepupapp.co</span></div>
-                          <div className="stepup-action-filter"><span>פעולות בדפדפן</span><Menu size={13} aria-hidden="true" /></div>
-                          <div className="stepup-add-action"><span className="stepup-action-icon"><Plus size={18} /></span><strong>הוספה למסך הבית</strong><ChevronLeft size={17} /></div>
-                        </div>
-                      </>
-                    )}
-                    {activeStep === 2 && (
-                      <div className="stepup-confirm-view">
-                        <div className="stepup-confirm-top"><strong>הוספה</strong><span>ביטול</span></div>
-                        <div className="stepup-home-preview">
-                          <div className="stepup-home-icon"><BrandMark className="stepup-home-heart" /></div>
-                          <span className="stepup-home-label">StepUp</span>
-                          <span className="stepup-confirm-domain" dir="ltr">stepupapp.co</span>
-                          <div className="stepup-home-tiles" aria-hidden="true"><span /><span /><span /></div>
-                        </div>
-                        <div className="stepup-confirm-rule" />
-                      </div>
-                    )}
-                  </div>
-                </div>
-                <div className="stepup-step-caption" aria-live="polite">
-                  <div><span>שלב {activeStep + 1}</span><h3>{safariSteps[activeStep].title}</h3><p>{safariSteps[activeStep].description}</p></div>
-                  <div className="stepup-step-selectors" role="group" aria-label="בחירת שלב בהדגמה">
-                    {safariSteps.map((step, index) => (
-                      <button
-                        type="button"
-                        key={step.kind}
-                        className={`stepup-step-dot ${activeStep === index ? "is-active" : ""}`}
-                        aria-label={`שלב ${index + 1}: ${step.label}`}
-                        aria-pressed={activeStep === index}
-                        onClick={() => setActiveStep(index)}
-                        data-testid={`safari-step-${index + 1}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <p className="stepup-ios-footnote">
-                  {isExistingUser
-                    ? "ההתקנה אופציונלית; אפשר להמשיך לעבוד גם בלי להוסיף למסך הבית."
-                    : "בפתיחה הראשונה, התחברי פעם אחת כדי להתחיל."}
-                </p>
-              </section>
-            )}
-
-            {showAndroidGuide && (
-              <section className="stepup-android-section" aria-label="הדגמת התקנה בדפדפן Android">
-                <div className="stepup-safari-topline">
-                  <div>
-                    <span className="stepup-safari-eyebrow">Android · Chrome</span>
-                    <h2>כך מוסיפים את StepUp</h2>
-                  </div>
-                  <span className="stepup-step-count" data-testid="android-step-status">
-                    {activeStep + 1} <i>/ 02</i>
-                  </span>
-                </div>
-                <div className="stepup-android-device" data-testid="android-install-simulator">
-                  <div className="stepup-android-url" dir="ltr">
-                    <span>stepupapp.co</span><MoreVertical size={17} aria-hidden="true" />
-                  </div>
-                  {activeStep === 0 ? (
-                    <div className="stepup-android-menu">
-                      <div className="stepup-menu-title">תפריט דפדפן</div>
-                      <span className="stepup-menu-neutral" />
-                      <span className="stepup-menu-neutral short" />
-                      <div className="stepup-menu-target"><MoreVertical size={17} /><strong>התקנת אפליקציה</strong></div>
-                    </div>
-                  ) : (
-                    <div className="stepup-android-confirm">
-                      <span className="stepup-android-brand"><BrandMark className="stepup-sim-mark" /><b>StepUp</b></span>
-                      <p>התקנת האפליקציה</p>
-                      <div className="stepup-install-choice"><Plus size={17} /><strong>הוספה למסך הבית</strong></div>
-                    </div>
-                  )}
-                </div>
-                <div className="stepup-step-caption">
-                  <div>
-                    <span>שלב {activeStep + 1}</span>
-                    <h3>{androidSteps[activeStep].title}</h3>
-                    <p>{androidSteps[activeStep].description}</p>
-                  </div>
-                  <div className="stepup-step-selectors" role="group" aria-label="בחירת שלב בהדגמה">
-                    {androidSteps.map((step, index) => (
-                      <button
-                        type="button"
-                        key={step.kind}
-                        className={`stepup-step-dot ${activeStep === index ? "is-active" : ""}`}
-                        aria-label={`שלב ${index + 1}: ${step.label}`}
-                        aria-pressed={activeStep === index}
-                        onClick={() => setActiveStep(index)}
-                        data-testid={`android-step-${index + 1}`}
-                      />
-                    ))}
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {platform === "android" && canPromptInstall && !isInAppBrowser && (
-              <section className="stepup-android-ready" data-testid="android-home-preview" aria-label="תצוגת StepUp במסך הבית">
-                <div className="stepup-ready-screen">
-                  <div className="stepup-ready-brand">
-                    <BrandMark className="stepup-ready-icon" />
-                    <span>StepUp</span>
-                  </div>
-                  <div className="stepup-ready-tiles" aria-hidden="true"><span /><span /><span /></div>
-                </div>
-                <p>סמל StepUp יופיע לצד האריחים במסך הבית.</p>
+                <ol className="stepup-mini-steps" aria-label="שלבי ההתקנה">
+                  {miniSteps.map((step, index) => (
+                    <li
+                      key={step.label}
+                      className={activeStep === index ? "is-active" : ""}
+                      aria-current={activeStep === index ? "step" : undefined}
+                      data-testid={`install-mini-step-${index + 1}`}
+                    >
+                      <span>{index + 1}</span>{step.label}
+                    </li>
+                  ))}
+                </ol>
               </section>
             )}
 
@@ -388,7 +311,8 @@ export function PwaInstallGuide({
           </div>
           <footer className="stepup-install-footer" data-testid="install-guide-footer">
             <Button className="stepup-continue-button" onClick={onContinue} data-testid="continue-to-workboard">
-              המשך ללוח העבודה <ArrowLeft size={18} />
+              {isExistingUser ? "סגירה" : "המשך ללוח העבודה"}
+              {!isExistingUser && <ArrowLeft size={18} />}
             </Button>
             <span className="stepup-footer-caption">ההתקנה אופציונלית · אפשר להוסיף בכל שלב</span>
           </footer>

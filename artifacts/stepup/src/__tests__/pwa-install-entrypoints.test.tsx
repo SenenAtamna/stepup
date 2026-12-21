@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
 import PwaInstallMenuItem from "@/components/PwaInstallMenuItem";
+import { PwaInstallGuide } from "@/components/PwaInstallGuide";
 import {
   OPEN_PWA_INSTALL_GUIDE_EVENT,
   PWA_INSTALL_BANNER_DISMISSED_KEY,
@@ -33,6 +34,34 @@ function setBrowser(userAgent: string, platform: string, standalone = false) {
 
 function setIPhone(standalone = false) {
   setBrowser("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)", "iPhone", standalone);
+}
+
+function InstallGuideEventHost() {
+  const [open, setOpen] = React.useState(false);
+  React.useEffect(() => {
+    const openGuide = () => setOpen(true);
+    window.addEventListener(OPEN_PWA_INSTALL_GUIDE_EVENT, openGuide);
+    return () => window.removeEventListener(OPEN_PWA_INSTALL_GUIDE_EVENT, openGuide);
+  }, []);
+
+  return (
+    <>
+      <PwaInstallMenuItem onSelect={vi.fn()} />
+      {open && (
+        <PwaInstallGuide
+          platform="ios"
+          entry="existing-user"
+          isInAppBrowser={false}
+          canPromptInstall={false}
+          onInstall={vi.fn().mockResolvedValue(undefined)}
+          onOpenChrome={vi.fn()}
+          onContinue={() => setOpen(false)}
+          onCopyLink={vi.fn().mockResolvedValue(undefined)}
+          copied={false}
+        />
+      )}
+    </>
+  );
 }
 
 afterEach(() => {
@@ -112,5 +141,23 @@ describe("existing-user PWA entry points", () => {
     view.rerender(<PwaInstallMenuItem onSelect={onSelect} />);
     expect(screen.queryByTestId("more-menu-install-app")).toBeNull();
     window.removeEventListener(OPEN_PWA_INSTALL_GUIDE_EVENT, openListener);
+  });
+
+  it("opens the compact looping guide from the mobile menu and keeps close and continue available", () => {
+    setIPhone();
+    render(<InstallGuideEventHost />);
+
+    fireEvent.click(screen.getByTestId("more-menu-install-app"));
+
+    expect(screen.getByTestId("install-mini-player")).toBeTruthy();
+    expect(screen.getByTestId("install-mini-svg").getAttribute("viewBox")).toBe("0 0 360 144");
+    expect(screen.getByTestId("install-mini-step-1")).toBeTruthy();
+    expect(screen.getByTestId("install-mini-step-2")).toBeTruthy();
+    expect(screen.getByTestId("install-mini-step-3")).toBeTruthy();
+    expect(screen.getByTestId("close-install-guide")).toBeTruthy();
+    expect(screen.getByTestId("continue-to-workboard")).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId("close-install-guide"));
+    expect(screen.queryByTestId("install-mini-player")).toBeNull();
   });
 });

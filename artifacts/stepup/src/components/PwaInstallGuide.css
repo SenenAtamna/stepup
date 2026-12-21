@@ -86,92 +86,7 @@
 .stepup-continue-button { width: 100%; min-height: 48px; padding-inline: 22px; border-radius: 12px; background: var(--guide-ink); color: #fff; font-size: 14px; font-weight: 650; transition: transform .2s ease, background .2s ease; }
 .stepup-continue-button:hover { transform: translateY(-1px); background: #202d49; }
 .stepup-footer-caption { color: #8490a1; text-align: center; font-size: 10px; }
-.stepup-safari-section { width: 100%; max-width: 100%; min-width: 0; justify-self: center; padding: 15px 14px 13px; border: 1px solid #e1e9f2; border-radius: 19px; background: #fbfcfe; box-shadow: 0 20px 60px #223c6010, 0 2px 8px #223c6008; }
-.stepup-safari-topline { display: flex; align-items: center; justify-content: space-between; margin: 0 0 13px; }
-.stepup-safari-eyebrow { color: #7c8da2; font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
-.stepup-safari-topline h2 { margin: 3px 0 0; font-size: 18px; font-weight: 720; letter-spacing: -.02em; }
-.stepup-step-count { color: var(--guide-blue); font: 650 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.stepup-step-count i { color: #a4afbd; font-style: normal; }
-.stepup-safari-device { position: relative; width: 100%; max-width: 100%; min-width: 0; padding: 10px 8px 8px; border: 1px solid #d5dce6; border-radius: 22px; background: #e8edf3; box-shadow: inset 0 1px 0 #fff, 0 8px 18px #31445e12; }
-.stepup-safari-screen { position: relative; width: 100%; max-width: 100%; height: 255px; overflow: hidden; border-radius: 13px; background: #fff; }
-.stepup-browser-url { position: absolute; z-index: 2; top: 12px; right: 13px; left: 13px; display: flex; height: 31px; align-items: center; justify-content: space-between; padding: 0 10px; border: 1px solid #e5eaf0; border-radius: 9px; color: #556477; background: #f6f8fa; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.stepup-page-placeholder { padding: 62px 19px 0; }
-.stepup-sim-brand { display: flex; align-items: center; gap: 7px; color: var(--guide-ink); font-size: 12px; font-weight: 700; }
-.stepup-sim-mark { width: 24px; height: 24px; border-radius: 6px; }
-.stepup-sim-line { height: 7px; margin-top: 20px; border-radius: 5px; background: #e9eef4; }
-.stepup-sim-line.wide { width: 72%; }
-.stepup-sim-line.short { width: 46%; margin-top: 8px; }
-.stepup-sim-content { display: flex; gap: 8px; margin-top: 24px; }
-.stepup-sim-content span { flex: 1; height: 70px; border: 1px solid #edf0f4; border-radius: 8px; background: #f7f9fb; }
-.stepup-browser-toolbar { position: absolute; right: 0; bottom: 0; left: 0; display: flex; height: 58px; align-items: center; justify-content: center; gap: 9px; padding: 0 8px; border-top: 1px solid #edf0f4; background: #fff; color: #8090a2; direction: ltr; }
-.stepup-browser-toolbar svg { width: 17px; height: 17px; }
-.stepup-browser-toolbar .toolbar-share { color: var(--guide-blue); stroke-width: 2.4; }
-.stepup-safari-domain-bar { display: flex; flex: 0 1 auto; align-items: center; justify-content: space-between; gap: 9px; min-width: 0; max-width: 100%; height: 36px; padding: 0 10px; border: 1px solid #e2e8ef; border-radius: 12px; color: #57677a; background: #f4f7f9; font: 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
-.stepup-safari-menu-control { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 3px; padding-inline-start: 8px; border-inline-start: 1px solid #d9e1e8; color: #53667c; font-size: 9px; }
-.stepup-tap-halo { position: absolute; z-index: 3; left: calc(50% + 64px); bottom: 11px; width: 34px; height: 34px; border: 1.5px solid #146c64; border-radius: 50%; background: #146c641a; animation: guide-halo 1.9s ease-out infinite; pointer-events: none; }
-.stepup-tap-cue { position: absolute; z-index: 3; left: calc(50% + 20px); bottom: 67px; padding: 4px 8px; border-radius: 7px; color: #fff; background: #0f2942; font-size: 9px; font-weight: 700; white-space: nowrap; pointer-events: none; }
-.stepup-tap-cue::after { position: absolute; right: 12px; bottom: -4px; width: 8px; height: 8px; background: #0f2942; content: ""; transform: rotate(45deg); }
-.stepup-step-caption { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 2px 0; }
-.stepup-step-caption > div:first-child > span { color: var(--guide-blue); font-size: 10px; font-weight: 700; }
-.stepup-step-caption h3 { margin: 3px 0 3px; font-size: 14px; font-weight: 700; }
-.stepup-step-caption p { margin: 0; color: var(--guide-muted); font-size: 11px; line-height: 1.55; }
-.stepup-step-selectors { display: flex; flex: 0 0 auto; direction: ltr; gap: 6px; }
-.stepup-step-dot { width: 9px; height: 9px; padding: 0; border: 0; border-radius: 9px; background: #c7d2df; cursor: pointer; transition: width .2s ease, background .2s ease; }
-.stepup-step-dot.is-active { width: 22px; background: var(--guide-blue); }
-.stepup-step-dot:focus-visible { outline: 3px solid #146c6452; outline-offset: 3px; }
-.stepup-ios-footnote { margin: 14px 0 0; padding-top: 11px; border-top: 1px solid #e9edf2; color: #8793a3; text-align: center; font-size: 10px; }
-.stepup-share-backdrop { position: absolute; inset: 0; background: #dce2e9; }
-.stepup-browser-url.faded { color: #8c97a5; background: #e9edf1; border-color: #e3e7ec; opacity: .55; }
-.stepup-faded-content { padding: 65px 21px 0; opacity: .35; }
-.stepup-faded-content span { display: block; width: 77%; height: 7px; margin: 0 0 10px; border-radius: 5px; background: #aeb8c4; }
-.stepup-faded-content span:nth-child(2) { width: 57%; }
-.stepup-faded-content span:nth-child(3) { width: 40%; margin-top: 31px; }
-.stepup-share-sheet { position: absolute; right: 0; bottom: 0; left: 0; height: 222px; padding: 9px 16px 15px; border-radius: 17px 17px 0 0; background: #fbfcfe; box-shadow: 0 -5px 17px #26364c18; }
-.stepup-share-sheet { animation: guide-sheet-rise 520ms cubic-bezier(.2,.75,.25,1) both; }
-.stepup-sheet-handle { width: 34px; height: 4px; margin: 0 auto 10px; border-radius: 4px; background: #d5dbe3; }
-.stepup-sheet-label { color: #6e7c8d; text-align: center; font-size: 10px; }
-.stepup-neutral-browser-row { display: flex; align-items: center; gap: 10px; height: 39px; margin-top: 8px; padding: 0 7px; border-radius: 8px; background: #f0f2f4; opacity: .54; }
-.stepup-neutral-icon { width: 16px; height: 16px; border: 1px solid #aeb9c6; border-radius: 4px; }
-.stepup-neutral-url { color: #768393; font: 9px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.stepup-action-filter { display: flex; align-items: center; justify-content: space-between; padding: 9px 0 7px; border-top: 1px solid #e9edf2; border-bottom: 1px solid #e9edf2; color: #728094; font-size: 10px; }
-.stepup-add-action { display: flex; align-items: center; gap: 9px; min-height: 49px; border-top: 1px solid #edf0f4; color: #34455c; }
-.stepup-add-action strong { flex: 1; font-size: 11px; font-weight: 650; }
-.stepup-add-action > svg:last-child { color: #a2adba; }
-.stepup-action-icon { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 6px; color: #146c64; background: #e6f4f1; }
-.stepup-confirm-view { position: absolute; inset: 0; background: #fff; }
-.stepup-confirm-top { display: flex; align-items: center; justify-content: space-between; height: 52px; padding: 0 16px; border-bottom: 1px solid #edf0f4; color: #718197; font-size: 10px; }
-.stepup-confirm-top strong { padding: 4px 8px; border-radius: 8px; color: var(--guide-blue); background: #e6f4f1; font-size: 11px; font-weight: 700; animation: guide-add-pulse 1.6s ease-in-out infinite; }
-.stepup-home-preview { display: flex; flex-direction: column; align-items: center; padding: 46px 22px 0; }
-.stepup-home-icon { display: grid; width: 55px; height: 55px; place-items: center; border-radius: 13px; overflow: hidden; box-shadow: 0 5px 12px #1017291f; }
-.stepup-home-heart { width: 55px; height: 55px; }
-.stepup-home-tiles { display: grid; width: 100%; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-top: 40px; }
-.stepup-home-label { margin-top: 6px; color: #0f2942; font-size: 10px; font-weight: 700; }
-.stepup-confirm-domain { margin-top: 2px; color: #83909b; font: 8px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.stepup-home-tiles span { height: 43px; border-radius: 9px; background: #f0f2f5; }
-.stepup-confirm-rule { width: calc(100% - 36px); height: 1px; margin: 42px auto 0; background: #edf0f4; }
-@keyframes guide-halo { 0% { transform: scale(.78); opacity: .9; } 72%, 100% { transform: scale(1.35); opacity: 0; } }
-@keyframes guide-sheet-rise { from { transform: translateY(24%); opacity: .5; } to { transform: translateY(0); opacity: 1; } }
-@keyframes guide-add-pulse { 0%, 100% { box-shadow: 0 0 0 0 #146c6400; } 50% { box-shadow: 0 0 0 5px #146c6421; } }
-.stepup-android-section, .stepup-android-ready, .stepup-browser-switch { width: 100%; max-width: 100%; min-width: 0; justify-self: center; padding: 15px 14px 13px; border: 1px solid #d8e9e5; border-radius: 19px; background: #fbfdfc; box-shadow: 0 20px 60px #0f29420d, 0 2px 8px #0f294208; }
-.stepup-android-device { position: relative; height: 235px; overflow: hidden; border: 1px solid #dbe4e8; border-radius: 16px; background: linear-gradient(150deg, #e6f4f1, #fff 65%); }
-.stepup-android-url { display: flex; height: 43px; align-items: center; justify-content: space-between; padding: 0 14px; border-bottom: 1px solid #e4ebe9; color: #5c746f; background: #fff; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
-.stepup-android-menu { position: absolute; top: 13px; right: 12px; width: 75%; padding: 15px; border: 1px solid #e0e8e5; border-radius: 13px; background: #fff; box-shadow: 0 12px 26px #0f29421a; animation: guide-sheet-rise 440ms ease both; }
-.stepup-menu-title { margin-bottom: 13px; color: #0f2942; font-size: 12px; font-weight: 700; }
-.stepup-menu-neutral { display: block; width: 100%; height: 7px; margin: 11px 0; border-radius: 5px; background: #e9efed; }
-.stepup-menu-neutral.short { width: 64%; }
-.stepup-menu-target { display: flex; align-items: center; gap: 9px; margin: 7px -5px 0; padding: 10px 5px; border-top: 1px solid #e7eeeb; color: #146c64; }
-.stepup-menu-target strong { font-size: 11px; }
-.stepup-android-confirm { width: 83%; margin: 24px auto; padding: 15px; border: 1px solid #dce8e4; border-radius: 15px; background: #fff; box-shadow: 0 8px 22px #0f294210; animation: guide-sheet-rise 440ms ease both; }
-.stepup-android-brand { display: flex; align-items: center; gap: 8px; color: #0f2942; font-size: 12px; }
-.stepup-android-confirm p { margin: 17px 0 11px; color: #647773; font-size: 11px; }
-.stepup-install-choice { display: flex; align-items: center; gap: 9px; padding: 10px; border-radius: 9px; color: #146c64; background: #e6f4f1; font-size: 11px; }
-.stepup-android-ready { align-self: center; }
-.stepup-ready-screen { min-height: 235px; padding: 22px; border: 1px solid #dce9e6; border-radius: 17px; background: linear-gradient(145deg, #e6f4f1, #fff 70%); }
-.stepup-ready-brand { display: flex; flex-direction: column; align-items: center; gap: 7px; color: #0f2942; font-size: 11px; font-weight: 700; }
-.stepup-ready-icon { width: 54px; height: 54px; border-radius: 13px; box-shadow: 0 6px 16px #0f29421a; }
-.stepup-ready-tiles { display: flex; justify-content: center; gap: 11px; margin-top: 30px; }
-.stepup-ready-tiles span { width: 52px; height: 43px; border-radius: 10px; background: #e8eeec; }
-.stepup-android-ready p { margin: 13px 0 0; color: #70817d; text-align: center; font-size: 11px; }
+.stepup-browser-switch { width: 100%; max-width: 100%; min-width: 0; justify-self: center; padding: 15px 14px 13px; border: 1px solid #d8e9e5; border-radius: 19px; background: #fbfdfc; box-shadow: 0 20px 60px #0f29420d, 0 2px 8px #0f294208; }
 .stepup-browser-switch { display: flex; align-items: center; justify-content: space-between; gap: 9px; align-self: center; background: linear-gradient(145deg, #e6f4f1, #fff 75%); }
 .stepup-browser-switch-origin, .stepup-browser-switch-destination { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .stepup-switch-browser-icon { display: grid; flex: 0 0 auto; width: 37px; height: 37px; place-items: center; border-radius: 11px; color: #146c64; background: #e6f4f1; }
@@ -180,7 +95,6 @@
 .stepup-browser-switch strong { margin-top: 3px; color: #0f2942; font-size: 11px; }
 .stepup-switch-arrow { width: 16px; flex: 0 0 auto; color: #91a49f; }
 @media (prefers-reduced-motion: reduce) {
-  .stepup-tap-halo, .stepup-share-sheet, .stepup-confirm-top strong, .stepup-android-menu, .stepup-android-confirm { animation: none; }
   .stepup-install-dialog *, .stepup-install-dialog *::before, .stepup-install-dialog *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 @media (min-width: 640px) {
@@ -193,9 +107,7 @@
   .stepup-guide-copy { padding-bottom: 0; }
   .stepup-guide-heading h1 { max-width: 100%; font-size: clamp(25px, 7vw, 34px); }
   .stepup-guide-heading p { font-size: 14px; }
-  .stepup-safari-section { width: 100%; max-width: 100%; padding: 13px 12px 11px; }
-  .stepup-android-section, .stepup-android-ready, .stepup-browser-switch { width: 100%; max-width: 100%; padding: 13px 12px 11px; }
-  .stepup-safari-screen { height: 238px; }
+  .stepup-browser-switch { padding: 13px 12px 11px; }
   .stepup-guide-brand { min-height: 50px; }
   .stepup-guide-scroll { scrollbar-width: thin; }
   .stepup-install-footer { padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); }
@@ -204,6 +116,70 @@
   .stepup-guide-layout { gap: 14px; padding: 14px 12px 10px; }
   .stepup-guide-heading h1 { font-size: 25px; }
   .stepup-guidance-card { padding: 13px; }
-  .stepup-safari-section { padding-inline: 10px; }
   .stepup-install-overlay { padding-inline: 8px; }
+}
+
+/* Compact fixed-viewBox player; the SVG is independent of autoplay/video policies. */
+.stepup-install-dialog { max-width: 24rem; border-radius: 16px; background: #fff !important; }
+.stepup-install-shell { background: #fff; }
+.stepup-guide-layout { gap: 14px; padding: 16px; }
+.stepup-guide-heading { gap: 9px; }
+.stepup-guide-heading p { font-size: 14px; line-height: 1.6; }
+.stepup-kicker { margin-bottom: 10px; }
+.stepup-ios-note { margin-top: 12px; }
+.stepup-mini-demo { width: 100%; max-width: 100%; min-width: 0; }
+.stepup-mini-player { width: 100%; max-width: 100%; height: 144px; overflow: hidden; border: 1px solid #e6f4f1; border-radius: 12px; background: #f4f8f7; }
+.stepup-mini-svg { display: block; width: 100%; height: 100%; overflow: hidden; }
+.stepup-mini-scene { opacity: 0; animation-duration: 6s; animation-iteration-count: infinite; animation-timing-function: linear; }
+.stepup-mini-scene-one { animation-name: stepup-mini-scene-one; opacity: 1; }
+.stepup-mini-scene-two { animation-name: stepup-mini-scene-two; }
+.stepup-mini-scene-three { animation-name: stepup-mini-scene-three; }
+.stepup-mini-domain { fill: #34485b; font: 600 14px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.stepup-mini-label { fill: #70817d; font: 10px Arial, sans-serif; }
+.stepup-mini-browser-name { fill: #31463f; font: 600 12px Arial, sans-serif; }
+.stepup-mini-menu-glyph { fill: #146c64; font: 700 12px Arial, sans-serif; }
+.stepup-mini-share-icon { fill: none; stroke: #146c64; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.stepup-mini-action { fill: #145e56; font: 700 13px Arial, sans-serif; }
+.stepup-mini-add { fill: #fff; font: 700 11px Arial, sans-serif; }
+.stepup-mini-pulse { fill: #146c6412; stroke: #146c64; stroke-width: 1.5; transform-box: fill-box; transform-origin: center; animation: stepup-mini-pulse 1.4s ease-out infinite; }
+.stepup-mini-pulse-delayed { animation-delay: .7s; }
+.stepup-mini-steps { display: grid; grid-template-columns: 1fr; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+.stepup-mini-steps li { display: flex; align-items: center; gap: 8px; min-height: 27px; padding: 3px 8px; border: 1px solid transparent; border-radius: 8px; color: #60716d; font-size: 11px; line-height: 1.4; transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+.stepup-mini-steps li > span { display: grid; flex: 0 0 18px; width: 18px; height: 18px; place-items: center; border-radius: 50%; color: #61736e; background: #e8efed; font-size: 10px; font-weight: 700; }
+.stepup-mini-steps li.is-active { border-color: #c7e6df; color: #0f5d56; background: #eef8f5; font-weight: 650; }
+.stepup-mini-steps li.is-active > span { color: white; background: #146c64; }
+.stepup-android-one-tap { display: grid; gap: 13px; margin-top: 14px; padding: 14px; border: 1px solid #e6f4f1; border-radius: 14px; background: #f4f8f7; }
+.stepup-android-install-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.stepup-android-app-icon { flex: 0 0 48px; width: 48px; height: 48px; border-radius: 12px; }
+.stepup-android-install-identity h2 { margin: 0 0 3px; color: #0f2942; font-size: 15px; }
+.stepup-android-install-identity p { margin: 0; color: #5c746f; font-size: 12px; line-height: 1.5; }
+.stepup-android-one-tap .stepup-install-button { min-height: 48px; border-radius: 11px; color: #fff; background: #146c64; }
+.stepup-android-one-tap .stepup-install-button:hover { background: #0f5d56; }
+@keyframes stepup-mini-scene-one {
+  0%, 30% { opacity: 1; }
+  34%, 96% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes stepup-mini-scene-two {
+  0%, 30% { opacity: 0; }
+  34%, 63% { opacity: 1; }
+  67%, 100% { opacity: 0; }
+}
+@keyframes stepup-mini-scene-three {
+  0%, 63% { opacity: 0; }
+  67%, 96% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes stepup-mini-pulse {
+  0% { opacity: .9; transform: scale(.72); }
+  75%, 100% { opacity: 0; transform: scale(1.35); }
+}
+@media (min-width: 640px) {
+  .stepup-mini-player { height: 160px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stepup-mini-scene, .stepup-mini-pulse { animation: none !important; }
+  .stepup-mini-scene-one { opacity: 1; }
+  .stepup-mini-scene-two, .stepup-mini-scene-three { opacity: 0; }
+  .stepup-mini-steps li { transition: none; }
 }
