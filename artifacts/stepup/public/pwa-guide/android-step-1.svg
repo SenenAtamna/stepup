@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" role="img" aria-labelledby="title desc">
+  <title id="title">פתיחת תפריט Chrome ב-Android</title>
+  <desc id="desc">מסך Chrome עם כתובת StepUp וסימון על כפתור שלוש הנקודות</desc>
+  <defs>
+    <linearGradient id="page" x2="0" y2="1">
+      <stop stop-color="#f5faf8"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <filter id="shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="3" stdDeviation="5" flood-color="#10233d" flood-opacity=".2"/>
+    </filter>
+  </defs>
+  <rect width="360" height="640" rx="28" fill="#edf1f0"/>
+  <rect x="8" y="8" width="344" height="624" rx="24" fill="url(#page)"/>
+  <rect x="8" y="8" width="344" height="26" rx="20" fill="#f7faf9"/>
+  <text x="28" y="26" fill="#26343b" font-family="Arial,sans-serif" font-size="12" font-weight="700">9:41</text>
+  <g fill="#26343b">
+    <path d="M289 19h3v5h-3zm6-3h3v8h-3zm6-3h3v11h-3z"/>
+    <path d="M311 17q8-8 16 0l-8 9z"/>
+    <rect x="332" y="13" width="14" height="13" rx="3" fill="none" stroke="#26343b" stroke-width="1.5"/>
+    <rect x="346" y="17" width="2" height="5" rx="1"/>
+  </g>
+  <rect x="20" y="43" width="320" height="54" rx="18" fill="#fff" stroke="#e4e9e7"/>
+  <circle cx="43" cy="70" r="13" fill="#edf3f2"/>
+  <path d="M39 70h8m-4-4 4 4-4 4" fill="none" stroke="#49615d" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="64" y="53" width="220" height="34" rx="17" fill="#f0f3f2"/>
+  <path d="M79 65h5v8h-5zm2.5-4v3m0 9v3" fill="none" stroke="#627873" stroke-width="1.5"/>
+  <text x="96" y="74" fill="#233742" font-family="Arial,sans-serif" font-size="14">stepupapp.co</text>
+  <g fill="#596762">
+    <circle cx="322" cy="62" r="2.1"/>
+    <circle cx="322" cy="70" r="2.1"/>
+    <circle cx="322" cy="78" r="2.1"/>
+  </g>
+  <rect x="27" y="127" width="306" height="47" rx="15" fill="#fff" stroke="#e1ece8"/>
+  <svg x="286" y="135" width="31" height="31" viewBox="0 0 100 100">
+    <defs>
+      <clipPath id="logo-upper"><path d="M0 0h50v47.66H0zm50 0h50v42.6H50z"/></clipPath>
+      <clipPath id="logo-left"><rect y="57.2" width="50" height="42.8"/></clipPath>
+      <clipPath id="logo-right"><rect x="50" y="47.66" width="50" height="52.34"/></clipPath>
+      <mask id="logo-mask" maskUnits="userSpaceOnUse"><path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="#fff" stroke="#fff" stroke-width="4.3" stroke-linejoin="round"/></mask>
+    </defs>
+    <rect width="100" height="100" rx="8" fill="#101729"/>
+    <path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="none" stroke="#F9FAFC" stroke-width="4.3" clip-path="url(#logo-upper)"/>
+    <path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="none" stroke="#F9FAFC" stroke-width="4.3" clip-path="url(#logo-left)"/>
+    <path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="none" stroke="#60A3F4" stroke-width="4.3" clip-path="url(#logo-right)"/>
+    <g mask="url(#logo-mask)"><path d="M10 49.9h21.8l6-12.8 10.5 25.6 7.1-12.8H90" fill="none" stroke="#60A3F4" stroke-width="4.69" stroke-linecap="round" stroke-linejoin="round"/></g>
+  </svg>
+  <text x="275" y="157" text-anchor="end" fill="#0f2942" font-family="Arial,sans-serif" font-size="16" font-weight="700">StepUp</text>
+  <rect x="25" y="195" width="310" height="196" rx="22" fill="#fff" stroke="#e5eeeb"/>
+  <rect x="45" y="218" width="85" height="9" rx="4.5" fill="#dce9e6"/>
+  <rect x="45" y="239" width="230" height="15" rx="7.5" fill="#14213a"/>
+  <rect x="45" y="264" width="242" height="9" rx="4.5" fill="#d5e4e0"/>
+  <rect x="45" y="282" width="215" height="9" rx="4.5" fill="#e3ece9"/>
+  <rect x="45" y="309" width="270" height="45" rx="12" fill="#14213a"/>
+  <text x="180" y="337" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="14" font-weight="700">כניסה ללוח העבודה</text>
+  <rect x="25" y="412" width="310" height="94" rx="18" fill="#e6f4f1"/>
+  <circle cx="59" cy="459" r="18" fill="#cce8e2"/>
+  <path d="M51 460h16m-8-8v16" stroke="#146c64" stroke-width="2" stroke-linecap="round"/>
+  <rect x="88" y="442" width="188" height="9" rx="4.5" fill="#76a39a"/>
+  <rect x="88" y="462" width="154" height="8" rx="4" fill="#a0b9b3"/>
+  <g filter="url(#shadow)">
+    <path d="M280 150 315 102" fill="none" stroke="#146c64" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="m309 106 7-7 1 10" fill="none" stroke="#146c64" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="211" y="139" width="93" height="28" rx="14" fill="#146c64" stroke="#fff" stroke-width="2"/>
+    <text x="257.5" y="158" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="12" font-weight="700">לחצי כאן</text>
+    <circle cx="322" cy="70" r="21" fill="#fff" fill-opacity=".45" stroke="#146c64" stroke-width="3"/>
+    <circle cx="322" cy="70" r="25" fill="none" stroke="#fff" stroke-width="3"/>
+  </g>
+  <rect x="8" y="603" width="344" height="29" rx="0" fill="#e9eeec"/>
+  <path d="M162 616h36" stroke="#99a5a1" stroke-width="3" stroke-linecap="round"/>
+</svg>

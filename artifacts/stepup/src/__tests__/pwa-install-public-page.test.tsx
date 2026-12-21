@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import PwaInstallPublicPage from "@/components/PwaInstallPublicPage";
+import { ANDROID_INSTALL_STEPS } from "@/components/PwaInstallGuide";
 import PwaHomeRoute from "@/components/PwaHomeRoute";
 import PwaPostVerificationInstall from "@/components/PwaPostVerificationInstall";
 import { publicRoutes } from "@/public-routes";
@@ -104,7 +105,11 @@ describe("public PWA installation guide", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
 
     fireEvent.click(screen.getByTestId("install-platform-android"));
-    expect(screen.getByTestId("android-install-fallback").querySelectorAll("li")).toHaveLength(2);
+    expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    expect(ANDROID_INSTALL_STEPS).toHaveLength(3);
+    expect(screen.getByTestId("android-step-3")).toBeTruthy();
+    expect(screen.queryByTestId("android-install-fallback")).toBeNull();
     expect(screen.queryByTestId("ios-install-carousel")).toBeNull();
     fireEvent.click(screen.getByTestId("install-platform-ios"));
     expect(screen.getByTestId("ios-install-carousel")).toBeTruthy();
@@ -131,7 +136,19 @@ describe("public PWA installation guide", () => {
     renderPublicPage();
 
     expect(screen.getByTestId("install-platform-android").getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByTestId("android-install-fallback")).toBeTruthy();
+    expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    expect(screen.queryByTestId("android-install-fallback")).toBeNull();
+  });
+
+  it("opens the Android tab directly from a platform query for preview and sharing", () => {
+    setBrowser();
+    window.history.replaceState({}, "", "/install?platform=android");
+    renderPublicPage("/install?platform=android");
+
+    expect(screen.getByTestId("install-platform-android").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
   });
 
   it("uses Android's one-tap prompt when the browser provides it", async () => {
@@ -152,6 +169,8 @@ describe("public PWA installation guide", () => {
     act(() => window.dispatchEvent(installEvent));
 
     renderPublicPage();
+    expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
     expect(screen.getByTestId("android-install").textContent).toContain("התקנת האפליקציה בלחיצה אחת");
     fireEvent.click(screen.getByTestId("android-install"));
     await waitFor(() => expect(prompt).toHaveBeenCalledOnce());

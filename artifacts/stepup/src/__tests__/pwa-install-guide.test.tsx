@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { IOS_INSTALL_STEPS, PwaInstallGuide } from "@/components/PwaInstallGuide";
+import { ANDROID_INSTALL_STEPS, IOS_INSTALL_STEPS, PwaInstallGuide } from "@/components/PwaInstallGuide";
 import PwaPostVerificationInstall from "@/components/PwaPostVerificationInstall";
 import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { clearExistingUserPwaInstall, queuePostVerificationInstallGuide } from "@/lib/pwa-install";
@@ -77,11 +77,19 @@ describe("post-verification PWA guide", () => {
       expect(existsSync(resolve(process.cwd(), `public/pwa-guide/${step.image}`))).toBe(true);
       expect(screen.getByTestId(`ios-step-${index + 1}`)).toBeTruthy();
     }
-    expect(installGuideCss).toMatch(/max-height:\s*38dvh/iu);
+    expect(installGuideCss).toMatch(/width:\s*min\(100%, 21dvh, 300px\)/iu);
     expect(installGuideCss).toMatch(/object-fit:\s*contain/iu);
     expect(installGuideCss).toMatch(/prefers-reduced-motion/iu);
+    expect(installGuideCss).toMatch(/max-height:\s*calc\(46dvh \+ 8px\)/iu);
+    expect(installGuideCss).toMatch(/#146c64/iu);
+    expect(installGuideCss).toMatch(/stepup-tap-pulse/iu);
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
     expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 1 מתוך 6");
+    expect(screen.getByTestId("ios-tap-marker").getAttribute("data-step")).toBe("1");
+    for (let index = 1; index <= IOS_INSTALL_STEPS.length; index += 1) {
+      fireEvent.click(screen.getByTestId(`ios-step-${index}`));
+      expect(screen.getByTestId("ios-tap-marker").getAttribute("data-step")).toBe(String(index));
+    }
     fireEvent.click(screen.getByTestId("ios-step-4"));
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-4.webp");
     expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 4 מתוך 6");
@@ -135,6 +143,25 @@ describe("post-verification PWA guide", () => {
     renderGuide("android");
     expect(screen.getByTestId("android-install-fallback")).toBeTruthy();
     expect(screen.getByTestId("android-install-fallback").querySelectorAll("li")).toHaveLength(2);
+  });
+
+  it("shows three Android visual steps, cycles them, and stops after manual navigation", () => {
+    expect(ANDROID_INSTALL_STEPS).toHaveLength(3);
+    for (const step of ANDROID_INSTALL_STEPS) {
+      expect(existsSync(resolve(process.cwd(), `public/pwa-guide/${step.image}`))).toBe(true);
+    }
+
+    vi.useFakeTimers();
+    renderGuide("android", { presentation: "public-page", isAuthenticated: true });
+    expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    act(() => vi.advanceTimersByTime(3200));
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-2.svg");
+    fireEvent.click(screen.getByTestId("android-step-3"));
+    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-3.svg");
+    expect(screen.getByTestId("android-carousel-paused")).toBeTruthy();
+    cleanup();
+    vi.useRealTimers();
   });
 
   it("shows a browser handoff and iOS link-copy action inside an embedded browser", () => {

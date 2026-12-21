@@ -12,7 +12,7 @@ test("loading fallback uses the current StepUp app logo", async () => {
   assert.doesNotMatch(indexHtml, /class="stepup-fallback-mark"[^>]*>♥/);
 });
 
-test("public /install route serves the guide and WebP screenshots without login", async (t) => {
+test("public /install route serves the guide and PWA screenshot assets without login", async (t) => {
   const server = createStepUpServer();
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -27,6 +27,11 @@ test("public /install route serves the guide and WebP screenshots without login"
   assert.equal(screenshot.status, 200);
   assert.equal(screenshot.headers.get("content-type"), "image/webp");
   assert.ok(Number(screenshot.headers.get("content-length")) > 0);
+
+  const androidGuide = await fetch(`${origin}/pwa-guide/android-step-1.svg`);
+  assert.equal(androidGuide.status, 200);
+  assert.equal(androidGuide.headers.get("content-type"), "image/svg+xml");
+  assert.ok((await androidGuide.text()).includes("stepupapp.co"));
 });
 
 // Run after the production build so these assertions exercise actual served SSG,

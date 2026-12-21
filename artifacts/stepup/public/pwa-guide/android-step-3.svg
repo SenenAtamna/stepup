@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640" role="img" aria-labelledby="title desc">
+  <title id="title">אישור התקנת StepUp ב-Android</title>
+  <desc id="desc">חלונית אישור Android המציגה את סמל StepUp וכפתור התקנה מסומן</desc>
+  <defs>
+    <linearGradient id="page" x2="0" y2="1">
+      <stop stop-color="#f5faf8"/>
+      <stop offset="1" stop-color="#fff"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#0e223d" flood-opacity=".2"/>
+    </filter>
+  </defs>
+  <rect width="360" height="640" rx="28" fill="#edf1f0"/>
+  <rect x="8" y="8" width="344" height="624" rx="24" fill="url(#page)"/>
+  <rect x="8" y="8" width="344" height="26" rx="20" fill="#f7faf9"/>
+  <text x="28" y="26" fill="#26343b" font-family="Arial,sans-serif" font-size="12" font-weight="700">9:41</text>
+  <rect x="20" y="43" width="320" height="54" rx="18" fill="#fff" stroke="#e4e9e7"/>
+  <rect x="64" y="53" width="220" height="34" rx="17" fill="#f0f3f2"/>
+  <text x="96" y="74" fill="#233742" font-family="Arial,sans-serif" font-size="14">stepupapp.co</text>
+  <rect x="8" y="108" width="344" height="495" fill="#10233d" fill-opacity=".18"/>
+  <g filter="url(#shadow)">
+    <rect x="31" y="211" width="298" height="222" rx="25" fill="#fff"/>
+    <text x="308" y="249" text-anchor="end" fill="#172b34" font-family="Arial,sans-serif" font-size="19" font-weight="700">להתקין את האפליקציה?</text>
+    <svg x="57" y="273" width="62" height="62" viewBox="0 0 100 100">
+      <defs>
+        <clipPath id="logo-upper"><path d="M0 0h50v47.66H0zm50 0h50v42.6H50z"/></clipPath>
+        <clipPath id="logo-left"><rect y="57.2" width="50" height="42.8"/></clipPath>
+        <clipPath id="logo-right"><rect x="50" y="47.66" width="50" height="52.34"/></clipPath>
+        <mask id="logo-mask" maskUnits="userSpaceOnUse"><path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="#fff" stroke="#fff" stroke-width="4.3" stroke-linejoin="round"/></mask>
+      </defs>
+      <rect width="100" height="100" rx="8" fill="#101729"/>
+      <path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="none" stroke="#F9FAFC" stroke-width="4.3" clip-path="url(#logo-upper)"/>
+      <path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="none" stroke="#F9FAFC" stroke-width="4.3" clip-path="url(#logo-left)"/>
+      <path d="M50 22.7C46.2 16.5 40.5 14 34.2 14 21.8 14 12.4 23 12.4 35.9 12.4 51 25.6 66.8 50 83.7 74.4 66.8 87.6 51 87.6 35.9 87.6 23 78.2 14 65.8 14 59.5 14 53.8 16.5 50 22.7Z" fill="none" stroke="#60A3F4" stroke-width="4.3" clip-path="url(#logo-right)"/>
+      <g mask="url(#logo-mask)"><path d="M10 49.9h21.8l6-12.8 10.5 25.6 7.1-12.8H90" fill="none" stroke="#60A3F4" stroke-width="4.69" stroke-linecap="round" stroke-linejoin="round"/></g>
+    </svg>
+    <text x="304" y="294" text-anchor="end" fill="#172b34" font-family="Arial,sans-serif" font-size="16" font-weight="700">StepUp</text>
+    <text x="304" y="317" text-anchor="end" fill="#65736f" font-family="Arial,sans-serif" font-size="12">הוספה למסך הבית</text>
+    <path d="M52 350h256" stroke="#e8eeec"/>
+    <text x="304" y="378" text-anchor="end" fill="#687a75" font-family="Arial,sans-serif" font-size="12">האפליקציה תהיה זמינה גם ללא פתיחת הדפדפן.</text>
+    <rect x="52" y="393" width="112" height="29" rx="14.5" fill="#f1f5f4"/>
+    <text x="108" y="412" text-anchor="middle" fill="#586a66" font-family="Arial,sans-serif" font-size="12" font-weight="700">ביטול</text>
+    <rect x="177" y="393" width="131" height="29" rx="14.5" fill="#146c64"/>
+    <text x="242.5" y="412" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="12" font-weight="700">התקנה</text>
+  </g>
+  <g filter="url(#shadow)">
+    <path d="M279 179 319 194v185l-12 12" fill="none" stroke="#146c64" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m299 389 8 2 2-9" fill="none" stroke="#146c64" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="207" y="164" width="93" height="30" rx="15" fill="#146c64" stroke="#fff" stroke-width="2"/>
+    <text x="253.5" y="184" text-anchor="middle" fill="#fff" font-family="Arial,sans-serif" font-size="12" font-weight="700">לחצי כאן</text>
+    <rect x="171" y="388" width="143" height="39" rx="20" fill="none" stroke="#fff" stroke-width="7"/>
+    <rect x="171" y="388" width="143" height="39" rx="20" fill="none" stroke="#146c64" stroke-width="3"/>
+  </g>
+  <rect x="8" y="603" width="344" height="29" fill="#e9eeec"/>
+  <path d="M162 616h36" stroke="#99a5a1" stroke-width="3" stroke-linecap="round"/>
+</svg>
