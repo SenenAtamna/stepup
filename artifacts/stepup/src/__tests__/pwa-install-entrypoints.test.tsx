@@ -143,21 +143,19 @@ describe("existing-user PWA entry points", () => {
     window.removeEventListener(OPEN_PWA_INSTALL_GUIDE_EVENT, openListener);
   });
 
-  it("opens the compact looping guide from the mobile menu and keeps close and continue available", () => {
+  it("opens the six-step screenshot guide from the mobile menu and keeps close and continue available", () => {
     setIPhone();
     render(<InstallGuideEventHost />);
 
     fireEvent.click(screen.getByTestId("more-menu-install-app"));
 
-    expect(screen.getByTestId("install-mini-player")).toBeTruthy();
-    expect(screen.getByTestId("install-mini-svg").getAttribute("viewBox")).toBe("0 0 360 144");
-    expect(screen.getByTestId("install-mini-step-1")).toBeTruthy();
-    expect(screen.getByTestId("install-mini-step-2")).toBeTruthy();
-    expect(screen.getByTestId("install-mini-step-3")).toBeTruthy();
+    expect(screen.getByTestId("ios-install-carousel")).toBeTruthy();
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
+    expect(screen.getByTestId("ios-step-6")).toBeTruthy();
     expect(screen.getByTestId("close-install-guide")).toBeTruthy();
     expect(screen.getByTestId("continue-to-workboard")).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("close-install-guide"));
-    expect(screen.queryByTestId("install-mini-player")).toBeNull();
+    expect(screen.queryByTestId("ios-install-carousel")).toBeNull();
   });
 });

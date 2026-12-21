@@ -12,6 +12,23 @@ test("loading fallback uses the current StepUp app logo", async () => {
   assert.doesNotMatch(indexHtml, /class="stepup-fallback-mark"[^>]*>♥/);
 });
 
+test("public /install route serves the guide and WebP screenshots without login", async (t) => {
+  const server = createStepUpServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+
+  const page = await fetch(`${origin}/install`);
+  assert.equal(page.status, 200);
+  assert.ok((await page.text()).includes("כך מוסיפים את StepUp למסך הבית"));
+
+  const screenshot = await fetch(`${origin}/pwa-guide/ios-step-1.webp`);
+  assert.equal(screenshot.status, 200);
+  assert.equal(screenshot.headers.get("content-type"), "image/webp");
+  assert.ok(Number(screenshot.headers.get("content-length")) > 0);
+});
+
 // Run after the production build so these assertions exercise actual served SSG,
 // not a second hand-written rendering of the public copy.
 test("production public HTML is substantive, current, and indexable without JavaScript", async (t) => {
@@ -26,7 +43,7 @@ test("production public HTML is substantive, current, and indexable without Java
     assert.equal(response.headers.get("location"), null);
     return new JSDOM(await response.text()).window.document;
   };
-  for (const route of ["/", "/pricing", "/privacy", "/join"]) {
+  for (const route of ["/", "/pricing", "/privacy", "/join", "/install"]) {
     const doc = await get(route);
     assert.equal(doc.querySelectorAll("h1").length, 1, route);
     assert.equal(doc.querySelector('meta[name="robots"]').content, "index,follow", route);
@@ -85,8 +102,13 @@ test("production public HTML is substantive, current, and indexable without Java
     assert.ok(text.includes(`עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים`));
     assert.ok(!/מטופל\s+פעיל\s+אחד/.test(text));
   }
+  const install = await get("/install");
+  assert.ok(install.body.textContent.includes("כך מוסיפים את StepUp למסך הבית"));
+  assert.equal(install.querySelector('img[src="/pwa-guide/ios-step-1.webp"]')?.alt, "דף StepUp ב-Safari, עם תפריט הדפדפן בסרגל התחתון");
+  assert.ok(install.querySelector('a[href="/auth"]'));
+  assert.ok(install.querySelector('a[href="/join"]'));
   const sitemap = await (await fetch(`${origin}/sitemap.xml`)).text();
-  for (const route of ["/pricing", "/privacy", "/join"]) assert.ok(sitemap.includes(`https://stepupapp.co${route}`));
+  for (const route of ["/pricing", "/privacy", "/join", "/install"]) assert.ok(sitemap.includes(`https://stepupapp.co${route}`));
   for (const route of ["/auth", "/dashboard", "/child/example-child", "/admin"]) {
     const doc = await get(route);
     assert.equal(doc.querySelector('meta[name="robots"]').content, "noindex,nofollow");

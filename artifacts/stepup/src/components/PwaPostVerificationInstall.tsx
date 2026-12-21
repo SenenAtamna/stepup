@@ -76,6 +76,7 @@ export default function PwaPostVerificationInstall() {
   useEffect(() => {
     if (location.pathname === "/join") return;
     const requested = new URLSearchParams(location.search).get("install") === "1";
+    if (location.pathname === "/" && requested) return;
     if (requested && processedInstallLocationRef.current !== location.key) {
       processedInstallLocationRef.current = location.key;
       const current = getPwaEnvironment();

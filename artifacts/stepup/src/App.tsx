@@ -38,6 +38,7 @@ const Documents = lazyWithRetry(() => import("./pages/Documents"), "documents");
 const Auth = lazyWithRetry(() => import("./pages/Auth"), "auth");
 const PricingPage = lazyWithRetry(() => import("./pages/Pricing"), "pricing");
 const NotFound = lazyWithRetry(() => import("./pages/NotFound"), "not-found");
+const PwaInstallPublicPage = lazyWithRetry(() => import("./components/PwaInstallPublicPage"), "pwa-install");
 const DocumentDownload = lazyWithRetry(() => import("./pages/DocumentDownload"), "document-download");
 const HomePracticeParent = lazyWithRetry(() => import("./pages/HomePracticeParent"), "home-practice-parent");
 const EmailUnsubscribe = lazyWithRetry(() => import("./pages/EmailUnsubscribe"), "email-unsubscribe");
@@ -203,6 +204,7 @@ export function AppRoutes() {
             <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="/" element={<PwaHomeRoute />} />
+                <Route path="/install" element={<PwaInstallPublicPage />} />
                 <Route path="/join" element={<Join />} />
                 <Route path="/auth" element={<Auth />} />
                 <Route path="/privacy" element={<PrivacyCenter />} />

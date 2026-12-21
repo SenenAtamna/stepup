@@ -13,6 +13,11 @@ export const publicRoutes = [
     description: signupPlanDescription,
   },
   {
+    path: "/install",
+    title: "התקנת StepUp במסך הבית",
+    description: "מדריך להתקנת StepUp במסך הבית באייפון וב-Android, עם קישור ישיר לפתיחת המדריך.",
+  },
+  {
     path: "/privacy",
     title: "פרטיות ואבטחת מידע | StepUp",
     description: "מידע על פרטיות, אבטחת מידע, זכויות משתמשים ואופן הטיפול במידע במערכת StepUp לצוותים פרא-רפואיים.",

@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import React from "react";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { PwaInstallGuide } from "@/components/PwaInstallGuide";
+import { IOS_INSTALL_STEPS, PwaInstallGuide } from "@/components/PwaInstallGuide";
 import PwaPostVerificationInstall from "@/components/PwaPostVerificationInstall";
 import { BrowserRouter, MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { clearExistingUserPwaInstall, queuePostVerificationInstallGuide } from "@/lib/pwa-install";
@@ -67,33 +67,36 @@ describe("post-verification PWA guide", () => {
     expect(screen.getByTestId("install-guide-footer")).toBeTruthy();
   });
 
-  it("renders a compact fixed-viewBox animation with three synchronized Safari steps", () => {
+  it("renders all six ordered iPhone screenshots and stops autoplay after manual navigation", () => {
     const props = renderGuide("ios");
     expect(screen.getByRole("heading", {
       name: "החשבון אומת בהצלחה — הוסיפי את StepUp למסך הבית",
     })).toBeTruthy();
-    const miniPlayer = screen.getByTestId("install-mini-player");
-    const svg = screen.getByTestId("install-mini-svg");
-    expect(miniPlayer.className).toContain("stepup-mini-player");
-    expect(svg.getAttribute("viewBox")).toBe("0 0 360 144");
-    expect(installGuideCss).toMatch(/\.stepup-mini-player\s*\{[^}]*height:\s*144px/iu);
-    expect(installGuideCss).toMatch(/animation-duration:\s*6s/iu);
+    expect(IOS_INSTALL_STEPS).toHaveLength(6);
+    for (const [index, step] of IOS_INSTALL_STEPS.entries()) {
+      expect(existsSync(resolve(process.cwd(), `public/pwa-guide/${step.image}`))).toBe(true);
+      expect(screen.getByTestId(`ios-step-${index + 1}`)).toBeTruthy();
+    }
+    expect(installGuideCss).toMatch(/max-height:\s*38dvh/iu);
+    expect(installGuideCss).toMatch(/object-fit:\s*contain/iu);
     expect(installGuideCss).toMatch(/prefers-reduced-motion/iu);
-    expect(screen.getByTestId("mini-scene-1")).toBeTruthy();
-    expect(screen.getByTestId("mini-scene-2")).toBeTruthy();
-    const finalScene = screen.getByTestId("mini-scene-3");
-    expect(finalScene.querySelector("image")?.getAttribute("href")).toContain("favicon-512.png");
-    expect(screen.getByText("stepupapp.co")).toBeTruthy();
-    expect(screen.getByText("≡ / •••")).toBeTruthy();
-    expect(screen.getByTestId("install-mini-step-1").getAttribute("aria-current")).toBe("step");
-    expect(screen.getByText("פותחים שיתוף או תפריט Safari")).toBeTruthy();
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
+    expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 1 מתוך 6");
+    fireEvent.click(screen.getByTestId("ios-step-4"));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-4.webp");
+    expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 4 מתוך 6");
+    expect(screen.getByTestId("ios-carousel-paused")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("ios-step-previous"));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-3.webp");
+    fireEvent.click(screen.getByTestId("ios-step-next"));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-4.webp");
 
     fireEvent.click(screen.getByTestId("continue-to-workboard"));
     expect(props.onContinue).toHaveBeenCalledOnce();
     expect(screen.getByTestId("ios-first-launch-note").textContent).toContain("התחברי פעם אחת");
   });
 
-  it("cycles three scenes every two seconds but respects reduced motion", () => {
+  it("cycles six iPhone screenshots every 3.2 seconds and respects reduced motion", () => {
     const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
     let reducedMotion = false;
     Object.defineProperty(window, "matchMedia", {
@@ -103,28 +106,26 @@ describe("post-verification PWA guide", () => {
     vi.useFakeTimers();
 
     renderGuide("ios");
-    act(() => vi.advanceTimersByTime(2000));
-    expect(screen.getByTestId("install-mini-step-2").getAttribute("aria-current")).toBe("step");
-    act(() => vi.advanceTimersByTime(2000));
-    expect(screen.getByTestId("install-mini-step-3").getAttribute("aria-current")).toBe("step");
-    act(() => vi.advanceTimersByTime(2000));
-    expect(screen.getByTestId("install-mini-step-1").getAttribute("aria-current")).toBe("step");
+    act(() => vi.advanceTimersByTime(3200));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-2.webp");
+    act(() => vi.advanceTimersByTime(3200 * 5));
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
 
     cleanup();
     reducedMotion = true;
     renderGuide("ios");
     act(() => vi.advanceTimersByTime(6000));
-    expect(screen.getByTestId("install-mini-step-1").getAttribute("aria-current")).toBe("step");
+    expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
 
     vi.useRealTimers();
     if (originalMatchMedia) Object.defineProperty(window, "matchMedia", originalMatchMedia);
     else Reflect.deleteProperty(window, "matchMedia");
   });
 
-  it("prompts Android installation directly and provides a three-step SVG fallback", async () => {
+  it("prompts Android installation directly and provides a two-step menu fallback", async () => {
     const onInstall = vi.fn().mockResolvedValue(undefined);
     renderGuide("android", { canPromptInstall: true, onInstall });
-    expect(screen.queryByTestId("install-mini-player")).toBeNull();
+    expect(screen.queryByTestId("android-install-fallback")).toBeNull();
     expect(screen.getByTestId("android-install-guidance").querySelector("[data-brand-mark='stepup-heart']")).toBeTruthy();
     expect(screen.getByTestId("android-install").textContent).toContain("התקנת האפליקציה בלחיצה אחת");
     fireEvent.click(screen.getByTestId("android-install"));
@@ -132,8 +133,8 @@ describe("post-verification PWA guide", () => {
 
     cleanup();
     renderGuide("android");
-    expect(screen.getByTestId("install-mini-player")).toBeTruthy();
-    expect(screen.getByTestId("install-mini-step-3")).toBeTruthy();
+    expect(screen.getByTestId("android-install-fallback")).toBeTruthy();
+    expect(screen.getByTestId("android-install-fallback").querySelectorAll("li")).toHaveLength(2);
   });
 
   it("shows a browser handoff and iOS link-copy action inside an embedded browser", () => {

@@ -50,6 +50,7 @@ const contentTypes = {
   ".js": "text/javascript; charset=utf-8",
   ".json": "application/json; charset=utf-8",
   ".png": "image/png",
+  ".webp": "image/webp",
   ".jpg": "image/jpeg",
   ".jpeg": "image/jpeg",
   ".svg": "image/svg+xml",
@@ -96,7 +97,7 @@ async function htmlForRoute(pathname) {
   if (pathname === "/" || pathname === "") {
     return existingFile("index.html");
   }
-  for (const route of ["join", "privacy", "pricing"]) {
+  for (const route of ["join", "privacy", "pricing", "install"]) {
     if (pathname === `/${route}` || pathname === `/${route}/`) {
       return existingFile(`${route}/index.html`);
     }
