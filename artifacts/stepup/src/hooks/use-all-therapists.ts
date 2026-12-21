@@ -30,6 +30,18 @@ export interface TherapistRow {
   signupAttribution?: SignupAttribution;
   email_verified?: boolean | null;
   has_whatsapp_consent?: boolean;
+  pwaInstalledAt?: string | null;
+  pwaPlatform?: "ios" | "android" | "desktop" | null;
+  pwaLastStandaloneAt?: string | null;
+}
+
+export interface AdminPwaSummary {
+  totalPwaInstalledUsers: number;
+  verifiedTherapists: number;
+  iosCount: number;
+  androidCount: number;
+  desktopCount: number;
+  installationRatePercent: number;
 }
 
 export function useAllTherapists() {
@@ -37,11 +49,15 @@ export function useAllTherapists() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attributionError, setAttributionError] = useState<string | null>(null);
+  const [pwaSummary, setPwaSummary] = useState<AdminPwaSummary | null>(null);
+  const [pwaTelemetryAvailable, setPwaTelemetryAvailable] = useState(false);
 
   const fetchTherapists = useCallback(async () => {
     setLoading(true);
     setError(null);
     setAttributionError(null);
+    setPwaSummary(null);
+    setPwaTelemetryAvailable(false);
     // Counts are authoritative only after the complete profile/org/count
     // refresh succeeds; do not keep stale values visible during a refresh.
     setTherapists([]);
@@ -115,6 +131,16 @@ export function useAllTherapists() {
         string,
         { emailVerified: boolean; hasWhatsappConsent: boolean }
       >();
+      const pwaByUserId = new Map<
+        string,
+        {
+          pwaInstalledAt: string | null;
+          pwaPlatform: "ios" | "android" | "desktop" | null;
+          pwaLastStandaloneAt: string | null;
+        }
+      >();
+      let nextPwaSummary: AdminPwaSummary | null = null;
+      let nextPwaTelemetryAvailable = false;
       let nextAttributionError: string | null = null;
       try {
         const attributionResult = await invokeApi(
@@ -181,6 +207,45 @@ export function useAllTherapists() {
         // Keep the rest of the admin user list available if Auth status lookup fails.
       }
 
+      try {
+        const pwaResult = await invokeApi(
+          "admin/pwa-installations",
+          {},
+          { method: "GET" },
+        );
+        const pwaPayload = pwaResult.data;
+        const summary = pwaPayload?.summary;
+        if (
+          !pwaResult.error &&
+          Array.isArray(pwaPayload?.installations) &&
+          summary &&
+          Number.isInteger(summary.totalPwaInstalledUsers) &&
+          Number.isInteger(summary.verifiedTherapists) &&
+          Number.isInteger(summary.iosCount) &&
+          Number.isInteger(summary.androidCount) &&
+          Number.isInteger(summary.desktopCount) &&
+          Number.isInteger(summary.installationRatePercent)
+        ) {
+          for (const entry of pwaPayload.installations) {
+            if (
+              typeof entry?.user_id !== "string" ||
+              !(entry.pwaInstalledAt === null || typeof entry.pwaInstalledAt === "string") ||
+              !(entry.pwaLastStandaloneAt === null || typeof entry.pwaLastStandaloneAt === "string") ||
+              !(entry.pwaPlatform === null || ["ios", "android", "desktop"].includes(entry.pwaPlatform))
+            ) continue;
+            pwaByUserId.set(entry.user_id, {
+              pwaInstalledAt: entry.pwaInstalledAt,
+              pwaPlatform: entry.pwaPlatform,
+              pwaLastStandaloneAt: entry.pwaLastStandaloneAt,
+            });
+          }
+          nextPwaSummary = summary as AdminPwaSummary;
+          nextPwaTelemetryAvailable = true;
+        }
+      } catch {
+        // Keep account management available if PWA telemetry is not deployed yet.
+      }
+
       const rows: TherapistRow[] = (profiles || []).map((p: any) => ({
         id: p.id,
         full_name: p.full_name || "",
@@ -208,16 +273,23 @@ export function useAllTherapists() {
         email_verified: verificationByUserId.get(p.id)?.emailVerified ?? null,
         has_whatsapp_consent:
           verificationByUserId.get(p.id)?.hasWhatsappConsent ?? false,
+        pwaInstalledAt: pwaByUserId.get(p.id)?.pwaInstalledAt,
+        pwaPlatform: pwaByUserId.get(p.id)?.pwaPlatform,
+        pwaLastStandaloneAt: pwaByUserId.get(p.id)?.pwaLastStandaloneAt,
       }));
 
       setTherapists(rows);
       setAttributionError(nextAttributionError);
+      setPwaSummary(nextPwaSummary);
+      setPwaTelemetryAvailable(nextPwaTelemetryAvailable);
     } catch {
       // Do not leave old or synthetic zero counts on screen when the
       // authoritative count source is unavailable.
       setTherapists([]);
       setError("לא ניתן לטעון את נתוני המשתמשים כרגע. נסו שוב.");
       setAttributionError(null);
+      setPwaSummary(null);
+      setPwaTelemetryAvailable(false);
     } finally {
       setLoading(false);
     }
@@ -266,6 +338,8 @@ export function useAllTherapists() {
     loading,
     error,
     attributionError,
+    pwaSummary,
+    pwaTelemetryAvailable,
     refetch: fetchTherapists,
   };
 }

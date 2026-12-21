@@ -41,6 +41,7 @@ import aiJobsRouter from "./ai-jobs";
 import internalScheduledJobsRouter from "./internal-scheduled-jobs";
 import homePracticeRouter from "./home-practice";
 import authRouter from "./auth";
+import pwaRouter from "./pwa";
 
 const router: IRouter = Router();
 
@@ -52,6 +53,7 @@ router.use(apiDocsRouter);
 // they cannot intercept unrelated public routes below.
 router.use(homePracticeRouter);
 router.use(authRouter);
+router.use(pwaRouter);
 router.use(metaEventsRouter);
 router.use(smartContentRouter);
 router.use(generatePdfRouter);

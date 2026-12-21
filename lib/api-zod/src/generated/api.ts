@@ -77,6 +77,56 @@ export const RecordAuthClientEventBody = zod.object({
 export const RecordAuthClientEventResponse = zod.void()
 
 
+/**
+ * @summary Record an authenticated PWA installation or standalone launch
+ */
+export const RecordPwaTelemetryBody = zod.object({
+  "event": zod.enum(['appinstalled', 'standalone_launch']),
+  "platform": zod.enum(['ios', 'android', 'desktop']),
+  "isStandalone": zod.boolean()
+})
+
+export const RecordPwaTelemetryResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Return admin-only PWA installation totals and therapist statuses
+ */
+export const getAdminPwaInstallationsResponseSummaryTotalPwaInstalledUsersMin = 0;
+
+export const getAdminPwaInstallationsResponseSummaryVerifiedTherapistsMin = 0;
+
+export const getAdminPwaInstallationsResponseSummaryIosCountMin = 0;
+
+export const getAdminPwaInstallationsResponseSummaryAndroidCountMin = 0;
+
+export const getAdminPwaInstallationsResponseSummaryDesktopCountMin = 0;
+
+export const getAdminPwaInstallationsResponseSummaryInstallationRatePercentMin = 0;
+export const getAdminPwaInstallationsResponseSummaryInstallationRatePercentMax = 100;
+
+
+
+export const GetAdminPwaInstallationsResponse = zod.object({
+  "summary": zod.object({
+  "totalPwaInstalledUsers": zod.int().min(getAdminPwaInstallationsResponseSummaryTotalPwaInstalledUsersMin),
+  "verifiedTherapists": zod.int().min(getAdminPwaInstallationsResponseSummaryVerifiedTherapistsMin),
+  "iosCount": zod.int().min(getAdminPwaInstallationsResponseSummaryIosCountMin),
+  "androidCount": zod.int().min(getAdminPwaInstallationsResponseSummaryAndroidCountMin),
+  "desktopCount": zod.int().min(getAdminPwaInstallationsResponseSummaryDesktopCountMin),
+  "installationRatePercent": zod.int().min(getAdminPwaInstallationsResponseSummaryInstallationRatePercentMin).max(getAdminPwaInstallationsResponseSummaryInstallationRatePercentMax)
+}),
+  "installations": zod.array(zod.object({
+  "user_id": zod.uuid(),
+  "pwaInstalledAt": zod.coerce.date().nullable(),
+  "pwaPlatform": zod.union([zod.literal('ios'),zod.literal('android'),zod.literal('desktop'),zod.literal(null)]).nullable(),
+  "pwaLastStandaloneAt": zod.coerce.date().nullable()
+}))
+})
+
+
 export const ListInstantShareCodesQueryParams = zod.object({
   "scopeType": zod.enum(['report_view', 'private_shared_plan', 'private_ecological_tala']),
   "resourceId": zod.uuid()

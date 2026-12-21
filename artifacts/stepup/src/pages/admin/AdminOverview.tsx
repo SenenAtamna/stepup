@@ -15,6 +15,7 @@ import {
   Sparkles,
   FolderOpen,
   Loader2,
+  Smartphone,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
 import {
@@ -146,6 +147,8 @@ const AdminOverview = () => {
     therapists,
     loading: therapistsLoading,
     error: therapistsError,
+    pwaSummary,
+    pwaTelemetryAvailable,
     refetch: refetchTherapists,
   } = useAllTherapists();
   const { organizations } = useOrganizations();
@@ -359,6 +362,40 @@ const AdminOverview = () => {
           </Card>
         ))}
       </div>
+
+      <Card className="border-none" data-testid="admin-pwa-summary">
+        <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-3">
+            <span className="rounded-xl bg-teal-50 p-2.5 text-teal-700">
+              <Smartphone className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="font-semibold text-slate-900">התקנות אפליקציה (PWA)</p>
+              {pwaTelemetryAvailable && pwaSummary ? (
+                <p className="text-sm text-slate-500">
+                  {pwaSummary.totalPwaInstalledUsers} מתוך {pwaSummary.verifiedTherapists} מטפלות ·{" "}
+                  {pwaSummary.installationRatePercent}%
+                </p>
+              ) : (
+                <p className="text-sm text-slate-500">נתוני התקנה אינם זמינים כרגע</p>
+              )}
+            </div>
+          </div>
+          {pwaTelemetryAvailable && pwaSummary ? (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600" data-testid="admin-pwa-breakdown">
+              <span>iPhone: {pwaSummary.iosCount}</span>
+              <span>Android: {pwaSummary.androidCount}</span>
+              {pwaSummary.desktopCount > 0 ? (
+                <span>מחשב: {pwaSummary.desktopCount}</span>
+              ) : null}
+            </div>
+          ) : (
+            <Button variant="outline" size="sm" onClick={() => void refetchTherapists()}>
+              רענון
+            </Button>
+          )}
+        </CardContent>
+      </Card>
 
       <div className="flex flex-wrap gap-2 text-xs">
         {therapistsReady

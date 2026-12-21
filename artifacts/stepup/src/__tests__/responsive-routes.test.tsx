@@ -266,6 +266,15 @@ vi.mock("@/hooks/use-all-therapists", () => ({
     therapists: therapistRows,
     loading: false,
     error: null,
+    pwaTelemetryAvailable: true,
+    pwaSummary: {
+      totalPwaInstalledUsers: 0,
+      verifiedTherapists: 1,
+      iosCount: 0,
+      androidCount: 0,
+      desktopCount: 0,
+      installationRatePercent: 0,
+    },
     refetch: vi.fn(),
   }),
 }));
@@ -2152,6 +2161,9 @@ describe("authenticated administrator routes at responsive viewports", () => {
       renderRoute("/admin", "/admin", <AdminOverview />);
 
       expect(screen.getByRole("heading", { name: "מה דורש טיפול היום" })).toBeTruthy();
+      const pwaSummary = screen.getByTestId("admin-pwa-summary");
+      expect(pwaSummary.textContent).toContain("0 מתוך 1 מטפלות");
+      expect(screen.getByTestId("admin-pwa-breakdown").textContent).toContain("Android: 0");
       expectUsableControl("ניהול משתמשים");
       expectUsableControl("הגדרות מנוי");
       expectUsableControl("ניהול מוסדות");

@@ -8,6 +8,8 @@ import { clearAllIepWizardDrafts } from '@/utils/iep-wizard-draft';
 import { withTimeout } from '@/lib/async-timeout';
 import { clearCalendarQueryCache } from "@/lib/calendar-query-cache";
 import { queryClient } from "@/lib/query";
+import { reportPwaTelemetryForUser } from "@/lib/pwa-telemetry";
+import { PWA_APP_INSTALLED_EVENT } from "@/lib/pwa-install";
 
 const AUTH_WAIT_MS = 10_000;
 const ENTITLEMENT_WAIT_MS = 10_000;
@@ -118,6 +120,16 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }, 60_000);
     return () => window.clearInterval(interval);
   }, [checkSubscription]);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    const report = () => {
+      void reportPwaTelemetryForUser(user.id);
+    };
+    report();
+    window.addEventListener(PWA_APP_INSTALLED_EVENT, report);
+    return () => window.removeEventListener(PWA_APP_INSTALLED_EVENT, report);
+  }, [user?.id]);
 
   useEffect(() => {
     mountedRef.current = true;

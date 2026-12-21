@@ -102,6 +102,78 @@ export interface AuthClientEventInput {
   http_status?: number;
 }
 
+export type PwaTelemetryInputEvent = typeof PwaTelemetryInputEvent[keyof typeof PwaTelemetryInputEvent];
+
+
+export const PwaTelemetryInputEvent = {
+  appinstalled: 'appinstalled',
+  standalone_launch: 'standalone_launch',
+} as const;
+
+export type PwaTelemetryInputPlatform = typeof PwaTelemetryInputPlatform[keyof typeof PwaTelemetryInputPlatform];
+
+
+export const PwaTelemetryInputPlatform = {
+  ios: 'ios',
+  android: 'android',
+  desktop: 'desktop',
+} as const;
+
+export interface PwaTelemetryInput {
+  event: PwaTelemetryInputEvent;
+  platform: PwaTelemetryInputPlatform;
+  isStandalone: boolean;
+}
+
+export interface PwaTelemetryResponse {
+  ok: boolean;
+}
+
+export interface AdminPwaInstallationsSummary {
+  /** @minimum 0 */
+  totalPwaInstalledUsers: number;
+  /** @minimum 0 */
+  verifiedTherapists: number;
+  /** @minimum 0 */
+  iosCount: number;
+  /** @minimum 0 */
+  androidCount: number;
+  /** @minimum 0 */
+  desktopCount: number;
+  /**
+     * @minimum 0
+     * @maximum 100
+     */
+  installationRatePercent: number;
+}
+
+/**
+ * @nullable
+ */
+export type AdminPwaTherapistInstallationPwaPlatform = typeof AdminPwaTherapistInstallationPwaPlatform[keyof typeof AdminPwaTherapistInstallationPwaPlatform] | null;
+
+
+export const AdminPwaTherapistInstallationPwaPlatform = {
+  ios: 'ios',
+  android: 'android',
+  desktop: 'desktop',
+} as const;
+
+export interface AdminPwaTherapistInstallation {
+  user_id: string;
+  /** @nullable */
+  pwaInstalledAt: string | null;
+  /** @nullable */
+  pwaPlatform: AdminPwaTherapistInstallationPwaPlatform;
+  /** @nullable */
+  pwaLastStandaloneAt: string | null;
+}
+
+export interface AdminPwaInstallations {
+  summary: AdminPwaInstallationsSummary;
+  installations: AdminPwaTherapistInstallation[];
+}
+
 export interface PasswordResetAccepted {
   message: string;
 }

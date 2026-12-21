@@ -26,6 +26,8 @@ export const OPEN_PWA_INSTALL_GUIDE_EVENT = "stepup:pwa-open-install-guide";
 export const PWA_INSTALL_GUIDE_STATE_EVENT = "stepup:pwa-install-guide-state";
 export const PWA_INSTALL_BANNER_DISMISSED_KEY = "stepup_pwa_banner_dismissed_v1";
 export const PWA_INSTALL_COMPLETED_KEY = "stepup_pwa_install_completed_v1";
+export const PWA_APP_INSTALLED_EVENT = "stepup:pwa-appinstalled";
+export const PWA_APP_INSTALLED_PENDING_KEY = "stepup:pwa-appinstalled-pending-v1";
 const POST_VERIFICATION_INSTALL_KEY = "stepup:pwa-install-after-verification";
 const EXISTING_INSTALL_PENDING_KEY = "stepup:pwa-install-existing-user-pending";
 
@@ -98,6 +100,20 @@ export function installPwaInstallListeners(target: Window = window) {
   };
   const onAppInstalled = () => {
     deferredInstallPrompt = null;
+    const platform = getPwaEnvironment().platform;
+    try {
+      target.localStorage.setItem(
+        PWA_APP_INSTALLED_PENDING_KEY,
+        JSON.stringify({ platform, recordedAt: Date.now() }),
+      );
+    } catch {
+      // Storage may be unavailable; the active page can still report this event.
+    }
+    target.dispatchEvent(
+      new CustomEvent<{ platform: PwaPlatform }>(PWA_APP_INSTALLED_EVENT, {
+        detail: { platform },
+      }),
+    );
     emitInstallPromptState(target);
   };
 

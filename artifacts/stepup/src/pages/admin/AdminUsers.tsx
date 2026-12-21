@@ -32,6 +32,7 @@ import {
   sendPasswordResetViaWhatsApp,
 } from "@/lib/admin-help";
 import { formatSignupAttributionLabel } from "@/lib/utm-attribution";
+import { formatAppDate } from "@/lib/utils";
 
 const AdminUsers = () => {
   const {
@@ -39,6 +40,7 @@ const AdminUsers = () => {
     loading,
     error,
     attributionError,
+    pwaTelemetryAvailable,
     refetch,
   } = useAllTherapists();
   const { organizations } = useOrganizations();
@@ -47,17 +49,25 @@ const AdminUsers = () => {
   const [resetting, setResetting] = useState<string | null>(null);
   const [verificationActionId, setVerificationActionId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null);
+  const [pwaFilter, setPwaFilter] = useState<"all" | "installed" | "browser">("all");
 
-  const filtered = therapists.filter(
-    (t) =>
+  const filtered = therapists.filter((t) => {
+    const isTherapist = !t.is_admin && Boolean(t.profession?.trim());
+    const matchesPwa =
+      pwaFilter === "all" ||
+      (isTherapist &&
+        (pwaFilter === "installed" ? Boolean(t.pwaInstalledAt) : !t.pwaInstalledAt));
+    const normalizedSearch = search.replace(/[\s-]/g, "");
+    const matchesSearch =
       t.full_name?.includes(search) ||
       t.id_number?.includes(search) ||
       t.email?.includes(search) ||
       t.profession?.includes(search) ||
       t.institution?.includes(search) ||
       t.phone?.includes(search) ||
-      t.phone?.replace(/[\s-]/g, "").includes(search.replace(/[\s-]/g, ""))
-  );
+      t.phone?.replace(/[\s-]/g, "").includes(normalizedSearch);
+    return matchesPwa && Boolean(matchesSearch);
+  });
 
   const handleDelete = async (id: string) => {
     setDeleting(id);
@@ -304,6 +314,32 @@ const AdminUsers = () => {
           className="pr-10"
         />
       </div>
+      <div className="flex flex-wrap items-center gap-2" aria-label="סינון לפי התקנת PWA">
+        <span className="text-xs text-slate-500">סטטוס אפליקציה:</span>
+        {([
+          ["all", "הכל"],
+          ["installed", "התקינו PWA"],
+          ["browser", "דפדפן בלבד"],
+        ] as const).map(([value, label]) => (
+          <Button
+            key={value}
+            type="button"
+            size="sm"
+            variant={pwaFilter === value ? "default" : "outline"}
+            aria-pressed={pwaFilter === value}
+            disabled={!pwaTelemetryAvailable}
+            onClick={() => setPwaFilter(value)}
+            data-testid={`pwa-filter-${value}`}
+          >
+            {label}
+          </Button>
+        ))}
+        {!pwaTelemetryAvailable ? (
+          <span className="text-xs text-slate-400" role="status">
+            נתוני התקנה אינם זמינים כרגע
+          </span>
+        ) : null}
+      </div>
       {attributionError ? (
         <p className="text-sm text-amber-800" role="status" data-testid="status-attribution-unavailable">
           {attributionError}
@@ -360,6 +396,37 @@ const AdminUsers = () => {
                       <TableCell className="font-medium">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{t.full_name}</span>
+                          {!t.is_admin && t.profession && pwaTelemetryAvailable ? (
+                            t.pwaInstalledAt ? (
+                              <Badge
+                                className="bg-teal-50 text-teal-800"
+                                title={
+                                  t.pwaLastStandaloneAt
+                                    ? `שימוש אחרון: ${formatAppDate(t.pwaLastStandaloneAt)}`
+                                    : "האפליקציה הותקנה, אך טרם נרשם פתיחה במצב אפליקציה"
+                                }
+                                data-testid={`pwa-status-${t.id}`}
+                              >
+                                PWA ·{" "}
+                                {t.pwaPlatform === "ios"
+                                  ? "iPhone"
+                                  : t.pwaPlatform === "android"
+                                    ? "Android"
+                                    : "מחשב"}
+                                {t.pwaLastStandaloneAt
+                                  ? ` · ${formatAppDate(t.pwaLastStandaloneAt)}`
+                                  : " · הותקן"}
+                              </Badge>
+                            ) : (
+                              <Badge
+                                variant="outline"
+                                className="border-slate-200 bg-slate-50 text-slate-600"
+                                data-testid={`pwa-status-${t.id}`}
+                              >
+                                דפדפן בלבד
+                              </Badge>
+                            )
+                          ) : null}
                           {t.signupAttribution ? (
                             <Badge
                               variant="outline"

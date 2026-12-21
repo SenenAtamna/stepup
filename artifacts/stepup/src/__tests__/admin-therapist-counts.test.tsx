@@ -11,12 +11,31 @@ const { testState } = vi.hoisted(() => ({
     ] as { therapist_id: string; child_count: number }[],
     childCountError: null as Error | null,
     apiCalls: 0,
+    pwaInstallations: {
+      summary: {
+        totalPwaInstalledUsers: 1,
+        verifiedTherapists: 2,
+        iosCount: 1,
+        androidCount: 0,
+        desktopCount: 0,
+        installationRatePercent: 50,
+      },
+      installations: [{
+        user_id: "therapist-a",
+        pwaInstalledAt: "2026-12-20T10:00:00.000Z",
+        pwaPlatform: "ios",
+        pwaLastStandaloneAt: "2026-12-21T10:00:00.000Z",
+      }],
+    },
   },
 }));
 
 vi.mock("@/lib/apiClient", () => ({
-  invokeApi: vi.fn(async () => {
+  invokeApi: vi.fn(async (route: string) => {
     testState.apiCalls += 1;
+    if (route === "admin/pwa-installations") {
+      return { data: testState.pwaInstallations, error: null };
+    }
     if (testState.childCountError) {
       return { data: null, error: testState.childCountError };
     }
@@ -116,6 +135,22 @@ beforeEach(() => {
   ];
   testState.childCountError = null;
   testState.apiCalls = 0;
+  testState.pwaInstallations = {
+    summary: {
+      totalPwaInstalledUsers: 1,
+      verifiedTherapists: 2,
+      iosCount: 1,
+      androidCount: 0,
+      desktopCount: 0,
+      installationRatePercent: 50,
+    },
+    installations: [{
+      user_id: "therapist-a",
+      pwaInstalledAt: "2026-12-20T10:00:00.000Z",
+      pwaPlatform: "ios",
+      pwaLastStandaloneAt: "2026-12-21T10:00:00.000Z",
+    }],
+  };
 });
 
 describe("admin therapist child-count refresh", () => {
@@ -126,6 +161,10 @@ describe("admin therapist child-count refresh", () => {
       expect(result.current.therapists).toHaveLength(2);
       expect(result.current.therapists[0].child_count).toBe(1);
       expect(result.current.therapists[1].child_count).toBe(0);
+      expect(result.current.therapists[0].pwaPlatform).toBe("ios");
+      expect(result.current.therapists[0].pwaInstalledAt).toBe("2026-12-20T10:00:00.000Z");
+      expect(result.current.pwaSummary?.iosCount).toBe(1);
+      expect(result.current.pwaTelemetryAvailable).toBe(true);
     });
 
     testState.counts = [

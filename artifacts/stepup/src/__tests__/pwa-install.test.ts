@@ -24,8 +24,9 @@ const desktop = {
 };
 
 afterEach(() => {
-  window.sessionStorage.clear();
   window.dispatchEvent(new Event("appinstalled"));
+  window.sessionStorage.clear();
+  window.localStorage.clear();
 });
 
 describe("PWA platform detection", () => {
@@ -111,6 +112,9 @@ describe("PWA install prompt lifecycle", () => {
     expect(hasDeferredInstallPrompt()).toBe(true);
     window.dispatchEvent(new Event("appinstalled"));
     expect(hasDeferredInstallPrompt()).toBe(false);
+    expect(window.localStorage.getItem("stepup:pwa-appinstalled-pending-v1")).toContain(
+      '"recordedAt"',
+    );
 
     removeListeners();
   });

@@ -17,6 +17,11 @@ const { testState } = vi.hoisted(() => ({
     authCallback: null as ((event: string, nextSession: unknown) => void) | null,
   },
 }));
+const { reportPwaTelemetryForUser } = vi.hoisted(() => ({
+  reportPwaTelemetryForUser: vi.fn(),
+}));
+
+vi.mock("@/lib/pwa-telemetry", () => ({ reportPwaTelemetryForUser }));
 
 vi.mock("@/lib/supabase", () => {
   // user_metadata.is_admin is CLIENT-EDITABLE and must never grant access.
@@ -83,6 +88,23 @@ beforeEach(() => {
 });
 
 describe('SubscriptionGate route-level fail-closed behavior', () => {
+  it("starts best-effort PWA telemetry after a user session is restored", async () => {
+    testState.profileResult = {
+      data: {
+        subscription_status: "active",
+        payment_exempt: false,
+        is_admin: false,
+      },
+      error: null,
+    };
+    renderDashboard();
+
+    await waitFor(() => {
+      expect(screen.getByText("PROTECTED_DASHBOARD_CONTENT")).toBeTruthy();
+      expect(reportPwaTelemetryForUser).toHaveBeenCalledWith("user-1");
+    });
+  });
+
   it('withholds /dashboard when the profile lookup fails (unverified)', async () => {
     testState.profileResult = { data: null, error: { message: 'network error' } };
     renderDashboard();

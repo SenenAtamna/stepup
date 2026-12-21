@@ -28,6 +28,7 @@ import type {
   AdaptiveSessionPreparationResponse,
   AdaptiveSessionRecordInput,
   AdaptiveSessionRecordResponse,
+  AdminPwaInstallations,
   AdminSignupAlertsResponse,
   AdminUserManualVerificationResponse,
   AdminUserVerificationLinkResponse,
@@ -107,6 +108,8 @@ import type {
   PrivateEcologicalMutationResponse,
   PrivateEcologicalShareList,
   PrivateEcologicalWorkspace,
+  PwaTelemetryInput,
+  PwaTelemetryResponse,
   SchoolClinicWorkspace,
   SessionPreparationDocxEmailResponse,
   SessionPreparationDocxRedeemInput,
@@ -488,6 +491,171 @@ export const useRecordAuthClientEvent = <TError = ErrorType<void>,
       > => {
       return useMutation(getRecordAuthClientEventMutationOptions(options));
     }
+
+export const getRecordPwaTelemetryUrl = () => {
+
+
+
+
+  return `/api/pwa/telemetry`
+}
+
+/**
+ * @summary Record an authenticated PWA installation or standalone launch
+ */
+export const recordPwaTelemetry = async (pwaTelemetryInput: PwaTelemetryInput, options?: Parameters<typeof customFetch>[1]): Promise<PwaTelemetryResponse> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return customFetch<PwaTelemetryResponse>(getRecordPwaTelemetryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(pwaTelemetryInput)
+  }
+);}
+
+
+
+
+
+export const getRecordPwaTelemetryMutationKey = () => ['recordPwaTelemetry'] as const;
+
+export const getRecordPwaTelemetryMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPwaTelemetry>>, TError,RecordPwaTelemetryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof recordPwaTelemetry>>, TError,RecordPwaTelemetryMutationVariables, TContext> => {
+
+const mutationKey = getRecordPwaTelemetryMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof recordPwaTelemetry>>, RecordPwaTelemetryMutationVariables> = (props) => {
+          const {data} = props ?? {};
+
+          return  recordPwaTelemetry(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RecordPwaTelemetryMutationResult = NonNullable<Awaited<ReturnType<typeof recordPwaTelemetry>>>
+    export type RecordPwaTelemetryMutationBody = BodyType<PwaTelemetryInput>
+    export type RecordPwaTelemetryMutationError = ErrorType<void>
+    export type RecordPwaTelemetryMutationVariables = {data: BodyType<PwaTelemetryInput>}
+
+    /**
+ * @summary Record an authenticated PWA installation or standalone launch
+ */
+export const useRecordPwaTelemetry = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof recordPwaTelemetry>>, TError,RecordPwaTelemetryMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof recordPwaTelemetry>>,
+        TError,
+        RecordPwaTelemetryMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRecordPwaTelemetryMutationOptions(options));
+    }
+
+export const getGetAdminPwaInstallationsUrl = () => {
+
+
+
+
+  return `/api/admin/pwa-installations`
+}
+
+/**
+ * @summary Return admin-only PWA installation totals and therapist statuses
+ */
+export const getAdminPwaInstallations = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPwaInstallations> => {
+
+  return customFetch<AdminPwaInstallations>(getGetAdminPwaInstallationsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminPwaInstallationsQueryKey = () => {
+    return [
+    `/api/admin/pwa-installations`
+    ] as const;
+    }
+
+
+export const getGetAdminPwaInstallationsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminPwaInstallations>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminPwaInstallations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminPwaInstallationsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminPwaInstallations>>> = ({ signal }) => getAdminPwaInstallations({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminPwaInstallations>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminPwaInstallationsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminPwaInstallations>>>
+export type GetAdminPwaInstallationsQueryError = ErrorType<void>
+
+
+/**
+ * @summary Return admin-only PWA installation totals and therapist statuses
+ */
+
+export function useGetAdminPwaInstallations<TData = Awaited<ReturnType<typeof getAdminPwaInstallations>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminPwaInstallations>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminPwaInstallationsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListInstantShareCodesUrl = (params: ListInstantShareCodesParams,) => {
   const normalizedParams = new URLSearchParams();

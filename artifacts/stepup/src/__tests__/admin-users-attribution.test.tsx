@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminUsers from "@/pages/admin/AdminUsers";
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +37,8 @@ vi.mock("@/components/ConfirmDeleteDialog", () => ({
   default: () => null,
 }));
 
+afterEach(cleanup);
+
 describe("admin user signup attribution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -55,6 +57,9 @@ describe("admin user signup attribution", () => {
           child_count: 0,
           is_admin: false,
           created_at: "2026-12-12T09:00:00.000Z",
+          pwaInstalledAt: "2026-12-20T10:00:00.000Z",
+          pwaPlatform: "ios",
+          pwaLastStandaloneAt: "2026-12-21T10:00:00.000Z",
           signupAttribution: {
             utm_source: "Meta",
             utm_campaign: "StepUp-Signups",
@@ -81,6 +86,15 @@ describe("admin user signup attribution", () => {
       loading: false,
       error: null,
       attributionError: null,
+      pwaTelemetryAvailable: true,
+      pwaSummary: {
+        totalPwaInstalledUsers: 1,
+        verifiedTherapists: 2,
+        iosCount: 1,
+        androidCount: 0,
+        desktopCount: 0,
+        installationRatePercent: 50,
+      },
       refetch: vi.fn(),
     });
     mocks.useOrganizations.mockReturnValue({ organizations: [] });
@@ -100,5 +114,24 @@ describe("admin user signup attribution", () => {
     expect(
       screen.queryByTestId("signup-attribution-badge-user-without-attribution"),
     ).toBeNull();
+  });
+
+  it("shows PWA status and filters installed versus browser-only users", () => {
+    render(
+      <MemoryRouter>
+        <AdminUsers />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByTestId("pwa-status-user-with-attribution")[0].textContent).toContain("PWA · iPhone");
+    expect(screen.getAllByTestId("pwa-status-user-without-attribution")[0].textContent).toContain("דפדפן בלבד");
+
+    fireEvent.click(screen.getAllByTestId("pwa-filter-installed")[0]);
+    expect(screen.getAllByText("מטפל לדוגמה").length).toBeGreaterThan(0);
+    expect(screen.queryByText("מטפלת ללא מקור")).toBeNull();
+
+    fireEvent.click(screen.getAllByTestId("pwa-filter-browser")[0]);
+    expect(screen.getAllByText("מטפלת ללא מקור").length).toBeGreaterThan(0);
+    expect(screen.queryByText("מטפל לדוגמה")).toBeNull();
   });
 });

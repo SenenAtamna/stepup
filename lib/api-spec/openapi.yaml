@@ -20,6 +20,8 @@ tags:
     description: One-time codes scoped to a saved report, shared plan, or private ecological TALA
   - name: private-ecological
     description: Private ecological TALA workspace scoped to one privately owned child
+  - name: pwa
+    description: Authenticated PWA install telemetry and admin-only aggregates
 paths:
   /auth/id-login:
     post:
@@ -91,6 +93,38 @@ paths:
         "204": { description: Event recorded }
         "400": { description: Invalid or non-allowlisted event }
         "429": { description: Telemetry request limit reached }
+  /pwa/telemetry:
+    post:
+      operationId: recordPwaTelemetry
+      tags: [pwa]
+      summary: Record an authenticated PWA installation or standalone launch
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PwaTelemetryInput" }
+      responses:
+        "200":
+          description: Telemetry accepted without affecting the user experience
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PwaTelemetryResponse" }
+        "400": { description: Invalid telemetry payload }
+        "401": { description: Authentication required }
+  /admin/pwa-installations:
+    get:
+      operationId: getAdminPwaInstallations
+      tags: [pwa]
+      summary: Return admin-only PWA installation totals and therapist statuses
+      responses:
+        "200":
+          description: PWA install summary and per-therapist installation metadata
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AdminPwaInstallations" }
+        "401": { description: Authentication required }
+        "403": { description: Admin access required }
+        "503": { description: PWA data is temporarily unavailable }
   /instant-share-codes:
     get:
       operationId: listInstantShareCodes
@@ -1869,6 +1903,55 @@ components:
           type: integer
           minimum: 100
           maximum: 599
+    PwaTelemetryInput:
+      type: object
+      additionalProperties: false
+      required: [event, platform, isStandalone]
+      properties:
+        event:
+          type: string
+          enum: [appinstalled, standalone_launch]
+        platform:
+          type: string
+          enum: [ios, android, desktop]
+        isStandalone: { type: boolean }
+    PwaTelemetryResponse:
+      type: object
+      additionalProperties: false
+      required: [ok]
+      properties:
+        ok: { type: boolean }
+    AdminPwaInstallations:
+      type: object
+      additionalProperties: false
+      required: [summary, installations]
+      properties:
+        summary: { $ref: "#/components/schemas/AdminPwaInstallationsSummary" }
+        installations:
+          type: array
+          items: { $ref: "#/components/schemas/AdminPwaTherapistInstallation" }
+    AdminPwaInstallationsSummary:
+      type: object
+      additionalProperties: false
+      required: [totalPwaInstalledUsers, verifiedTherapists, iosCount, androidCount, desktopCount, installationRatePercent]
+      properties:
+        totalPwaInstalledUsers: { type: integer, minimum: 0 }
+        verifiedTherapists: { type: integer, minimum: 0 }
+        iosCount: { type: integer, minimum: 0 }
+        androidCount: { type: integer, minimum: 0 }
+        desktopCount: { type: integer, minimum: 0 }
+        installationRatePercent: { type: integer, minimum: 0, maximum: 100 }
+    AdminPwaTherapistInstallation:
+      type: object
+      additionalProperties: false
+      required: [user_id, pwaInstalledAt, pwaPlatform, pwaLastStandaloneAt]
+      properties:
+        user_id: { type: string, format: uuid }
+        pwaInstalledAt: { type: ["string", "null"], format: date-time }
+        pwaPlatform:
+          type: ["string", "null"]
+          enum: [ios, android, desktop, null]
+        pwaLastStandaloneAt: { type: ["string", "null"], format: date-time }
     PasswordResetAccepted:
       type: object
       additionalProperties: false
