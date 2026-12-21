@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stepup-v10';
+const CACHE_NAME = 'stepup-v11';
 const ASSET_PATHS = [
   './',
   'index.html',

@@ -1,8 +1,10 @@
 {
-  "name": "StepUp - פלטפורמה לצוות פרא-רפואי",
+  "name": "StepUp",
   "short_name": "StepUp",
+  "dir": "rtl",
+  "lang": "he",
   "description": "ניהול טיפולים, מעקב התקדמות והפקת תל\"א חכמה",
-  "start_url": "/dashboard",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",

@@ -19,6 +19,7 @@ import { captureFirstTouchAttribution } from "./lib/utm-attribution";
 import Index from "./pages/Index";
 import PwaHomeRoute from "./components/PwaHomeRoute";
 import { publicRoutes } from "./public-routes";
+import PwaPostVerificationInstall from "./components/PwaPostVerificationInstall";
 
 // Keep the public homepage eager so visitors see the hero instead of a
 // full-screen loading state. Route-specific screens stay out of the entry.
@@ -195,6 +196,7 @@ export function AppRoutes() {
   return <>
             <RouteRobots />
             <AuthCallbackErrorRedirect />
+            <PwaPostVerificationInstall />
             <GoogleAdsRouteTracker />
             <MetaPixelRouteTracker />
             {location.pathname !== "/join" ? <MarketingTrackingConsentBanner /> : null}

@@ -8,12 +8,27 @@ const serviceWorker = readFileSync(
   new URL("../../public/sw.js", import.meta.url),
   "utf8",
 );
+const indexHtml = readFileSync(
+  new URL("../../index.html", import.meta.url),
+  "utf8",
+);
 
 describe("PWA navigation and API cache boundaries", () => {
   it("keeps every same-origin application route in the installed app scope", () => {
-    expect(manifest.start_url).toBe("/dashboard");
+    expect(manifest.name).toBe("StepUp");
+    expect(manifest.short_name).toBe("StepUp");
+    expect(manifest.dir).toBe("rtl");
+    expect(manifest.lang).toBe("he");
+    expect(manifest.start_url).toBe("/");
     expect(manifest.scope).toBe("/");
     expect(manifest.display).toBe("standalone");
+    expect(manifest.icons).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sizes: "192x192" }),
+      expect.objectContaining({ sizes: "512x512" }),
+    ]));
+    expect(indexHtml).toContain('rel="manifest"');
+    expect(indexHtml).toContain('rel="apple-touch-icon"');
+    expect(indexHtml).toContain('name="apple-mobile-web-app-capable" content="yes"');
   });
 
   it("never serves API requests or no-store requests from the offline cache", () => {

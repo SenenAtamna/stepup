@@ -51,6 +51,7 @@ vi.mock("@/utils/toast", () => ({
 afterEach(() => {
   cleanup();
   window.history.replaceState({}, "", "/");
+  window.sessionStorage.removeItem("stepup:pwa-install-after-verification");
   vi.unstubAllGlobals();
 });
 
@@ -405,6 +406,70 @@ describe("query-form auth links", () => {
       error: null,
     });
     expect(await screen.findByText("Dashboard")).toBeTruthy();
+  });
+});
+
+describe("post-verification install handoff", () => {
+  function emulateIphone() {
+    const names = ["userAgent", "platform", "maxTouchPoints"] as const;
+    const descriptors = new Map(names.map((name) => [name, Object.getOwnPropertyDescriptor(navigator, name)]));
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
+    });
+    Object.defineProperty(navigator, "platform", { configurable: true, value: "iPhone" });
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+    return () => {
+      for (const [name, descriptor] of descriptors) {
+        if (descriptor) Object.defineProperty(navigator, name, descriptor);
+        else Reflect.deleteProperty(navigator, name);
+      }
+    };
+  }
+
+  it("queues the install guide only after signup verification succeeds and sanitizes the callback URL", async () => {
+    const restoreNavigator = emulateIphone();
+    const handoff = vi.fn();
+    window.addEventListener("stepup:pwa-post-verification", handoff);
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    authState.verifyOtp.mockResolvedValue({
+      data: { session: { user: { id: "verified-mobile-user", user_metadata: {} } } },
+      error: null,
+    });
+    window.history.replaceState({}, "", "/auth?type=signup&token_hash=one-time-mobile-token");
+
+    renderAuthAt("/auth?type=signup&token_hash=one-time-mobile-token");
+
+    expect(await screen.findByText("Dashboard")).toBeTruthy();
+    expect(handoff).toHaveBeenCalledOnce();
+    expect(JSON.parse(window.sessionStorage.getItem("stepup:pwa-install-after-verification") || "{}"))
+      .toEqual({ continueTo: "/dashboard" });
+    expect(window.location.href).not.toContain("one-time-mobile-token");
+
+    window.removeEventListener("stepup:pwa-post-verification", handoff);
+    restoreNavigator();
+  });
+
+  it("does not queue an install guide for a failed mobile email verification", async () => {
+    const restoreNavigator = emulateIphone();
+    const handoff = vi.fn();
+    window.addEventListener("stepup:pwa-post-verification", handoff);
+    authState.getSession.mockResolvedValue({ data: { session: null } });
+    authState.verifyOtp.mockResolvedValue({
+      data: { session: null },
+      error: new Error("expired verification link"),
+    });
+
+    renderAuthAt("/auth?type=signup&token_hash=expired-mobile-token");
+
+    expect((await screen.findByTestId("signup-verification-error")).textContent).toContain(
+      "קישור האימות כבר נוצל או שפג תוקפו",
+    );
+    expect(handoff).not.toHaveBeenCalled();
+    expect(window.sessionStorage.getItem("stepup:pwa-install-after-verification")).toBeNull();
+
+    window.removeEventListener("stepup:pwa-post-verification", handoff);
+    restoreNavigator();
   });
 });
 

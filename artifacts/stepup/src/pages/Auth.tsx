@@ -21,6 +21,7 @@ import {
 } from '@/lib/auth-callback';
 import { captureCampaignAttribution, trackCampaignEvent } from '@/lib/analytics';
 import { reportAuthClientError } from '@/lib/auth-telemetry';
+import { queuePostVerificationInstallGuide } from "@/lib/pwa-install";
 
 function parseIdLoginSession(
   payload: unknown,
@@ -246,6 +247,7 @@ const Auth = () => {
             setSignupVerificationSuccessMessage("");
             setSignupVerificationError("");
             const redirected = await checkAdminAndRedirect(session.user, { welcome: true });
+            if (redirected) queuePostVerificationInstallGuide(returnTo);
             if (!redirected) setIsVerifyingSignup(false);
             return;
           }
@@ -256,6 +258,7 @@ const Auth = () => {
           setSignupVerificationSuccessMessage(
             "כתובת האימייל אומתה בהצלחה! הזינו את הסיסמה שבחרתם כדי להיכנס לחשבון.",
           );
+          queuePostVerificationInstallGuide(returnTo);
         } else if (signupTokenHash) {
           const { data, error } = await supabase.auth.verifyOtp({
             type: signupOtpType,
@@ -329,6 +332,7 @@ const Auth = () => {
         }
         if (signupCallbackVerified && session?.user) {
           const redirected = await checkAdminAndRedirect(session.user, { welcome: true });
+          if (redirected) queuePostVerificationInstallGuide(returnTo);
           if (!redirected) setIsVerifyingSignup(false);
           return;
         }
