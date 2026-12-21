@@ -26,70 +26,176 @@ export const IOS_INSTALL_STEPS = [
     title: "פותחים את תפריט Safari",
     instruction: "בדף StepUp הקישי על תפריט Safari בסרגל התחתון (≡).",
     alt: "דף StepUp ב-Safari, עם תפריט הדפדפן בסרגל התחתון",
+    objectPosition: "50% 100%",
   },
   {
     image: "ios-step-2.webp",
     title: "בוחרים שיתוף",
     instruction: "בתפריט Safari הקישי על Share כדי לפתוח את אפשרויות השיתוף.",
     alt: "תפריט Safari פתוח ובו האפשרות Share",
+    objectPosition: "50% 50%",
   },
   {
     image: "ios-step-3.webp",
     title: "פותחים את כל הפעולות",
     instruction: "בגיליון השיתוף הקישי על View More כדי להציג פעולות נוספות.",
     alt: "גיליון השיתוף של Safari לפני הרחבת רשימת הפעולות",
+    objectPosition: "50% 100%",
   },
   {
     image: "ios-step-4.webp",
     title: "מוסיפים למסך הבית",
     instruction: "ברשימת הפעולות הקישי על Add to Home Screen.",
     alt: "רשימת פעולות Safari עם Add to Home Screen",
+    objectPosition: "50% 100%",
   },
   {
     image: "ios-step-5.webp",
     title: "מאשרים את ההוספה",
     instruction: "השאירי את השם StepUp והקישי על Add.",
     alt: "חלונית Add to Home Screen עם השם StepUp",
+    objectPosition: "50% 12%",
   },
   {
     image: "ios-step-6.webp",
     title: "פותחים את StepUp",
     instruction: "סמל StepUp נוסף למסך הבית. הקישי עליו כדי לפתוח.",
-    alt: "סמל StepUp לבדו על רקע נקי, לאחר הוספה למסך הבית",
+    alt: "מסך בית עם רשת אפליקציות אנונימיות וסמל StepUp חד",
+    objectPosition: "50% 50%",
   },
 ] as const;
 export const ANDROID_INSTALL_STEPS = [
   {
-    image: "android-step-1.svg",
+    id: "chrome-menu",
     title: "פותחים את תפריט Chrome",
     instruction: "הקישי על שלוש הנקודות שבפינה העליונה של Chrome.",
-    alt: "Chrome פתוח באתר StepUp, עם סימון על תפריט שלוש הנקודות",
+    alt: "תקריב חד של סרגל Chrome וכתובת StepUp, עם סימון על תפריט שלוש הנקודות",
   },
   {
-    image: "android-step-2.svg",
+    id: "install-option",
     title: "בוחרים התקנת אפליקציה",
     instruction: "בתפריט Chrome הקישי על התקנת אפליקציה או הוספה למסך הבית.",
-    alt: "תפריט Chrome פתוח, עם סימון על התקנת אפליקציה",
+    alt: "תפריט Chrome חד וקריא, עם סימון על התקנת אפליקציה",
   },
   {
-    image: "android-step-3.svg",
+    id: "confirm-install",
     title: "מאשרים התקנה",
     instruction: "בחלונית האישור הקישי על התקנה. סמל StepUp יופיע במסך הבית.",
-    alt: "חלונית אישור התקנת StepUp עם סימון על כפתור ההתקנה",
+    alt: "חלונית אישור חדה של StepUp עם סימון על כפתור ההתקנה",
+  },
+  {
+    id: "home-screen",
+    title: "פותחים את StepUp",
+    instruction: "סמל StepUp מופיע במסך הבית ומוכן לפתיחה.",
+    alt: "מסך בית עם רשת אפליקציות אנונימיות וסמל StepUp חד",
   },
 ] as const;
 const IOS_TAP_MARKERS = [
-  { left: "20%", top: "91.2%", width: "16.5%", height: "5.4%", badgeLeft: "45%", badgeTop: "84.5%", shape: "pill" },
-  { left: "18%", top: "47.4%", width: "64%", height: "6.2%", badgeLeft: "83%", badgeTop: "47.5%", shape: "row" },
-  { left: "75.5%", top: "86.7%", width: "15%", height: "7.5%", badgeLeft: "55%", badgeTop: "82.2%", shape: "pill" },
-  { left: "4.5%", top: "85.3%", width: "91%", height: "5.5%", badgeLeft: "54%", badgeTop: "79.8%", shape: "row" },
-  { left: "80.5%", top: "8.3%", width: "15.5%", height: "5.2%", badgeLeft: "51%", badgeTop: "16.5%", shape: "pill" },
-  { left: "31.5%", top: "37.2%", width: "37%", height: "17%", badgeLeft: "69%", badgeTop: "35.5%", shape: "pill" },
+  { left: "20%", top: "82%", width: "16%", height: "12%", badgeLeft: "48%", badgeTop: "72%", shape: "pill" },
+  { left: "17%", top: "44%", width: "66%", height: "13%", badgeLeft: "67%", badgeTop: "36%", shape: "row" },
+  { left: "72%", top: "78%", width: "23%", height: "15%", badgeLeft: "52%", badgeTop: "69%", shape: "pill" },
+  { left: "5%", top: "72%", width: "90%", height: "15%", badgeLeft: "74%", badgeTop: "64%", shape: "row" },
+  { left: "79%", top: "3%", width: "18%", height: "13%", badgeLeft: "51%", badgeTop: "21%", shape: "pill" },
 ] as const;
 const androidSteps = [
   "פתחי את תפריט Chrome בלחיצה על ⋮ בפינה העליונה.",
   "בחרי ״התקנת אפליקציה״ או ״הוספה למסך הבית״.",
 ] as const;
+
+function StepUpHomeScreen({ platform }: { platform: "ios" | "android" }) {
+  return (
+    <div
+      className={`stepup-home-screen stepup-home-screen-${platform}`}
+      role="img"
+      aria-label="מסך בית עם רשת אפליקציות אנונימיות וסמל StepUp חד"
+      data-testid={`${platform}-home-screen`}
+    >
+      <div className="stepup-home-grid" aria-hidden="true">
+        {Array.from({ length: 12 }, (_, index) =>
+          index === 5 ? (
+            <div className="stepup-home-app stepup-home-app-featured" key="stepup">
+              <BrandMark className="stepup-home-app-icon" />
+              <span className="stepup-home-app-name">StepUp</span>
+              <span className="stepup-home-ready">מוכן במסך הבית!</span>
+            </div>
+          ) : (
+            <div className="stepup-home-app stepup-home-app-anonymous" key={`anonymous-${index}`}>
+              <span className="stepup-home-anon-icon"><i /><i /><i /></span>
+              <span className="stepup-home-anon-label" />
+            </div>
+          ),
+        )}
+      </div>
+      <div className="stepup-home-dock" aria-hidden="true">
+        {Array.from({ length: 4 }, (_, index) => (
+          <span className="stepup-home-dock-tile" key={`dock-${index}`}>
+            <i /><i />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function AndroidInstallVisual({ step, alt }: { step: number; alt: string }) {
+  if (step === 3) return <StepUpHomeScreen platform="android" />;
+
+  return (
+    <div
+      className={`stepup-android-visual stepup-android-visual-${step + 1}`}
+      role="img"
+      aria-label={alt}
+      data-testid="android-step-visual"
+    >
+      <div className="stepup-android-chrome-bar">
+        <span className="stepup-android-chrome-back" aria-hidden="true">‹</span>
+        <div className="stepup-android-address" dir="ltr">
+          <span className="stepup-android-lock" aria-hidden="true" />
+          <span>stepupapp.co</span>
+        </div>
+        <span className="stepup-android-chrome-tabs" aria-hidden="true">▢</span>
+        <span className="stepup-android-menu-button" aria-hidden="true">⋮</span>
+      </div>
+      {step === 0 && (
+        <>
+          <span className="stepup-android-target stepup-android-target-menu" aria-hidden="true" />
+          <span className="stepup-android-callout stepup-android-callout-menu">לחצי כאן <span>↑</span></span>
+          <div className="stepup-android-page-preview" aria-hidden="true">
+            <span /><span /><span /><b>StepUp</b>
+          </div>
+        </>
+      )}
+      {step === 1 && (
+        <div className="stepup-android-menu-panel" dir="rtl">
+          <div className="stepup-android-menu-row"><span>＋</span>כרטיסייה חדשה</div>
+          <div className="stepup-android-menu-row"><span>◷</span>היסטוריה</div>
+          <div className="stepup-android-menu-row"><span>⇩</span>הורדות</div>
+          <div className="stepup-android-menu-row stepup-android-menu-target">
+            <span>⊕</span>
+            <div><strong>התקנת אפליקציה</strong><small dir="ltr">Install app / Add to Home screen</small></div>
+          </div>
+          <span className="stepup-android-callout stepup-android-callout-option">לחצי כאן</span>
+        </div>
+      )}
+      {step === 2 && (
+        <div className="stepup-android-confirm-backdrop">
+          <div className="stepup-android-confirm-card" dir="rtl">
+            <div className="stepup-android-confirm-brand">
+              <BrandMark className="stepup-android-confirm-icon" />
+              <div><strong>התקנת StepUp</strong><span dir="ltr">stepupapp.co</span></div>
+            </div>
+            <p>האפליקציה תתווסף למסך הבית שלך.</p>
+            <div className="stepup-android-confirm-actions">
+              <strong>התקנה</strong>
+              <span>ביטול</span>
+            </div>
+            <span className="stepup-android-target stepup-android-target-install" aria-hidden="true" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function PwaInstallGuide({
   platform,
@@ -104,8 +210,20 @@ export function PwaInstallGuide({
   presentation = "dialog",
   isAuthenticated = false,
 }: PwaInstallGuideProps) {
-  const [activeStep, setActiveStep] = useState(0);
-  const [autoAdvance, setAutoAdvance] = useState(true);
+  const requestedStep = typeof window === "undefined"
+    ? Number.NaN
+    : Number(new URLSearchParams(window.location.search).get("step"));
+  const requestedPlatform = typeof window === "undefined"
+    ? null
+    : new URLSearchParams(window.location.search).get("platform");
+  const initialPlatform = requestedPlatform === "android" || (requestedPlatform !== "ios" && platform === "android")
+    ? "android"
+    : "ios";
+  const hasValidPreviewStep = Number.isInteger(requestedStep)
+    && requestedStep >= 1
+    && requestedStep <= (initialPlatform === "android" ? ANDROID_INSTALL_STEPS.length : IOS_INSTALL_STEPS.length);
+  const [activeStep, setActiveStep] = useState(hasValidPreviewStep ? requestedStep - 1 : 0);
+  const [autoAdvance, setAutoAdvance] = useState(!hasValidPreviewStep);
   const [selectedPlatform, setSelectedPlatform] = useState<"ios" | "android">(() => {
     if (typeof window !== "undefined") {
       const requestedPlatform = new URLSearchParams(window.location.search).get("platform");
@@ -352,17 +470,24 @@ export function PwaInstallGuide({
                   <span>{guidePlatform === "android" ? "Chrome · Android" : "Safari · iPhone"}</span>
                   <span data-testid={`${guidePlatform}-step-status`}>שלב {activeStep + 1} מתוך {carouselStepCount}</span>
                 </div>
-                <div className="stepup-ios-screenshot-frame">
-                  <div className="stepup-screenshot-stage">
-                    <img
-                      src={`${import.meta.env.BASE_URL}pwa-guide/${carouselSteps[activeStep].image}`}
-                      alt={carouselSteps[activeStep].alt}
-                      className="stepup-ios-screenshot"
-                      loading={activeStep === 0 ? "eager" : "lazy"}
-                      decoding="async"
-                      data-testid={guidePlatform === "android" ? "android-step-image" : "ios-step-image"}
-                    />
-                    {guidePlatform === "ios" && (
+                <div className={`stepup-ios-screenshot-frame${guidePlatform === "android" ? " is-android" : ""}`}>
+                  <div className={`stepup-screenshot-stage${guidePlatform === "android" ? ` is-android${activeStep === 3 ? " is-home-screen" : ""}` : ""}`}>
+                    {guidePlatform === "android" ? (
+                      <AndroidInstallVisual step={activeStep} alt={ANDROID_INSTALL_STEPS[activeStep].alt} />
+                    ) : activeStep === IOS_INSTALL_STEPS.length - 1 ? (
+                      <StepUpHomeScreen platform="ios" />
+                    ) : (
+                      <img
+                        src={`${import.meta.env.BASE_URL}pwa-guide/${IOS_INSTALL_STEPS[activeStep].image}`}
+                        alt={IOS_INSTALL_STEPS[activeStep].alt}
+                        className="stepup-ios-screenshot"
+                        style={{ objectPosition: IOS_INSTALL_STEPS[activeStep].objectPosition }}
+                        loading={activeStep === 0 ? "eager" : "lazy"}
+                        decoding="async"
+                        data-testid="ios-step-image"
+                      />
+                    )}
+                    {guidePlatform === "ios" && activeStep < IOS_TAP_MARKERS.length && (
                       <div className="stepup-ios-tap-callouts" aria-hidden="true">
                         <span
                           className="stepup-ios-tap-marker"
@@ -380,6 +505,7 @@ export function PwaInstallGuide({
                         </span>
                         <span
                           className="stepup-ios-tap-label"
+                          data-step={activeStep + 1}
                           style={{
                             left: IOS_TAP_MARKERS[activeStep].badgeLeft,
                             top: IOS_TAP_MARKERS[activeStep].badgeTop,
@@ -409,9 +535,9 @@ export function PwaInstallGuide({
                     <ChevronRight size={18} /> הקודם
                   </Button>
                   <div className="stepup-ios-step-buttons" role="group" aria-label="בחירת שלב">
-                    {carouselSteps.map((step, index) => (
+                      {carouselSteps.map((step, index) => (
                       <button
-                        key={step.image}
+                          key={"image" in step ? step.image : step.id}
                         type="button"
                         className={activeStep === index ? "is-active" : ""}
                         aria-label={`שלב ${index + 1}: ${step.title}`}

@@ -67,18 +67,18 @@ describe("post-verification PWA guide", () => {
     expect(screen.getByTestId("install-guide-footer")).toBeTruthy();
   });
 
-  it("renders all six ordered iPhone screenshots and stops autoplay after manual navigation", () => {
+  it("renders five focused iPhone screenshots and an anonymized homescreen, then stops autoplay after manual navigation", () => {
     const props = renderGuide("ios");
     expect(screen.getByRole("heading", {
       name: "החשבון אומת בהצלחה — הוסיפי את StepUp למסך הבית",
     })).toBeTruthy();
     expect(IOS_INSTALL_STEPS).toHaveLength(6);
-    for (const [index, step] of IOS_INSTALL_STEPS.entries()) {
+    for (const [index, step] of IOS_INSTALL_STEPS.slice(0, 5).entries()) {
       expect(existsSync(resolve(process.cwd(), `public/pwa-guide/${step.image}`))).toBe(true);
       expect(screen.getByTestId(`ios-step-${index + 1}`)).toBeTruthy();
     }
-    expect(installGuideCss).toMatch(/width:\s*min\(100%, 21dvh, 300px\)/iu);
-    expect(installGuideCss).toMatch(/object-fit:\s*contain/iu);
+    expect(installGuideCss).toMatch(/aspect-ratio:\s*4\s*\/\s*4\.5/iu);
+    expect(installGuideCss).toMatch(/object-fit:\s*cover/iu);
     expect(installGuideCss).toMatch(/prefers-reduced-motion/iu);
     expect(installGuideCss).toMatch(/max-height:\s*calc\(46dvh \+ 8px\)/iu);
     expect(installGuideCss).toMatch(/#146c64/iu);
@@ -86,10 +86,14 @@ describe("post-verification PWA guide", () => {
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-1.webp");
     expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 1 מתוך 6");
     expect(screen.getByTestId("ios-tap-marker").getAttribute("data-step")).toBe("1");
-    for (let index = 1; index <= IOS_INSTALL_STEPS.length; index += 1) {
+    for (let index = 1; index <= 5; index += 1) {
       fireEvent.click(screen.getByTestId(`ios-step-${index}`));
       expect(screen.getByTestId("ios-tap-marker").getAttribute("data-step")).toBe(String(index));
     }
+    fireEvent.click(screen.getByTestId("ios-step-6"));
+    expect(screen.getByTestId("ios-home-screen")).toBeTruthy();
+    expect(screen.queryByTestId("ios-tap-marker")).toBeNull();
+    expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 6 מתוך 6");
     fireEvent.click(screen.getByTestId("ios-step-4"));
     expect(screen.getByTestId("ios-step-image").getAttribute("src")).toContain("ios-step-4.webp");
     expect(screen.getByTestId("ios-step-status").textContent).toBe("שלב 4 מתוך 6");
@@ -146,19 +150,26 @@ describe("post-verification PWA guide", () => {
   });
 
   it("shows three Android visual steps, cycles them, and stops after manual navigation", () => {
-    expect(ANDROID_INSTALL_STEPS).toHaveLength(3);
-    for (const step of ANDROID_INSTALL_STEPS) {
-      expect(existsSync(resolve(process.cwd(), `public/pwa-guide/${step.image}`))).toBe(true);
-    }
+    expect(ANDROID_INSTALL_STEPS).toHaveLength(4);
+    expect(ANDROID_INSTALL_STEPS.map((step) => step.id)).toEqual([
+      "chrome-menu",
+      "install-option",
+      "confirm-install",
+      "home-screen",
+    ]);
 
     vi.useFakeTimers();
     renderGuide("android", { presentation: "public-page", isAuthenticated: true });
     expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    expect(screen.getByTestId("android-step-visual").getAttribute("aria-label")).toContain("תקריב חד");
+    expect(screen.getByTestId("android-step-visual").textContent).toContain("stepupapp.co");
+    expect(screen.getByText("לחצי כאן")).toBeTruthy();
     act(() => vi.advanceTimersByTime(3200));
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-2.svg");
+    expect(screen.getByTestId("android-step-visual").textContent).toContain("התקנת אפליקציה");
     fireEvent.click(screen.getByTestId("android-step-3"));
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-3.svg");
+    expect(screen.getByTestId("android-step-visual").textContent).toContain("התקנת StepUp");
+    fireEvent.click(screen.getByTestId("android-step-4"));
+    expect(screen.getByTestId("android-home-screen")).toBeTruthy();
     expect(screen.getByTestId("android-carousel-paused")).toBeTruthy();
     cleanup();
     vi.useRealTimers();

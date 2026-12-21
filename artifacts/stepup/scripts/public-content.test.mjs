@@ -28,10 +28,6 @@ test("public /install route serves the guide and PWA screenshot assets without l
   assert.equal(screenshot.headers.get("content-type"), "image/webp");
   assert.ok(Number(screenshot.headers.get("content-length")) > 0);
 
-  const androidGuide = await fetch(`${origin}/pwa-guide/android-step-1.svg`);
-  assert.equal(androidGuide.status, 200);
-  assert.equal(androidGuide.headers.get("content-type"), "image/svg+xml");
-  assert.ok((await androidGuide.text()).includes("stepupapp.co"));
 });
 
 // Run after the production build so these assertions exercise actual served SSG,

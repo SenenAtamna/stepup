@@ -106,9 +106,9 @@ describe("public PWA installation guide", () => {
 
     fireEvent.click(screen.getByTestId("install-platform-android"));
     expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
-    expect(ANDROID_INSTALL_STEPS).toHaveLength(3);
-    expect(screen.getByTestId("android-step-3")).toBeTruthy();
+    expect(screen.getByTestId("android-step-visual").getAttribute("aria-label")).toContain("Chrome");
+    expect(ANDROID_INSTALL_STEPS).toHaveLength(4);
+    expect(screen.getByTestId("android-step-4")).toBeTruthy();
     expect(screen.queryByTestId("android-install-fallback")).toBeNull();
     expect(screen.queryByTestId("ios-install-carousel")).toBeNull();
     fireEvent.click(screen.getByTestId("install-platform-ios"));
@@ -137,18 +137,19 @@ describe("public PWA installation guide", () => {
 
     expect(screen.getByTestId("install-platform-android").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    expect(screen.getByTestId("android-step-visual").getAttribute("aria-label")).toContain("Chrome");
     expect(screen.queryByTestId("android-install-fallback")).toBeNull();
   });
 
   it("opens the Android tab directly from a platform query for preview and sharing", () => {
     setBrowser();
-    window.history.replaceState({}, "", "/install?platform=android");
-    renderPublicPage("/install?platform=android");
+    window.history.replaceState({}, "", "/install?platform=android&step=4");
+    renderPublicPage("/install?platform=android&step=4");
 
     expect(screen.getByTestId("install-platform-android").getAttribute("aria-selected")).toBe("true");
     expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    expect(screen.getByTestId("android-home-screen")).toBeTruthy();
+    expect(screen.getByTestId("android-step-status").textContent).toBe("שלב 4 מתוך 4");
   });
 
   it("uses Android's one-tap prompt when the browser provides it", async () => {
@@ -170,7 +171,7 @@ describe("public PWA installation guide", () => {
 
     renderPublicPage();
     expect(screen.getByTestId("android-install-carousel")).toBeTruthy();
-    expect(screen.getByTestId("android-step-image").getAttribute("src")).toContain("android-step-1.svg");
+    expect(screen.getByTestId("android-step-visual").getAttribute("aria-label")).toContain("Chrome");
     expect(screen.getByTestId("android-install").textContent).toContain("התקנת האפליקציה בלחיצה אחת");
     fireEvent.click(screen.getByTestId("android-install"));
     await waitFor(() => expect(prompt).toHaveBeenCalledOnce());
@@ -211,9 +212,11 @@ describe("public PWA installation guide", () => {
     const manifest = JSON.parse(readFileSync(resolve(process.cwd(), "public/manifest.json"), "utf8")) as { start_url: string };
     const installRoute = publicRoutes.find((route) => route.path === "/install");
 
-    for (let index = 1; index <= 6; index += 1) {
+    for (let index = 1; index <= 5; index += 1) {
       expect(existsSync(resolve(process.cwd(), `public/pwa-guide/ios-step-${index}.webp`))).toBe(true);
     }
+    expect(componentSource).not.toContain("android-step-1.svg");
+    expect(componentSource).toContain('StepUpHomeScreen platform="android"');
     expect(componentSource).not.toContain("attached_assets/");
     expect(pageSource).not.toContain("attached_assets/");
     expect(appSource).toContain('<Route path="/install" element={<PwaInstallPublicPage />} />');
