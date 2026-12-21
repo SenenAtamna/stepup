@@ -2,7 +2,10 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { AnnualWorkPlanWorkspace } from "@/components/AnnualWorkPlanWorkspace";
+import {
+  AnnualWorkPlanWorkspace,
+  getPrivateAnnualPlanProfilePrecheck,
+} from "@/components/AnnualWorkPlanWorkspace";
 import { DocxPreviewProvider } from "@/components/DocxPreviewProvider";
 import { buildExportFilename } from "@/lib/export-filename";
 
@@ -148,6 +151,17 @@ const generatedPlan = {
   ],
 };
 
+const validPrivateProfile = {
+  age: 7,
+  birthDate: undefined,
+  sensory_status: "בתחום",
+  motor_gross_status: "בתחום",
+  motor_fine_status: "בתחום",
+  social_status: "",
+  cognitive_status: "",
+  adl_status: "",
+};
+
 function planWithTwentySessions() {
   const counts = [7, 7, 6];
   const starts = [1, 8, 15];
@@ -236,6 +250,201 @@ function planWithOneSessionAndTwoGoals() {
 }
 
 describe("annual work plan inline workspace", () => {
+  it("matches the server's clinical age and trimmed functional-domain checks", () => {
+    expect(getPrivateAnnualPlanProfilePrecheck({
+      age: "  ",
+      birthDate: "2020-02-29",
+      sensory_status: " כן ",
+      motor_gross_status: " ",
+      motor_fine_status: "",
+      social_status: " כן ",
+      cognitive_status: "לא",
+      adl_status: "",
+    }, new Date("2026-03-01T00:00:00.000Z"))).toEqual({
+      hasValidAge: true,
+      filledFunctionalDomainsCount: 3,
+      missingDomainsNeeded: 0,
+      isProfileReadyForAnnualPlan: true,
+    });
+    expect(getPrivateAnnualPlanProfilePrecheck({
+      age: "121",
+      birthDate: "2026-02-30",
+      sensory_status: "",
+      motor_gross_status: "",
+      motor_fine_status: "",
+      social_status: "",
+      cognitive_status: "",
+      adl_status: "",
+    }, new Date("2026-03-01T00:00:00.000Z"))).toEqual({
+      hasValidAge: false,
+      filledFunctionalDomainsCount: 0,
+      missingDomainsNeeded: 3,
+      isProfileReadyForAnnualPlan: false,
+    });
+  });
+
+  it("blocks private generation with missing age and fewer than three functional domains", () => {
+    const onEditChildProfile = vi.fn();
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={{
+          ...validPrivateProfile,
+          age: null,
+          sensory_status: "בתחום",
+          motor_gross_status: " ",
+          motor_fine_status: "דורש תמיכה",
+        }}
+        approvedGoals={[{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+        onEditChildProfile={onEditChildProfile}
+      />,
+    );
+
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
+      .toContain("גיל תקין ולפחות שלושה תחומי תפקוד");
+    expect(screen.getByTestId("annual-plan-profile-domain-counter").textContent)
+      .toContain("הושלמו 2 מתוך 3 תחומי תפקוד נדרשים");
+    fireEvent.click(screen.getByTestId("button-edit-child-profile-from-annual-plan"));
+    expect(onEditChildProfile).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    expect(api.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it("blocks when only functional domains are missing and reports the exact count", () => {
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={{
+          ...validPrivateProfile,
+          sensory_status: "בתחום",
+          motor_gross_status: "",
+          motor_fine_status: "בתחום",
+        }}
+        approvedGoals={[{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
+    expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
+      .toContain("צריך להשלים תחומי תפקוד");
+    expect(screen.getByTestId("annual-plan-profile-domain-counter").textContent)
+      .toContain("הושלמו 2 מתוך 3 תחומי תפקוד נדרשים");
+    expect(api.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it("explains an invalid age without a domain counter when all domains are filled", () => {
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={{
+          ...validPrivateProfile,
+          age: 121,
+          sensory_status: "בתחום",
+          motor_gross_status: "בתחום",
+          motor_fine_status: "בתחום",
+        }}
+        approvedGoals={[{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
+      .toContain("צריך להשלים גיל תקין בפרופיל הילד/ה");
+    expect(screen.queryByTestId("annual-plan-profile-domain-counter")).toBeNull();
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
+    expect(api.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it("allows private generation when age and at least three trimmed domains are valid", async () => {
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={{
+          ...validPrivateProfile,
+          sensory_status: " בתחום ",
+          motor_gross_status: "מוכן",
+          motor_fine_status: " ",
+          social_status: "בתחום",
+        }}
+        approvedGoals={[{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByTestId("annual-plan-profile-precheck")).toBeNull();
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(false);
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledWith({
+      operation: "annual_work_plan",
+      childId: "synthetic-child-id",
+      input: {},
+    }));
+  });
+
+  it("shows guidance for a missing active profession goal only after goals finish loading", () => {
+    const onEditApprovedGoals = vi.fn();
+    const view = render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={validPrivateProfile}
+        approvedGoals={[]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+        onEditApprovedGoals={onEditApprovedGoals}
+      />,
+    );
+
+    expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
+      .toContain("מטרה פעילה אחת המשויכת למקצוע הנוכחי");
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByTestId("button-edit-approved-goals-from-annual-plan"));
+    expect(onEditApprovedGoals).toHaveBeenCalledOnce();
+
+    view.rerender(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={validPrivateProfile}
+        approvedGoals={[]}
+        approvedGoalsReady={false}
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    expect(screen.queryByTestId("annual-plan-profile-precheck")).toBeNull();
+  });
+
   it("builds a safe client-side filename using the Israel date", () => {
     const afterIsraelMidnight = new Date("2026-11-27T22:30:00.000Z");
     expect(buildExportFilename("תוכנית עבודה שנתית", "  דנה / כהן: *בדיקה?  ", "docx", afterIsraelMidnight))
@@ -453,7 +662,17 @@ describe("annual work plan inline workspace", () => {
         childName="שם מטופל ארגוני סינתטי"
         profession="ריפוי בעיסוק"
         ageBand="גיל 6"
-        approvedGoals={[{ id: "goal-org-1", description: "מטרה ארגונית מאושרת", category: "מוטוריקה" }]}
+        approvedGoals={[]}
+        approvedGoalsReady
+        privateChildProfile={{
+          age: null,
+          sensory_status: "",
+          motor_gross_status: "",
+          motor_fine_status: "",
+          social_status: "",
+          cognitive_status: "",
+          adl_status: "",
+        }}
         onCompleteProfile={vi.fn()}
       />,
     );

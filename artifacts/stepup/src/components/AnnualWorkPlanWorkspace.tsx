@@ -23,6 +23,7 @@ import { startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
 import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
 import { deliverDocxDocument } from "@/lib/docx-delivery";
+import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
 
 type AnnualPlanPeriod = {
   label: string;
@@ -105,13 +106,109 @@ type AnnualWorkPlanWorkspaceProps = {
   profession?: string;
   scope?: "private" | "organization";
   organizationId?: string;
-  approvedGoals?: Array<{ id: string; description: string; category?: string }>;
+  approvedGoals?: Array<{
+    id: string;
+    description: string;
+    category?: string;
+    profession?: string;
+    status?: "not_started" | "in_progress" | "achieved";
+  }>;
+  approvedGoalsReady?: boolean;
   ageBand?: string;
   canGenerate?: boolean;
   professionMismatchDetected?: boolean;
+  privateChildProfile?: PrivateAnnualPlanChildProfile;
   onCompleteProfile: () => void;
+  onEditChildProfile?: () => void;
+  onEditApprovedGoals?: () => void;
   onOpenOrgClinicalProfile?: () => void;
 };
+
+type PrivateAnnualPlanChildProfile = {
+  age: unknown;
+  birthDate?: unknown;
+  sensory_status?: unknown;
+  motor_gross_status?: unknown;
+  motor_fine_status?: unknown;
+  social_status?: unknown;
+  cognitive_status?: unknown;
+  adl_status?: unknown;
+};
+
+type PrivateAnnualPlanProfilePrecheck = {
+  hasValidAge: boolean;
+  filledFunctionalDomainsCount: number;
+  missingDomainsNeeded: number;
+  isProfileReadyForAnnualPlan: boolean;
+};
+
+const PRIVATE_ANNUAL_PLAN_PROFILE_FIELDS = [
+  "sensory_status",
+  "motor_gross_status",
+  "motor_fine_status",
+  "social_status",
+  "cognitive_status",
+  "adl_status",
+] as const;
+
+function normalizeClinicalAge(age: unknown): number | null {
+  if (typeof age === "number") {
+    return Number.isFinite(age) && age >= 0 && age <= 120 ? age : null;
+  }
+  if (typeof age !== "string") return null;
+  const normalized = age.trim().replace(",", ".");
+  if (!/^\d{1,3}(?:\.\d{1,2})?$/.test(normalized)) return null;
+  const parsed = Number(normalized);
+  return Number.isFinite(parsed) && parsed >= 0 && parsed <= 120 ? parsed : null;
+}
+
+function clinicalAgeFromBirthDate(value: unknown, today: Date): number | null {
+  if (typeof value !== "string") return null;
+  const match = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const birthDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    birthDate.getUTCFullYear() !== year ||
+    birthDate.getUTCMonth() !== month - 1 ||
+    birthDate.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  const currentYear = today.getUTCFullYear();
+  const currentMonth = today.getUTCMonth();
+  const currentDay = today.getUTCDate();
+  let age = currentYear - year;
+  if (
+    currentMonth < month - 1 ||
+    (currentMonth === month - 1 && currentDay < day)
+  ) {
+    age -= 1;
+  }
+  return age >= 0 && age <= 120 ? age : null;
+}
+
+export function getPrivateAnnualPlanProfilePrecheck(
+  profile: PrivateAnnualPlanChildProfile,
+  today: Date,
+): PrivateAnnualPlanProfilePrecheck {
+  const hasValidAge = normalizeClinicalAge(profile.age) !== null
+    || clinicalAgeFromBirthDate(profile.birthDate, today) !== null;
+  const filledFunctionalDomainsCount = PRIVATE_ANNUAL_PLAN_PROFILE_FIELDS.filter((field) =>
+    typeof profile[field] === "string" && Boolean(profile[field].trim()),
+  ).length;
+
+  return {
+    hasValidAge,
+    filledFunctionalDomainsCount,
+    missingDomainsNeeded: Math.max(0, 3 - filledFunctionalDomainsCount),
+    isProfileReadyForAnnualPlan: hasValidAge && filledFunctionalDomainsCount >= 3,
+  };
+}
 
 function asRecord(value: unknown): Record<string, any> {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -253,7 +350,12 @@ export function AnnualWorkPlanWorkspace({
   organizationId,
   canGenerate = true,
   professionMismatchDetected = false,
+  approvedGoals = [],
+  approvedGoalsReady = false,
+  privateChildProfile,
   onCompleteProfile,
+  onEditChildProfile,
+  onEditApprovedGoals,
   onOpenOrgClinicalProfile,
 }: AnnualWorkPlanWorkspaceProps) {
   const { session, loading: authLoading } = useAuth();
@@ -269,6 +371,29 @@ export function AnnualWorkPlanWorkspace({
     },
     request,
   });
+  const privateProfilePrecheck = scope === "private" && privateChildProfile
+    ? getPrivateAnnualPlanProfilePrecheck(privateChildProfile, new Date())
+    : null;
+  const privateProfileIncomplete = Boolean(
+    privateProfilePrecheck && !privateProfilePrecheck.isProfileReadyForAnnualPlan,
+  );
+  const activeProfessionKey = resolveWorksheetProfession(profession);
+  const hasActivePrivateApprovedGoal = approvedGoals.some((goal) => {
+    const goalProfessionKey = resolveWorksheetProfession(goal.profession || profession);
+    return Boolean(
+      goal.description.trim()
+      && goal.status !== "achieved"
+      && activeProfessionKey
+      && goalProfessionKey === activeProfessionKey,
+    );
+  });
+  const privateApprovedGoalMissing = Boolean(
+    scope === "private"
+    && approvedGoalsReady
+    && activeProfessionKey
+    && !hasActivePrivateApprovedGoal,
+  );
+  const showPrivatePrecheck = privateProfileIncomplete || privateApprovedGoalMissing;
   const [estimatedSessions, setEstimatedSessions] = useState("");
   const [isGenerating, setIsGenerating] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -396,7 +521,7 @@ export function AnnualWorkPlanWorkspace({
   };
 
   const generate = async (replaceBasicDraft = false) => {
-    if (isGenerating || backgroundJobId) return;
+    if (isGenerating || backgroundJobId || privateProfileIncomplete || privateApprovedGoalMissing) return;
     setIsGenerating(true);
     setError("");
     setErrorCode(null);
@@ -549,7 +674,7 @@ export function AnnualWorkPlanWorkspace({
             <Button
               type="button"
               onClick={() => void generate()}
-              disabled={!canGeneratePlan || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
+              disabled={!canGeneratePlan || showPrivatePrecheck || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
               className="min-h-11 w-full gap-2 sm:w-auto"
               data-testid="button-generate-annual-work-plan"
             >
@@ -558,6 +683,58 @@ export function AnnualWorkPlanWorkspace({
                 ? "יוצרים תוכנית..."
                 : scope === "organization" ? "הפקת תוכנית שנתית מלאה באמצעות AI" : "הפקת תוכנית שנתית"}
             </Button>
+            {showPrivatePrecheck && (
+              <div
+                className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-sm leading-6 text-slate-700 sm:col-span-2"
+                role="status"
+                data-testid="annual-plan-profile-precheck"
+              >
+                {privateProfileIncomplete && privateProfilePrecheck && (
+                  <>
+                    <p>
+                      {!privateProfilePrecheck.hasValidAge && privateProfilePrecheck.missingDomainsNeeded > 0
+                        ? "כדי להפיק תוכנית שנתית, צריך להשלים גיל תקין ולפחות שלושה תחומי תפקוד בפרופיל הילד/ה."
+                        : !privateProfilePrecheck.hasValidAge
+                          ? "כדי להפיק תוכנית שנתית, צריך להשלים גיל תקין בפרופיל הילד/ה."
+                          : "כדי להפיק תוכנית שנתית, צריך להשלים תחומי תפקוד בפרופיל הילד/ה."}
+                    </p>
+                    {privateProfilePrecheck.missingDomainsNeeded > 0 && (
+                      <p className="font-semibold text-slate-800" data-testid="annual-plan-profile-domain-counter">
+                        הושלמו {privateProfilePrecheck.filledFunctionalDomainsCount} מתוך 3 תחומי תפקוד נדרשים.
+                        {" "}יש להשלים עוד {privateProfilePrecheck.missingDomainsNeeded}.
+                      </p>
+                    )}
+                  </>
+                )}
+                {privateApprovedGoalMissing && (
+                  <p data-testid="annual-plan-approved-goal-guidance">
+                    יש לוודא שקיימת לפחות מטרה פעילה אחת המשויכת למקצוע הנוכחי.
+                  </p>
+                )}
+                {privateProfileIncomplete && onEditChildProfile && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-10 border-amber-300 bg-white/80 font-semibold text-slate-800 hover:bg-white"
+                    onClick={onEditChildProfile}
+                    data-testid="button-edit-child-profile-from-annual-plan"
+                  >
+                    להשלמת פרטים בפרופיל הילד/ה
+                  </Button>
+                )}
+                {privateApprovedGoalMissing && onEditApprovedGoals && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-10 border-amber-300 bg-white/80 font-semibold text-slate-800 hover:bg-white"
+                    onClick={onEditApprovedGoals}
+                    data-testid="button-edit-approved-goals-from-annual-plan"
+                  >
+                    לעדכון המטרות בתיק
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         )}
 

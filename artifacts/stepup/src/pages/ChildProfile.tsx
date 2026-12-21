@@ -1137,9 +1137,28 @@ const ChildProfile = () => {
                 childId={child.id}
                 childName={child.name}
                 profession={therapist?.profession}
-                approvedGoals={agreedGoals.map((goal) => ({ id: goal.id, description: goal.description, category: goal.category }))}
+                approvedGoals={agreedGoals.map((goal) => ({
+                  id: goal.id,
+                  description: goal.description,
+                  category: goal.category,
+                  profession: goal.profession,
+                  status: goal.status,
+                }))}
+                approvedGoalsReady={!reportsLoading}
                 ageBand={child.getAgeDisplay()}
+                privateChildProfile={{
+                  age: child.age,
+                  birthDate: child.birthDate,
+                  sensory_status: child.sensoryStatus,
+                  motor_gross_status: child.motorGrossStatus,
+                  motor_fine_status: child.motorFineStatus,
+                  social_status: child.socialStatus,
+                  cognitive_status: child.cognitiveStatus,
+                  adl_status: child.adlStatus,
+                }}
                 onCompleteProfile={() => launchWizard("profile")}
+                onEditChildProfile={() => setEditChildOpen(true)}
+                onEditApprovedGoals={() => launchWizard("goals")}
               /> : <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900" role="status">התוכנית השנתית זמינה לבעל/ת התיק בלבד. פרטי הילד ניתנים לעריכה דרך הכפתור בכותרת התיק.</p>)}
               {programTab === "ecological" && child.therapistId === user?.id && (
                 <Card className="border-teal-200 bg-teal-50/40">
