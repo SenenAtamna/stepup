@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ArrowDownToLine, ArrowLeft, Check, ChevronLeft, Copy, ExternalLink, Plus, Share, Smartphone, MoreVertical, Menu } from "lucide-react";
 import { BrandMark, StepUpWordmark } from "./BrandMark";
 import { Button } from "./ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import "./PwaInstallGuide.css";
 
 export type PwaInstallGuideProps = {
@@ -18,7 +18,7 @@ export type PwaInstallGuideProps = {
 };
 
 const safariSteps = [
-  { label: "פתיחת השיתוף", title: "פותחים את תפריט השיתוף", description: "הקישי על שיתוף בסרגל התחתון של Safari.", kind: "share" },
+  { label: "פתיחת השיתוף", title: "פותחים את תפריט השיתוף", description: "הקישי על שיתוף, או פתחי את תפריט Safari (≡ / •••) ליד stepupapp.co ובחרי ״שיתוף״.", kind: "share" },
   { label: "הוספה למסך הבית", title: "בוחרים הוספה למסך הבית", description: "מצאי את האפשרות ברשימת הפעולות.", kind: "sheet" },
   { label: "אישור והוספה", title: "מוסיפים את StepUp", description: "הקישי על הוספה בפינה העליונה.", kind: "confirm" },
 ] as const;
@@ -40,6 +40,10 @@ export function PwaInstallGuide({
 }: PwaInstallGuideProps) {
   const [activeStep, setActiveStep] = useState(0);
   const [installing, setInstalling] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const onContinueRef = useRef(onContinue);
+  onContinueRef.current = onContinue;
   const isExistingUser = entry === "existing-user";
   const showSafariGuide = platform === "ios" && !isInAppBrowser;
   const showAndroidGuide = platform === "android" && !isInAppBrowser && !canPromptInstall;
@@ -53,6 +57,47 @@ export function PwaInstallGuide({
     return () => window.clearInterval(timer);
   }, [showSafariGuide, showAndroidGuide]);
 
+  useEffect(() => {
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    closeButtonRef.current?.focus();
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onContinueRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (!focusable?.length) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
+
   const install = async () => {
     setInstalling(true);
     try {
@@ -62,12 +107,25 @@ export function PwaInstallGuide({
     }
   };
 
-  return (
-    <Dialog open onOpenChange={() => undefined}>
-      <DialogContent
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="stepup-install-overlay"
+      data-testid="pwa-install-overlay"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onContinue();
+      }}
+    >
+      <div
+        ref={dialogRef}
         dir="rtl"
         className="stepup-install-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="stepup-install-title"
         aria-describedby="stepup-install-description"
+        tabIndex={-1}
         data-testid="pwa-install-guide"
       >
         <div className="stepup-install-shell">
@@ -79,23 +137,34 @@ export function PwaInstallGuide({
                 <Check size={15} strokeWidth={2.5} /> החשבון אומת
               </span>
             )}
+            <button
+              ref={closeButtonRef}
+              type="button"
+              aria-label="סגירה"
+              className="stepup-guide-close"
+              onClick={onContinue}
+              data-testid="close-install-guide"
+            >
+              <span aria-hidden="true">✕</span>
+            </button>
           </header>
 
-          <div className="stepup-guide-layout">
+          <div className="stepup-guide-scroll" data-testid="install-guide-scroll">
+            <div className="stepup-guide-layout">
             <section className="stepup-guide-copy">
               <div className="stepup-kicker">
                 <span className="stepup-kicker-dot" /> {isExistingUser ? "גישה מהירה לעבודה" : "עוד רגע מתחילות"}
               </div>
-              <DialogHeader className="stepup-guide-heading">
-                <DialogTitle>
+              <div className="stepup-guide-heading">
+                <h1 id="stepup-install-title">
                   {isExistingUser
                     ? "שמרי את StepUp במסך הבית"
                     : "החשבון אומת בהצלחה — הוסיפי את StepUp למסך הבית"}
-                </DialogTitle>
-                <DialogDescription id="stepup-install-description">
+                </h1>
+                <p id="stepup-install-description">
                   גישה מהירה ללוח העבודה, בדיוק בין טיפול לטיפול.
-                </DialogDescription>
-              </DialogHeader>
+                </p>
+              </div>
 
               {isInAppBrowser ? (
                 <div className="stepup-guidance-card" data-testid="in-app-browser-guidance">
@@ -150,12 +219,6 @@ export function PwaInstallGuide({
                 </div>
               )}
 
-              <div className="stepup-guide-footer">
-                <Button className="stepup-continue-button" onClick={onContinue} data-testid="continue-to-workboard">
-                  המשך ללוח העבודה <ArrowLeft size={18} />
-                </Button>
-                <span className="stepup-footer-caption">ההתקנה אופציונלית · אפשר להוסיף בכל שלב</span>
-              </div>
             </section>
 
             {showSafariGuide && (
@@ -171,18 +234,22 @@ export function PwaInstallGuide({
                   <div className="stepup-safari-screen" data-testid="safari-simulator">
                     {activeStep === 0 && (
                       <>
-                        <div className="stepup-browser-url" dir="ltr"><span>stepupapp.co</span></div>
                         <div className="stepup-page-placeholder">
                           <div className="stepup-sim-brand"><BrandMark className="stepup-sim-mark" /><span>StepUp</span></div>
                           <div className="stepup-sim-line wide" /><div className="stepup-sim-line short" />
                           <div className="stepup-sim-content"><span /><span /><span /></div>
                         </div>
                         <div className="stepup-browser-toolbar">
+                          <div className="stepup-safari-domain-bar" dir="ltr">
+                            <span>stepupapp.co</span>
+                            <span className="stepup-safari-menu-control" aria-label="תפריט Safari, סימן ≡ או שלוש נקודות" data-testid="safari-menu-control">
+                              <Menu size={13} aria-hidden="true" /><span>•••</span>
+                            </span>
+                          </div>
                           <Share className="toolbar-share" aria-hidden="true" />
-                          <span className="toolbar-dots" aria-hidden="true">•••</span>
                         </div>
                         <span className="stepup-tap-halo" aria-hidden="true" />
-                        <span className="stepup-tap-cue" aria-hidden="true">שיתוף</span>
+                        <span className="stepup-tap-cue" aria-hidden="true">שיתוף / תפריט</span>
                       </>
                     )}
                     {activeStep === 1 && (
@@ -317,9 +384,17 @@ export function PwaInstallGuide({
                 </div>
               </section>
             )}
+            </div>
           </div>
+          <footer className="stepup-install-footer" data-testid="install-guide-footer">
+            <Button className="stepup-continue-button" onClick={onContinue} data-testid="continue-to-workboard">
+              המשך ללוח העבודה <ArrowLeft size={18} />
+            </Button>
+            <span className="stepup-footer-caption">ההתקנה אופציונלית · אפשר להוסיף בכל שלב</span>
+          </footer>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </div>,
+    document.body,
   );
 }

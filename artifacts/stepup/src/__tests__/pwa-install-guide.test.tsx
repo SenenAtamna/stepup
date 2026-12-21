@@ -42,12 +42,31 @@ function renderGuide(platform: "ios" | "android", overrides: Partial<React.Compo
 }
 
 describe("post-verification PWA guide", () => {
+  it("portals to the body and uses centered RTL-safe positioning without horizontal translation", () => {
+    renderGuide("ios");
+    const overlay = screen.getByTestId("pwa-install-overlay");
+    const dialog = screen.getByTestId("pwa-install-guide");
+    expect(overlay.parentElement).toBe(document.body);
+    expect(dialog.parentElement).toBe(overlay);
+    expect(dialog.className).not.toMatch(/left-1\/2|right-1\/2|translate-x/iu);
+    expect(dialog.getAttribute("dir")).toBe("rtl");
+    const close = screen.getByTestId("close-install-guide");
+    const continueButton = screen.getByTestId("continue-to-workboard");
+    expect(close).toBeTruthy();
+    expect(continueButton).toBeTruthy();
+    expect(close.closest('[data-testid="install-guide-scroll"]')).toBeNull();
+    expect(continueButton.closest('[data-testid="install-guide-scroll"]')).toBeNull();
+    expect(screen.getByTestId("install-guide-footer")).toBeTruthy();
+  });
+
   it("switches among the three clean Safari steps and continues to the workboard", () => {
     const props = renderGuide("ios");
     expect(screen.getByRole("heading", {
       name: "החשבון אומת בהצלחה — הוסיפי את StepUp למסך הבית",
     })).toBeTruthy();
     expect(screen.getByTestId("safari-simulator").textContent).toContain("stepupapp.co");
+    expect(screen.getByTestId("safari-menu-control")).toBeTruthy();
+    expect(screen.getByText(/תפריט Safari.*≡ \/ •••/u)).toBeTruthy();
 
     fireEvent.click(screen.getByTestId("safari-step-2"));
     expect(screen.getByTestId("safari-step-status").textContent).toContain("02");
@@ -148,6 +167,47 @@ describe("post-verification PWA guide", () => {
       if (descriptor) Object.defineProperty(navigator, name, descriptor);
       else Reflect.deleteProperty(navigator, name);
     }
+  });
+
+  it("closes from the visible close button, backdrop, and Escape key", () => {
+    function ClosableGuide({ onClose }: { onClose: () => void }) {
+      const [open, setOpen] = React.useState(true);
+      if (!open) return <div data-testid="guide-closed">Closed</div>;
+      return (
+        <PwaInstallGuide
+          platform="ios"
+          isInAppBrowser={false}
+          canPromptInstall={false}
+          onInstall={vi.fn().mockResolvedValue(undefined)}
+          onOpenChrome={vi.fn()}
+          onContinue={() => {
+            onClose();
+            setOpen(false);
+          }}
+          onCopyLink={vi.fn().mockResolvedValue(undefined)}
+          copied={false}
+        />
+      );
+    }
+
+    const onClose = vi.fn();
+    let view = render(<ClosableGuide onClose={onClose} />);
+    fireEvent.click(screen.getByTestId("close-install-guide"));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("guide-closed")).toBeTruthy();
+
+    view.unmount();
+    view = render(<ClosableGuide onClose={onClose} />);
+    expect(screen.getByTestId("close-install-guide")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("pwa-install-overlay"));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("guide-closed")).toBeTruthy();
+
+    view.unmount();
+    view = render(<ClosableGuide onClose={onClose} />);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(screen.getByTestId("guide-closed")).toBeTruthy();
   });
 
   it("opens from install=1 after login, cleans the URL, and returns to the original page", async () => {
