@@ -55,8 +55,9 @@ const AdminUsers = () => {
     const isTherapist = !t.is_admin && Boolean(t.profession?.trim());
     const matchesPwa =
       pwaFilter === "all" ||
-      (isTherapist &&
-        (pwaFilter === "installed" ? Boolean(t.pwaInstalledAt) : !t.pwaInstalledAt));
+      (pwaFilter === "installed"
+        ? Boolean(t.pwaInstalledAt)
+        : isTherapist && !t.pwaInstalledAt);
     const normalizedSearch = search.replace(/[\s-]/g, "");
     const matchesSearch =
       t.full_name?.includes(search) ||
@@ -348,7 +349,21 @@ const AdminUsers = () => {
 
       <Card className="border-none overflow-hidden">
         <CardContent className="p-0">
-          <div className="max-w-full overflow-x-auto overscroll-x-contain">
+          {!loading && !error && filtered.length === 0 ? (
+            <div
+              className="box-border flex min-h-52 w-full min-w-0 items-center justify-center px-4 py-16 text-center"
+              role="status"
+              data-testid="admin-users-empty-state"
+            >
+              <div className="flex flex-col items-center justify-center gap-3">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-50 text-slate-300">
+                  <Users className="h-6 w-6" />
+                </div>
+                <p className="text-sm text-slate-400">לא נמצאו תוצאות התואמות לחיפוש.</p>
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-full overflow-x-auto overscroll-x-contain">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -379,24 +394,14 @@ const AdminUsers = () => {
                       <AdminDataError message={error} onRetry={refetch} />
                     </TableCell>
                   </TableRow>
-                ) : filtered.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={12} className="text-center py-16">
-                      <div className="flex flex-col items-center justify-center gap-3">
-                        <div className="w-12 h-12 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-300">
-                          <Users className="w-6 h-6" />
-                        </div>
-                        <p className="text-slate-400 text-sm">לא נמצאו תוצאות התואמות לחיפוש.</p>
-                      </div>
-                    </TableCell>
-                  </TableRow>
                 ) : (
                   filtered.map((t) => (
                     <TableRow key={t.id}>
                       <TableCell className="font-medium">
                         <div className="flex flex-wrap items-center gap-2">
                           <span>{t.full_name}</span>
-                          {!t.is_admin && t.profession && pwaTelemetryAvailable ? (
+                          {pwaTelemetryAvailable &&
+                          (t.pwaInstalledAt || (!t.is_admin && t.profession?.trim())) ? (
                             t.pwaInstalledAt ? (
                               <Badge
                                 className="bg-teal-50 text-teal-800"
@@ -593,7 +598,8 @@ const AdminUsers = () => {
                 )}
               </TableBody>
             </Table>
-          </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 

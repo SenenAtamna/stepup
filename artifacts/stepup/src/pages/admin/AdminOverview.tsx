@@ -382,11 +382,18 @@ const AdminOverview = () => {
             </div>
           </div>
           {pwaTelemetryAvailable && pwaSummary ? (
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600" data-testid="admin-pwa-breakdown">
-              <span>iPhone: {pwaSummary.iosCount}</span>
-              <span>Android: {pwaSummary.androidCount}</span>
-              {pwaSummary.desktopCount > 0 ? (
-                <span>מחשב: {pwaSummary.desktopCount}</span>
+            <div className="flex flex-col gap-1 text-sm text-slate-600 sm:items-end" data-testid="admin-pwa-breakdown">
+              <div className="flex flex-wrap gap-x-4 gap-y-1">
+                <span>iPhone: {pwaSummary.iosCount}</span>
+                <span>Android: {pwaSummary.androidCount}</span>
+                {pwaSummary.desktopCount > 0 ? (
+                  <span>מחשב: {pwaSummary.desktopCount}</span>
+                ) : null}
+              </div>
+              {pwaSummary.adminInstalledCount > 0 ? (
+                <p className="text-xs text-slate-500" data-testid="admin-pwa-admin-count">
+                  התקנות בחשבונות הנהלה: {pwaSummary.adminInstalledCount}
+                </p>
               ) : null}
             </div>
           ) : (

@@ -23,6 +23,7 @@ type PwaSummary = {
   androidCount: number;
   desktopCount: number;
   installationRatePercent: number;
+  adminInstalledCount: number;
 };
 
 export function summarizePwaInstallations(
@@ -48,6 +49,9 @@ export function summarizePwaInstallations(
     installationRatePercent: therapists.length
       ? Math.round((installed.length / therapists.length) * 100)
       : 0,
+    adminInstalledCount: profiles.filter(
+      (profile) => profile.is_admin === true && profile.pwa_installed_at != null,
+    ).length,
   };
 }
 
@@ -93,16 +97,13 @@ router.post("/pwa/telemetry", requireAuth, async (req, res): Promise<void> => {
     });
     if (error) {
       req.log?.warn({ errorCode: "pwa_telemetry_write_failed" }, "PWA telemetry could not be saved");
-    }
-    // Telemetry must not interrupt a user's session or installation flow.
-    res.status(200).json({ ok: true });
-  } catch (error: unknown) {
-    req.log?.warn({ errorCode: "pwa_telemetry_unavailable" }, "PWA telemetry is unavailable");
-    if (isDbConnectionError(error)) {
-      res.status(200).json({ ok: true });
+      res.status(500).json({ error: "לא ניתן לשמור כרגע את נתוני התקנת האפליקציה" });
       return;
     }
     res.status(200).json({ ok: true });
+  } catch {
+    req.log?.warn({ errorCode: "pwa_telemetry_unavailable" }, "PWA telemetry is unavailable");
+    res.status(500).json({ error: "לא ניתן לשמור כרגע את נתוני התקנת האפליקציה" });
   }
 });
 
@@ -141,13 +142,8 @@ router.get("/admin/pwa-installations", requireAdmin, async (req, res): Promise<v
     }
 
     const summary = summarizePwaInstallations(profiles, verifiedUserIds);
-    const therapistIds = new Set(
-      profiles
-        .filter((profile) => profile.is_admin !== true && Boolean(profile.profession?.trim()))
-        .map((profile) => profile.id),
-    );
     const installations = profiles
-      .filter((profile) => therapistIds.has(profile.id))
+      .filter((profile) => profile.pwa_installed_at != null)
       .map((profile) => ({
         user_id: profile.id,
         pwaInstalledAt: profile.pwa_installed_at,

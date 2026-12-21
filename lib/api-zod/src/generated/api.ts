@@ -92,7 +92,7 @@ export const RecordPwaTelemetryResponse = zod.object({
 
 
 /**
- * @summary Return admin-only PWA installation totals and therapist statuses
+ * @summary Return admin-only PWA installation totals and installed account statuses
  */
 export const getAdminPwaInstallationsResponseSummaryTotalPwaInstalledUsersMin = 0;
 
@@ -107,6 +107,8 @@ export const getAdminPwaInstallationsResponseSummaryDesktopCountMin = 0;
 export const getAdminPwaInstallationsResponseSummaryInstallationRatePercentMin = 0;
 export const getAdminPwaInstallationsResponseSummaryInstallationRatePercentMax = 100;
 
+export const getAdminPwaInstallationsResponseSummaryAdminInstalledCountMin = 0;
+
 
 
 export const GetAdminPwaInstallationsResponse = zod.object({
@@ -116,7 +118,8 @@ export const GetAdminPwaInstallationsResponse = zod.object({
   "iosCount": zod.int().min(getAdminPwaInstallationsResponseSummaryIosCountMin),
   "androidCount": zod.int().min(getAdminPwaInstallationsResponseSummaryAndroidCountMin),
   "desktopCount": zod.int().min(getAdminPwaInstallationsResponseSummaryDesktopCountMin),
-  "installationRatePercent": zod.int().min(getAdminPwaInstallationsResponseSummaryInstallationRatePercentMin).max(getAdminPwaInstallationsResponseSummaryInstallationRatePercentMax)
+  "installationRatePercent": zod.int().min(getAdminPwaInstallationsResponseSummaryInstallationRatePercentMin).max(getAdminPwaInstallationsResponseSummaryInstallationRatePercentMax),
+  "adminInstalledCount": zod.int().min(getAdminPwaInstallationsResponseSummaryAdminInstalledCountMin)
 }),
   "installations": zod.array(zod.object({
   "user_id": zod.uuid(),

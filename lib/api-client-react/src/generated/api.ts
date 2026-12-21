@@ -589,7 +589,7 @@ export const getGetAdminPwaInstallationsUrl = () => {
 }
 
 /**
- * @summary Return admin-only PWA installation totals and therapist statuses
+ * @summary Return admin-only PWA installation totals and installed account statuses
  */
 export const getAdminPwaInstallations = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminPwaInstallations> => {
 
@@ -636,7 +636,7 @@ export type GetAdminPwaInstallationsQueryError = ErrorType<void>
 
 
 /**
- * @summary Return admin-only PWA installation totals and therapist statuses
+ * @summary Return admin-only PWA installation totals and installed account statuses
  */
 
 export function useGetAdminPwaInstallations<TData = Awaited<ReturnType<typeof getAdminPwaInstallations>>, TError = ErrorType<void>>(

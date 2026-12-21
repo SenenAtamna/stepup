@@ -22,4 +22,6 @@ export interface AdminPwaInstallationsSummary {
      * @maximum 100
      */
   installationRatePercent: number;
+  /** @minimum 0 */
+  adminInstalledCount: number;
 }

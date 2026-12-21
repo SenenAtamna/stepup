@@ -19,6 +19,7 @@ const { testState } = vi.hoisted(() => ({
         androidCount: 0,
         desktopCount: 0,
         installationRatePercent: 50,
+        adminInstalledCount: 0,
       },
       installations: [{
         user_id: "therapist-a",
@@ -143,6 +144,7 @@ beforeEach(() => {
       androidCount: 0,
       desktopCount: 0,
       installationRatePercent: 50,
+      adminInstalledCount: 0,
     },
     installations: [{
       user_id: "therapist-a",

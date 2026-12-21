@@ -111,14 +111,15 @@ paths:
               schema: { $ref: "#/components/schemas/PwaTelemetryResponse" }
         "400": { description: Invalid telemetry payload }
         "401": { description: Authentication required }
+        "500": { description: Telemetry could not be saved }
   /admin/pwa-installations:
     get:
       operationId: getAdminPwaInstallations
       tags: [pwa]
-      summary: Return admin-only PWA installation totals and therapist statuses
+      summary: Return admin-only PWA installation totals and installed account statuses
       responses:
         "200":
-          description: PWA install summary and per-therapist installation metadata
+          description: Therapist adoption summary and metadata for every installed account
           content:
             application/json:
               schema: { $ref: "#/components/schemas/AdminPwaInstallations" }
@@ -1933,7 +1934,7 @@ components:
     AdminPwaInstallationsSummary:
       type: object
       additionalProperties: false
-      required: [totalPwaInstalledUsers, verifiedTherapists, iosCount, androidCount, desktopCount, installationRatePercent]
+      required: [totalPwaInstalledUsers, verifiedTherapists, iosCount, androidCount, desktopCount, installationRatePercent, adminInstalledCount]
       properties:
         totalPwaInstalledUsers: { type: integer, minimum: 0 }
         verifiedTherapists: { type: integer, minimum: 0 }
@@ -1941,6 +1942,7 @@ components:
         androidCount: { type: integer, minimum: 0 }
         desktopCount: { type: integer, minimum: 0 }
         installationRatePercent: { type: integer, minimum: 0, maximum: 100 }
+        adminInstalledCount: { type: integer, minimum: 0 }
     AdminPwaTherapistInstallation:
       type: object
       additionalProperties: false

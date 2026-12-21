@@ -160,7 +160,7 @@ describe("PWA telemetry API", () => {
     });
   });
 
-  it("keeps telemetry failures non-blocking for the user", async () => {
+  it("returns a retryable server error when the telemetry RPC returns an error", async () => {
     mocks.rpc.mockResolvedValue({ error: new Error("storage unavailable") });
     const started = await startRoute();
     server = started.server;
@@ -176,8 +176,32 @@ describe("PWA telemetry API", () => {
         isStandalone: false,
       }),
     });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "לא ניתן לשמור כרגע את נתוני התקנת האפליקציה",
+    });
+  });
+
+  it("returns a retryable server error when the telemetry RPC throws", async () => {
+    mocks.rpc.mockRejectedValue(new Error("storage unavailable"));
+    const started = await startRoute();
+    server = started.server;
+    const response = await fetch(`${started.origin}/pwa/telemetry`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer therapist-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        event: "standalone_launch",
+        platform: "ios",
+        isStandalone: true,
+      }),
+    });
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({
+      error: "לא ניתן לשמור כרגע את נתוני התקנת האפליקציה",
+    });
   });
 
   it("restricts PWA installation records to administrators", async () => {
@@ -190,7 +214,7 @@ describe("PWA telemetry API", () => {
     expect(response.status).toBe(403);
   });
 
-  it("returns admin totals for verified therapists and excludes admins", async () => {
+  it("keeps therapist totals separate and returns every installed account", async () => {
     mocks.profileRows = [
       {
         id: "therapist-a",
@@ -216,11 +240,20 @@ describe("PWA telemetry API", () => {
         pwa_platform: "android",
         pwa_last_standalone_at: null,
       },
+      {
+        id: "user-without-profession",
+        is_admin: false,
+        profession: null,
+        pwa_installed_at: "2026-12-19T10:00:00.000Z",
+        pwa_platform: "desktop",
+        pwa_last_standalone_at: null,
+      },
     ];
     mocks.authUsers = [
       { id: "therapist-a", email_confirmed_at: "2026-12-01T00:00:00.000Z" },
       { id: "therapist-b", email_confirmed_at: null },
       { id: "admin-user", email_confirmed_at: "2026-12-01T00:00:00.000Z" },
+      { id: "user-without-profession", email_confirmed_at: null },
     ];
     const started = await startRoute();
     server = started.server;
@@ -237,9 +270,17 @@ describe("PWA telemetry API", () => {
       androidCount: 0,
       desktopCount: 0,
       installationRatePercent: 100,
+      adminInstalledCount: 1,
     });
-    expect(body.installations).toHaveLength(2);
-    expect(JSON.stringify(body)).not.toContain("admin-user");
+    expect(body.installations).toHaveLength(3);
+    expect(body.installations.map((entry: { user_id: string }) => entry.user_id)).toEqual([
+      "therapist-a",
+      "admin-user",
+      "user-without-profession",
+    ]);
+    expect(body.installations.map((entry: { user_id: string }) => entry.user_id)).not.toContain(
+      "therapist-b",
+    );
   });
 
   it("uses nullable additive columns and preserves the original install timestamp", () => {

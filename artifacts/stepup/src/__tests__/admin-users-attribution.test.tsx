@@ -82,6 +82,38 @@ describe("admin user signup attribution", () => {
           is_admin: false,
           created_at: "2026-12-12T09:00:00.000Z",
         },
+        {
+          id: "installed-admin",
+          full_name: "מנהל מותקן",
+          id_number: "",
+          profession: "",
+          institution: "",
+          email: "admin@example.com",
+          phone: "",
+          subscription_status: "free",
+          payment_exempt: false,
+          child_count: 0,
+          is_admin: true,
+          created_at: "2026-12-12T09:00:00.000Z",
+          pwaInstalledAt: "2026-12-20T10:00:00.000Z",
+          pwaPlatform: "ios",
+        },
+        {
+          id: "installed-no-profession",
+          full_name: "משתמש ללא מקצוע",
+          id_number: "",
+          profession: "",
+          institution: "",
+          email: "no-profession@example.com",
+          phone: "",
+          subscription_status: "free",
+          payment_exempt: false,
+          child_count: 0,
+          is_admin: false,
+          created_at: "2026-12-12T09:00:00.000Z",
+          pwaInstalledAt: "2026-12-20T10:00:00.000Z",
+          pwaPlatform: "android",
+        },
       ],
       loading: false,
       error: null,
@@ -94,6 +126,7 @@ describe("admin user signup attribution", () => {
         androidCount: 0,
         desktopCount: 0,
         installationRatePercent: 50,
+        adminInstalledCount: 1,
       },
       refetch: vi.fn(),
     });
@@ -116,7 +149,7 @@ describe("admin user signup attribution", () => {
     ).toBeNull();
   });
 
-  it("shows PWA status and filters installed versus browser-only users", () => {
+  it("shows installed PWA status and includes admins and users without a profession in the filter", () => {
     render(
       <MemoryRouter>
         <AdminUsers />
@@ -124,14 +157,35 @@ describe("admin user signup attribution", () => {
     );
 
     expect(screen.getAllByTestId("pwa-status-user-with-attribution")[0].textContent).toContain("PWA · iPhone");
+    expect(screen.getByTestId("pwa-status-installed-admin").textContent).toContain("PWA · iPhone");
+    expect(screen.getByTestId("pwa-status-installed-no-profession").textContent).toContain("PWA · Android");
     expect(screen.getAllByTestId("pwa-status-user-without-attribution")[0].textContent).toContain("דפדפן בלבד");
 
     fireEvent.click(screen.getAllByTestId("pwa-filter-installed")[0]);
     expect(screen.getAllByText("מטפל לדוגמה").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("מנהל מותקן").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("משתמש ללא מקצוע").length).toBeGreaterThan(0);
     expect(screen.queryByText("מטפלת ללא מקור")).toBeNull();
 
     fireEvent.click(screen.getAllByTestId("pwa-filter-browser")[0]);
     expect(screen.getAllByText("מטפלת ללא מקור").length).toBeGreaterThan(0);
     expect(screen.queryByText("מטפל לדוגמה")).toBeNull();
+  });
+
+  it("renders the mobile empty state outside the horizontally scrolling table", () => {
+    render(
+      <MemoryRouter>
+        <AdminUsers />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText("חיפוש לפי שם, טלפון, אימייל, תז, מקצוע..."), {
+      target: { value: "no matching user" },
+    });
+
+    const emptyState = screen.getByTestId("admin-users-empty-state");
+    expect(emptyState.className).toContain("w-full");
+    expect(emptyState.className).toContain("text-center");
+    expect(emptyState.closest(".overflow-x-auto")).toBeNull();
   });
 });

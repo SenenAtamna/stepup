@@ -274,6 +274,7 @@ vi.mock("@/hooks/use-all-therapists", () => ({
       androidCount: 0,
       desktopCount: 0,
       installationRatePercent: 0,
+      adminInstalledCount: 1,
     },
     refetch: vi.fn(),
   }),
@@ -2164,6 +2165,9 @@ describe("authenticated administrator routes at responsive viewports", () => {
       const pwaSummary = screen.getByTestId("admin-pwa-summary");
       expect(pwaSummary.textContent).toContain("0 מתוך 1 מטפלות");
       expect(screen.getByTestId("admin-pwa-breakdown").textContent).toContain("Android: 0");
+      expect(screen.getByTestId("admin-pwa-admin-count").textContent).toBe(
+        "התקנות בחשבונות הנהלה: 1",
+      );
       expectUsableControl("ניהול משתמשים");
       expectUsableControl("הגדרות מנוי");
       expectUsableControl("ניהול מוסדות");

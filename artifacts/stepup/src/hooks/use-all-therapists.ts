@@ -42,6 +42,7 @@ export interface AdminPwaSummary {
   androidCount: number;
   desktopCount: number;
   installationRatePercent: number;
+  adminInstalledCount: number;
 }
 
 export function useAllTherapists() {
@@ -224,7 +225,8 @@ export function useAllTherapists() {
           Number.isInteger(summary.iosCount) &&
           Number.isInteger(summary.androidCount) &&
           Number.isInteger(summary.desktopCount) &&
-          Number.isInteger(summary.installationRatePercent)
+          Number.isInteger(summary.installationRatePercent) &&
+          Number.isInteger(summary.adminInstalledCount)
         ) {
           for (const entry of pwaPayload.installations) {
             if (
