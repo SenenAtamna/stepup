@@ -1640,6 +1640,14 @@ function isOrganizationSchemaSetupError(error: any) {
   return ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error?.code ?? "").toUpperCase());
 }
 
+function isDatabaseOperationError(error: any): boolean {
+  const code = String(error?.code ?? "").toUpperCase();
+  return isDbConnectionError(error)
+    || isOrganizationSchemaSetupError(error)
+    || /^[0-9A-Z]{5}$/.test(code)
+    || /^PGRST\d+$/.test(code);
+}
+
 function isValidOrganizationDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const parsed = new Date(`${value}T00:00:00.000Z`);

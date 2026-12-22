@@ -109,6 +109,48 @@ const PRE_LLM_DATA_ERROR_CODES = new Set([
   "organization_session_evidence_incomplete",
   "organization_adaptive_evidence_unavailable",
 ]);
+const NON_RETRYABLE_JOB_ERROR_CODES = new Set([
+  "child_profile_incomplete",
+  "child_age_invalid",
+  "profile_profession_mismatch",
+  "unsupported_profession",
+  "organization_profile_incomplete",
+  "approved_goal_required",
+  "approved_goal_unusable",
+  "exhausted",
+  "progress_check_requires_three_sessions",
+  "summary_requires_documented_session",
+]);
+const RETRYABLE_JOB_ERROR_CODES = new Set([
+  "session_count_unavailable",
+  "session_preparation_unavailable",
+  "restart_requires_retry",
+  "background_route_failed",
+  "provider_unavailable",
+  "session_evidence_unavailable",
+  "session_lookup_unavailable",
+]);
+const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+function isRetryableJobFailure(httpStatus: unknown, errorCode: unknown): boolean {
+  if (typeof errorCode === "string" && NON_RETRYABLE_JOB_ERROR_CODES.has(errorCode)) return false;
+  if ([400, 401, 403, 404, 422].includes(Number(httpStatus))) return false;
+  if (typeof errorCode === "string" && RETRYABLE_JOB_ERROR_CODES.has(errorCode)) return true;
+  return RETRYABLE_HTTP_STATUSES.has(Number(httpStatus));
+}
+
+function recordInput(metadata: Record<string, unknown>): Record<string, unknown> {
+  const value = metadata.input;
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : metadata;
+}
+
+function pickFields(source: Record<string, unknown>, keys: readonly string[]) {
+  return Object.fromEntries(keys.flatMap((key) =>
+    Object.hasOwn(source, key) ? [[key, source[key]]] : [],
+  ));
+}
 
 function safeJobErrorCode(taskType: string, value: unknown): value is string {
   if (typeof value !== "string" || !/^[a-z0-9_-]{1,80}$/i.test(value)) return false;
@@ -243,25 +285,29 @@ function resolveOperation(
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) return null;
   const input = rawInput as Record<string, unknown>;
   if (operation === "annual_work_plan" && !organizationId) {
+    const annualInput = pickFields(input, ["estimatedSessions", "replaceBasicDraft"]);
     return {
       taskType: "annual_work_plan",
       scope: "private",
       route: "/annual-work-plans/generate",
       targetRoute: (id) => `/child/${encodeURIComponent(id)}`,
-      input: { ...input, childId },
+      input: { ...annualInput, childId },
     };
   }
   if (operation === "annual_work_plan" && organizationId) {
     if (input.replaceBasicDraft !== undefined && typeof input.replaceBasicDraft !== "boolean") return null;
+    if (
+      input.estimatedSessions !== undefined
+      && (!Number.isInteger(input.estimatedSessions)
+        || Number(input.estimatedSessions) < 1
+        || Number(input.estimatedSessions) > 250)
+    ) return null;
     return {
       taskType: "annual_work_plan",
       scope: "organization",
       route: "/annual-work-plans/generate",
       targetRoute: (id) => `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`,
-      input: {
-        ...input,
-        childId,
-      },
+      input: { ...pickFields(input, ["estimatedSessions", "replaceBasicDraft"]), childId },
     };
   }
   if (operation === "adaptive_session_preparation") {
@@ -425,6 +471,7 @@ async function runDetached(input: {
   let status = "completed";
   let errorCode: string | undefined;
   let statusCode: number | undefined;
+  let retryable: boolean | null = null;
   let secureDocumentDeliveryQueued = false;
   try {
     const response = await fetch(`${apiOrigin()}${input.route.route}`, {
@@ -479,6 +526,7 @@ async function runDetached(input: {
   }
   if (status === "failed") {
     const failureCode = errorCode || "background_route_failed";
+    retryable = isRetryableJobFailure(statusCode, failureCode);
     if (statusCode !== undefined && statusCode >= 500) {
       await recordAiGenerationFailureAlert({
         taskType: input.route.taskType,
@@ -503,7 +551,9 @@ async function runDetached(input: {
       status,
       targetRoute,
       errorCode: errorCode ?? null,
+      httpStatus: statusCode ?? null,
       httpStatusCode: statusCode ?? null,
+      retryable,
       secureDocumentDeliveryQueued,
     },
     finished_at: finishedAt,
@@ -584,6 +634,15 @@ function publicJob(job: any, notification?: any) {
     status,
     targetRoute: metadata.targetRoute || null,
     errorCode: safeJobErrorCode(String(job.type || ""), job.error_code) ? job.error_code : null,
+    httpStatus: Number.isInteger(job.result?.httpStatus)
+      ? job.result.httpStatus
+      : Number.isInteger(job.result?.httpStatusCode) ? job.result.httpStatusCode : null,
+    retryable: typeof job.result?.retryable === "boolean"
+      ? job.result.retryable
+      : isRetryableJobFailure(
+          job.result?.httpStatus ?? job.result?.httpStatusCode,
+          job.error_code,
+        ),
     createdAt: job.created_at,
     completedAt: job.finished_at,
     isRead: notification?.is_read === true,
@@ -611,6 +670,17 @@ router.post("/ai-jobs/start", async (req, res) => {
       || !(await hasDocumentingChildAssignment(organizationAuth, childId, auth.user.id))
     ) {
       res.status(403).json({ error: "יצירת תוכנית שנתית זמינה למטפל/ת עם שיוך פעיל והרשאת תיעוד." });
+      return;
+    }
+  }
+  if (req.body?.operation === "organization_iep_draft" && organizationId) {
+    const organizationAuth = await authenticateOrganization(req, res);
+    if (!organizationAuth) return;
+    if (
+      organizationAuth.organizationId !== organizationId
+      || !(await hasDocumentingChildAssignment(organizationAuth, childId, auth.user.id))
+    ) {
+      res.status(403).json({ error: "יצירת טיוטת תל״א זמינה למטפל/ת עם שיוך פעיל והרשאת תיעוד." });
       return;
     }
   }
@@ -674,7 +744,13 @@ router.post("/ai-jobs/start", async (req, res) => {
           stage: "error",
           error_code: "background_worker_failed",
           error_message: null,
-          result: { status: "failed", targetRoute: metadata.targetRoute, errorCode: "background_worker_failed" },
+          result: {
+            status: "failed",
+            targetRoute: metadata.targetRoute,
+            errorCode: "background_worker_failed",
+            httpStatus: 503,
+            retryable: true,
+          },
           finished_at: new Date().toISOString(),
         }).eq("id", jobId);
         await makeNotification({
@@ -710,6 +786,41 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
     return;
   }
   const metadata = job.request || {};
+  const operation = metadata.operation;
+  const sourceInput = recordInput(metadata);
+  const childId = job.child_id || cleanId(metadata.childId);
+  const oldHttpStatus = job.result?.httpStatus ?? job.result?.httpStatusCode;
+  const retryable = typeof job.result?.retryable === "boolean"
+    ? job.result.retryable
+    : isRetryableJobFailure(oldHttpStatus, job.error_code);
+  if (!retryable) {
+    res.status(409).json({
+      error: "הכשל דורש תיקון פרטים או הרשאות לפני הפעלה מחדש.",
+      code: "job_not_retryable",
+      retryable: false,
+    });
+    return;
+  }
+  if (!childId) {
+    res.status(409).json({ error: "לא ניתן לאמת את התיק להפעלה מחדש.", code: "retry_input_unavailable" });
+    return;
+  }
+  let retryInput: Record<string, unknown> = sourceInput;
+  if (operation === "annual_work_plan") {
+    retryInput = { ...pickFields(sourceInput, ["estimatedSessions", "replaceBasicDraft"]), childId };
+  } else if (operation === "smart_content") {
+    const allowedSmartContentFields = [
+      "type", "profession", "therapistNotes", "goalBank", "force", "customTemplateContent",
+      "approvedGoals", "initialObservation", "period", "sessionDate", "therapistInstruction",
+      "automatic", "targetGoalId", "noGoalSelected", "quickThemeInterest",
+      "difficultyScaffoldingLevel", "sessionId", "sessionDraft", "clinicalData",
+      "goalDescription", "relevantSessionIds",
+    ];
+    retryInput = {
+      ...pickFields(sourceInput, allowedSmartContentFields),
+      childId,
+    };
+  }
   const response = await fetch(`${apiOrigin()}/ai-jobs/start`, {
     method: "POST",
     headers: {
@@ -721,8 +832,8 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
     },
     body: JSON.stringify({
       operation: metadata.operation,
-      childId: job.child_id || cleanId(metadata.childId),
-      input: metadata,
+      childId,
+      input: retryInput,
     }),
     signal: AbortSignal.timeout(15_000),
   });
@@ -771,11 +882,14 @@ router.get("/ai-jobs/recent", async (req, res) => {
         item.kind === "ready",
         errorCode,
       );
+      const publicJobData = job ? publicJob(job) : null;
       return {
         id: item.id,
         jobId: item.job_id,
         kind: item.kind,
         errorCode,
+        httpStatus: publicJobData?.httpStatus ?? null,
+        retryable: publicJobData?.retryable ?? null,
         title: copy.title,
         message: copy.message,
         targetRoute: safeTargetRoute(job?.request?.targetRoute),

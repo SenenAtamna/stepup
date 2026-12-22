@@ -80,9 +80,17 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       .select("profession")
       .eq("id", auth.user.id)
       .maybeSingle();
-    if (profileError || !profile?.profession) {
+    if (profileError) {
+      req.log?.warn({
+        stage: "template_fallback_profile_lookup",
+        postgrestCode: profileError.code || null,
+      }, "Template fallback profile lookup failed");
+      res.status(503).json({ error: "לא ניתן לטעון כרגע את פרטי המקצוע. אפשר לנסות שוב.", code: "profile_lookup_unavailable" });
+      return;
+    }
+    if (!profile?.profession) {
       req.log?.warn(
-        { failure: "template_fallback_profession_unavailable" },
+        { stage: "template_fallback_profession_missing" },
         "Template fallback profession lookup failed",
       );
       res.status(422).json({ error: "לא ניתן לאמת את המקצוע לצורך בחירת תבנית" });
@@ -115,7 +123,12 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       .eq("id", childId)
       .maybeSingle();
     if (childError) {
-      req.log?.warn({ error: childError.message }, "Template fallback child lookup failed");
+      req.log?.warn({
+        stage: "template_fallback_child_lookup",
+        postgrestCode: childError.code || null,
+      }, "Template fallback child lookup failed");
+      res.status(503).json({ error: "לא ניתן לטעון כרגע את פרטי התיק. אפשר לנסות שוב.", code: "child_lookup_unavailable" });
+      return;
     }
     if (!child) {
       res.status(404).json({ error: "לא נמצא תיק ילד/ה נגיש" });
@@ -133,14 +146,23 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       childId,
       child,
       profile.profession,
+      (details) => req.log?.warn(details, "Session preparation goal lookup used child-record fallback"),
     );
-    const { data: recentSessions } = await auth.supabase
+    const { data: recentSessions, error: recentSessionsError } = await auth.supabase
       .from("sessions")
       .select("observations")
       .eq("child_id", childId)
       .eq("therapist_id", auth.user.id)
       .order("date", { ascending: false })
       .limit(8);
+    if (recentSessionsError) {
+      req.log?.warn({
+        stage: "template_fallback_recent_sessions",
+        postgrestCode: recentSessionsError.code || null,
+      }, "Template fallback session history lookup failed");
+      res.status(503).json({ error: "לא ניתן לטעון כרגע את היסטוריית המפגשים. אפשר לנסות שוב.", code: "session_history_unavailable" });
+      return;
+    }
     const selectedGoal = targetGoalId
       ? approvedGoals.find((goal) => goal.id === targetGoalId) || null
       : chooseSessionPreparationGoal(approvedGoals, recentSessions || []);

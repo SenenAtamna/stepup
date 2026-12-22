@@ -105,6 +105,7 @@ export async function loadSessionPreparationGoals(
   childId: string,
   child: Record<string, any>,
   profession: string,
+  logFallback?: (details: { stage: string; postgrestCode: string | null }) => void,
 ): Promise<SessionPreparationGoal[]> {
   let report: Record<string, any> | null = null;
   try {
@@ -117,8 +118,20 @@ export async function loadSessionPreparationGoals(
       .limit(1);
     if (!error) {
       report = Array.isArray(data) ? data[0] || null : data || null;
+    } else {
+      logFallback?.({
+        stage: "session_preparation_goals_ai_reports",
+        postgrestCode: typeof error.code === "string" ? error.code : null,
+      });
     }
-  } catch {
+  } catch (error: unknown) {
+    logFallback?.({
+      stage: "session_preparation_goals_ai_reports",
+      postgrestCode:
+        typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+          ? error.code
+          : null,
+    });
     // Older or restricted report schemas fall back to goals already on the
     // child record; they never widen access or trust client-supplied goals.
   }

@@ -1458,9 +1458,17 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         .select("profession")
         .eq("id", user.id)
         .maybeSingle();
+      if (therapistError) {
+        req.log?.warn({ stage: "annual_work_plan_profile_lookup", postgrestCode: therapistError.code || null }, "Annual work plan profile lookup failed");
+        res.status(503).json({
+          error: "לא ניתן לטעון כרגע את פרטי המקצוע. אפשר לנסות שוב.",
+          code: "profile_lookup_unavailable",
+        });
+        return;
+      }
       const resolvedProfessionKey = resolveWorksheetProfession(privateTherapist?.profession);
       const professionModule = getWorksheetProfessionModule(privateTherapist?.profession);
-      if (therapistError || !privateTherapist || !resolvedProfessionKey || !professionModule) {
+      if (!privateTherapist || !resolvedProfessionKey || !professionModule) {
         res.status(422).json({
           error: "לא ניתן לאמת מקצוע נתמך עבור התיק.",
           code: "unsupported_profession",
@@ -1476,6 +1484,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         childId,
         child,
         therapist.profession,
+        (details) => req.log?.warn(details, "Annual work plan goals used child-record fallback"),
       );
     }
 

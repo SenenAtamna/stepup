@@ -1033,7 +1033,7 @@ export async function executeSmartContent(
         try {
           const sessionsResult = await supabaseClient
             .from("sessions")
-            .select("*")
+            .select("id, date, observations, worksheet_name, created_at")
             .eq("child_id", childId)
             .order("date", { ascending: false })
             .limit(8);
@@ -1047,14 +1047,15 @@ export async function executeSmartContent(
           sessionsData = sessionsResult.data || [];
           const evidenceResult = await supabaseClient
             .from("sessions")
-            .select("id, date, observations, note, form_data", { count: "exact" })
+            .select("id, date, observations, worksheet_name, created_at", { count: "exact" })
             .eq("child_id", childId)
             .order("date", { ascending: false })
             .limit(1000);
           if (evidenceResult.error) {
             logger.error("Progress analysis session count failed", {
-              operation: "progress_check",
-              errorCode: evidenceResult.error.code || "unknown",
+              stage: "progress_check_session_count",
+              postgrestCode: evidenceResult.error.code || null,
+              hasCount: evidenceResult.count !== null,
             });
             return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
           }
@@ -1062,14 +1063,15 @@ export async function executeSmartContent(
           totalSessionCount = evidenceResult.count ?? null;
         } catch (error: unknown) {
           logger.error("Progress analysis session evidence lookup threw", {
-            operation: "progress_check",
-            errorCode:
+              stage: "progress_check_session_evidence",
+              postgrestCode:
               typeof error === "object" &&
               error !== null &&
               "code" in error &&
               typeof error.code === "string"
                 ? error.code
-                : "unknown",
+                : null,
+              hasCount: false,
           });
           return { status: 503, payload: { error: "לא ניתן לאמת את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }
@@ -1215,7 +1217,7 @@ export async function executeSmartContent(
         try {
           const sessionsResult = await supabaseClient
             .from("sessions")
-            .select("*")
+            .select("id, date, observations, worksheet_name, created_at")
             .eq("child_id", childId)
             .order("date", { ascending: false })
             .limit(8);
@@ -1229,14 +1231,15 @@ export async function executeSmartContent(
           sessionsData = sessionsResult.data || [];
           const evidenceResult = await supabaseClient
             .from("sessions")
-            .select("id, date, observations, note, form_data", { count: "exact" })
+            .select("id, date, observations, worksheet_name, created_at", { count: "exact" })
             .eq("child_id", childId)
             .order("date", { ascending: false })
             .limit(1000);
           if (evidenceResult.error) {
             logger.error("Parent snapshot session count failed", {
-              operation: "parent_snapshot",
-              errorCode: evidenceResult.error.code || "unknown",
+              stage: "parent_snapshot_session_count",
+              postgrestCode: evidenceResult.error.code || null,
+              hasCount: evidenceResult.count !== null,
             });
             return { status: 503, payload: { error: "לא ניתן לאמת את מספר המפגשים כרגע", code: "session_count_unavailable" } };
           }
@@ -1244,14 +1247,15 @@ export async function executeSmartContent(
           totalSessionCount = evidenceResult.count ?? null;
         } catch (error: unknown) {
           logger.error("Parent snapshot session evidence lookup threw", {
-            operation: "parent_snapshot",
-            errorCode:
+              stage: "parent_snapshot_session_evidence",
+              postgrestCode:
               typeof error === "object" &&
               error !== null &&
               "code" in error &&
               typeof error.code === "string"
                 ? error.code
-                : "unknown",
+                : null,
+              hasCount: false,
           });
           return { status: 503, payload: { error: "לא ניתן לאמת את תיעוד המפגשים כרגע", code: "session_evidence_unavailable" } };
         }
@@ -1361,7 +1365,7 @@ export async function executeSmartContent(
         if (relevantSessionIds && Array.isArray(relevantSessionIds)) {
           const { data: rsData, error: sessionsError } = await supabaseClient
             .from("sessions")
-            .select("*")
+            .select("id, date, observations, worksheet_name, created_at")
             .in("id", relevantSessionIds);
           if (sessionsError) {
             logger.error("Intervention session lookup failed", {
@@ -1374,7 +1378,7 @@ export async function executeSmartContent(
         } else {
           const { data: rsData, error: sessionsError } = await supabaseClient
             .from("sessions")
-            .select("*")
+            .select("id, date, observations, worksheet_name, created_at")
             .eq("child_id", childId)
             .order("date", { ascending: false })
             .limit(4);
@@ -1605,7 +1609,7 @@ export async function executeSmartContent(
 
         const { data: sessionsData, error: sessionsError } = await supabaseClient
           .from("sessions")
-          .select("*")
+          .select("id, date, observations, worksheet_name, created_at")
           .eq("child_id", childId)
           .eq("therapist_id", user.id)
           .order("date", { ascending: false })
@@ -1640,6 +1644,7 @@ export async function executeSmartContent(
           childId,
           childData,
           therapistProfession,
+          (details) => logger.warn(details, "Session preparation goal lookup used child-record fallback"),
         );
         if (typeof targetGoalId === "string" && targetGoalId.trim()) {
           selectedPreparationGoal =
