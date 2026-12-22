@@ -350,6 +350,8 @@ describe("invite email", () => {
     expect(SUPABASE_INVITE_EMAIL_HTML).toMatch(/[\u0590-\u05FF]/);
     expect(SUPABASE_INVITE_EMAIL_HTML).toContain("{{ .ConfirmationURL }}");
     expect(SUPABASE_INVITE_EMAIL_HTML).toContain("בחירת סיסמה");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("https://stepupapp.co/install");
+    expect(SUPABASE_INVITE_EMAIL_HTML).toContain("Add to Home Screen");
     expectOneStepUpLogo(SUPABASE_INVITE_EMAIL_HTML);
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("password");
     expect(SUPABASE_INVITE_EMAIL_HTML).not.toContain("סיסמה:");
@@ -363,6 +365,8 @@ describe("invite email", () => {
     expect(email.html).toContain("/auth");
     expectOneStepUpLogo(email.html, "https://app.example.com/favicon.png");
     expect(email.text).toContain("עד 3 מטופלים פעילים");
+    expect(email.text).toContain("https://stepupapp.co/install");
+    expect(email.html).toContain("View More");
     expect(email.text).not.toContain("סיסמה זמנית");
     expect(email.text).not.toContain("סיסמה:");
     expect(email.html).not.toContain("סיסמה זמנית");

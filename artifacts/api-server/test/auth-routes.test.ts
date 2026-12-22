@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   updateUserById: vi.fn(),
   signInWithPassword: vi.fn(),
   sendPasswordResetEmail: vi.fn(),
+  sendPostVerificationWelcomeEmail: vi.fn(),
   profileEmail: "therapist@example.test" as string | null,
   profileFullName: "מטפל לבדיקה" as string | null,
   logInfo: vi.fn(),
@@ -33,6 +34,10 @@ vi.mock("../src/lib/invite-user", async () => {
     sendPasswordResetEmail: mocks.sendPasswordResetEmail,
   };
 });
+
+vi.mock("../src/lib/post-verification-welcome-email", () => ({
+  sendPostVerificationWelcomeEmail: mocks.sendPostVerificationWelcomeEmail,
+}));
 
 import authRouter from "../src/routes/auth";
 import { issueSignupVerificationToken } from "../src/lib/signup-verification-token";
@@ -149,6 +154,7 @@ describe("public auth routes", () => {
       error: null,
     });
     mocks.sendPasswordResetEmail.mockResolvedValue(true);
+    mocks.sendPostVerificationWelcomeEmail.mockResolvedValue(undefined);
     mocks.updateUserById.mockResolvedValue({ data: { user: mocks.verificationUser }, error: null });
   });
 
@@ -236,6 +242,11 @@ describe("public auth routes", () => {
       },
     });
     expect(mocks.updateUserById.mock.calls[0]?.[1]).not.toHaveProperty("password");
+    expect(mocks.sendPostVerificationWelcomeEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPostVerificationWelcomeEmail).toHaveBeenCalledWith(
+      "signup@example.test",
+      "signup-user-id",
+    );
   });
 
   it("returns a safe already-verified response on a repeat email click", async () => {
@@ -255,6 +266,33 @@ describe("public auth routes", () => {
       email: "signup@example.test",
     });
     expect(mocks.updateUserById).not.toHaveBeenCalled();
+    expect(mocks.sendPostVerificationWelcomeEmail).not.toHaveBeenCalled();
+  });
+
+  it("keeps verification successful when the welcome provider rejects", async () => {
+    const issued = issueSignupVerificationToken(mocks.verificationUser.id);
+    mocks.verificationUser.app_metadata = {
+      signup_verify_nonce: issued.nonce,
+      signup_verify_exp: issued.expiresAt,
+    };
+    mocks.sendPostVerificationWelcomeEmail.mockRejectedValueOnce(
+      new Error("provider unavailable"),
+    );
+    const route = await startRoute();
+    server = route.server;
+    const response = await fetch(`${route.baseUrl}/verify-signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: issued.token }),
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      status: "verified",
+      email: "signup@example.test",
+    });
+    expect(mocks.updateUserById).toHaveBeenCalledTimes(1);
+    expect(mocks.sendPostVerificationWelcomeEmail).toHaveBeenCalledTimes(1);
   });
 
   it.each([

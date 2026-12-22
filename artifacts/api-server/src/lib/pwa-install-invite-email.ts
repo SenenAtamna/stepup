@@ -171,6 +171,12 @@ export function hasPwaInstallInviteDraftMarker(value: unknown): value is string 
     value.startsWith(`${PWA_INSTALL_INVITE_DRAFT_MARKER}\n`);
 }
 
+export function markPwaInstallInviteDraftBody(value: string): string {
+  return hasPwaInstallInviteDraftMarker(value)
+    ? value
+    : `${PWA_INSTALL_INVITE_DRAFT_MARKER}\n${value}`;
+}
+
 export function stripPwaInstallInviteDraftMarker(value: string): string {
   return hasPwaInstallInviteDraftMarker(value)
     ? value.slice(PWA_INSTALL_INVITE_DRAFT_MARKER.length + 1)

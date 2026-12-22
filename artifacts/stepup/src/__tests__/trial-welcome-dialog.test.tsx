@@ -4,6 +4,7 @@ import React from "react";
 import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import TrialWelcomeDialog from "@/components/TrialWelcomeDialog";
 import { Therapist } from "@/lib/models";
+import { announcePwaInstallGuideState } from "@/lib/pwa-install";
 
 const auth = vi.hoisted(() => ({
   getUser: vi.fn(async () => ({ data: { user: { id: "free-user", user_metadata: {} as Record<string, unknown> } }, error: null })),
@@ -24,6 +25,7 @@ describe("TrialWelcomeDialog", () => {
   afterEach(() => {
     cleanup();
     window.localStorage.clear();
+    announcePwaInstallGuideState(false);
   });
 
   it("shows the permanent free account welcome on first login", async () => {
@@ -46,6 +48,21 @@ describe("TrialWelcomeDialog", () => {
     expect(onShown).toHaveBeenCalledTimes(1);
     expect(screen.getByText("ללא תשלום וללא תאריך תפוגה")).toBeTruthy();
     expect(screen.getByText(/כל הכלים פתוחים/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "למדריך התקנה לנייד" }).getAttribute("href"))
+      .toBe("/install");
+  });
+
+  it("waits for the mobile install guide to close before showing welcome", async () => {
+    announcePwaInstallGuideState(true);
+    render(
+      <TrialWelcomeDialog
+        therapist={new Therapist({ id: "free-user", name: "מטפל בדיקה", subscription_status: "free" })}
+      />,
+    );
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    announcePwaInstallGuideState(false);
+    expect(await screen.findByText("חשבון חינמי קבוע")).toBeTruthy();
   });
 
   it("stores acknowledgment on the account and does not reopen after remount", async () => {

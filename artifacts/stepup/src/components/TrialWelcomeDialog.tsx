@@ -14,6 +14,11 @@ import {
 } from "@/lib/admin-catalog";
 import { isSubscriptionBlocked } from "@/lib/subscription";
 import { supabase } from "@/lib/supabase";
+import {
+  getPwaEnvironment,
+  isPwaInstallGuideOpen,
+  PWA_INSTALL_GUIDE_STATE_EVENT,
+} from "@/lib/pwa-install";
 
 // Also covers storage-restricted browsers during this page session.
 const acknowledged = new Set<string>();
@@ -25,7 +30,18 @@ interface TrialWelcomeDialogProps {
 
 export default function TrialWelcomeDialog({ therapist, onShown }: TrialWelcomeDialogProps) {
   const [open, setOpen] = React.useState(false);
+  const [pwaGuideOpen, setPwaGuideOpen] = React.useState(isPwaInstallGuideOpen);
   const freeChildLimit = DEFAULT_FREE_CHILD_LIMIT;
+  React.useEffect(() => {
+    const onGuideState = (event: Event) => {
+      const detail = (event as CustomEvent<{ open?: boolean }>).detail;
+      setPwaGuideOpen(detail?.open === true);
+    };
+    window.addEventListener(PWA_INSTALL_GUIDE_STATE_EVENT, onGuideState);
+    setPwaGuideOpen(isPwaInstallGuideOpen());
+    return () => window.removeEventListener(PWA_INSTALL_GUIDE_STATE_EVENT, onGuideState);
+  }, []);
+
   React.useEffect(() => {
     let cancelled = false;
     setOpen(false);
@@ -39,6 +55,7 @@ export default function TrialWelcomeDialog({ therapist, onShown }: TrialWelcomeD
     ) {
       return;
     }
+    if (pwaGuideOpen) return;
     const key = `stepup-free-welcome-seen:${therapist.id}`;
     const check = async () => {
       let locallySeen = acknowledged.has(therapist.id);
@@ -66,8 +83,10 @@ export default function TrialWelcomeDialog({ therapist, onShown }: TrialWelcomeD
     therapist.paymentExempt,
     therapist.subscriptionExpiresAt,
     onShown,
+    pwaGuideOpen,
   ]);
 
+  const showInstallGuideLink = !getPwaEnvironment().isStandalone;
   const dismiss = () => {
     acknowledged.add(therapist.id);
     try {
@@ -96,6 +115,20 @@ export default function TrialWelcomeDialog({ therapist, onShown }: TrialWelcomeD
             שמחים לצרף אותך למערכת החכמה לניהול מטופלים, תיעוד מפגשים,
             הפקת דוחות ותכנון טיפולי.
           </p>
+          {showInstallGuideLink && (
+            <div className="rounded-xl border border-teal-100 bg-teal-50/70 p-3 text-sm text-slate-700">
+              <p>אפשר להוסיף את StepUp למסך הבית ולפתוח אותה בנגיעה אחת.</p>
+              <a
+                href={`${import.meta.env.BASE_URL}install`}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 inline-block font-semibold text-teal-800 hover:underline"
+                onClick={dismiss}
+              >
+                למדריך התקנה לנייד
+              </a>
+            </div>
+          )}
           <div className="rounded-2xl bg-primary/5 border border-primary/10 p-4">
             <p className="font-bold text-slate-900">
               חשבון חינמי קבוע

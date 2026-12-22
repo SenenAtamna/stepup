@@ -89,7 +89,17 @@ describe("AdminEmailManager", () => {
       }
       if (body.action === "campaign_history") return { data: { campaigns: [] }, error: null };
       if (body.action === "update_draft") {
-        return { data: { draft: { ...draft, subject: body.subject, body: body.body } }, error: null };
+        const isPwaDraft = body.draft_id === pwaDraft.id;
+        return {
+          data: {
+            draft: {
+              ...(isPwaDraft ? pwaDraft : draft),
+              subject: body.subject,
+              body: body.body,
+            },
+          },
+          error: null,
+        };
       }
       if (body.action === "create_draft") {
         return { data: { draft: { ...draft, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" } }, error: null };
@@ -204,7 +214,7 @@ describe("AdminEmailManager", () => {
     expect(mocks.invokeApi.mock.calls.some(([, body]) => body.action === "draft")).toBe(false);
   });
 
-  it("creates and previews the locked PWA invite template in the campaign manager", async () => {
+  it("creates, edits, saves, and previews the PWA invite template in the campaign manager", async () => {
     render(<AdminEmailManager onBack={vi.fn()} />);
     await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` });
     fireEvent.click(screen.getByTestId("button-create-pwa-install-invite-draft"));
@@ -212,10 +222,26 @@ describe("AdminEmailManager", () => {
     expect(await screen.findByTestId("status-pwa-invite-template")).toBeTruthy();
     const subjectInput = screen.getByRole("textbox", { name: "נושא העדכון" });
     const bodyInput = screen.getByRole("textbox", { name: "תוכן העדכון" });
-    expect(subjectInput).toHaveProperty("disabled", true);
-    expect(bodyInput).toHaveProperty("disabled", true);
+    expect(subjectInput).toHaveProperty("disabled", false);
+    expect(bodyInput).toHaveProperty("disabled", false);
     expect(subjectInput).toHaveProperty("value", pwaDraft.subject);
     expect(bodyInput).toHaveProperty("value", pwaDraft.body);
+
+    fireEvent.change(subjectInput, { target: { value: "הזמנת התקנה ל-STEPUP" } });
+    fireEvent.change(bodyInput, {
+      target: { value: "שלום רב,\n\nאפשר להתקין את STEPUP כאן: https://stepupapp.co/install" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "שמירת שינויים" }));
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({
+          action: "update_draft",
+          draft_id: pwaDraft.id,
+          subject: "הזמנת התקנה ל-STEPUP",
+        }),
+      ),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "תצוגה מקדימה" }));
     await screen.findByTitle("תצוגה מקדימה של מייל STEPUP");
@@ -228,7 +254,7 @@ describe("AdminEmailManager", () => {
       expect.objectContaining({
         action: "preview_draft",
         email_template: "pwa_install_invite",
-        subject: pwaDraft.subject,
+        subject: "הזמנת התקנה ל-STEPUP",
       }),
     );
   });

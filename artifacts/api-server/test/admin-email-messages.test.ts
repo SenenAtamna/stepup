@@ -1510,6 +1510,63 @@ describe("POST /admin/email-messages", () => {
     expect(json.html).toContain("להסרה מרשימת העדכונים");
   });
 
+  it("keeps edited PWA drafts editable and previews their saved content", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: PWA_INSTALL_INVITE_SUBJECT,
+      body: createPwaInstallInviteDraftBody(),
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    const route = await startRoute();
+    server = route.server;
+
+    const subject = "הזמנת התקנה ל-STEPUP";
+    const content = "שלום רב,\n\nהוסיפו את STEPUP למסך הבית: https://stepupapp.co/install";
+    const updateResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_draft",
+        draft_id: draftId,
+        subject,
+        body: content,
+      }),
+    });
+    const updated = await updateResponse.json();
+
+    expect(updateResponse.status).toBe(200);
+    expect(updated.draft).toMatchObject({
+      id: draftId,
+      subject,
+      body: content,
+      template_key: PWA_INSTALL_INVITE_TEMPLATE_KEY,
+    });
+    expect(emailDraftRows[0].body).toContain("[[STEPUP_PWA_INSTALL_INVITE_V1]]\n");
+    expect(emailDraftRows[0].body).toContain(content);
+    expect(JSON.stringify(updated)).not.toContain("[[STEPUP_PWA_INSTALL_INVITE_V1]]");
+
+    const previewResponse = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "preview_draft",
+        email_template: PWA_INSTALL_INVITE_TEMPLATE_KEY,
+        subject,
+        content,
+      }),
+    });
+    const preview = await previewResponse.json();
+
+    expect(previewResponse.status).toBe(200);
+    expect(preview.html).toContain("הוסיפו את STEPUP למסך הבית");
+    expect(preview.html).toContain("token=preview");
+  });
+
   it("returns only consent-eligible identities to an authenticated admin for manual selection", async () => {
     const route = await startRoute();
     server = route.server;
@@ -1633,6 +1690,52 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.providerHeaders[0]["Idempotency-Key"]).toBe(
       `admin-email/${campaignId}/${createHash("sha256").update(PROFILE_IDS.therapistB).digest("hex")}`,
     );
+  });
+
+  it("sends edited PWA template content through the standard consent-gated campaign renderer", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const subject = "הזמנת התקנה ל-STEPUP";
+    const content = "שלום רב,\n\nהוסיפו את STEPUP למסך הבית: https://stepupapp.co/install";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: PWA_INSTALL_INVITE_SUBJECT,
+      body: createPwaInstallInviteDraftBody(),
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.com>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    mocks.providerResponses.push({ ok: true, status: 200 });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: campaignId,
+        recipient_ids: [PROFILE_IDS.therapistB],
+        marketing_confirmed: true,
+        subject,
+        content,
+      }),
+    });
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result).toMatchObject({ sent: 1, skipped: 0, failed: 0 });
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(mocks.providerRequests[0].to).toEqual(["b@clinic.org"]);
+    expect(mocks.providerRequests[0].subject).toBe(subject);
+    expect(mocks.providerRequests[0].text).toContain(content);
+    expect(mocks.providerRequests[0].text).toContain("להסרה מרשימת העדכונים");
+    expect(mocks.providerRequests[0].html).toContain("הוסיפו את STEPUP למסך הבית");
   });
 
   it("sends only to the exact manually selected consent-eligible recipient", async () => {

@@ -1056,15 +1056,15 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                       className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm leading-6 text-teal-950"
                       data-testid="status-pwa-invite-template"
                     >
-                      זו תבנית קבועה להזמנת התקנה. התוכן והנושא נעולים כדי לשמור על העיצוב;
-                      המערכת תוסיף קישור אישי להסרה לכל נמען.
+                      זו תבנית מוכנה להזמנת התקנה. אפשר לערוך את הנושא והתוכן; המערכת תוסיף קישור
+                      אישי להסרה לכל נמען. אם עורכים את התוכן, התצוגה תשתמש בעיצוב הקמפיין הכללי.
                     </p>
                   )}
                   <label className="block space-y-1.5 text-sm font-medium text-slate-800">
                     נושא
                     <Input
                       value={subject}
-                          disabled={Boolean(selectedDraft?.campaign_id) || selectedDraftIsPwaInvite}
+                      disabled={Boolean(selectedDraft?.campaign_id)}
                       onChange={(event) => {
                         setSubject(event.target.value);
                         setPreviewHtml("");
@@ -1079,7 +1079,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     תוכן ההודעה
                     <Textarea
                       value={body}
-                          disabled={Boolean(selectedDraft?.campaign_id) || selectedDraftIsPwaInvite}
+                      disabled={Boolean(selectedDraft?.campaign_id)}
                       onChange={(event) => {
                         setBody(event.target.value);
                         setPreviewHtml("");
@@ -1202,7 +1202,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     </fieldset>
                   )}
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                    <Button type="button" onClick={() => void saveDraft()} disabled={!canSave || saving || Boolean(selectedDraft?.campaign_id) || selectedDraftIsPwaInvite} className="gap-2">
+                    <Button type="button" onClick={() => void saveDraft()} disabled={!canSave || saving || Boolean(selectedDraft?.campaign_id)} className="gap-2">
                       {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                       {selectedDraftId ? "שמירת שינויים" : "שמירת טיוטה"}
                     </Button>

@@ -13,6 +13,7 @@ import {
 import { internalIdentityEmail, normalizeEmail } from "../lib/auth-identifiers";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { sendPasswordResetEmail } from "../lib/invite-user";
+import { sendPostVerificationWelcomeEmail } from "../lib/post-verification-welcome-email";
 import { verifySignupVerificationToken } from "../lib/signup-verification-token";
 
 const router: IRouter = Router();
@@ -141,6 +142,25 @@ router.post("/auth/verify-signup", async (req, res): Promise<void> => {
       );
       res.status(503).json({ error: "signup_verification_unavailable" });
       return;
+    }
+    try {
+      void sendPostVerificationWelcomeEmail(email, user.id).catch(() => {
+        req.log?.warn(
+          {
+            route: "/api/auth/verify-signup",
+            errorCode: "post_verification_welcome_email_failed",
+          },
+          "Post-verification welcome email failed",
+        );
+      });
+    } catch {
+      req.log?.warn(
+        {
+          route: "/api/auth/verify-signup",
+          errorCode: "post_verification_welcome_email_failed",
+        },
+        "Post-verification welcome email failed",
+      );
     }
     res.status(200).json(VerifySignupResponse.parse({ status: "verified", email }));
   } catch {

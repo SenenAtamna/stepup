@@ -17,6 +17,10 @@ import {
 } from "./admin-catalog";
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
+import {
+  buildPwaInstallGuideEmailHtml,
+  PWA_INSTALL_GUIDE_EMAIL_TEXT,
+} from "./pwa-install-guide-email";
 import type { SignupAttribution } from "./signup-attribution";
 import { issueSignupVerificationToken } from "./signup-verification-token";
 
@@ -168,6 +172,7 @@ export const SUPABASE_INVITE_EMAIL_HTML = buildEmailDocument(`
        <a href="{{ .ConfirmationURL }}" style="display:block;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">השלמת ההצטרפות ובחירת סיסמה</a>
      </td></tr>
    </table>
+    ${buildPwaInstallGuideEmailHtml()}
   <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ציפית לקבל הזמנה זו, אפשר להתעלם מההודעה.</p>
 `);
 
@@ -178,7 +183,7 @@ export function buildWelcomeEmail() {
   const link = `${publicAppOrigin()}/auth`;
   return {
      subject: "החשבון החינמי שלך ב‑StepUp אושר",
-     text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם.\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
+      text: `החשבון החינמי שלך ב‑StepUp אושר.\n\nאפשר להשתמש בחשבון עבור עד ${DEFAULT_FREE_CHILD_LIMIT} מטופלים פעילים, ללא תשלום וללא מועד תפוגה.\n\nלכניסה למערכת:\n${link}\n\nיש להשתמש בפרטי הכניסה שהגדרתם.\n\n${PWA_INSTALL_GUIDE_EMAIL_TEXT}\n\nאם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.`,
     html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
        <h1 style="margin:0 0 16px;color:#2563eb;font-size:28px;">החשבון החינמי שלך ב‑StepUp אושר</h1>
@@ -190,6 +195,7 @@ export function buildWelcomeEmail() {
           <a href="${link}" style="display:block;color:#ffffff;text-decoration:none;font-size:17px;font-weight:bold;">כניסה ל‑StepUp</a>
         </td></tr>
       </table>
+       ${buildPwaInstallGuideEmailHtml()}
       <p style="font-size:14px;line-height:1.6;color:#64748b;">אם לא ביקשת להצטרף ל‑StepUp, אפשר להתעלם מהודעה זו.</p>
     `),
   };
