@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import {
   FolderOpen,
   Loader2,
   Smartphone,
+  Activity,
 } from "lucide-react";
 import { useAdminStats } from "@/hooks/use-admin-stats";
 import {
@@ -132,6 +133,30 @@ function TherapistActionRow({
 }
 
 const AdminOverview = () => {
+  const [systemHealth, setSystemHealth] = useState<{
+    last24Hours: { successful: number; prerequisites: number; systemFailures: number; stuck: number };
+    last7Days: { successful: number; prerequisites: number; systemFailures: number; stuck: number };
+  } | null>(null);
+  const [systemHealthLoading, setSystemHealthLoading] = useState(true);
+  useEffect(() => {
+    let mounted = true;
+    const fetchSystemHealth = async () => {
+      const { data, error } = await invokeApi("admin/system-health", {}, { method: "GET" });
+      if (!mounted) return;
+      setSystemHealth(!error && data?.last24Hours && data?.last7Days ? data : null);
+      setSystemHealthLoading(false);
+    };
+    void fetchSystemHealth();
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void fetchSystemHealth();
+    }, 60_000);
+    window.addEventListener("focus", fetchSystemHealth);
+    return () => {
+      mounted = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", fetchSystemHealth);
+    };
+  }, []);
   const {
     stats,
     loading,
@@ -400,6 +425,49 @@ const AdminOverview = () => {
             <Button variant="outline" size="sm" onClick={() => void refetchTherapists()}>
               רענון
             </Button>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="border-none" data-testid="admin-system-health" dir="rtl">
+        <CardHeader className="flex flex-row items-center justify-between gap-3 pb-3">
+          <CardTitle className="flex items-center gap-2 text-base font-bold">
+            <Activity className="h-4 w-4 text-teal-700" />
+            בריאות המערכת
+          </CardTitle>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate("/admin/alerts")}
+            data-testid="button-open-system-alerts"
+          >
+            פתיחת התראות
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {systemHealthLoading && !systemHealth ? (
+            <Skeleton className="h-16 w-full" />
+          ) : systemHealth ? (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {([
+                ["24 השעות האחרונות", systemHealth.last24Hours],
+                ["7 הימים האחרונים", systemHealth.last7Days],
+              ] as const).map(([label, metrics]) => (
+                <div key={label} className="rounded-xl bg-slate-50 p-3" data-testid={`system-health-${label.startsWith("24") ? "24h" : "7d"}`}>
+                  <p className="mb-2 text-sm font-semibold text-slate-800">{label}</p>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs text-slate-600">
+                    <span>משימות שהצליחו</span><strong>{metrics.successful.toLocaleString("he-IL")}</strong>
+                    <span>תנאי קדם</span><strong>{metrics.prerequisites.toLocaleString("he-IL")}</strong>
+                    <span>תקלות מערכת</span><strong>{metrics.systemFailures.toLocaleString("he-IL")}</strong>
+                    <span>משימות תקועות</span><strong>{metrics.stuck.toLocaleString("he-IL")}</strong>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500" role="status">
+              נתוני בריאות המערכת אינם זמינים כרגע.
+            </p>
           )}
         </CardContent>
       </Card>

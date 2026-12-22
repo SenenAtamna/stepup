@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import React from "react";
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AdminAlerts from "@/pages/admin/AdminAlerts";
 
 const mocks = vi.hoisted(() => ({
   useSystemAlerts: vi.fn(),
   invokeApi: vi.fn(),
+  showError: vi.fn(),
+  showSuccess: vi.fn(),
 }));
 
 vi.mock("@/hooks/use-system-alerts", () => ({
@@ -14,8 +16,8 @@ vi.mock("@/hooks/use-system-alerts", () => ({
 }));
 vi.mock("@/lib/apiClient", () => ({ invokeApi: mocks.invokeApi }));
 vi.mock("@/utils/toast", () => ({
-  showError: vi.fn(),
-  showSuccess: vi.fn(),
+  showError: mocks.showError,
+  showSuccess: mocks.showSuccess,
 }));
 vi.mock("@/lib/admin-help", () => ({
   sendEmailVerificationViaWhatsApp: vi.fn(),
@@ -24,6 +26,7 @@ vi.mock("@/lib/admin-help", () => ({
 describe("admin signup alert attribution", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.invokeApi.mockResolvedValue({ data: { success: true }, error: null });
     mocks.useSystemAlerts.mockReturnValue({
       alerts: [
         {
@@ -52,6 +55,8 @@ describe("admin signup alert attribution", () => {
     });
   });
 
+  afterEach(() => cleanup());
+
   it("shows the linked signup source on a new-user alert", () => {
     render(<AdminAlerts />);
 
@@ -59,5 +64,18 @@ describe("admin signup alert attribution", () => {
       screen.getByTestId("signup-attribution-alert-new-user-request-1")
         .textContent,
     ).toBe("Meta • StepUp-Signups • Hebrew");
+  });
+
+  it("offers a test email and confirms successful delivery", async () => {
+    render(<AdminAlerts />);
+    fireEvent.click(screen.getByTestId("button-test-system-alert-email"));
+    await waitFor(() => expect(mocks.invokeApi).toHaveBeenCalledWith(
+      "admin/system-alerts/test-email",
+      {},
+      { method: "POST" },
+    ));
+    await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledWith(
+      "הודעת בדיקה נשלחה לכתובת מנהל המערכת",
+    ));
   });
 });

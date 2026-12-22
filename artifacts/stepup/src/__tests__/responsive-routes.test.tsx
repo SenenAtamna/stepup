@@ -444,23 +444,39 @@ vi.mock("@/utils/iepDocx", () => ({
 }));
 
 vi.mock("@/lib/supabase", () => ({
-  supabase: {
-    auth: {
-      signOut: vi.fn(async () => ({ error: null })),
-    },
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          single: vi.fn(async () => ({ data: null, error: null })),
-          maybeSingle: vi.fn(async () => ({ data: null, error: null })),
-        })),
+  supabase: (() => {
+    const makeQuery = () => {
+      const result = { data: null as unknown, error: null, count: 0 as number | null };
+      const query = {
+        select: vi.fn(),
+        eq: vi.fn(),
+        order: vi.fn(),
+        limit: vi.fn(),
+        single: vi.fn(async () => result),
+        maybeSingle: vi.fn(async () => result),
+        then: (
+          onfulfilled: (value: typeof result) => unknown,
+          onrejected?: (reason: unknown) => unknown,
+        ) => Promise.resolve(result).then(onfulfilled, onrejected),
+      };
+      query.select.mockImplementation(() => query);
+      query.eq.mockImplementation(() => query);
+      query.order.mockImplementation(() => query);
+      query.limit.mockImplementation(() => query);
+      return query;
+    };
+
+    return {
+      auth: {
+        signOut: vi.fn(async () => ({ error: null })),
+      },
+      from: vi.fn(() => ({
+        ...makeQuery(),
+        update: vi.fn(() => makeQuery()),
+        insert: vi.fn(async () => ({ error: null })),
       })),
-      update: vi.fn(() => ({
-        eq: vi.fn(async () => ({ error: null })),
-      })),
-      insert: vi.fn(async () => ({ error: null })),
-    })),
-  },
+    };
+  })(),
 }));
 
 import Dashboard from "@/pages/Dashboard";
@@ -2331,7 +2347,12 @@ describe("therapist responsive dialogs and navigation sheet", () => {
       expectNoOverlayOverflow(dialog, width);
       expect(dialog.className).toMatch(/session-dialog-content/);
       expect(dialog.className).toMatch(/max-h-\[90dvh\]/);
-      expectUsableControlWithin(dialog, "שלח ל-AI לסידור");
+      const composeButton = within(dialog).getByRole("button", {
+        name: "סדר דיווח מקצועי",
+      });
+      expect(composeButton.getAttribute("hidden")).toBeNull();
+      expect(composeButton.getAttribute("aria-hidden")).not.toBe("true");
+      expect((composeButton as HTMLButtonElement).disabled).toBe(true);
       expectUsableControlWithin(dialog, "ביטול");
       expectOverlayCloseControl(dialog);
       const sessionTitle = within(dialog).getByRole("heading", {

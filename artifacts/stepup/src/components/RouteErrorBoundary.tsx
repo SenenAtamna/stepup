@@ -4,6 +4,7 @@ import { AlertTriangle, RotateCcw, Home } from "lucide-react";
 import { Button } from "./ui/button";
 import { Card, CardContent } from "./ui/card";
 import { isChunkLoadError } from "@/lib/lazyWithRetry";
+import { reportClientCrash } from "@/lib/client-crash-reporting";
 
 interface Props {
   children: ReactNode;
@@ -55,13 +56,14 @@ class RouteErrorBoundaryInner extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, _errorInfo: ErrorInfo) {
+    reportClientCrash(this.props.routeLabel, "route");
     if (import.meta.env.DEV) {
-      console.error("Uncaught error in route boundary:", error.message);
+      console.error("StepUp route boundary caught an error");
     } else {
       console.error("[StepUp route error]", {
         route: this.props.routeLabel,
         code: this.state.errorCode,
-        type: /^[A-Za-z]+Error$/.test(error.name) ? error.name : "Error",
+        type: error instanceof Error && /^[A-Za-z]+Error$/.test(error.name) ? error.name : "Error",
       });
     }
   }

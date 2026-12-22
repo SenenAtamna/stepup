@@ -856,6 +856,18 @@ router.post("/ai-jobs/start", async (req, res) => {
       } catch {
         // No request or generation content is logged or persisted here.
       }
+      try {
+        await recordAiGenerationFailureAlert({
+          taskType: route.taskType,
+          route: route.route,
+          model: modelForAiTask(route.taskType),
+          statusCode: 503,
+          errorCode: "background_worker_failed",
+          usedFallback: false,
+        });
+      } catch {
+        // Alert delivery must not make the detached worker rejection observable.
+      }
     });
     return { status: 202, body: { jobId, status: "queued", reused: false } };
   });

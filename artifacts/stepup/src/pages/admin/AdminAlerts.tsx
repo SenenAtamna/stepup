@@ -27,6 +27,8 @@ const typeConfig: Record<string, { label: string; icon: LucideIcon; color: strin
   org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },
   new_user: { label: "משתמש חדש", icon: UserPlus, color: "bg-emerald-50 text-emerald-700" },
   ai_generation_failure: { label: "כשל בשירות AI", icon: AlertTriangle, color: "bg-red-50 text-red-700" },
+  system_failure: { label: "כשל במערכת", icon: AlertTriangle, color: "bg-red-50 text-red-700" },
+  client_crash: { label: "קריסת ממשק", icon: AlertTriangle, color: "bg-amber-50 text-amber-700" },
 };
 const ALERTS_PER_PAGE = 12;
 
@@ -50,6 +52,28 @@ const AdminAlerts = () => {
   const [statusFilter, setStatusFilter] = useState<"all" | "open" | "reviewed">("all");
   const [typeFilter, setTypeFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
+
+  const sendTestEmail = async () => {
+    setSendingTestEmail(true);
+    try {
+      const { error: requestError } = await invokeApi(
+        "admin/system-alerts/test-email",
+        {},
+        { method: "POST" },
+      );
+      if (requestError) throw requestError;
+      showSuccess("הודעת בדיקה נשלחה לכתובת מנהל המערכת");
+    } catch (requestError) {
+      showError(
+        requestError instanceof Error
+          ? requestError.message
+          : "לא ניתן לשלוח הודעת בדיקה כרגע",
+      );
+    } finally {
+      setSendingTestEmail(false);
+    }
+  };
 
   const handleWhatsAppVerification = async (alert: (typeof alerts)[number]) => {
     const whatsappWindow = window.open("about:blank", "_blank");
@@ -191,9 +215,21 @@ const AdminAlerts = () => {
           <h1 className="text-2xl font-bold text-slate-900">התראות מערכת</h1>
           <p className="text-slate-500 text-sm mt-1">התראות שדורשות תשומת לב</p>
         </div>
-        <Button variant="outline" onClick={refetch} className="h-10 text-sm">
-          רענן
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => void sendTestEmail()}
+            disabled={sendingTestEmail}
+            className="h-10 text-sm"
+            data-testid="button-test-system-alert-email"
+          >
+            {sendingTestEmail ? <Loader2 className="ml-1 h-4 w-4 animate-spin" /> : null}
+            בדיקת אימייל
+          </Button>
+          <Button variant="outline" onClick={refetch} className="h-10 text-sm">
+            רענן
+          </Button>
+        </div>
       </div>
 
       <section

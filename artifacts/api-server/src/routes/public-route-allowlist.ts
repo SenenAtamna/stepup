@@ -8,11 +8,13 @@
 export const PUBLIC_ROUTE_ALLOWLIST = [
   "GET /",
   "GET /healthz",
+  "GET /healthz/deep",
   "GET /healthz/db",
   "GET /healthz/openai",
   "GET /health",
   "GET /openapi.json",
   "POST /meta/page-view",
+  "POST /client-crashes",
   "POST /meta/complete-registration",
   "POST /auth/id-login",
   "POST /auth/password-reset",

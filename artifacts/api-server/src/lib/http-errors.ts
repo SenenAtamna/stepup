@@ -8,6 +8,7 @@ import {
   safeRequestIdFor,
 } from "./safe-structured-logging";
 import type { NextFunction } from "express";
+import { recordSystemAlert } from "./system-alerts";
 
 export const INTERNAL_SERVER_ERROR_HEBREW =
   "אירעה שגיאה בשרת. נסו שוב.";
@@ -27,6 +28,12 @@ export function respondWithInternalError(
   } = {},
 ) {
   const requestId = safeRequestIdFor(req);
+  void recordSystemAlert({
+    category: "api",
+    route: errorRoute(req),
+    statusCode: options.statusCode ?? 500,
+    errorCode: "api_unhandled_error",
+  });
   const errorCode = safeErrorCodeFrom(error, "http_5xx");
   const errorType = safeErrorType(error);
   const requestLogger = (req as Request & { log?: RequestLogger }).log;
@@ -58,6 +65,12 @@ export function apiErrorHandler(
   _next: NextFunction,
 ) {
   if (isDbConnectionError(error)) {
+    void recordSystemAlert({
+      category: "api",
+      route: errorRoute(req),
+      statusCode: 503,
+      errorCode: "db_connection_error",
+    });
     emitSafeRequestEvent(req, "http.db_unavailable", {
       stage: "http_response",
       statusCode: 503,
@@ -75,4 +88,10 @@ export function apiErrorHandler(
     errorCode: safeErrorCodeFrom(error, "http_5xx"),
   });
   return respondWithInternalError(req, res, error, { captureToSentry: false });
+}
+
+function errorRoute(req: Request): string {
+  const routePath = typeof req.route?.path === "string" ? req.route.path : "";
+  const path = routePath ? `${req.baseUrl}${routePath}` : "/api/unknown";
+  return path.startsWith("/api/") ? path : `/api${path.startsWith("/") ? path : `/${path}`}`;
 }

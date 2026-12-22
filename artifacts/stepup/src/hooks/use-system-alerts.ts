@@ -62,6 +62,7 @@ const AI_TASK_LABELS: Record<string, string> = {
 
 type AiFailureAuditRow = {
   id: string;
+  action?: string;
   target_id: string | null;
   details: unknown;
   created_at: string;
@@ -78,10 +79,18 @@ export function buildAiGenerationFailureAlerts(
       row.details && typeof row.details === "object"
         ? row.details as Record<string, unknown>
         : {};
+    const category =
+      details.category === "api" || details.category === "client" || details.category === "ai"
+        ? details.category
+        : row.action === "client_crash"
+          ? "client"
+          : row.action === "system_failure"
+            ? "api"
+            : "ai";
     const taskType =
       typeof details.task_type === "string" && /^[a-z][a-z0-9_-]{0,79}$/i.test(details.task_type)
         ? details.task_type.toLowerCase()
-        : null;
+        : category === "ai" ? null : category === "client" ? "client_crash" : "api_failure";
     const errorCodeValue = details.error_code ?? details.errorCode;
     const errorCode =
       typeof errorCodeValue === "string" && /^[a-z0-9_-]{1,64}$/i.test(errorCodeValue)
@@ -90,12 +99,12 @@ export function buildAiGenerationFailureAlerts(
     const model =
       typeof details.model === "string" && /^gpt-[a-z0-9.-]{1,64}$/i.test(details.model)
         ? details.model
-        : null;
+        : category === "ai" && details.model === null ? null : category === "ai" ? null : "unknown";
     const routeValue = details.route;
     const route =
       typeof routeValue === "string" && /^\/api\/[a-z0-9/:{}_-]{1,160}$/i.test(routeValue)
         ? routeValue
-        : "/api/generate-smart-content";
+        : category === "ai" ? "/api/generate-smart-content" : "/api/unknown";
     const statusCodeValue = details.status_code ?? details.statusCode;
     const statusCode =
       typeof statusCodeValue === "number" &&
@@ -106,21 +115,28 @@ export function buildAiGenerationFailureAlerts(
         : null;
     const usedFallback = details.used_fallback === true || details.usedFallback === true;
     if (
-      !taskType ||
       !errorCode ||
-      !model ||
+      (category === "ai" && !taskType) ||
       !Number.isFinite(createdAt) ||
       createdAt < cutoff ||
       createdAt > now
     ) {
       return [];
     }
-    const taskLabel = AI_TASK_LABELS[taskType] || taskType;
+    const taskLabel = category === "ai"
+      ? AI_TASK_LABELS[taskType!] || taskType!
+      : category === "client" ? "ממשק המשתמש" : "שירות API";
     const statusLabel = statusCode ? ` · HTTP ${statusCode}` : "";
+    const suppressedCount = Number.isSafeInteger(details.suppressed_count)
+      ? Math.max(0, Number(details.suppressed_count))
+      : 0;
+    const type = category === "ai"
+      ? "ai_generation_failure"
+      : category === "client" ? "client_crash" : "system_failure";
     return [{
       id: `ai-failure-${row.id}`,
-      type: "ai_generation_failure",
-      message: `כשל AI · ${taskLabel} · ${route} · fallback ${usedFallback ? "כן" : "לא"} · ${model} · ${errorCode}${statusLabel}`,
+      type,
+      message: `${category === "ai" ? "כשל AI" : "כשל מערכת"} · ${taskLabel} · ${route}${category === "ai" ? ` · fallback ${usedFallback ? "כן" : "לא"} · ${model}` : ""} · ${errorCode}${statusLabel}${suppressedCount ? ` · ${suppressedCount} מופעים הושתקו` : ""}`,
       target_id: "",
       target_name: `שירות AI — ${taskLabel}`,
       created_at: row.created_at,
@@ -209,8 +225,8 @@ export function useSystemAlerts({
 
       const { data: aiFailureRows, error: aiFailureError } = await supabase
         .from("audit_log")
-        .select("id, target_id, details, created_at")
-        .eq("action", "ai_generation_failure")
+        .select("id, action, target_id, details, created_at")
+        .in("action", ["ai_generation_failure", "system_failure", "client_crash"])
         .order("created_at", { ascending: false })
         .limit(50);
       if (aiFailureError) throw aiFailureError;

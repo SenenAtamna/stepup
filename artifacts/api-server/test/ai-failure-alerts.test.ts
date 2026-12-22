@@ -1,17 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const fixtures = vi.hoisted(() => ({
-  insert: vi.fn(),
-  from: vi.fn(),
+  record: vi.fn(),
+  reset: vi.fn(),
 }));
 
-vi.mock("@supabase/supabase-js", () => ({
-  createClient: vi.fn(() => ({
-    from: (table: string) => {
-      fixtures.from(table);
-      return { insert: fixtures.insert };
-    },
-  })),
+vi.mock("../src/lib/system-alerts", () => ({
+  recordSystemAlert: fixtures.record,
+  resetSystemAlertsForTests: fixtures.reset,
 }));
 
 import {
@@ -23,10 +19,8 @@ import {
 describe("AI generation failure alerts", () => {
   beforeEach(() => {
     vi.stubEnv("NODE_ENV", "development");
-    vi.stubEnv("VITE_SUPABASE_URL", "https://fixture.invalid");
-    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fixture-service-role");
-    fixtures.insert.mockReset().mockResolvedValue({ error: null });
-    fixtures.from.mockReset();
+    fixtures.record.mockReset().mockResolvedValue(true);
+    fixtures.reset.mockReset();
     resetAiFailureAlertRateLimitForTests();
   });
 
@@ -35,7 +29,7 @@ describe("AI generation failure alerts", () => {
     vi.unstubAllEnvs();
   });
 
-  it("stores only allowlisted technical metadata and no target identity", async () => {
+  it("passes only safe technical metadata to the central reporter", async () => {
     const recorded = await recordAiGenerationFailureAlert({
       taskType: "organization_parent_update",
       model: "gpt-6-luna",
@@ -45,31 +39,15 @@ describe("AI generation failure alerts", () => {
     });
 
     expect(recorded).toBe(true);
-    expect(fixtures.from).toHaveBeenCalledWith("audit_log");
-    const row = fixtures.insert.mock.calls[0]?.[0];
-    expect(row).toMatchObject({
-      admin_id: null,
-      action: "ai_generation_failure",
-      target_type: "ai_generation",
-      target_id: null,
-      details: {
-        task_type: "organization_parent_update",
-        route: "/api/school-clinic/children/:childId/reports",
-        model: "gpt-6-luna",
-        status_code: 503,
-        error_code: "provider_unavailable",
-        used_fallback: true,
-      },
+    expect(fixtures.record).toHaveBeenCalledWith({
+      category: "ai",
+      taskType: "organization_parent_update",
+      route: "/api/school-clinic/children/:childId/reports",
+      model: "gpt-6-luna",
+      statusCode: 503,
+      errorCode: "provider_unavailable",
+      usedFallback: true,
     });
-    expect(Object.keys(row.details).sort()).toEqual([
-      "error_code",
-      "model",
-      "route",
-      "status_code",
-      "task_type",
-      "used_fallback",
-    ]);
-    expect(JSON.stringify(row)).not.toMatch(/prompt|clinical|child name|user text/i);
   });
 
   it("throttles repeated failures but preserves fallback events", async () => {
@@ -80,12 +58,13 @@ describe("AI generation failure alerts", () => {
       errorCode: "provider_unavailable",
       usedFallback: false,
     };
-    expect(await recordAiGenerationFailureAlert(event)).toBe(true);
-    expect(await recordAiGenerationFailureAlert(event)).toBe(false);
-    expect(await recordAiGenerationFailureAlert({ ...event, statusCode: 200, usedFallback: true })).toBe(true);
-    expect(fixtures.insert).toHaveBeenCalledTimes(2);
-    expect(fixtures.insert.mock.calls[1]?.[0]).toMatchObject({
-      details: { status_code: 200, used_fallback: true },
+    await recordAiGenerationFailureAlert(event);
+    await recordAiGenerationFailureAlert(event);
+    await recordAiGenerationFailureAlert({ ...event, statusCode: 200, usedFallback: true });
+    expect(fixtures.record).toHaveBeenCalledTimes(3);
+    expect(fixtures.record.mock.calls[2]?.[0]).toMatchObject({
+      statusCode: 200,
+      usedFallback: true,
     });
   });
 
@@ -101,7 +80,7 @@ describe("AI generation failure alerts", () => {
       });
 
       expect(recorded).toBe(false);
-      expect(fixtures.insert).not.toHaveBeenCalled();
+      expect(fixtures.record).not.toHaveBeenCalled();
     },
   );
 
@@ -120,7 +99,7 @@ describe("AI generation failure alerts", () => {
     });
 
     expect(recorded).toBe(false);
-    expect(fixtures.insert).not.toHaveBeenCalled();
+    expect(fixtures.record).not.toHaveBeenCalled();
   });
 
   it("preserves a nullable model and the original server status in alert metadata", async () => {
@@ -133,12 +112,10 @@ describe("AI generation failure alerts", () => {
     });
 
     expect(recorded).toBe(true);
-    expect(fixtures.insert.mock.calls[0]?.[0]).toMatchObject({
-      details: {
-        model: null,
-        status_code: 500,
-        error_code: "session_evidence_unavailable",
-      },
+    expect(fixtures.record.mock.calls[0]?.[0]).toMatchObject({
+      model: null,
+      statusCode: 500,
+      errorCode: "session_evidence_unavailable",
     });
   });
 

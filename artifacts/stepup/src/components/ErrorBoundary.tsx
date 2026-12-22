@@ -2,6 +2,7 @@ import React, { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, RotateCcw, Home } from "lucide-react";
 import { Button } from "./ui/button";
 import { isChunkLoadError } from "@/lib/lazyWithRetry";
+import { reportClientCrash } from "@/lib/client-crash-reporting";
 
 interface Props {
   children: ReactNode;
@@ -22,10 +23,8 @@ export class ErrorBoundary extends Component<Props, State> {
     return { hasError: true, error };
   }
 
-  public componentDidCatch(error: Error, _errorInfo: ErrorInfo) {
-    if (import.meta.env.DEV) {
-      console.error("Uncaught error in boundary:", error.message);
-    }
+  public componentDidCatch(_error: Error, _errorInfo: ErrorInfo) {
+    reportClientCrash("/", "app");
   }
 
   private handleReset = () => {

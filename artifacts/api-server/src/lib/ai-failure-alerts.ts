@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { recordSystemAlert, resetSystemAlertsForTests } from "./system-alerts";
 
 export type AiFailureMetadata = {
   statusCode: 502 | 503;
@@ -43,9 +43,6 @@ const TASK_ROUTES: Record<string, string> = {
   session_preparation: "/api/generate-smart-content",
 };
 
-const ALERT_DEDUPE_WINDOW_MS = 5 * 60_000;
-const MAX_DEDUPE_ENTRIES = 1_000;
-const lastAlertByKey = new Map<string, number>();
 const BUSINESS_OR_PREREQUISITE_ERROR_CODES = new Set([
   "child_profile_incomplete",
   "child_age_invalid",
@@ -58,12 +55,6 @@ const BUSINESS_OR_PREREQUISITE_ERROR_CODES = new Set([
   "asd_social_goal_required",
   "child_access_denied",
 ]);
-let cachedAuditClient: ReturnType<typeof createClient> | null = null;
-type AuditLogInsertClient = {
-  from: (table: "audit_log") => {
-    insert: (row: Record<string, unknown>) => Promise<{ error: unknown }>;
-  };
-};
 
 function normalizedTaskType(value: unknown): string {
   return typeof value === "string" && /^[a-z][a-z0-9_-]{0,79}$/i.test(value)
@@ -144,34 +135,6 @@ export function classifyAiGenerationFailure(error: unknown): AiFailureMetadata {
   return { statusCode: 503, errorCode: "provider_unavailable" };
 }
 
-function getAuditClient() {
-  if (cachedAuditClient) return cachedAuditClient;
-  const url = process.env.VITE_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !serviceRoleKey) return null;
-  cachedAuditClient = createClient(url, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  return cachedAuditClient;
-}
-
-function shouldSuppressAlert(key: string, now: number): boolean {
-  for (const [entryKey, timestamp] of lastAlertByKey) {
-    if (now - timestamp >= ALERT_DEDUPE_WINDOW_MS) lastAlertByKey.delete(entryKey);
-  }
-  const previous = lastAlertByKey.get(key);
-  if (previous !== undefined && now - previous < ALERT_DEDUPE_WINDOW_MS) return true;
-
-  if (lastAlertByKey.size >= MAX_DEDUPE_ENTRIES) {
-    const oldest = [...lastAlertByKey.entries()]
-      .sort((left, right) => left[1] - right[1])
-      .slice(0, Math.ceil(MAX_DEDUPE_ENTRIES / 10));
-    for (const [entryKey] of oldest) lastAlertByKey.delete(entryKey);
-  }
-  lastAlertByKey.set(key, now);
-  return false;
-}
-
 export async function recordAiGenerationFailureAlert(input: {
   taskType: string;
   route?: string;
@@ -180,7 +143,6 @@ export async function recordAiGenerationFailureAlert(input: {
   errorCode: string;
   usedFallback: boolean;
 }): Promise<boolean> {
-  if (process.env.NODE_ENV === "test") return false;
   const taskType = normalizedTaskType(input.taskType);
   const route = TASK_ROUTES[taskType] || "/api/ai-generation";
   const statusCode = validStatusCode(input.statusCode);
@@ -193,39 +155,15 @@ export async function recordAiGenerationFailureAlert(input: {
     return false;
   }
   const model = input.model === null ? null : normalizedModel(input.model);
-  const dedupeKey = `${taskType}|${route}|${model}|${usedFallback}`;
-  if (shouldSuppressAlert(dedupeKey, Date.now())) return false;
-
-  try {
-    const client = getAuditClient();
-    if (!client) {
-      console.warn("[ai-alert] audit log is not configured");
-      return false;
-    }
-    const auditLog = (client as unknown as AuditLogInsertClient).from("audit_log");
-    const { error } = await auditLog.insert({
-      admin_id: null,
-      action: "ai_generation_failure",
-      target_type: "ai_generation",
-      target_id: null,
-      details: {
-        task_type: taskType,
-        route,
-        model,
-        status_code: statusCode,
-        error_code: errorCode,
-        used_fallback: usedFallback,
-      },
-    });
-    if (error) {
-      console.warn("[ai-alert] could not persist technical alert");
-      return false;
-    }
-    return true;
-  } catch {
-    console.warn("[ai-alert] could not persist technical alert");
-    return false;
-  }
+  return recordSystemAlert({
+    category: "ai",
+    taskType,
+    route,
+    model,
+    statusCode,
+    errorCode,
+    usedFallback,
+  });
 }
 
 function isBusinessOrPrerequisiteFailure(errorCode: string): boolean {
@@ -234,6 +172,5 @@ function isBusinessOrPrerequisiteFailure(errorCode: string): boolean {
 }
 
 export function resetAiFailureAlertRateLimitForTests(): void {
-  lastAlertByKey.clear();
-  cachedAuditClient = null;
+  resetSystemAlertsForTests();
 }

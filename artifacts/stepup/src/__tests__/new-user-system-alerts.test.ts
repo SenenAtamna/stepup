@@ -150,4 +150,40 @@ describe("new user system alerts", () => {
     }]);
     expect(JSON.stringify(alerts)).not.toContain("אין להציג את תוכן המטופל");
   });
+
+  it("shows generic API and client failures without requiring AI model metadata", () => {
+    const alerts = buildAiGenerationFailureAlerts(
+      [
+        {
+          id: "api-1",
+          action: "system_failure",
+          target_id: null,
+          created_at: "2026-10-19T10:00:00.000Z",
+          details: {
+            category: "api",
+            route: "/api/children/:id",
+            error_code: "api_unhandled_error",
+            suppressed_count: 3,
+          },
+        },
+        {
+          id: "client-1",
+          action: "client_crash",
+          target_id: null,
+          created_at: "2026-10-19T10:00:00.000Z",
+          details: {
+            category: "client",
+            route: "/api/child/:id",
+            error_code: "react_boundary_error",
+          },
+        },
+      ],
+      now,
+    );
+
+    expect(alerts.map((alert) => alert.type)).toEqual(["system_failure", "client_crash"]);
+    expect(alerts[0]?.message).toContain("3 מופעים הושתקו");
+    expect(alerts[0]?.message).not.toContain("unknown");
+    expect(JSON.stringify(alerts)).not.toMatch(/clinical|patient|email/i);
+  });
 });

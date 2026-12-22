@@ -52,9 +52,12 @@ vi.mock("@/lib/supabase", () => {
   const makeQuery = () => {
     const query = {
       select: vi.fn(() => query),
+      in: vi.fn(() => query),
       not: vi.fn(() => query),
       lte: vi.fn(() => query),
       lt: vi.fn(() => query),
+      order: vi.fn(() => query),
+      limit: vi.fn(() => query),
       then: (
         resolve: (value: { data: unknown[]; error: null }) => unknown,
         reject?: (reason: unknown) => unknown,

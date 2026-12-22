@@ -222,10 +222,11 @@ describe("signup campaign analytics", () => {
 
     const consentBanner = screen.getByTestId("marketing-consent-banner");
     const joinPage = screen.getByTestId("join-page-root");
-    expect(consentBanner.className).toContain("fixed");
-    expect(consentBanner.className).toContain("sm:relative");
-    expect(joinPage.className).toContain("pb-36");
+    expect(consentBanner.className).toContain("relative");
+    expect(consentBanner.className).not.toContain("fixed");
+    expect(joinPage.className).toContain("pb-8");
     expect(joinPage.firstElementChild).toBe(consentBanner);
+    expect(screen.getByTestId("button-consent-essential-only").className).toContain("h-9");
     fireEvent.click(screen.getByRole("button", { name: "פתיחת חשבון" }));
     await waitFor(() => expect(showError).toHaveBeenCalledWith(
       expect.stringContaining("לא הצלחנו להשלים את ההרשמה"),

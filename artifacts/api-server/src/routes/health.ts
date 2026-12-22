@@ -34,6 +34,36 @@ router.get("/healthz", (_req, res) => {
   res.json(data);
 });
 
+router.get("/healthz/deep", async (_req, res): Promise<void> => {
+  const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim();
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY?.trim();
+  if (!supabaseUrl || !anonKey) {
+    res.status(503).json({
+      status: "unavailable",
+      message: DB_UNAVAILABLE_HEBREW,
+    });
+    return;
+  }
+  try {
+    const response = await fetch(`${supabaseUrl}/rest/v1/`, {
+      method: "HEAD",
+      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
+      signal: AbortSignal.timeout(5_000),
+    });
+    if (response.ok || response.status === 400 || response.status === 401) {
+      res.set("Cache-Control", "no-store").json({ status: "ok", checks: { supabase: "ok" } });
+      return;
+    }
+  } catch {
+    // The response intentionally contains no provider or connection details.
+  }
+  res.status(503).set("Cache-Control", "no-store").json({
+    status: "unavailable",
+    message: DB_UNAVAILABLE_HEBREW,
+    checks: { supabase: "error" },
+  });
+});
+
 /**
  * Deep health check: pings the Supabase REST API to verify the DB is reachable.
  * Returns 200 { status: "ok" } when healthy, or 503 { status: "unavailable",

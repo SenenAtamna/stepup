@@ -42,10 +42,12 @@ import internalScheduledJobsRouter from "./internal-scheduled-jobs";
 import homePracticeRouter from "./home-practice";
 import authRouter from "./auth";
 import pwaRouter from "./pwa";
+import systemMonitoringRouter from "./system-monitoring";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(systemMonitoringRouter);
 router.use(metricsRouter);
 router.use(apiDocsRouter);
 // Token-based parent links are mounted explicitly; routers mounted at this

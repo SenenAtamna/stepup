@@ -2,9 +2,14 @@
 import React, { lazy, Suspense } from "react";
 import { cleanup, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { lazyWithRetry } from "@/lib/lazyWithRetry";
+
+const crashReport = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/client-crash-reporting", () => ({
+  reportClientCrash: crashReport,
+}));
 
 afterEach(() => cleanup());
 
@@ -46,5 +51,21 @@ describe("lazy route loading", () => {
 
     expect(await screen.findByText("לא הצלחנו לטעון את העמוד. כדאי לרענן את הדף ולנסות שוב.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "רענון הדף" })).toBeTruthy();
+  });
+
+  it("reports a root UI crash using only the safe boundary label", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    function BrokenScreen(): React.ReactElement {
+      throw new Error("private clinical text and patient@example.org");
+    }
+    render(
+      <ErrorBoundary>
+        <BrokenScreen />
+      </ErrorBoundary>,
+    );
+    expect(await screen.findByText("אופס! משהו השתבש")).toBeTruthy();
+    expect(crashReport).toHaveBeenCalledWith("/", "app");
+    expect(JSON.stringify(crashReport.mock.calls)).not.toMatch(/clinical|patient@example.org/);
+    consoleError.mockRestore();
   });
 });
