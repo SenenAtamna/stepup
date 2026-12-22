@@ -1640,8 +1640,8 @@ function isOrganizationSchemaSetupError(error: any) {
   return ORGANIZATION_SCHEMA_SETUP_ERROR_CODES.has(String(error?.code ?? "").toUpperCase());
 }
 
-function isDatabaseOperationError(error: any): boolean {
-  const code = String(error?.code ?? "").toUpperCase();
+function isDatabaseOperationError(error: unknown): boolean {
+  const code = String((error as { code?: unknown } | null)?.code ?? "").toUpperCase();
   return isDbConnectionError(error)
     || isOrganizationSchemaSetupError(error)
     || /^[0-9A-Z]{5}$/.test(code)
@@ -3948,7 +3948,7 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
     }
     return res.status(202).json({ jobId: job.id, stage: job.stage, reused });
   } catch (error: any) {
-    if (isDbConnectionError(error)) {
+    if (isDatabaseOperationError(error)) {
       return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     }
     return res.status(400).json({ error: "לא ניתן להתחיל הכנת טיוטה כרגע" });
@@ -4331,7 +4331,7 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
     );
     res.json({ draft: normalizeOrganizationIepDraft(generated) });
   } catch (error: any) {
-    if (isDbConnectionError(error)) {
+    if (isDatabaseOperationError(error)) {
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
@@ -5067,7 +5067,7 @@ router.get("/school-clinic/children/:childId/reports", async (req, res) => {
         code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
       });
     }
-    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDatabaseOperationError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה בטעינת הדוחות" });
   }
 });
@@ -5405,7 +5405,7 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
         code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
       });
     }
-    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDatabaseOperationError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     if (error instanceof AiGenerationError) {
       return res.status(error.statusCode).json({
         error: "שירות יצירת התוכן אינו זמין כרגע. אפשר לנסות שוב.",

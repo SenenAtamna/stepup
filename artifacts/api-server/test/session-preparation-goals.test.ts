@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   chooseSessionPreparationGoal,
+  loadSessionPreparationGoals,
   type SessionPreparationGoal,
 } from "../src/lib/session-preparation-goals";
 
@@ -31,5 +32,44 @@ describe("chooseSessionPreparationGoal", () => {
 
   it("returns no approved goal when the approved-goal list is empty", () => {
     expect(chooseSessionPreparationGoal([], [])).toBeNull();
+  });
+
+  it("logs safe technical diagnostics when ai_reports fails and falls back to yearly_goals", async () => {
+    const logFallback = vi.fn();
+    const supabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              order: () => ({
+                limit: async () => ({
+                  data: null,
+                  error: { code: "42501", message: "permission denied" },
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+
+    const resolved = await loadSessionPreparationGoals(
+      supabase,
+      "child-1",
+      {
+        yearly_goals: [
+          { id: "g1", description: "חיזוק מוטוריקה עדינה", category: "מוטוריקה עדינה" },
+        ],
+      },
+      "ריפוי בעיסוק",
+      logFallback,
+    );
+
+    expect(logFallback).toHaveBeenCalledWith({
+      stage: "session_preparation_goals_ai_reports",
+      postgrestCode: "42501",
+    });
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].id).toBe("g1");
   });
 });

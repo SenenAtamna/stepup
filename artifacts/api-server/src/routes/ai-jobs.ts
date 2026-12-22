@@ -109,6 +109,71 @@ const PRE_LLM_DATA_ERROR_CODES = new Set([
   "organization_session_evidence_incomplete",
   "organization_adaptive_evidence_unavailable",
 ]);
+const GENERAL_JOB_ERROR_COPY: Record<string, { title: string; message: string }> = {
+  child_profile_incomplete: {
+    title: "נדרש להשלים את פרופיל הילד/ה",
+    message: "חסרים פרטי חובה בפרופיל הילד/ה. יש להשלים את פרטי התיק ולהפעיל מחדש.",
+  },
+  profile_profession_mismatch: {
+    title: "נדרשת התאמת מקצוע בפרופיל",
+    message: "פרופיל הילד/ה שמור תחת מקצוע שונה מהמקצוע המוגדר בפרופיל שלך. יש לבדוק את הגדרת המקצוע בתיק ובפרופיל.",
+  },
+  unsupported_profession: {
+    title: "לא זוהה מקצוע נתמך",
+    message: "לא זוהה מקצוע נתמך בפרופיל האישי או בתיק. יש לבדוק את הגדרת המקצוע לפני הפעלה מחדש.",
+  },
+  exhausted: {
+    title: "מכסת היצירה מוצתה",
+    message: "מכסת היצירה מוצתה. יש לבדוק את המכסה או לנסות שוב לאחר התחדשותה.",
+  },
+  progress_check_requires_three_sessions: {
+    title: "חסרים מפגשים מתועדים",
+    message: "יש לתעד לפחות שלושה מפגשים בתיק לפני הפקת ניתוח התקדמות.",
+  },
+  summary_requires_documented_session: {
+    title: "חסר מפגש מתועד",
+    message: "יש לתעד לפחות מפגש אחד בתיק לפני הפקת סיכום טיפול.",
+  },
+  session_count_unavailable: {
+    title: "תקלה זמנית באימות המפגשים",
+    message: "אירעה תקלה זמנית באימות מספר המפגשים. אפשר לנסות שוב כעת.",
+  },
+  organization_session_count_unavailable: {
+    title: "תקלה זמנית באימות המפגשים",
+    message: "אירעה תקלה זמנית באימות מספר המפגשים הארגוניים. אפשר לנסות שוב כעת.",
+  },
+  session_preparation_unavailable: {
+    title: "תקלה זמנית בהכנת המפגש",
+    message: "אירעה תקלה זמנית בהפקת הכנת המפגש. אפשר לנסות שוב כעת.",
+  },
+  restart_requires_retry: {
+    title: "התהליך הופסק עקב אתחול זמני",
+    message: "התהליך הופסק עקב אתחול זמני של השרת. אפשר לנסות שוב מאותו מידע.",
+  },
+};
+const ALLOWED_SMART_CONTENT_FIELDS = [
+  "type",
+  "profession",
+  "therapistNotes",
+  "goalBank",
+  "force",
+  "customTemplateContent",
+  "approvedGoals",
+  "initialObservation",
+  "period",
+  "sessionDate",
+  "therapistInstruction",
+  "automatic",
+  "targetGoalId",
+  "noGoalSelected",
+  "quickThemeInterest",
+  "difficultyScaffoldingLevel",
+  "sessionId",
+  "sessionDraft",
+  "clinicalData",
+  "goalDescription",
+  "relevantSessionIds",
+] as const;
 const NON_RETRYABLE_JOB_ERROR_CODES = new Set([
   "child_profile_incomplete",
   "child_age_invalid",
@@ -123,16 +188,20 @@ const NON_RETRYABLE_JOB_ERROR_CODES = new Set([
 ]);
 const RETRYABLE_JOB_ERROR_CODES = new Set([
   "session_count_unavailable",
+  "organization_session_count_unavailable",
   "session_preparation_unavailable",
   "restart_requires_retry",
   "background_route_failed",
+  "background_worker_failed",
   "provider_unavailable",
   "session_evidence_unavailable",
   "session_lookup_unavailable",
+  "profile_lookup_unavailable",
+  "db_unavailable",
 ]);
 const RETRYABLE_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
-function isRetryableJobFailure(httpStatus: unknown, errorCode: unknown): boolean {
+export function isRetryableJobFailure(httpStatus: unknown, errorCode: unknown): boolean {
   if (typeof errorCode === "string" && NON_RETRYABLE_JOB_ERROR_CODES.has(errorCode)) return false;
   if ([400, 401, 403, 404, 422].includes(Number(httpStatus))) return false;
   if (typeof errorCode === "string" && RETRYABLE_JOB_ERROR_CODES.has(errorCode)) return true;
@@ -142,25 +211,36 @@ function isRetryableJobFailure(httpStatus: unknown, errorCode: unknown): boolean
 function recordInput(metadata: Record<string, unknown>): Record<string, unknown> {
   const value = metadata.input;
   return value && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? { ...metadata, ...(value as Record<string, unknown>) }
     : metadata;
 }
 
 function pickFields(source: Record<string, unknown>, keys: readonly string[]) {
   return Object.fromEntries(keys.flatMap((key) =>
-    Object.hasOwn(source, key) ? [[key, source[key]]] : [],
+    Object.hasOwn(source, key) && source[key] !== undefined ? [[key, source[key]]] : [],
   ));
 }
 
 function safeJobErrorCode(taskType: string, value: unknown): value is string {
   if (typeof value !== "string" || !/^[a-z0-9_-]{1,80}$/i.test(value)) return false;
-  return taskType !== "annual_work_plan" || SAFE_ANNUAL_WORK_PLAN_ERROR_CODES.has(value);
+  if (taskType !== "annual_work_plan") return true;
+  return (
+    SAFE_ANNUAL_WORK_PLAN_ERROR_CODES.has(value)
+    || NON_RETRYABLE_JOB_ERROR_CODES.has(value)
+    || RETRYABLE_JOB_ERROR_CODES.has(value)
+    || PRE_LLM_DATA_ERROR_CODES.has(value)
+    || /^http_\d{3}$/i.test(value)
+  );
 }
 
 export function notificationCopy(taskType: string, success: boolean, errorCode?: string | null) {
-  if (!success && taskType === "annual_work_plan" && errorCode) {
-    const specificCopy = ANNUAL_WORK_PLAN_ERROR_COPY[errorCode];
-    if (specificCopy) return specificCopy;
+  if (!success && errorCode) {
+    if (taskType === "annual_work_plan") {
+      const specificCopy = ANNUAL_WORK_PLAN_ERROR_COPY[errorCode];
+      if (specificCopy) return specificCopy;
+    }
+    const generalCopy = GENERAL_JOB_ERROR_COPY[errorCode];
+    if (generalCopy) return generalCopy;
   }
   const label = taskLabel(taskType);
   const masculine =
@@ -241,6 +321,11 @@ function safeMetadata(input: StartInput, organizationId: string | null) {
     "schoolYear",
     "period",
     "forceRegenerate",
+    "force",
+    "automatic",
+    "noGoalSelected",
+    "quickThemeInterest",
+    "difficultyScaffoldingLevel",
     "type",
     "profession",
     "targetGoalId",
@@ -250,16 +335,14 @@ function safeMetadata(input: StartInput, organizationId: string | null) {
   for (const key of copyKeys) {
     const value = input.input[key];
     if (
-      (key.endsWith("Id") || key === "type" || key === "profession" || key === "period" || key === "schoolYear" || key === "sessionDate")
+      (key.endsWith("Id") || key === "type" || key === "profession" || key === "period" || key === "schoolYear" || key === "sessionDate" || key === "quickThemeInterest" || key === "difficultyScaffoldingLevel")
       && typeof value === "string"
       && value.length <= 120
     ) {
       common[key] = value;
     } else if (key === "estimatedSessions" && typeof value === "number" && Number.isFinite(value)) {
       common[key] = value;
-    } else if (key === "forceRegenerate" && typeof value === "boolean") {
-      common[key] = value;
-    } else if (key === "replaceBasicDraft" && typeof value === "boolean") {
+    } else if ((key === "forceRegenerate" || key === "replaceBasicDraft" || key === "force" || key === "automatic" || key === "noGoalSelected") && typeof value === "boolean") {
       common[key] = value;
     }
   }
@@ -285,6 +368,13 @@ function resolveOperation(
   if (!rawInput || typeof rawInput !== "object" || Array.isArray(rawInput)) return null;
   const input = rawInput as Record<string, unknown>;
   if (operation === "annual_work_plan" && !organizationId) {
+    if (input.replaceBasicDraft !== undefined && typeof input.replaceBasicDraft !== "boolean") return null;
+    if (
+      input.estimatedSessions !== undefined
+      && (!Number.isInteger(input.estimatedSessions)
+        || Number(input.estimatedSessions) < 1
+        || Number(input.estimatedSessions) > 250)
+    ) return null;
     const annualInput = pickFields(input, ["estimatedSessions", "replaceBasicDraft"]);
     return {
       taskType: "annual_work_plan",
@@ -332,7 +422,7 @@ function resolveOperation(
       scope: "private",
       route: "/generate-smart-content",
       targetRoute: (id) => `/child/${encodeURIComponent(id)}`,
-      input: { ...input, childId, async: false },
+      input: { ...pickFields(input, ALLOWED_SMART_CONTENT_FIELDS), childId, async: false },
     };
   }
   if (operation === "organization_iep_draft" && organizationId) {
@@ -341,7 +431,7 @@ function resolveOperation(
     return {
       taskType: "organization_iep_draft",
       scope: "organization",
-      route: `/school-clinic/children/${encodeURIComponent(childId)}/iep-draft`,
+      route: `/school-clinic/children/${encodeURIComponent(childId)}/ieps/draft`,
       targetRoute: (id) => `/organization/${encodeURIComponent(organizationId)}/child/${encodeURIComponent(id)}`,
       input: {
         profileId,
@@ -809,17 +899,22 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
   if (operation === "annual_work_plan") {
     retryInput = { ...pickFields(sourceInput, ["estimatedSessions", "replaceBasicDraft"]), childId };
   } else if (operation === "smart_content") {
-    const allowedSmartContentFields = [
-      "type", "profession", "therapistNotes", "goalBank", "force", "customTemplateContent",
-      "approvedGoals", "initialObservation", "period", "sessionDate", "therapistInstruction",
-      "automatic", "targetGoalId", "noGoalSelected", "quickThemeInterest",
-      "difficultyScaffoldingLevel", "sessionId", "sessionDraft", "clinicalData",
-      "goalDescription", "relevantSessionIds",
-    ];
     retryInput = {
-      ...pickFields(sourceInput, allowedSmartContentFields),
+      ...pickFields(sourceInput, ALLOWED_SMART_CONTENT_FIELDS),
       childId,
     };
+  } else if (operation === "organization_iep_draft") {
+    retryInput = pickFields(sourceInput, [
+      "profileId",
+      "schoolYear",
+      "period",
+      "goalIds",
+      "suggestedGoalIds",
+    ]);
+  } else if (operation === "adaptive_session_preparation") {
+    retryInput = pickFields(sourceInput, ["cycleId", "stepId", "sessionDate", "forceRegenerate"]);
+  } else if (operation === "organization_report") {
+    retryInput = pickFields(sourceInput, ["type"]);
   }
   const response = await fetch(`${apiOrigin()}/ai-jobs/start`, {
     method: "POST",

@@ -35,6 +35,7 @@ vi.mock("../src/lib/ai-failure-alerts", async (importOriginal) => {
 });
 
 import aiJobsRouter, { buildCompletionEmail, notificationCopy } from "../src/routes/ai-jobs";
+import { GenerateAnnualWorkPlanBody } from "@workspace/api-zod";
 
 type Row = Record<string, any>;
 const tables: Record<string, Row[]> = {};
@@ -507,5 +508,232 @@ describe("shared background AI jobs", () => {
     }));
     await vi.runAllTimersAsync();
     expect(mocks.sendGenericAiJobCompletionEmail).toHaveBeenCalledOnce();
+  });
+
+  it("retries private and organization annual_work_plan with strict-Zod valid payload only", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const organizationId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const userA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    tables.children = [{ id: childId }];
+    tables.organization_memberships = [{ user_id: userA, organization_id: organizationId, status: "approved" }];
+    tables.school_clinic_child_assignments = [{ therapist_id: userA, organization_id: organizationId, child_id: childId, status: "פעילה" }];
+    tables.ai_generation_jobs = [
+      {
+        id: "job-annual-private",
+        therapist_id: userA,
+        child_id: childId,
+        type: "annual_work_plan",
+        status: "error",
+        error_code: "restart_requires_retry",
+        result: { httpStatus: 503, retryable: true },
+        request: {
+          type: "annual_work_plan",
+          operation: "annual_work_plan",
+          scope: "private",
+          targetRoute: `/child/${childId}`,
+          childId,
+          input: { childId, estimatedSessions: 20, replaceBasicDraft: false },
+        },
+      },
+      {
+        id: "job-annual-org",
+        therapist_id: userA,
+        child_id: null,
+        type: "annual_work_plan",
+        status: "error",
+        error_code: "provider_unavailable",
+        result: { httpStatus: 503, retryable: true },
+        request: {
+          type: "annual_work_plan",
+          operation: "annual_work_plan",
+          scope: "organization",
+          organizationId,
+          targetRoute: `/organization/${organizationId}/child/${childId}`,
+          childId,
+          estimatedSessions: 30,
+          replaceBasicDraft: true,
+        },
+      },
+    ];
+
+    const captured: Array<{ headers: Record<string, string>; body: { input: Record<string, unknown> } }> = [];
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      captured.push({
+        headers: (init?.headers ?? {}) as Record<string, string>,
+        body: JSON.parse(String(init?.body ?? "{}")),
+      });
+      return new Response(JSON.stringify({ jobId: "new-job", status: "queued", reused: false }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    const privateRes = await request(app)
+      .post("/ai-jobs/job-annual-private/retry")
+      .set("Authorization", "Bearer token-user-a");
+    expect(privateRes.status).toBe(202);
+    expect(captured[0].headers["x-organization-id"]).toBeUndefined();
+    expect(GenerateAnnualWorkPlanBody.strict().safeParse(captured[0].body.input).success).toBe(true);
+    expect(captured[0].body.input).toEqual({
+      childId,
+      estimatedSessions: 20,
+      replaceBasicDraft: false,
+    });
+
+    const orgRes = await request(app)
+      .post("/ai-jobs/job-annual-org/retry")
+      .set("Authorization", "Bearer token-user-a");
+    expect(orgRes.status).toBe(202);
+    expect(captured[1].headers["x-organization-id"]).toBe(organizationId);
+    expect(GenerateAnnualWorkPlanBody.strict().safeParse(captured[1].body.input).success).toBe(true);
+    expect(captured[1].body.input).toEqual({
+      childId,
+      estimatedSessions: 30,
+      replaceBasicDraft: true,
+    });
+  });
+
+  it("retries smart_content preserving all nested metadata.input fields without wrapper keys", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const userA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    tables.children = [{ id: childId }];
+    tables.ai_generation_jobs = [
+      {
+        id: "job-smart-1",
+        therapist_id: userA,
+        child_id: childId,
+        type: "progress_check",
+        status: "error",
+        error_code: "session_count_unavailable",
+        result: { httpStatus: 503, retryable: true },
+        request: {
+          type: "smart_content",
+          operation: "smart_content",
+          scope: "private",
+          targetRoute: `/child/${childId}`,
+          childId,
+          input: {
+            type: "progress_check",
+            force: true,
+            therapistNotes: "הערות קליניות למפגש",
+            approvedGoals: ["goal-1", "goal-2"],
+            initialObservation: "תצפית ראשונית",
+            customTemplateContent: "תבנית מותאמת",
+            therapistInstruction: "דגש על מוטוריקה עדינה",
+            automatic: true,
+          },
+        },
+      },
+    ];
+
+    let sentBody: { input: Record<string, unknown> } | null = null;
+    globalThis.fetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      sentBody = JSON.parse(String(init?.body ?? "{}"));
+      return new Response(JSON.stringify({ jobId: "new-smart-job", status: "queued", reused: false }), {
+        status: 202,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    const res = await request(app)
+      .post("/ai-jobs/job-smart-1/retry")
+      .set("Authorization", "Bearer token-user-a");
+
+    expect(res.status).toBe(202);
+    expect(sentBody.input).toEqual({
+      type: "progress_check",
+      childId,
+      force: true,
+      therapistNotes: "הערות קליניות למפגש",
+      approvedGoals: ["goal-1", "goal-2"],
+      initialObservation: "תצפית ראשונית",
+      customTemplateContent: "תבנית מותאמת",
+      therapistInstruction: "דגש על מוטוריקה עדינה",
+      automatic: true,
+    });
+    expect(sentBody.input.operation).toBeUndefined();
+    expect(sentBody.input.scope).toBeUndefined();
+    expect(sentBody.input.targetRoute).toBeUndefined();
+  });
+
+  it("routes organization_iep_draft to /ieps/draft with x-stepup-background-job-id and checks assignment", async () => {
+    const organizationId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const childId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const profileId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    mocks.hasDocumentingChildAssignment.mockResolvedValueOnce(false);
+    const forbidden = await request(app)
+      .post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .set("x-organization-id", organizationId)
+      .send({
+        operation: "organization_iep_draft",
+        childId,
+        input: { profileId, schoolYear: "תשפ״ו", period: "תחילת שנה" },
+      });
+    expect(forbidden.status).toBe(403);
+
+    mocks.hasDocumentingChildAssignment.mockResolvedValueOnce(true);
+    globalThis.fetch = vi.fn(async () =>
+      new Response(JSON.stringify({ saved: true, isActive: false }), {
+        status: 201,
+        headers: { "Content-Type": "application/json" },
+      }),
+    ) as typeof fetch;
+
+    const started = await request(app)
+      .post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .set("x-organization-id", organizationId)
+      .send({
+        operation: "organization_iep_draft",
+        childId,
+        input: { profileId, schoolYear: "תשפ״ו", period: "תחילת שנה", goalIds: [], suggestedGoalIds: [] },
+      });
+    expect(started.status).toBe(202);
+    await vi.waitFor(() => expect(tables.ai_generation_jobs[0]?.status).toBe("done"));
+    const fetchMock = globalThis.fetch as unknown as { mock: { calls: Array<[unknown, { headers: Record<string, string> }]> } };
+    const [calledUrl, init] = fetchMock.mock.calls[0];
+    expect(String(calledUrl)).toContain(`/school-clinic/children/${childId}/ieps/draft`);
+    expect(init.headers["x-stepup-background-job-id"]).toBe(started.body.jobId);
+    expect(init.headers["x-organization-id"]).toBe(organizationId);
+  });
+
+  it("marks non-retryable 422 failures as retryable: false and blocks /retry", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const userA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    tables.children = [{ id: childId }];
+    tables.ai_generation_jobs = [
+      {
+        id: "job-incomplete-profile",
+        therapist_id: userA,
+        child_id: childId,
+        type: "annual_work_plan",
+        status: "error",
+        error_code: "child_profile_incomplete",
+        result: { httpStatus: 422, retryable: false },
+        request: { operation: "annual_work_plan", scope: "private", childId, targetRoute: `/child/${childId}` },
+      },
+    ];
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    const retryRes = await request(app)
+      .post("/ai-jobs/job-incomplete-profile/retry")
+      .set("Authorization", "Bearer token-user-a");
+    expect(retryRes.status).toBe(409);
+    expect(retryRes.body).toMatchObject({ code: "job_not_retryable", retryable: false });
   });
 });

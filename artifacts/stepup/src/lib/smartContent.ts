@@ -516,6 +516,9 @@ export interface AIGenerationJobOverview {
     jobId: string;
     taskType: string;
     status: "queued" | "running" | "completed" | "failed";
+    errorCode?: string | null;
+    httpStatus?: number | null;
+    retryable?: boolean | null;
     targetRoute: string | null;
     createdAt: string;
     completedAt: string | null;
@@ -528,6 +531,8 @@ export interface AIGenerationJobOverview {
     title: string;
     message: string;
     errorCode?: string | null;
+    httpStatus?: number | null;
+    retryable?: boolean | null;
     targetRoute: string | null;
     isRead: boolean;
     createdAt: string;

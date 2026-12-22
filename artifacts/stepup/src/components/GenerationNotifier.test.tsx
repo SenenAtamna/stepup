@@ -173,4 +173,78 @@ describe("background AI notification bell", () => {
     });
     window.removeEventListener("stepup:ai-job-completed", onCompleted);
   });
+
+  it("hides retry button and shows Hebrew guidance for non-retryable child_profile_incomplete", async () => {
+    const targetRoute = "/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    mocks.overviewQueue.push({
+      jobs: [{
+        jobId: "job-incomplete",
+        status: "failed",
+        errorCode: "child_profile_incomplete",
+        httpStatus: 422,
+        retryable: false,
+      }],
+      notifications: [{
+        id: "notif-incomplete",
+        jobId: "job-incomplete",
+        kind: "error",
+        errorCode: "child_profile_incomplete",
+        httpStatus: 422,
+        retryable: false,
+        title: "נדרש להשלים את פרופיל הילד/ה",
+        message: "שגיאה כללית",
+        targetRoute,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      }],
+      unreadCount: 1,
+    });
+    renderNotifier();
+
+    await waitFor(() => expect(mocks.fetchAIGenerationOverview).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "תהליכי יצירה" }));
+
+    expect(
+      await screen.findByText("חסרים פרטי חובה בפרופיל הילד/ה. יש להשלים את פרטי התיק ולהפעיל מחדש."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "פתיחה" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "נסה שוב מאותו מידע" })).toBeNull();
+  });
+
+  it("shows retry button and Hebrew message for retryable 503 / restart_requires_retry errors", async () => {
+    const targetRoute = "/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    mocks.overviewQueue.push({
+      jobs: [{
+        jobId: "job-restart",
+        status: "failed",
+        errorCode: "restart_requires_retry",
+        httpStatus: 503,
+        retryable: true,
+      }],
+      notifications: [{
+        id: "notif-restart",
+        jobId: "job-restart",
+        kind: "error",
+        errorCode: "restart_requires_retry",
+        httpStatus: 503,
+        retryable: true,
+        title: "התהליך הופסק עקב אתחול זמני",
+        message: "שגיאה זמנית",
+        targetRoute,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      }],
+      unreadCount: 1,
+    });
+    renderNotifier();
+
+    await waitFor(() => expect(mocks.fetchAIGenerationOverview).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "תהליכי יצירה" }));
+
+    expect(
+      await screen.findByText("התהליך הופסק עקב אתחול זמני של השרת. אפשר לנסות שוב מאותו מידע."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "פתיחה" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "נסה שוב מאותו מידע" })).toBeTruthy();
+  });
 });

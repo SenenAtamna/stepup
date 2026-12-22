@@ -12,7 +12,7 @@ import {
   retryAIGenerationJob,
 } from "@/lib/smartContent";
 import { formatAppDate } from "@/lib/utils";
-import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
+import { getAIJobErrorMessage, isAIJobErrorRetryable } from "@/lib/aiJobErrorMessages";
 import { showError, showSuccess } from "@/utils/toast";
 import { toast } from "sonner";
 
@@ -105,11 +105,14 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
             : undefined,
         });
       } else if (note.kind === "error" && !openRef.current) {
+        const canRetry = isAIJobErrorRetryable(note.retryable, note.errorCode, note.httpStatus);
         toast.error(msg, {
           id: note.id,
-          action: note.jobId
+          action: canRetry && note.jobId
             ? { label: "נסה שוב", onClick: () => void retry(note) }
-            : undefined,
+            : note.targetRoute
+              ? { label: "פתיחה", onClick: () => void openResult(note) }
+              : undefined,
         });
       }
       if (
@@ -248,6 +251,12 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
             <div className="max-h-72 overflow-y-auto space-y-2">
               {items.slice(0, 12).map((note) => {
                 const isError = note.kind === "error";
+                const displayMessage = isError
+                  ? getAIJobErrorMessage(note.errorCode) || note.message || "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק."
+                  : note.message;
+                const canRetry = isError
+                  && Boolean(note.jobId)
+                  && isAIJobErrorRetryable(note.retryable, note.errorCode, note.httpStatus);
                 return (
                   <div
                     key={note.id}
@@ -265,7 +274,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                         {formatRelativeHe(note.createdAt)}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 leading-relaxed">{note.message}</p>
+                    <p className="text-xs text-slate-500 leading-relaxed">{displayMessage}</p>
                     <div className="flex gap-2">
                       {note.targetRoute && (
                         <Button size="sm" className="h-8 text-xs gap-1" onClick={() => openResult(note)}>
@@ -273,7 +282,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                           פתיחה
                         </Button>
                       )}
-                      {isError && note.jobId && (
+                      {canRetry && (
                         <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => retry(note)}>
                           נסה שוב מאותו מידע
                         </Button>
