@@ -72,6 +72,7 @@
 - [Uploaded resource JSON](uploaded-resource-json.md) — structured JSON may arrive as a `.txt` attachment; inspect attachment contents before asking for a resend.
 - [StepUp campaign goals & privacy](stepup-campaign-analytics-privacy.md) — optimize for customer outcomes, not visits; keep attribution sanitized and Meta opt-in/public-route-only.
 - [StepUp marketing email consent](stepup-marketing-consent.md) — promotional email requires explicit opt-in, defaults off, and stays separate from Meta tracking consent.
+- [PWA campaign templates](stepup-pwa-campaign-templates.md) — keep reusable PWA email presets within the consent-gated campaign path and hide their internal draft marker.
 - [StepUp Vitest JSX runtime](stepup-vitest-jsx-runtime.md) — import React in JSX components/tests; isolated Vitest can use classic JSX even when production build passes.
 - [StepUp Radix test teardown](stepup-radix-test-teardown.md) — unmount dialog fixtures after each test and flush deferred FocusScope callbacks before jsdom contexts change.
 - [Supabase ambiguous write retries](supabase-ambiguous-write-retries.md) — retry inserts with the same stable ID and reconcile existing rows after network errors to prevent duplicates.

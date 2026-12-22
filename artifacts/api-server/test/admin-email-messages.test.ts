@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import express from "express";
 import type { Server } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -86,6 +87,12 @@ vi.mock("@replit/connectors-sdk", () => ({
 
 import adminEmailMessagesRouter from "../src/routes/admin-email-messages";
 import { markEmailProviderMockedForTests } from "../src/lib/email-delivery";
+import {
+  buildPwaInstallInviteEmail,
+  createPwaInstallInviteDraftBody,
+  PWA_INSTALL_INVITE_SUBJECT,
+  PWA_INSTALL_INVITE_TEMPLATE_KEY,
+} from "../src/lib/pwa-install-invite-email";
 
 function expectOneStepUpLogo(html: string, appOrigin = "https://stepupapp.co") {
   const logos = [...html.matchAll(/<img\b[^>]*>/g)];
@@ -1453,6 +1460,56 @@ describe("POST /admin/email-messages", () => {
     expect(JSON.stringify(json)).not.toContain(PROFILE_IDS.therapistA);
   });
 
+  it("creates one reusable PWA invitation draft and hides its internal marker", async () => {
+    const route = await startRoute();
+    server = route.server;
+
+    const request = () =>
+      fetch(route.url, {
+        method: "POST",
+        headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "pwa_install_invite_draft" }),
+      });
+    const firstResponse = await request();
+    const firstJson = await firstResponse.json();
+    const secondResponse = await request();
+    const secondJson = await secondResponse.json();
+
+    expect(firstResponse.status).toBe(201);
+    expect(firstJson.draft).toMatchObject({
+      subject: PWA_INSTALL_INVITE_SUBJECT,
+      body: buildPwaInstallInviteEmail().text,
+      template_key: PWA_INSTALL_INVITE_TEMPLATE_KEY,
+    });
+    expect(emailDraftRows).toHaveLength(1);
+    expect(emailDraftRows[0].body).toBe(createPwaInstallInviteDraftBody());
+    expect(secondResponse.status).toBe(200);
+    expect(secondJson.draft.id).toBe(firstJson.draft.id);
+  });
+
+  it("previews the PWA invitation inside the admin campaign flow with the unsubscribe placeholder", async () => {
+    const route = await startRoute();
+    server = route.server;
+    const invite = buildPwaInstallInviteEmail();
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "preview_draft",
+        email_template: PWA_INSTALL_INVITE_TEMPLATE_KEY,
+        subject: invite.subject,
+        content: invite.text,
+      }),
+    });
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.html).toContain('href="https://stepupapp.co/install"');
+    expect(json.html).toContain("token=preview");
+    expect(json.html).toContain("להסרה מרשימת העדכונים");
+  });
+
   it("returns only consent-eligible identities to an authenticated admin for manual selection", async () => {
     const route = await startRoute();
     server = route.server;
@@ -1522,6 +1579,60 @@ describe("POST /admin/email-messages", () => {
     expect(mocks.providerRequests).toHaveLength(1);
     expect(mocks.providerRequests[0].to).toEqual(["b@clinic.org"]);
     expect(JSON.stringify(json)).not.toContain("@clinic.org");
+  });
+
+  it("sends the PWA template through the consent-gated campaign path with personalized unsubscribe", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: PWA_INSTALL_INVITE_SUBJECT,
+      body: createPwaInstallInviteDraftBody(),
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.com>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    mocks.providerResponses.push({ ok: true, status: 200 });
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: campaignId,
+        recipient_ids: [PROFILE_IDS.therapistB],
+        marketing_confirmed: true,
+      }),
+    });
+    const json = await response.json();
+    const sentEmail = mocks.providerRequests[0];
+    const sentHtml = String(sentEmail.html);
+    const sentText = String(sentEmail.text);
+
+    expect(response.status).toBe(200);
+    expect(json).toMatchObject({ sent: 1, skipped: 0, failed: 0 });
+    expect(mocks.providerRequests).toHaveLength(1);
+    expect(sentEmail.to).toEqual(["b@clinic.org"]);
+    expect(sentEmail.subject).toBe(PWA_INSTALL_INVITE_SUBJECT);
+    expect(sentHtml).toContain('href="https://stepupapp.co/install"');
+    expect(sentHtml).toContain("להסרה מרשימת העדכונים");
+    expect(sentHtml).toContain("token=");
+    expect(sentText).toContain("View More");
+    expect(sentText).toContain("להסרה מרשימת העדכונים");
+    expect(sentHtml).not.toContain("[[STEPUP_PWA_INSTALL_INVITE_V1]]");
+    expect(sentEmail.headers).toMatchObject({
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
+    expect(mocks.providerHeaders[0]["Idempotency-Key"]).toBe(
+      `admin-email/${campaignId}/${createHash("sha256").update(PROFILE_IDS.therapistB).digest("hex")}`,
+    );
   });
 
   it("sends only to the exact manually selected consent-eligible recipient", async () => {

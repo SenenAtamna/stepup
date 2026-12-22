@@ -15,6 +15,15 @@ import {
 } from "../lib/email-delivery";
 import { buildAdminEmailHtml } from "../lib/admin-email-template";
 import { buildFeatureAnnouncementDraft } from "../lib/feature-announcement-email";
+import {
+  buildPwaInstallInviteEmail,
+  createPwaInstallInviteDraftBody,
+  hasPwaInstallInviteDraftMarker,
+  isPwaInstallInviteDraftBody,
+  PWA_INSTALL_INVITE_SUBJECT,
+  PWA_INSTALL_INVITE_TEMPLATE_KEY,
+  stripPwaInstallInviteDraftMarker,
+} from "../lib/pwa-install-invite-email";
 import { logger } from "../lib/logger";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { callOpenAIWithRetry } from "./smart-content/engine";
@@ -217,6 +226,22 @@ function isValidCampaignDraft(subject: string, body: string): boolean {
     !/stepup/i.test(textWithoutAllowedBrand) &&
     !/<\/?[a-z][\s\S]*?>/i.test(body)
   );
+}
+
+function serializeCampaignDraft<T extends { body: string }>(draft: T) {
+  const isPwaInvite = isPwaInstallInviteDraftBody(draft.body);
+  return {
+    ...draft,
+    body: isPwaInvite ? stripPwaInstallInviteDraftMarker(draft.body) : draft.body,
+    template_key: isPwaInvite ? PWA_INSTALL_INVITE_TEMPLATE_KEY : null,
+  };
+}
+
+function pwaInstallInviteFooterOptions(unsubscribeUrl: string) {
+  const supportWhatsAppUrl =
+    "https://wa.me/972549397798?text=" +
+    encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
+  return { appOrigin: publicAppOrigin(), unsubscribeUrl, supportWhatsAppUrl };
 }
 
 function publicRecipient(profile: {
@@ -737,6 +762,10 @@ async function processScheduledMarketingCampaign(
   const supportWhatsAppUrl =
     "https://wa.me/972549397798?text=" +
     encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
+  const pwaInviteDraft = isPwaInstallInviteDraftBody(campaign.content);
+  const campaignContent = pwaInviteDraft
+    ? stripPwaInstallInviteDraftMarker(campaign.content)
+    : campaign.content;
   let processed = 0;
 
   for (let offset = 0; offset < recipientKeys.length; offset += EMAIL_SEND_BATCH_SIZE) {
@@ -784,14 +813,21 @@ async function processScheduledMarketingCampaign(
           const unsubscribeUrl = `${appOrigin}/email-unsubscribe#token=${token}`;
           const oneClickUnsubscribeUrl =
             `${appOrigin}/api/email-marketing-unsubscribe?token=${encodeURIComponent(token)}`;
-          const text = [
-            campaign.content,
-            "",
-            "קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.",
-            `להסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}`,
-            `מפעיל השירות: STEPUP — ${appOrigin}`,
-            `לשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`,
-          ].join("\n");
+          const pwaInviteEmail = pwaInviteDraft
+            ? buildPwaInstallInviteEmail(
+                pwaInstallInviteFooterOptions(unsubscribeUrl),
+              )
+            : null;
+          const text =
+            pwaInviteEmail?.text ??
+            [
+              campaignContent,
+              "",
+              "קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.",
+              `להסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}`,
+              `מפעיל השירות: STEPUP — ${appOrigin}`,
+              `לשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`,
+            ].join("\n");
           const response = await sendEmailViaProvider({
             method: "POST",
             headers: {
@@ -803,10 +839,12 @@ async function processScheduledMarketingCampaign(
               subject: campaign.subject,
               text,
               headers: buildOneClickUnsubscribeHeaders(oneClickUnsubscribeUrl),
-              html: buildAdminEmailHtml(campaign.subject, campaign.content, {
-                unsubscribeUrl,
-                supportWhatsAppUrl,
-              }),
+              html:
+                pwaInviteEmail?.html ??
+                buildAdminEmailHtml(campaign.subject, campaignContent, {
+                  unsubscribeUrl,
+                  supportWhatsAppUrl,
+                }),
             },
           });
           if (!response.ok) {
@@ -1231,6 +1269,40 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       return;
     }
 
+    if (action === "pwa_install_invite_draft") {
+      const invite = buildPwaInstallInviteEmail();
+      const storedBody = createPwaInstallInviteDraftBody();
+      const { data: existingDraft, error: existingDraftError } = await admin
+        .from("admin_email_campaign_drafts")
+        .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+        .eq("admin_id", gate.userId)
+        .eq("status", "draft")
+        .eq("subject", invite.subject)
+        .eq("body", storedBody)
+        .is("campaign_id", null)
+        .maybeSingle();
+      if (existingDraftError) throw existingDraftError;
+      if (existingDraft) {
+        res.status(200).json({ draft: serializeCampaignDraft(existingDraft) });
+        return;
+      }
+
+      const { data: draft, error: createError } = await admin
+        .from("admin_email_campaign_drafts")
+        .insert({
+          admin_id: gate.userId,
+          subject: invite.subject,
+          body: storedBody,
+          status: "draft",
+          created_via: "admin_ui",
+        })
+        .select("id, subject, body, status, created_via, campaign_id, created_at, updated_at")
+        .single();
+      if (createError) throw createError;
+      res.status(201).json({ draft: serializeCampaignDraft(draft) });
+      return;
+    }
+
     if (action === "drafts") {
       const { data, error } = await admin
         .from("admin_email_campaign_drafts")
@@ -1272,18 +1344,20 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         }
       }
       res.status(200).set("Cache-Control", "no-store").json({
-        drafts: drafts.map((draft) => ({
-          ...draft,
-          selected_recipient_count: draft.campaign_id
-            ? recipientCountsByCampaign.get(draft.campaign_id) ?? null
-            : null,
-          campaign_status: draft.campaign_id
-            ? campaignsById.get(draft.campaign_id)?.status ?? null
-            : null,
-          scheduled_at: draft.campaign_id
-            ? campaignsById.get(draft.campaign_id)?.scheduled_at ?? null
-            : null,
-        })),
+        drafts: drafts.map((draft) =>
+          serializeCampaignDraft({
+            ...draft,
+            selected_recipient_count: draft.campaign_id
+              ? recipientCountsByCampaign.get(draft.campaign_id) ?? null
+              : null,
+            campaign_status: draft.campaign_id
+              ? campaignsById.get(draft.campaign_id)?.status ?? null
+              : null,
+            scheduled_at: draft.campaign_id
+              ? campaignsById.get(draft.campaign_id)?.scheduled_at ?? null
+              : null,
+          }),
+        ),
       });
       return;
     }
@@ -1313,7 +1387,17 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
     if (action === "preview_draft") {
       const subject = parseBoundedDraftText(req.body?.subject, MAX_SUBJECT_LENGTH);
       const content = parseBoundedDraftText(req.body?.content, MAX_CONTENT_LENGTH);
-      if (!isValidCampaignDraft(subject, content)) {
+      const isPwaInvitePreview =
+        req.body?.email_template === PWA_INSTALL_INVITE_TEMPLATE_KEY;
+      if (
+        isPwaInvitePreview &&
+        (subject !== PWA_INSTALL_INVITE_SUBJECT ||
+          content !== buildPwaInstallInviteEmail().text)
+      ) {
+        res.status(400).json({ error: "תוכן תבנית ההתקנה אינו תקין" });
+        return;
+      }
+      if (!isPwaInvitePreview && !isValidCampaignDraft(subject, content)) {
         res.status(400).json({ error: "התוכן אינו עומד בכללי תצוגת עדכון RTL" });
         return;
       }
@@ -1322,11 +1406,15 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const supportWhatsAppUrl =
         "https://wa.me/972549397798?text=" +
         encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
+      const footerOptions = {
+        appOrigin,
+        unsubscribeUrl: `${appOrigin}/email-unsubscribe#token=preview`,
+        supportWhatsAppUrl,
+      };
       res.status(200).set("Cache-Control", "no-store").json({
-        html: buildAdminEmailHtml(subject, content, {
-          unsubscribeUrl: `${appOrigin}/email-unsubscribe#token=preview`,
-          supportWhatsAppUrl,
-        }),
+        html: isPwaInvitePreview
+          ? buildPwaInstallInviteEmail(footerOptions).html
+          : buildAdminEmailHtml(subject, content, footerOptions),
         eligible_count: summary.eligible_count,
       });
       return;
@@ -1366,7 +1454,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         .single();
       if (copyError) throw copyError;
 
-      res.status(201).json({ draft: copiedDraft });
+      res.status(201).json({ draft: serializeCampaignDraft(copiedDraft) });
       return;
     }
 
@@ -1411,7 +1499,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
 
         const { data: currentDraft, error: currentDraftError } = await admin
           .from("admin_email_campaign_drafts")
-          .select("campaign_id")
+          .select("campaign_id, body")
           .eq("id", draftId)
           .eq("admin_id", gate.userId)
           .eq("status", "draft")
@@ -1419,6 +1507,13 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
         if (currentDraftError) throw currentDraftError;
         if (!currentDraft) {
           res.status(404).json({ error: "טיוטה לא נמצאה או שכבר אינה ממתינה" });
+          return;
+        }
+        if (hasPwaInstallInviteDraftMarker(currentDraft.body)) {
+          res.status(409).json({
+            error: "תבנית ההזמנה הקבועה אינה ניתנת לעריכה; אפשר ליצור ממנה טיוטה חדשה.",
+            code: "built_in_email_template_locked",
+          });
           return;
         }
         if (currentDraft.campaign_id) {
@@ -1827,7 +1922,12 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
 
       const subject = parseBoundedDraftText(draft.subject, MAX_SUBJECT_LENGTH);
       const content = parseBoundedDraftText(draft.body, MAX_CONTENT_LENGTH);
-      if (!isValidCampaignDraft(subject, content)) {
+      const pwaInviteDraft = isPwaInstallInviteDraftBody(content);
+      if (
+        pwaInviteDraft
+          ? subject !== PWA_INSTALL_INVITE_SUBJECT
+          : !isValidCampaignDraft(subject, content)
+      ) {
         res.status(400).json({
           error: "הטיוטה אינה עומדת בכללי עדכון בעברית וללא HTML.",
           code: "invalid_campaign_draft",
@@ -2043,13 +2143,19 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           req.body?.subject ?? selectedDraft?.subject,
           MAX_SUBJECT_LENGTH,
         );
+    const storedDraftIsPwaInvite =
+      sendingDraft && isPwaInstallInviteDraftBody(selectedDraft?.body);
+    const expectedDraftContent =
+      storedDraftIsPwaInvite && typeof selectedDraft?.body === "string"
+        ? stripPwaInstallInviteDraftMarker(selectedDraft.body)
+        : selectedDraft?.body;
     const content = sendingDraft
       ? parseBoundedDraftText(
-          req.body?.content ?? selectedDraft?.body,
+          req.body?.content ?? expectedDraftContent,
           MAX_CONTENT_LENGTH,
         )
       : parseText(
-          req.body?.content ?? selectedDraft?.body,
+          req.body?.content ?? expectedDraftContent,
           MAX_CONTENT_LENGTH,
         );
     let recipientIds = requestedRecipientIds;
@@ -2062,7 +2168,22 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(400).json({ error: "יש למלא את תוכן האימייל" });
       return;
     }
-    if (sendingDraft && !isValidCampaignDraft(subject, content)) {
+    if (
+      storedDraftIsPwaInvite &&
+      (subject !== PWA_INSTALL_INVITE_SUBJECT ||
+        content !== buildPwaInstallInviteEmail().text)
+    ) {
+      res.status(409).json({
+        error: "תוכן תבנית ההזמנה השתנה. רעננו את הטיוטה לפני השליחה.",
+        code: "built_in_email_template_changed",
+      });
+      return;
+    }
+    if (
+      sendingDraft &&
+      !storedDraftIsPwaInvite &&
+      !isValidCampaignDraft(subject, content)
+    ) {
       res.status(400).json({
         error: "יש לשמור על תוכן בעברית, בשם STEPUP באותיות גדולות וללא HTML",
       });
@@ -2382,6 +2503,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
           let oneClickUnsubscribeUrl: string | undefined;
           let supportWhatsAppUrl: string | undefined;
           let text = content;
+          let html = buildAdminEmailHtml(subject, content);
 
           if (campaignType === "marketing") {
             const token = randomBytes(32).toString("base64url");
@@ -2397,7 +2519,22 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             supportWhatsAppUrl =
               "https://wa.me/972549397798?text=" +
               encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
-            text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}\nמפעיל השירות: STEPUP — ${publicAppOrigin()}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
+            const pwaInviteEmail = storedDraftIsPwaInvite
+              ? buildPwaInstallInviteEmail(
+                  pwaInstallInviteFooterOptions(unsubscribeUrl),
+                )
+              : null;
+            if (pwaInviteEmail) {
+              text = pwaInviteEmail.text;
+            } else {
+              text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}\nמפעיל השירות: STEPUP — ${publicAppOrigin()}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
+            }
+            html =
+              pwaInviteEmail?.html ??
+              buildAdminEmailHtml(subject, content, {
+                unsubscribeUrl,
+                supportWhatsAppUrl,
+              });
           }
 
           const response = await sendEmailViaProvider({
@@ -2415,10 +2552,7 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
               ...(oneClickUnsubscribeUrl
                 ? { headers: buildOneClickUnsubscribeHeaders(oneClickUnsubscribeUrl) }
                 : {}),
-              html: buildAdminEmailHtml(subject, content, {
-                unsubscribeUrl,
-                supportWhatsAppUrl,
-              }),
+              html,
             },
           });
           if (!response.ok) {

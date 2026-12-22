@@ -23,6 +23,7 @@ type CampaignDraft = {
   id: string;
   subject: string;
   body: string;
+  template_key?: "pwa_install_invite" | null;
   status: "draft" | "sent";
   created_via: "admin_ui" | "cli";
   campaign_id: string | null;
@@ -356,6 +357,8 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
   }, [refresh]);
 
   const selectedDraft = drafts.find((draft) => draft.id === selectedDraftId) ?? null;
+  const selectedDraftIsPwaInvite =
+    selectedDraft?.template_key === "pwa_install_invite";
   const selectedRecipientCount = selectedRecipientIds.length;
   const selectedRecipientLabel =
     selectedRecipientCount === 1 ? "נמען אחד" : `${selectedRecipientCount} נמענים`;
@@ -469,6 +472,25 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
     }
   };
 
+  const createPwaInstallInviteDraft = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      const data = await requestAdminEmail({ action: "pwa_install_invite_draft" });
+      const draft = data?.draft as CampaignDraft | undefined;
+      if (!draft?.id || draft.template_key !== "pwa_install_invite") {
+        throw new Error("לא ניתן היה להכין את תבנית ההזמנה.");
+      }
+      await refresh();
+      selectDraft(draft, true);
+      showSuccess("טיוטת הזמנת ההתקנה נפתחה לתצוגה ולאישור.");
+    } catch (draftError) {
+      setError(friendlyError(draftError, "הכנת תבנית ההזמנה נכשלה."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const saveDraft = async () => {
     if (!subject.trim() || !body.trim()) {
       setError("יש למלא נושא ותוכן לפני שמירת הטיוטה.");
@@ -574,6 +596,9 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
         action: "preview_draft",
         subject: subject.trim(),
         content: body.trim(),
+        ...(selectedDraftIsPwaInvite
+          ? { email_template: "pwa_install_invite" }
+          : {}),
       });
       setPreviewHtml(typeof data?.html === "string" ? data.html : "");
       if (typeof data?.eligible_count === "number") {
@@ -892,6 +917,18 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     <Send className="h-4 w-4" />
                     טיוטה: כ-10 דקות מפרופיל ילד לתוכנית שנתית
                   </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void createPwaInstallInviteDraft()}
+                    disabled={saving || loading}
+                    className="gap-1"
+                    data-testid="button-create-pwa-install-invite-draft"
+                  >
+                    <Send className="h-4 w-4" />
+                    הזמנה: התקנת StepUp בנייד
+                  </Button>
                   <Button type="button" size="sm" variant="outline" onClick={startNewDraft} className="gap-1">
                     <Plus className="h-4 w-4" />
                     טיוטה חדשה
@@ -1014,11 +1051,20 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                           להמשיך רק את אותו ניסיון.
                         </p>
                       )}
+                  {selectedDraftIsPwaInvite && (
+                    <p
+                      className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm leading-6 text-teal-950"
+                      data-testid="status-pwa-invite-template"
+                    >
+                      זו תבנית קבועה להזמנת התקנה. התוכן והנושא נעולים כדי לשמור על העיצוב;
+                      המערכת תוסיף קישור אישי להסרה לכל נמען.
+                    </p>
+                  )}
                   <label className="block space-y-1.5 text-sm font-medium text-slate-800">
                     נושא
                     <Input
                       value={subject}
-                          disabled={Boolean(selectedDraft?.campaign_id)}
+                          disabled={Boolean(selectedDraft?.campaign_id) || selectedDraftIsPwaInvite}
                       onChange={(event) => {
                         setSubject(event.target.value);
                         setPreviewHtml("");
@@ -1033,7 +1079,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     תוכן ההודעה
                     <Textarea
                       value={body}
-                          disabled={Boolean(selectedDraft?.campaign_id)}
+                          disabled={Boolean(selectedDraft?.campaign_id) || selectedDraftIsPwaInvite}
                       onChange={(event) => {
                         setBody(event.target.value);
                         setPreviewHtml("");
@@ -1156,7 +1202,7 @@ export function AdminEmailManager({ onBack }: AdminEmailManagerProps) {
                     </fieldset>
                   )}
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-                    <Button type="button" onClick={() => void saveDraft()} disabled={!canSave || saving || Boolean(selectedDraft?.campaign_id)} className="gap-2">
+                    <Button type="button" onClick={() => void saveDraft()} disabled={!canSave || saving || Boolean(selectedDraft?.campaign_id) || selectedDraftIsPwaInvite} className="gap-2">
                       {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                       {selectedDraftId ? "שמירת שינויים" : "שמירת טיוטה"}
                     </Button>

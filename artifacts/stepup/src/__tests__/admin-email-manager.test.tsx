@@ -34,6 +34,13 @@ const sentDraft = {
   campaign_id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
   updated_at: "2026-11-21T20:30:45.662Z",
 };
+const pwaDraft = {
+  ...draft,
+  id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  subject: "StepUp על מסך הבית שלך בנייד — גישה מהירה בנגיעה אחת בין טיפולים",
+  body: "StepUp על מסך הבית שלך בנייד\n\nהמדריך: https://stepupapp.co/install",
+  template_key: "pwa_install_invite" as const,
+};
 
 const summary = {
   eligible_count: 3,
@@ -54,6 +61,7 @@ const eligibleRecipients = [
 ];
 type DraftFixture = Omit<typeof draft, "campaign_id"> & {
   campaign_id: string | null;
+  template_key?: "pwa_install_invite" | null;
   selected_recipient_count?: number | null;
 };
 let draftForApi: DraftFixture | null = draft;
@@ -85,6 +93,10 @@ describe("AdminEmailManager", () => {
       }
       if (body.action === "create_draft") {
         return { data: { draft: { ...draft, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" } }, error: null };
+      }
+      if (body.action === "pwa_install_invite_draft") {
+        draftForApi = { ...pwaDraft, campaign_id: null };
+        return { data: { draft: { ...pwaDraft, campaign_id: null } }, error: null };
       }
       if (body.action === "reuse_sent_draft") {
         const copiedDraft = {
@@ -190,6 +202,66 @@ describe("AdminEmailManager", () => {
       ),
     );
     expect(mocks.invokeApi.mock.calls.some(([, body]) => body.action === "draft")).toBe(false);
+  });
+
+  it("creates and previews the locked PWA invite template in the campaign manager", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` });
+    fireEvent.click(screen.getByTestId("button-create-pwa-install-invite-draft"));
+
+    expect(await screen.findByTestId("status-pwa-invite-template")).toBeTruthy();
+    const subjectInput = screen.getByRole("textbox", { name: "נושא העדכון" });
+    const bodyInput = screen.getByRole("textbox", { name: "תוכן העדכון" });
+    expect(subjectInput).toHaveProperty("disabled", true);
+    expect(bodyInput).toHaveProperty("disabled", true);
+    expect(subjectInput).toHaveProperty("value", pwaDraft.subject);
+    expect(bodyInput).toHaveProperty("value", pwaDraft.body);
+
+    fireEvent.click(screen.getByRole("button", { name: "תצוגה מקדימה" }));
+    await screen.findByTitle("תצוגה מקדימה של מייל STEPUP");
+
+    expect(mocks.invokeApi).toHaveBeenCalledWith("admin/email-messages", {
+      action: "pwa_install_invite_draft",
+    });
+    expect(mocks.invokeApi).toHaveBeenCalledWith(
+      "admin/email-messages",
+      expect.objectContaining({
+        action: "preview_draft",
+        email_template: "pwa_install_invite",
+        subject: pwaDraft.subject,
+      }),
+    );
+  });
+
+  it("sends the selected PWA template only after the admin reviews and confirms it", async () => {
+    render(<AdminEmailManager onBack={vi.fn()} />);
+    await screen.findByRole("checkbox", { name: `בחירת טיוטה ${draft.subject}` });
+    fireEvent.click(screen.getByTestId("button-create-pwa-install-invite-draft"));
+    await screen.findByTestId("status-pwa-invite-template");
+    fireEvent.click(screen.getByRole("checkbox", {
+      name: `בחירת ${eligibleRecipients[0].full_name}, ${eligibleRecipients[0].email}`,
+    }));
+    fireEvent.click(screen.getByRole("button", { name: "הכנת שליחה ל־נמען אחד" }));
+
+    const sendButton = screen.getByRole("button", { name: "שליחת העדכון" });
+    expect((sendButton as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", {
+      name: "בדקתי את התוכן ואת סיכום הנמענים, ואני מאשר/ת את השליחה.",
+    }));
+    fireEvent.click(sendButton);
+
+    await waitFor(() =>
+      expect(mocks.invokeApi).toHaveBeenCalledWith(
+        "admin/email-messages",
+        expect.objectContaining({
+          action: "send_draft",
+          draft_id: pwaDraft.id,
+          marketing_confirmed: true,
+          recipient_ids: [eligibleRecipients[0].id],
+          content: pwaDraft.body,
+        }),
+      ),
+    );
   });
 
   it("copies a sent message into a fresh editable draft without reusing its audience", async () => {

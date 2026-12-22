@@ -32,4 +32,21 @@ describe("PWA install invite email", () => {
     expect(email.text).toContain("באנדרואיד: דרך Chrome");
     expect(email.text).toContain("צוות StepUp");
   });
+
+  it("adds a personal unsubscribe link only when the campaign supplies one", () => {
+    const email = buildPwaInstallInviteEmail({
+      unsubscribeUrl: "https://stepupapp.co/email-unsubscribe#token=personal-token",
+      supportWhatsAppUrl: "https://wa.me/972549397798?text=hello",
+    });
+
+    expect(email.html).toContain(
+      'href="https://stepupapp.co/email-unsubscribe#token=personal-token"',
+    );
+    expect(email.html).toContain("קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP");
+    expect(email.html).toContain("דברו איתנו ב-WhatsApp");
+    expect(email.text).toContain(
+      "להסרה מרשימת העדכונים ללא התחברות: https://stepupapp.co/email-unsubscribe#token=personal-token",
+    );
+    expect(email.text).toContain("לשאלות או להצעות לשיפור ב-WhatsApp");
+  });
 });
