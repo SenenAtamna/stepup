@@ -20,7 +20,14 @@ run = "pnpm --filter @workspace/stepup-mobile run dev"
 
 [services.production]
 build = [ "pnpm", "--filter", "@workspace/stepup-mobile", "run", "build" ]
-run = [ "pnpm", "--filter", "@workspace/stepup-mobile", "run", "serve" ]
+
+[services.production.run]
+args = [ "node", "artifacts/stepup-mobile/server/serve.js" ]
+
+[services.production.run.env]
+NODE_ENV = "production"
+PORT = "25819"
+BASE_PATH = "/stepup-mobile/"
 
 [services.env]
 PORT = "25819"
