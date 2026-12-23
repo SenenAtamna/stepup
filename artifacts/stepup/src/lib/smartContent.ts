@@ -259,6 +259,43 @@ async function getAccessToken(): Promise<string | null> {
   return sessionData.session?.access_token ?? null;
 }
 
+const AI_JOB_TOKEN_REFRESH_MARGIN_SECONDS = 300;
+
+async function getJobStartAccessToken(forceRefresh = false): Promise<string | null> {
+  const { data, error } = await supabase.auth.getSession();
+  const session = data.session;
+  if (error || !session?.access_token) return null;
+
+  const expiresSoon =
+    typeof session.expires_at === "number" &&
+    session.expires_at - Math.floor(Date.now() / 1000) < AI_JOB_TOKEN_REFRESH_MARGIN_SECONDS;
+  if (!forceRefresh && !expiresSoon) return session.access_token;
+
+  const refreshed = await supabase.auth.refreshSession();
+  if (refreshed.error) return null;
+  return refreshed.data.session?.access_token ?? null;
+}
+
+async function fetchAiGenerationStart(
+  url: string,
+  buildRequest: (accessToken: string) => RequestInit,
+): Promise<{
+  response: Awaited<ReturnType<typeof fetchJson>> | null;
+}> {
+  let token = await getJobStartAccessToken();
+  if (!token) return { response: null };
+
+  let response = await fetchJson(url, buildRequest(token));
+  if (response.status === 401) {
+    const refreshedToken = await getJobStartAccessToken(true);
+    if (refreshedToken) {
+      token = refreshedToken;
+      response = await fetchJson(url, buildRequest(token));
+    }
+  }
+  return { response };
+}
+
 export type DocumentDeliveryStatus =
   | "pending"
   | "processing"
@@ -441,24 +478,26 @@ export async function startBackgroundGeneration(
   code?: string;
 }> {
   try {
-    const token = await getAccessToken();
-    if (!token) {
-      return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
-    }
-
+    const pending = getPendingJob(
+      body.childId,
+      body.type,
+      typeof body.sessionDate === "string" ? body.sessionDate : undefined,
+    );
     const contextKey = typeof body.sessionDate === "string" ? body.sessionDate : undefined;
-    const pending = getPendingJob(body.childId, body.type, contextKey);
-    const start = await fetchJson(
+    const { response: start } = await fetchAiGenerationStart(
       `${import.meta.env.BASE_URL}api/generate-smart-content`,
-      {
+      (token) => ({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ ...body, async: true }),
-      },
+      }),
     );
+    if (!start) {
+      return { data: null, error: new Error("חיבור פג תוקף, אנא התחבר מחדש") };
+    }
 
     if (start.status === 200 && start.json?.alreadyDone) {
       clearPendingJob(body.childId, body.type, contextKey);
@@ -480,6 +519,17 @@ export async function startBackgroundGeneration(
           start.json?.code,
         ),
         code: start.json?.code,
+      };
+    }
+
+    if (start.status === 401) {
+      return {
+        data: null,
+        error: generationError(
+          start.json?.message || start.json?.error,
+          "חיבור פג תוקף, אנא התחברו מחדש",
+          start.json?.code,
+        ),
       };
     }
 
@@ -580,21 +630,23 @@ export async function startAIGenerationJob(input: {
   input: Record<string, unknown>;
   organizationId?: string | null;
 }): Promise<{ ok: boolean; jobId?: string; reused?: boolean; error?: string }> {
-  const token = await getAccessToken();
-  if (!token) return { ok: false, error: "חיבור פג תוקף, אנא התחברו מחדש." };
-  const response = await fetchJson(`${import.meta.env.BASE_URL}api/ai-jobs/start`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      "Content-Type": "application/json",
-      ...(input.organizationId ? { "x-organization-id": input.organizationId } : {}),
-    },
-    body: JSON.stringify({
-      operation: input.operation,
-      childId: input.childId,
-      input: input.input,
+  const { response } = await fetchAiGenerationStart(
+    `${import.meta.env.BASE_URL}api/ai-jobs/start`,
+    (token) => ({
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+        ...(input.organizationId ? { "x-organization-id": input.organizationId } : {}),
+      },
+      body: JSON.stringify({
+        operation: input.operation,
+        childId: input.childId,
+        input: input.input,
+      }),
     }),
-  });
+  );
+  if (!response) return { ok: false, error: "חיבור פג תוקף, אנא התחברו מחדש." };
   if (!response.ok || typeof response.json?.jobId !== "string") {
     return {
       ok: false,

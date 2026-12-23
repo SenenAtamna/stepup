@@ -110,6 +110,11 @@ function resetTables() {
   for (const key of Object.keys(tables)) delete tables[key];
 }
 
+function bearerWithExpiry(exp: number) {
+  const payload = Buffer.from(JSON.stringify({ exp }), "utf8").toString("base64url");
+  return `Bearer eyJhbGciOiJIUzI1NiJ9.${payload}.test-signature`;
+}
+
 beforeEach(() => {
   resetTables();
   releaseRoute = null;
@@ -181,6 +186,31 @@ describe("shared background AI jobs", () => {
     expect(tables.ai_generation_jobs).toHaveLength(1);
     expect(JSON.stringify(tables.ai_generation_jobs[0].request)).not.toContain("clinical text must not persist");
     releaseRoute?.();
+  });
+
+  it("rejects an authenticated start when its JWT has under 90 seconds left", async () => {
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+    globalThis.fetch = vi.fn() as typeof fetch;
+
+    const response = await request(app)
+      .post("/ai-jobs/start")
+      .set("Authorization", bearerWithExpiry(Math.floor(Date.now() / 1000) + 89))
+      .send({
+        operation: "smart_content",
+        childId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        input: { type: "progress_check" },
+      });
+
+    expect(response.status).toBe(401);
+    expect(response.body).toEqual({
+      error: "token_expiring_soon",
+      retryable: true,
+      message: "תוקף החיבור עומד לפוג, מרענן חיבור...",
+    });
+    expect(tables.ai_generation_jobs).toBeUndefined();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   it("records provider failures from detached workers as technical admin alerts", async () => {

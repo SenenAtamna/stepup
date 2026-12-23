@@ -140,6 +140,209 @@ export function buildGoalRecommendationsResponseFormat(bankSize: number) {
   };
 }
 
+type JsonSchema = Record<string, unknown>;
+
+function strictObject(properties: Record<string, unknown>): JsonSchema {
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties,
+    required: Object.keys(properties),
+  };
+}
+
+const strictString = { type: "string" } as const;
+const strictStringArray = {
+  type: "array",
+  items: strictString,
+} as const;
+
+function strictResponseFormat(name: string, schema: JsonSchema) {
+  return {
+    type: "json_schema" as const,
+    json_schema: {
+      name,
+      strict: true as const,
+      schema,
+    },
+  };
+}
+
+/**
+ * Returns a strict response format only for contracts whose output keys are
+ * fixed. progress_check intentionally remains on json_object because custom
+ * templates and profession-specific sections change its shape.
+ */
+export function buildStrictJsonSchemaResponseFormat(expectedType: string) {
+  switch (expectedType) {
+    case "initial_iep":
+      return strictResponseFormat("initial_iep", strictObject({
+        title: strictString,
+        summary: strictString,
+        present_level: strictString,
+        strengths_and_successes: strictStringArray,
+        goals: {
+          type: "array",
+          items: strictObject({
+            id: strictString,
+            description: strictString,
+            category: strictString,
+            indicators: strictStringArray,
+            strategies: strictStringArray,
+            timeline: strictString,
+          }),
+        },
+        recommendations: strictStringArray,
+        parent_recommendations: strictStringArray,
+      }));
+    case "session_preparation":
+      return strictResponseFormat("session_preparation", strictObject({
+        activities: {
+          type: "array",
+          items: strictObject({ name: strictString }),
+        },
+        goal_links: {
+          type: "array",
+          items: strictObject({
+            goal_id: strictString,
+            description: strictString,
+          }),
+        },
+      }));
+    case "session_note_improvement":
+      return strictResponseFormat(
+        "session_note_improvement",
+        strictObject({ note: strictString }),
+      );
+    case "parent_snapshot":
+      return strictResponseFormat("parent_snapshot", strictObject({
+        title: strictString,
+        kind: { type: "string", enum: ["parent_snapshot"] },
+        summary: strictString,
+        strengths_and_successes: strictStringArray,
+        homeTip: strictString,
+      }));
+    case "briefing":
+      return strictResponseFormat("briefing", strictObject({
+        greeting: strictString,
+        insight: strictString,
+      }));
+    case "intervention_alert":
+      return strictResponseFormat("intervention_alert", strictObject({
+        title: strictString,
+        possible_causes: strictStringArray,
+        strategy_changes: {
+          type: "array",
+          items: strictObject({
+            current: strictString,
+            suggested: strictString,
+            rationale: strictString,
+          }),
+        },
+        environmental_adaptations: strictStringArray,
+        new_approaches: strictStringArray,
+        alert: strictObject({
+          type: strictString,
+          severity: strictString,
+          message: strictString,
+        }),
+      }));
+    case "health_check":
+      return strictResponseFormat("health_check", strictObject({
+        status: strictString,
+      }));
+    case "admin_email_draft":
+      return strictResponseFormat("admin_email_draft", strictObject({
+        subject: strictString,
+        body: strictString,
+      }));
+    case "home_practice":
+      return strictResponseFormat("home_practice", strictObject({
+        exercises: {
+          type: "array",
+          items: strictObject({
+            title: strictString,
+            instructions: strictString,
+          }),
+        },
+      }));
+    case "adaptive_session_preparation":
+      return strictResponseFormat("adaptive_session_preparation", strictObject({
+        opening: strictString,
+        core: strictString,
+        closing: strictString,
+        materials: strictStringArray,
+      }));
+    default:
+      return undefined;
+  }
+}
+
+export function buildEcologicalCandidateSelectionResponseFormat(
+  candidateIds: readonly string[],
+) {
+  const uniqueIds = [...new Set(candidateIds)];
+  const itemSchema =
+    uniqueIds.length > 0 && uniqueIds.length <= 100
+      ? { type: "string", enum: uniqueIds }
+      : strictString;
+  return strictResponseFormat(
+    "ecological_candidate_selection",
+    strictObject({
+      candidateIds: {
+        type: "array",
+        items: itemSchema,
+      },
+    }),
+  );
+}
+
+export function buildOrganizationIepDraftResponseFormat() {
+  return strictResponseFormat(
+    "organization_iep_draft",
+    strictObject({
+      summary: strictString,
+      strengths_and_successes: strictString,
+      present_level: strictString,
+      goals: {
+        type: "array",
+        items: strictObject({
+          description: strictString,
+          category: strictString,
+          indicators: strictString,
+          strategies: strictString,
+          timeline: strictString,
+        }),
+      },
+      recommendations: strictString,
+      parent_recommendations: strictString,
+    }),
+  );
+}
+
+export function buildOrganizationIepReportResponseFormat() {
+  return strictResponseFormat(
+    "organization_iep_report",
+    strictObject({
+      summary: strictString,
+      strengths_and_successes: strictStringArray,
+      present_level: strictString,
+      goals: {
+        type: "array",
+        items: strictObject({
+          description: strictString,
+          category: strictString,
+          indicators: strictStringArray,
+          strategies: strictStringArray,
+          timeline: strictString,
+        }),
+      },
+      recommendations: strictStringArray,
+      parent_recommendations: strictStringArray,
+    }),
+  );
+}
+
 // ==================== CONFIG ====================
 
 const FAST_MODEL = getOpenAIFastModel();
@@ -1325,7 +1528,7 @@ function parseAdaptivePreparationForDiagnostics(text: string): unknown {
   }
 }
 
-function validateJsonResponse(text: string, expectedType: string): any | null {
+export function validateJsonResponse(text: string, expectedType: string): any | null {
   try {
     // Strip markdown fences if model forgot to use json_object mode correctly
     const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -3993,7 +4196,10 @@ export async function callOpenAIWithRetry(
                   temperature: config.temperature,
                   max_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
                 }),
-            response_format: config.responseFormat ?? { type: 'json_object' },
+            response_format:
+              config.responseFormat ??
+              buildStrictJsonSchemaResponseFormat(expectedType) ??
+              { type: 'json_object' },
           }, { signal: controller.signal, maxRetries: 0 });
         } finally {
           clearTimeout(timeout);

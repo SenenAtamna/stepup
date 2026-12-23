@@ -21,10 +21,14 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
   getOpenAIQualityModel: () => "gpt-6.1-sol",
 }));
 
-vi.mock("../src/routes/smart-content/engine", () => ({
-  buildSystemPrompt: () => "organization-safe system prompt",
-  callOpenAIWithRetry: mocks.callOpenAIWithRetry,
-}));
+vi.mock("../src/routes/smart-content/engine", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/routes/smart-content/engine")>();
+  return {
+    ...actual,
+    buildSystemPrompt: () => "organization-safe system prompt",
+    callOpenAIWithRetry: mocks.callOpenAIWithRetry,
+  };
+});
 vi.mock("../src/lib/organization-iep-email", () => ({
   sendOrganizationIepSavedEmail: mocks.sendOrganizationIepSavedEmail,
 }));
@@ -458,7 +462,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
     await withServer(async (baseUrl) => {
       const response = await requestDraft(baseUrl);
       const body = await response.json();
-      const [, prompt, , expectedType, redaction, retry] = mocks.callOpenAIWithRetry.mock.calls[0];
+      const [, prompt, config, expectedType, redaction, retry] = mocks.callOpenAIWithRetry.mock.calls[0];
       const clinicalQueries = queryLog.filter((query) => query.table.startsWith("school_clinic_"));
 
       expect(response.status).toBe(200);
@@ -480,6 +484,24 @@ describe("organization IEP AI draft privacy and authorization", () => {
       expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[2]).toMatchObject({
         model: "gpt-6.1-sol",
         maxTokens: 8000,
+      });
+      expect(config.responseFormat).toMatchObject({
+        type: "json_schema",
+        json_schema: {
+          name: "organization_iep_draft",
+          strict: true,
+          schema: {
+            additionalProperties: false,
+            required: [
+              "summary",
+              "strengths_and_successes",
+              "present_level",
+              "goals",
+              "recommendations",
+              "parent_recommendations",
+            ],
+          },
+        },
       });
       expect(redaction).toEqual({ patientName: currentChild.name });
       expect(retry.usageContext).toEqual({

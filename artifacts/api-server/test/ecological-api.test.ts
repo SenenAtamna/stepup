@@ -16,7 +16,10 @@ const fixture = vi.hoisted(() => ({
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({
   auth: { getUser: async () => ({ data: { user: { id: "verified-user", email: "manager@example.test" } }, error: null }) }, rpc: fixture.rpc, from: fixture.from,
 }) }));
-vi.mock("../src/routes/smart-content/engine", () => ({ callOpenAIWithRetry: fixture.model }));
+vi.mock("../src/routes/smart-content/engine", () => ({
+  buildEcologicalCandidateSelectionResponseFormat: () => ({ type: "json_schema" }),
+  callOpenAIWithRetry: fixture.model,
+}));
 vi.mock("../src/lib/subscription", () => ({ checkSubscriptionAccess: fixture.subscription }));
 vi.mock("../src/lib/organization-document-work", () => ({ claimOrganizationDocumentWork: fixture.claim }));
 vi.mock("../src/lib/organization-ecological-deliveries", () => ({

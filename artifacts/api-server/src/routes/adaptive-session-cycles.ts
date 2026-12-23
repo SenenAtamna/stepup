@@ -38,6 +38,7 @@ import {
 import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import {
   buildAdaptiveSessionPreparationPrompts,
+  buildStrictJsonSchemaResponseFormat,
   callOpenAIWithRetry,
   getAdaptiveSessionPreparationValidationDiagnostics,
   normalizeAdaptiveSessionPreparationResponse,
@@ -1088,7 +1089,7 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
         model: getOpenAIFastModel(),
         temperature: 0.2,
         maxTokens: 1600,
-        responseFormat: { type: "json_object" },
+        responseFormat: buildStrictJsonSchemaResponseFormat("adaptive_session_preparation"),
       },
       "adaptive_session_preparation",
       { patientName: childNameForRedaction, extraValues: knownIdentifiers },

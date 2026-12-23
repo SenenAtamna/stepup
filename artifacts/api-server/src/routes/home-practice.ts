@@ -6,7 +6,11 @@ import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 import { documentDeliveryAppOrigin } from "../lib/public-app-url";
 import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
-import { normalizeProfession, callOpenAIWithRetry } from "./smart-content/engine";
+import {
+  buildStrictJsonSchemaResponseFormat,
+  normalizeProfession,
+  callOpenAIWithRetry,
+} from "./smart-content/engine";
 import { getLibraryClinicalDecisionEngine } from "./smart-content/library";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
@@ -193,7 +197,7 @@ router.post("/home-practice/children/:childId/suggestions", requireAuth, async (
         model: getOpenAIFastModel(),
         temperature: 0.25,
         maxTokens: 900,
-        responseFormat: { type: "json_object" },
+        responseFormat: buildStrictJsonSchemaResponseFormat("home_practice"),
       },
       "home_practice",
       {

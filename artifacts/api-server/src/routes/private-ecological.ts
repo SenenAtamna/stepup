@@ -47,7 +47,10 @@ import {
   validateGoals,
 } from "../lib/ecological-validation";
 import { enforceAiUsageCap } from "../lib/ai-usage-caps";
-import { callOpenAIWithRetry } from "./smart-content/engine";
+import {
+  buildEcologicalCandidateSelectionResponseFormat,
+  callOpenAIWithRetry,
+} from "./smart-content/engine";
 import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 
 const router: IRouter = Router();
@@ -370,14 +373,13 @@ router.post("/children/:childId/private-ecological", async (req, res): Promise<v
     if (input.action === "draft") {
       const selected = selectedSources(state, input.sourceIds);
       const draft = buildEcologicalDraft(state, selected);
-      if (draft.candidates.length) {
+      const eligibleCandidates = draft.candidates.filter((candidate) => !candidate.parentCandidateId);
+      if (eligibleCandidates.length) {
         if (!(await enforceAiUsageCap(auth.actor, res))) return;
         const output = await callOpenAIWithRetry(
           "Return JSON with candidateIds only. Select only identifiers from the supplied approved JSON professional goals. Short-term objectives are nested under their parent goal and must never be selected as independent goals. Do not write goals, clinical findings, or recommendations. No external knowledge.",
           JSON.stringify({
-            candidates: draft.candidates
-              .filter((candidate) => !candidate.parentCandidateId)
-              .map((candidate) => ({
+            candidates: eligibleCandidates.map((candidate) => ({
                 id: candidate.id,
                 domain: candidate.domainLabel,
                 goal: candidate.goal,
@@ -385,7 +387,14 @@ router.post("/children/:childId/private-ecological", async (req, res): Promise<v
                 activity: candidate.activity,
               })),
           }),
-          { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
+          {
+            model: getOpenAIFastModel(),
+            temperature: 0,
+            maxTokens: 4000,
+            responseFormat: buildEcologicalCandidateSelectionResponseFormat(
+              eligibleCandidates.map((candidate) => candidate.id),
+            ),
+          },
           "ecological_candidate_selection",
           undefined,
           {

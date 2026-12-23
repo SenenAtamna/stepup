@@ -711,6 +711,34 @@ async function authenticate(req: Request, res: Response) {
   return { authHeader, caller, user };
 }
 
+function bearerTokenExpiresAt(authHeader: string): number | null {
+  const match = /^Bearer\s+([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i.exec(
+    authHeader.trim(),
+  );
+  if (!match) return null;
+  try {
+    const payloadText = Buffer.from(match[1].split(".")[1], "base64url").toString("utf8");
+    const payload: unknown = JSON.parse(payloadText);
+    if (
+      !payload ||
+      typeof payload !== "object" ||
+      !("exp" in payload) ||
+      typeof payload.exp !== "number" ||
+      !Number.isFinite(payload.exp)
+    ) {
+      return null;
+    }
+    return payload.exp;
+  } catch {
+    return null;
+  }
+}
+
+function isBearerTokenExpiringSoon(authHeader: string, nowMs = Date.now()): boolean {
+  const expiresAt = bearerTokenExpiresAt(authHeader);
+  return expiresAt !== null && expiresAt - nowMs / 1000 < 90;
+}
+
 async function canReadJob(caller: any, userId: string, job: any): Promise<boolean> {
   if (!job || job.therapist_id !== userId) return false;
   const metadata = job.request || {};
@@ -764,6 +792,14 @@ function publicJob(job: any, notification?: any) {
 router.post("/ai-jobs/start", async (req, res) => {
   const auth = await authenticate(req, res);
   if (!auth) return;
+  if (isBearerTokenExpiringSoon(auth.authHeader)) {
+    res.status(401).json({
+      error: "token_expiring_soon",
+      retryable: true,
+      message: "תוקף החיבור עומד לפוג, מרענן חיבור...",
+    });
+    return;
+  }
   const childId = cleanId(req.body?.childId);
   const organizationId = cleanId(req.header("x-organization-id"));
   const route = childId

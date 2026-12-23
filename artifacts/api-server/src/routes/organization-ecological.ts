@@ -28,7 +28,10 @@ import {
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
-import { callOpenAIWithRetry } from "./smart-content/engine";
+import {
+  buildEcologicalCandidateSelectionResponseFormat,
+  callOpenAIWithRetry,
+} from "./smart-content/engine";
 import { getOpenAIFastModel } from "@workspace/integrations-openai-ai-server";
 import { logger } from "../lib/logger";
 import { validateProgress } from "../lib/ecological-progress";
@@ -365,16 +368,24 @@ router.post(path, async (req, res): Promise<void> => {
     const selected = selectedSources(state, body.sourceIds);
     const draft = buildEcologicalDraft(state, selected);
     if (body.action === "draft") {
-      if (draft.candidates.length) {
+      const eligibleCandidates = draft.candidates.filter((item) => !item.parentCandidateId);
+      if (eligibleCandidates.length) {
         if (!(await enforceAiUsageCap(auth.actor, res))) return;
         // AI sees approved knowledge only, with evidence eligibility already enforced.
         // No names, child narratives, PDF examples or markdown library are sent.
         const output = await callOpenAIWithRetry(
           "Return JSON with candidateIds only. Select only identifiers from the supplied approved JSON professional goals. Short-term objectives are nested under their parent goal and must never be selected as independent goals. Do not write any goals, clinical findings or recommendations. The evidence eligibility has been checked by the application. No external knowledge.",
-          JSON.stringify({ candidates: draft.candidates.filter((item) => !item.parentCandidateId).map((item) => ({
+          JSON.stringify({ candidates: eligibleCandidates.map((item) => ({
             id: item.id, domain: item.domainLabel, goal: item.goal, objectives: item.objectives, activity: item.activity,
           })) }),
-          { model: getOpenAIFastModel(), temperature: 0, maxTokens: 4000 },
+          {
+            model: getOpenAIFastModel(),
+            temperature: 0,
+            maxTokens: 4000,
+            responseFormat: buildEcologicalCandidateSelectionResponseFormat(
+              eligibleCandidates.map((item) => item.id),
+            ),
+          },
           "ecological_candidate_selection", undefined,
           { maxAttempts: 3, overallTimeoutMs: 45_000, suppressClinicalContentLogs: true,
             validateDomainOutput: (parsed) => {

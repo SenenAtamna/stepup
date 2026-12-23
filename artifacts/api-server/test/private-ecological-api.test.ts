@@ -27,6 +27,7 @@ vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
 }));
 vi.mock("../src/routes/smart-content/engine", () => ({
+  buildEcologicalCandidateSelectionResponseFormat: () => ({ type: "json_schema" }),
   callOpenAIWithRetry: fixture.model,
 }));
 vi.mock("@workspace/integrations-openai-ai-server", () => ({

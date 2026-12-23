@@ -27,7 +27,7 @@ describe("smart-content request timeout", () => {
     vi.unstubAllGlobals();
   });
 
-  it("aborts a request after 35 seconds and returns Hebrew recovery guidance", async () => {
+  it("aborts a request after 65 seconds and returns Hebrew recovery guidance", async () => {
     const fetchMock = vi.fn(
       (_url: string, init: RequestInit) =>
         new Promise<Response>((_resolve, reject) => {
@@ -43,11 +43,12 @@ describe("smart-content request timeout", () => {
       await Promise.resolve();
     }
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(35_000);
+    await vi.advanceTimersByTimeAsync(65_000);
     const result = await pending;
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+    expect(fetchMock.mock.calls[1][0]).toContain("api/system-monitoring/client-ai-timeouts");
     expect(result.data).toBeNull();
     expect(result.error.message).toContain("ארכה זמן רב מדי");
     expect(result.error.code).toBe("ai_timeout");
