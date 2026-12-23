@@ -433,6 +433,7 @@ vi.mock("@/utils/toast", () => ({
 
 vi.mock("@/lib/smartContent", () => ({
   getPendingJob: vi.fn(() => null),
+  fetchAIGenerationJobStatus: vi.fn(async () => null),
   listDocumentDeliveries: vi.fn(async () => []),
   resumePendingJob: vi.fn(async () => ({ data: null, error: null })),
   retryDocumentDelivery: vi.fn(),
@@ -1810,6 +1811,26 @@ describe("authenticated therapist routes at responsive viewports", () => {
     fireEvent.click(parentUpdate);
     fireEvent.click(treatmentSummary);
     expect(startOneClickReport).not.toHaveBeenCalled();
+  });
+
+  it("gives the mobile document FAB visible feedback and a direct first-session action", async () => {
+    setViewport(390);
+    calendarFixture.childSessions = [];
+    vi.mocked(showError).mockClear();
+    renderRoute(`/child/${child.id}?section=documents`, "/child/:id", <ChildProfile />);
+
+    const fab = await screen.findByTestId("button-context-mobile-fab");
+    await screen.findByTestId("report-session-count-empty");
+    fireEvent.click(fab);
+    expect(screen.getByTestId("professional-document-actions").getAttribute("data-highlighted"))
+      .toBe("true");
+
+    const toastCall = vi.mocked(showError).mock.calls.find(([message]) =>
+      message.includes("יש לתעד תחילה מפגש"),
+    );
+    expect(toastCall?.[1]?.action?.label).toBe("תיעוד מפגש");
+    toastCall?.[1]?.action?.onClick();
+    expect(await screen.findByTestId("session-documentation-mode")).toBeTruthy();
   });
 
   it.each([1, 2])(

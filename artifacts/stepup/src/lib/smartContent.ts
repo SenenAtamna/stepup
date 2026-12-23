@@ -676,6 +676,27 @@ export async function fetchAIGenerationOverview(): Promise<AIGenerationJobOvervi
     : { jobs: [], notifications: [], unreadCount: 0 };
 }
 
+export async function fetchAIGenerationJobStatus(
+  jobId: string,
+): Promise<{ jobId: string; status: string } | null> {
+  const token = await getAccessToken();
+  if (!token) return null;
+
+  try {
+    const response = await fetchJson(
+      `${import.meta.env.BASE_URL}api/ai-jobs/${encodeURIComponent(jobId)}`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    if (response.status === 404) return { jobId, status: "missing" };
+    if (!response.ok || response.json?.jobId !== jobId || typeof response.json?.status !== "string") {
+      return null;
+    }
+    return { jobId, status: response.json.status };
+  } catch {
+    return null;
+  }
+}
+
 export async function markAIGenerationJobRead(jobId: string): Promise<void> {
   const token = await getAccessToken();
   if (!token) return;

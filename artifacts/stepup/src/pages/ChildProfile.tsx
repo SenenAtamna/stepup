@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -143,6 +143,9 @@ const ChildProfile = () => {
   const [assistantOverviewTab, setAssistantOverviewTab] = useState("insights");
   const [documentFilter, setDocumentFilter] = useState("all");
   const [quickFabVisible, setQuickFabVisible] = useState(true);
+  const [documentActionsVisible, setDocumentActionsVisible] = useState(false);
+  const [documentActionsHighlighted, setDocumentActionsHighlighted] = useState(false);
+  const documentActionsHighlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reportsEnabled = true;
   const { reports, loading: reportsLoading, unreadInsights = [] } = useAIReports(id, reportsEnabled);
   const { data: deliveries = [] } = useQuery({
@@ -355,6 +358,29 @@ const ChildProfile = () => {
     observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-state"] });
     update();
     return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab !== "documents") {
+      setDocumentActionsVisible(false);
+      return;
+    }
+    const actions = document.getElementById("professional-document-actions");
+    if (!actions || typeof IntersectionObserver === "undefined") {
+      setDocumentActionsVisible(false);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      setDocumentActionsVisible(Boolean(entry?.isIntersecting));
+    }, { threshold: 0.12 });
+    observer.observe(actions);
+    return () => observer.disconnect();
+  }, [activeTab]);
+
+  useEffect(() => () => {
+    if (documentActionsHighlightTimeoutRef.current) {
+      clearTimeout(documentActionsHighlightTimeoutRef.current);
+    }
   }, []);
 
   useEffect(() => {
@@ -660,6 +686,33 @@ const ChildProfile = () => {
     setQuickSessionGoal(goal || null);
     setActiveTab("sessions");
     setQuickSessionOpen(true);
+  };
+  const focusDocumentActions = () => {
+    document.getElementById("professional-document-actions")
+      ?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    setDocumentActionsHighlighted(true);
+    if (documentActionsHighlightTimeoutRef.current) {
+      clearTimeout(documentActionsHighlightTimeoutRef.current);
+    }
+    documentActionsHighlightTimeoutRef.current = setTimeout(
+      () => setDocumentActionsHighlighted(false),
+      1500,
+    );
+    if (sessionCountLoading) {
+      showError("מפגשי התיק עדיין נטענים. אפשר לנסות שוב אחרי שהטעינה תסתיים.");
+    } else if (documentedSessionCount < 1) {
+      showError("כדי להפיק סיכום טיפול או עדכון להורים יש לתעד תחילה מפגש אחד לפחות.", {
+        action: {
+          label: "תיעוד מפגש",
+          onClick: () => {
+            setQuickSessionGoal(null);
+            setSessionPrefill(null);
+            setActiveTab("sessions");
+            setQuickSessionOpen(true);
+          },
+        },
+      });
+    }
   };
   const iepHistory = reports.filter(r => r.type === 'iep' || r.type === 'iep_archive' || isArchivedIepReport(r));
   const summaryReports = reports.filter((r) => (r.type === 'progress' || r.type === 'summary') && !isArchivedIepReport(r));
@@ -1192,7 +1245,12 @@ const ChildProfile = () => {
                   המסמך יתבסס על {documentedSessionCount} {documentedSessionCount === 1 ? "מפגש מתועד" : "מפגשים מתועדים"} בלבד; לא יוסקו מסקנות על מגמה לאורך זמן.
                 </p>
               ) : null}
-              <div id="professional-document-actions" className="grid grid-cols-2 gap-2 sm:gap-3" data-testid="professional-document-actions">
+              <div
+                id="professional-document-actions"
+                className={`grid grid-cols-2 gap-2 rounded-2xl transition-shadow duration-200 sm:gap-3 ${documentActionsHighlighted ? "ring-4 ring-emerald-300 shadow-lg" : ""}`}
+                data-testid="professional-document-actions"
+                data-highlighted={documentActionsHighlighted ? "true" : "false"}
+              >
                 <Button
                   variant="outline"
                   className="h-auto py-4 px-4 rounded-2xl justify-start gap-3 border-pink-200 text-pink-700 bg-pink-50/40"
@@ -1403,11 +1461,11 @@ const ChildProfile = () => {
           initialGoalStatus={quickSessionGoal ? toEditableGoalStatus(agreedGoalStatuses[quickSessionGoal.id]) : undefined}
           lastSessionContext={lastSessionContext}
         />
-        {quickFabVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab === "documents" && (
+        {quickFabVisible && !documentActionsVisible && !quickSessionOpen && !wizardOpen && !settingsOpen && !assistantOpen && !lockSessionDialogOpen && !deleteSessionDialogOpen && !docxPreviewDocument && activeTab === "documents" && (
           <Button
             type="button"
             className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] left-4 z-40 min-h-11 rounded-full bg-[#315c50] px-4 text-sm font-bold text-white shadow-lg md:hidden"
-            onClick={() => document.getElementById("professional-document-actions")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            onClick={focusDocumentActions}
             aria-label="מעבר להפקת מסמך"
             data-testid="button-context-mobile-fab"
           >

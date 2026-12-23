@@ -13,6 +13,8 @@ const api = vi.hoisted(() => ({
   invokeApi: vi.fn(),
   downloadApiBlob: vi.fn(),
   startAIGenerationJob: vi.fn(),
+  fetchAIGenerationJobStatus: vi.fn(),
+  showError: vi.fn(),
   query: {
     data: { plan: null as any },
     isLoading: false,
@@ -38,6 +40,10 @@ vi.mock("@/lib/apiClient", () => ({
 }));
 vi.mock("@/lib/smartContent", () => ({
   startAIGenerationJob: api.startAIGenerationJob,
+  fetchAIGenerationJobStatus: api.fetchAIGenerationJobStatus,
+}));
+vi.mock("@/utils/toast", () => ({
+  showError: api.showError,
 }));
 
 vi.mock("@/components/AuthProvider", () => ({
@@ -57,6 +63,8 @@ afterEach(() => {
   api.invokeApi.mockReset();
   api.downloadApiBlob.mockReset();
   api.startAIGenerationJob.mockReset().mockResolvedValue({ ok: true, jobId: "annual-plan-job-1" });
+  api.fetchAIGenerationJobStatus.mockReset().mockResolvedValue(null);
+  api.showError.mockReset();
   api.query.data = { plan: null };
   api.query.isLoading = false;
   api.query.isError = false;
@@ -317,6 +325,69 @@ describe("annual work plan inline workspace", () => {
     expect(onEditChildProfile).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
     expect(api.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it("shows the private-plan block directly before generation and gives touch feedback", () => {
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={{ ...validPrivateProfile, age: null, sensory_status: "" }}
+        approvedGoals={[]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+    const button = screen.getByTestId("button-generate-annual-work-plan");
+    const guidance = screen.getByTestId("annual-plan-blocked-guidance");
+    expect(guidance.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const details = screen.getByTestId("annual-plan-profile-precheck");
+    details.scrollIntoView = vi.fn();
+
+    fireEvent.pointerDown(screen.getByTestId("annual-plan-generation-touch-target"), {
+      pointerType: "touch",
+    });
+
+    expect(details.scrollIntoView).toHaveBeenCalledOnce();
+    expect(api.showError).toHaveBeenCalledWith(expect.stringContaining("גיל תקין"));
+    expect(details.getAttribute("data-highlighted")).toBe("true");
+  });
+
+  it("offers a direct refresh when the saved-plan query fails", () => {
+    api.query.isError = true;
+    api.query.isSuccess = false;
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("annual-plan-query-retry").textContent)
+      .toContain("לא ניתן לטעון את מצב התוכנית");
+    fireEvent.click(screen.getByTestId("button-refresh-annual-plan-state"));
+    expect(api.query.refetch).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("reconciles a finished background job and unlocks generation without a window event", async () => {
+    api.fetchAIGenerationJobStatus.mockResolvedValue({
+      jobId: "annual-plan-job-1",
+      status: "completed",
+    });
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await waitFor(() => {
+      expect(api.fetchAIGenerationJobStatus).toHaveBeenCalledWith("annual-plan-job-1");
+      expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(false);
+    });
+    expect(api.query.refetch).toHaveBeenCalled();
   });
 
   it("blocks when only functional domains are missing and reports the exact count", () => {

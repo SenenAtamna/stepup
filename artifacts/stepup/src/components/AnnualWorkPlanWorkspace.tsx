@@ -19,11 +19,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { useAuth } from "@/components/AuthProvider";
 import { downloadApiBlob } from "@/lib/apiClient";
-import { startAIGenerationJob } from "@/lib/smartContent";
+import { fetchAIGenerationJobStatus, startAIGenerationJob } from "@/lib/smartContent";
 import { buildExportFilename } from "@/lib/export-filename";
 import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
 import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
+import { showError } from "@/utils/toast";
 
 type AnnualPlanPeriod = {
   label: string;
@@ -403,6 +404,9 @@ export function AnnualWorkPlanWorkspace({
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [backgroundJobId, setBackgroundJobId] = useState<string | null>(null);
   const backgroundJobIdRef = useRef<string | null>(null);
+  const [precheckHighlighted, setPrecheckHighlighted] = useState(false);
+  const precheckHighlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const precheckRef = useRef<HTMLDivElement>(null);
   const [openSections, setOpenSections] = useState<string[]>([]);
   const planContentRef = useRef<HTMLDivElement>(null);
   const prePrintOpenState = useRef<Map<HTMLDetailsElement, boolean>>(new Map());
@@ -455,6 +459,47 @@ export function AnnualWorkPlanWorkspace({
   useEffect(() => {
     backgroundJobIdRef.current = backgroundJobId;
   }, [backgroundJobId]);
+
+  useEffect(() => {
+    if (!backgroundJobId) return;
+    let checking = false;
+    const reconcileJob = async () => {
+      if (checking || document.visibilityState === "hidden") return;
+      checking = true;
+      try {
+        const job = await fetchAIGenerationJobStatus(backgroundJobId);
+        if (!job || backgroundJobIdRef.current !== backgroundJobId) return;
+        if (job.status === "queued" || job.status === "running") return;
+        backgroundJobIdRef.current = null;
+        setBackgroundJobId(null);
+        if (job.status === "completed") {
+          setError("");
+          setErrorCode(null);
+        } else if (job.status === "failed" || job.status === "missing") {
+          setError(job.status === "failed"
+            ? "היצירה הסתיימה ללא הצלחה. אפשר לבדוק את ההתראות ולנסות שוב."
+            : "לא נמצאה עוד משימת יצירה פעילה. מרעננים את מצב התוכנית.");
+        }
+        void planQuery.refetch();
+      } finally {
+        checking = false;
+      }
+    };
+    void reconcileJob();
+    const interval = window.setInterval(() => void reconcileJob(), 5000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void reconcileJob();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [backgroundJobId, planQuery.refetch]);
+
+  useEffect(() => () => {
+    if (precheckHighlightTimeoutRef.current) clearTimeout(precheckHighlightTimeoutRef.current);
+  }, []);
 
   useEffect(() => {
     const handleJobCompleted = (event: Event) => {
@@ -518,6 +563,34 @@ export function AnnualWorkPlanWorkspace({
     planContentRef.current?.querySelectorAll("details[data-annual-plan-subsection]").forEach((element) => {
       (element as HTMLDetailsElement).open = shouldOpen;
     });
+  };
+
+  const explainBlockedGeneration = () => {
+    if (showPrivatePrecheck) {
+      const missing: string[] = [];
+      if (privateProfileIncomplete && privateProfilePrecheck) {
+        if (!privateProfilePrecheck.hasValidAge) missing.push("גיל תקין");
+        if (privateProfilePrecheck.missingDomainsNeeded > 0) {
+          missing.push(`${privateProfilePrecheck.missingDomainsNeeded} תחומי תפקוד נוספים`);
+        }
+      }
+      if (privateApprovedGoalMissing) missing.push("מטרה פעילה המאושרת למקצוע הנוכחי");
+      showError(`כדי להפיק את התוכנית יש להשלים בתיק: ${missing.join(" וגם ")}.`);
+      precheckRef.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+      setPrecheckHighlighted(true);
+      if (precheckHighlightTimeoutRef.current) clearTimeout(precheckHighlightTimeoutRef.current);
+      precheckHighlightTimeoutRef.current = setTimeout(() => setPrecheckHighlighted(false), 1500);
+      return;
+    }
+    if (scope === "organization" && !canGeneratePlan) {
+      showError("נדרשים שיוך פעיל והרשאת תיעוד בתיק כדי להפיק תוכנית מלאה.");
+      return;
+    }
+    if (planQuery.isError || (!planQuery.isSuccess && !planQuery.isLoading)) {
+      showError("מצב התוכנית לא נטען. אפשר ללחוץ על „רענון מצב התוכנית” ולנסות שוב.");
+      document.getElementById("annual-plan-query-retry")
+        ?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    }
   };
 
   const generate = async (replaceBasicDraft = false) => {
@@ -650,6 +723,47 @@ export function AnnualWorkPlanWorkspace({
               : "התוכנית נוצרת ברקע. אפשר להמשיך לעבוד או לצאת מהמסך; נעדכן כשהיא תהיה מוכנה."}
           </div>
         )}
+        {(showPrivatePrecheck || (scope === "organization" && !canGeneratePlan)) && (
+          <div
+            className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950"
+            role="status"
+            data-testid="annual-plan-blocked-guidance"
+          >
+            {showPrivatePrecheck && privateProfileIncomplete && privateProfilePrecheck && (
+              <p>
+                {!privateProfilePrecheck.hasValidAge
+                  ? "לפני ההפקה יש להשלים גיל תקין בפרופיל."
+                  : `לפני ההפקה יש להשלים עוד ${privateProfilePrecheck.missingDomainsNeeded} תחומי תפקוד בפרופיל.`}
+              </p>
+            )}
+            {showPrivatePrecheck && privateApprovedGoalMissing && (
+              <p>יש לאשר לפחות מטרה פעילה אחת המשויכת למקצוע הנוכחי.</p>
+            )}
+            {scope === "organization" && !canGeneratePlan && (
+              <p>הפקת תוכנית מלאה זמינה למטפל/ת עם שיוך פעיל והרשאת תיעוד בתיק.</p>
+            )}
+          </div>
+        )}
+        {(planQuery.isError || (!planQuery.isSuccess && !planQuery.isLoading)) && (
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm leading-6 text-amber-950 sm:flex-row sm:items-center sm:justify-between" role="alert" data-testid="annual-plan-query-retry">
+            <span>
+              {planQuery.isError
+                ? "לא ניתן לטעון את מצב התוכנית. אפשר לנסות לרענן."
+                : authLoading
+                  ? "ממתינים לאימות החיבור לפני טעינת מצב התוכנית."
+                  : "מצב התוכנית עדיין לא נטען. אפשר לנסות שוב."}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-10 shrink-0 border-amber-400 bg-white"
+              onClick={() => void planQuery.refetch()}
+              data-testid="button-refresh-annual-plan-state"
+            >
+              רענון מצב התוכנית
+            </Button>
+          </div>
+        )}
         {!hasExistingPlan && (
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
             <div className="space-y-1.5">
@@ -671,23 +785,40 @@ export function AnnualWorkPlanWorkspace({
                 data-testid="input-annual-plan-estimated-sessions"
               />
             </div>
-            <Button
-              type="button"
-              onClick={() => void generate()}
-              disabled={!canGeneratePlan || showPrivatePrecheck || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
-              className="min-h-11 w-full gap-2 sm:w-auto"
-              data-testid="button-generate-annual-work-plan"
+            <div
+              className="w-full sm:w-auto"
+              onPointerDownCapture={(event) => {
+                if (!showPrivatePrecheck) return;
+                event.preventDefault();
+                explainBlockedGeneration();
+              }}
+              data-testid="annual-plan-generation-touch-target"
             >
-              {isGenerating || backgroundJobId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-              {isGenerating || backgroundJobId
-                ? "יוצרים תוכנית..."
-                : scope === "organization" ? "הפקת תוכנית שנתית מלאה באמצעות AI" : "הפקת תוכנית שנתית"}
-            </Button>
+              <Button
+                type="button"
+                onClick={() => void generate()}
+                disabled={!canGeneratePlan || showPrivatePrecheck || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess || planQuery.isLoading || (scope === "organization" && !organizationId)}
+                className="min-h-11 w-full gap-2 sm:w-auto"
+                data-testid="button-generate-annual-work-plan"
+              >
+                {isGenerating || backgroundJobId ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                {isGenerating || backgroundJobId
+                  ? "יוצרים תוכנית..."
+                  : scope === "organization" ? "הפקת תוכנית שנתית מלאה באמצעות AI" : "הפקת תוכנית שנתית"}
+              </Button>
+            </div>
             {showPrivatePrecheck && (
               <div
+                ref={precheckRef}
                 className="space-y-2 rounded-xl border border-amber-200 bg-amber-50/80 p-3 text-sm leading-6 text-slate-700 sm:col-span-2"
                 role="status"
                 data-testid="annual-plan-profile-precheck"
+                data-highlighted={precheckHighlighted ? "true" : "false"}
+                style={{
+                  transition: "box-shadow 180ms ease, border-color 180ms ease",
+                  boxShadow: precheckHighlighted ? "0 0 0 4px rgb(245 158 11 / 35%)" : undefined,
+                  borderColor: precheckHighlighted ? "rgb(217 119 6)" : undefined,
+                }}
               >
                 {privateProfileIncomplete && privateProfilePrecheck && (
                   <>
@@ -784,17 +915,27 @@ export function AnnualWorkPlanWorkspace({
                 data-testid="input-annual-plan-estimated-sessions"
               />
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-10 gap-2 border-sky-300 bg-white"
-              onClick={() => setReplaceDraftConfirmationOpen(true)}
-              disabled={!canGeneratePlan || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess}
-              data-testid="button-generate-full-plan-from-basic-draft"
+            <div
+              onPointerDownCapture={(event) => {
+                if (!canGeneratePlan || !planQuery.isSuccess) {
+                  event.preventDefault();
+                  explainBlockedGeneration();
+                }
+              }}
+              data-testid="annual-plan-draft-generation-touch-target"
             >
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              הפקת תוכנית מלאה באמצעות AI
-            </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-10 w-full gap-2 border-sky-300 bg-white"
+                onClick={() => setReplaceDraftConfirmationOpen(true)}
+                disabled={!canGeneratePlan || isGenerating || Boolean(backgroundJobId) || !planQuery.isSuccess}
+                data-testid="button-generate-full-plan-from-basic-draft"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                הפקת תוכנית מלאה באמצעות AI
+              </Button>
+            </div>
           </div>
         )}
         {scope === "organization" && !canGeneratePlan && (
