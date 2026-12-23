@@ -58,6 +58,7 @@ import {
   parseStoredStatus,
   serializeStoredStatus,
   setCategoryNote,
+  trimCategoryNotesForSave,
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
@@ -487,12 +488,14 @@ const OnboardingWizard = ({
     const persisted = { ...formData };
     formConfig.domains.forEach((domain, index) => {
       const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
-      persisted[notesKey] = setCategoryNote(
-        persisted[notesKey],
-        formConfig.professionKey,
-        domain.id,
-        categoryNotes[domain.id] || '',
-        isPrimaryNotesCategory(formConfig.domains, index),
+      persisted[notesKey] = trimCategoryNotesForSave(
+        setCategoryNote(
+          persisted[notesKey],
+          formConfig.professionKey,
+          domain.id,
+          categoryNotes[domain.id] || '',
+          isPrimaryNotesCategory(formConfig.domains, index),
+        ),
       );
     });
     return persisted;

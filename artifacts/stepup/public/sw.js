@@ -1,4 +1,4 @@
-const CACHE_NAME = 'stepup-v13';
+const CACHE_NAME = 'stepup-v14';
 const APP_SHELL_URL = new URL('index.html', self.registration.scope).href;
 const ASSET_PATHS = [
   './',

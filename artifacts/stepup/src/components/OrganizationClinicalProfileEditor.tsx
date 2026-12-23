@@ -20,6 +20,7 @@ import {
   getQuestionNotesText,
   setQuestionNote,
   setQuestionNotesText,
+  trimQuestionNotesForSave,
 } from "@/utils/questionnaire-storage";
 import {
   emptyOrganizationClinicalProfile,
@@ -149,9 +150,18 @@ export function OrganizationClinicalProfileEditor({
     if (!hasOrganizationClinicalProfileDetails(content)) return "skipped" as const;
     setSaving(true);
     try {
+      const contentForSave = {
+        ...content,
+        notes: Object.fromEntries(
+          Object.entries(content.notes).map(([domainId, note]) => [
+            domainId,
+            trimQuestionNotesForSave(note),
+          ]),
+        ),
+      };
       const result = await invokeApi(
         `school-clinic/children/${childId}/professional-profile`,
-        { content },
+        { content: contentForSave },
         { method: "PUT", organizationId },
       );
       if (result.error || result.data?.error) {

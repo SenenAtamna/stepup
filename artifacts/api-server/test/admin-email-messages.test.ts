@@ -2886,7 +2886,10 @@ describe("POST /admin/email-messages", () => {
       expectOneStepUpLogo(String(request.html));
       expect(String(request.html)).toContain('<a href="https://stepupapp.co"');
       expect(String(request.text)).toContain("תוכן הודעת בדיקה");
-      expect(String(request.text)).toContain("טיפ לגישה מהירה");
+      expect(String(request.text)).toContain(
+        "כדי להקל על העבודה שלכם — בלי לחפש את StepUp בכל פעם מחדש",
+      );
+      expect(String(request.text)).toContain("https://stepupapp.co/install");
     }
   });
 
@@ -2936,7 +2939,10 @@ describe("POST /admin/email-messages", () => {
     expect(request.html).toEqual(expect.stringContaining("שלום &amp; תודה"));
     expect(request.html).not.toContain("<script>alert");
     expect(request.text).toContain("שלום & תודה\n\n• <קישור> בטוח");
-    expect(request.text).toContain("טיפ לגישה מהירה");
+    expect(request.text).toContain(
+      "כדי להקל על העבודה שלכם — בלי לחפש את StepUp בכל פעם מחדש",
+    );
+    expect(request.text).toContain("https://stepupapp.co/install");
     expectOneStepUpLogo(String(request.html));
   });
 

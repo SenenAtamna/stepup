@@ -2,8 +2,9 @@
  * Routes deliberately callable without a signed-in user.
  *
  * Token-based unsubscribe and public forms validate their own single-use or
- * rate-limited credentials. Health and pricing visibility are operationally
- * public. Do not add a route here merely to make the route-auth audit pass.
+ * rate-limited credentials. Health, pricing, and sanitized client telemetry
+ * are operationally public. Do not add a route here merely to make the
+ * route-auth audit pass.
  */
 export const PUBLIC_ROUTE_ALLOWLIST = [
   "GET /",
@@ -15,6 +16,7 @@ export const PUBLIC_ROUTE_ALLOWLIST = [
   "GET /openapi.json",
   "POST /meta/page-view",
   "POST /client-crashes",
+  "POST /client-ai-timeouts",
   "POST /meta/complete-registration",
   "POST /auth/id-login",
   "POST /auth/password-reset",

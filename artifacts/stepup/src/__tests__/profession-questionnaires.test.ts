@@ -16,12 +16,18 @@ import {
 import {
   getCategoryQuestionNote,
   getCategoryNote,
+  getQuestionNote,
+  getQuestionNotesText,
   getUnclassifiedHistoricalNotes,
   isQuestionOptionSelected,
   parseStoredStatus,
   serializeStoredStatus,
   setCategoryQuestionNote,
   setCategoryNote,
+  setQuestionNote,
+  setQuestionNotesText,
+  trimCategoryNotesForSave,
+  trimQuestionNotesForSave,
   toggleQuestionOption,
   displayStoredStatusOptions,
 } from "@/utils/questionnaire-storage";
@@ -371,6 +377,76 @@ describe("profession questionnaire form config", () => {
         "question-a",
       ),
     ).toBe("");
+  });
+
+  it("preserves spaces while editing private and organization notes, then trims on save", () => {
+    const note = "צריך הפסקות תנועה קצרות בין מטלות ";
+    let privateStored = setCategoryNote(
+      "",
+      "class_teacher",
+      "emotional_regulation",
+      note,
+      true,
+    );
+    expect(
+      getCategoryNote(
+        privateStored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+      ),
+    ).toBe(note);
+    privateStored = setCategoryQuestionNote(
+      privateStored,
+      "class_teacher",
+      "emotional_regulation",
+      true,
+      "question-a",
+      "שאלת בדיקה",
+      note,
+    );
+    expect(
+      getCategoryQuestionNote(
+        privateStored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+        "question-a",
+      ),
+    ).toBe(note);
+    privateStored = trimCategoryNotesForSave(privateStored);
+    expect(
+      getCategoryNote(
+        privateStored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+      ),
+    ).toBe(note.trim());
+    expect(
+      getCategoryQuestionNote(
+        privateStored,
+        "class_teacher",
+        "emotional_regulation",
+        true,
+        "question-a",
+      ),
+    ).toBe(note.trim());
+
+    const questionId = "question-a";
+    let organizationStored = setQuestionNotesText("", note);
+    organizationStored = setQuestionNote(
+      organizationStored,
+      questionId,
+      "שאלת בדיקה",
+      note,
+    );
+    expect(getQuestionNotesText(organizationStored)).toBe(note);
+    expect(getQuestionNote(organizationStored, questionId)).toBe(note);
+
+    organizationStored = trimQuestionNotesForSave(organizationStored);
+    expect(getQuestionNotesText(organizationStored)).toBe(note.trim());
+    expect(getQuestionNote(organizationStored, questionId)).toBe(note.trim());
   });
 
   it("keeps old unqualified category notes visible but unassigned", () => {

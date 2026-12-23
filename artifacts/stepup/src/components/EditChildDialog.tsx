@@ -43,6 +43,7 @@ import {
   serializeStoredStatus,
   setCategoryNote,
   setCategoryQuestionNote,
+  trimCategoryNotesForSave,
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
@@ -211,12 +212,12 @@ const EditChildDialog = ({
         .from('children')
         .update({ 
           diagnosis: formData.diagnosis, background: formData.background,
-          sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: formData.sensoryNotes,
-          motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: formData.motorGrossNotes,
-          motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: formData.motorFineNotes,
-          social_status: serializeStoredStatus(formData.social), social_notes: formData.socialNotes,
-          cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: formData.cognitiveNotes,
-          adl_status: serializeStoredStatus(formData.adl), adl_notes: formData.adlNotes,
+          sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: trimCategoryNotesForSave(formData.sensoryNotes),
+          motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: trimCategoryNotesForSave(formData.motorGrossNotes),
+          motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: trimCategoryNotesForSave(formData.motorFineNotes),
+          social_status: serializeStoredStatus(formData.social), social_notes: trimCategoryNotesForSave(formData.socialNotes),
+          cognitive_status: serializeStoredStatus(formData.cognitive), cognitive_notes: trimCategoryNotesForSave(formData.cognitiveNotes),
+          adl_status: serializeStoredStatus(formData.adl), adl_notes: trimCategoryNotesForSave(formData.adlNotes),
           strengths: formData.strengths, adaptations: formData.adaptations,
           yearly_goals: yearlyGoals, schedule: schedule,
         })

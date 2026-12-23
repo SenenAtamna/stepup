@@ -89,6 +89,10 @@ interface ParsedQuestionNotes {
   notes: Map<string, StoredQuestionNote>;
 }
 
+function stripStructuralNewlines(value: string): string {
+  return value.replace(/^\n+|\n+$/g, "");
+}
+
 function parseQuestionNotes(value?: string | null): ParsedQuestionNotes {
   const textLines: string[] = [];
   const notes = new Map<string, StoredQuestionNote>();
@@ -120,7 +124,7 @@ function parseQuestionNotes(value?: string | null): ParsedQuestionNotes {
         questionText: questionLine.startsWith("שאלה: ")
           ? questionLine.slice("שאלה: ".length)
           : "",
-        note: noteLines.join("\n").trim(),
+        note: stripStructuralNewlines(noteLines.join("\n")),
       });
       activeId = null;
       activeStartLine = "";
@@ -132,19 +136,19 @@ function parseQuestionNotes(value?: string | null): ParsedQuestionNotes {
   }
 
   preserveUnclosedBlock();
-  return { text: textLines.join("\n").trim(), notes };
+  return { text: stripStructuralNewlines(textLines.join("\n")), notes };
 }
 
 function serializeQuestionNotes(parsed: ParsedQuestionNotes): string {
   const blocks = [...parsed.notes.entries()]
-    .filter(([, value]) => value.note.trim())
+    .filter(([, value]) => value.note.length > 0)
     .map(([questionId, value]) => [
       `[question-note:${questionId}]`,
       `שאלה: ${value.questionText}`,
-      value.note.trim(),
+      value.note,
       "[/question-note]",
     ].join("\n"));
-  return [parsed.text.trim(), ...blocks].filter(Boolean).join("\n\n");
+  return [parsed.text, ...blocks].filter((value) => value.length > 0).join("\n\n");
 }
 
 /** Return the editable general note, excluding the individually saved question notes. */
@@ -170,11 +174,24 @@ export function setQuestionNote(
   value: string,
 ): string {
   const parsed = parseQuestionNotes(storedText);
-  if (value.trim()) {
+  if (value.length > 0) {
     parsed.notes.set(questionId, { questionText, note: value });
   } else {
     parsed.notes.delete(questionId);
   }
+  return serializeQuestionNotes(parsed);
+}
+
+/** Trim editable note text at persistence boundaries, not on each keystroke. */
+export function trimQuestionNotesForSave(storedText: string): string {
+  const parsed = parseQuestionNotes(storedText);
+  parsed.text = parsed.text.trim();
+  parsed.notes = new Map(
+    [...parsed.notes.entries()].flatMap(([questionId, value]) => {
+      const note = value.note.trim();
+      return note ? [[questionId, { ...value, note }] as const] : [];
+    }),
+  );
   return serializeQuestionNotes(parsed);
 }
 
@@ -244,7 +261,7 @@ function parseCategoryNotes(value?: string | null): ParsedCategoryNotes {
 
   const flushActive = () => {
     if (!activeId) return;
-    sections.set(activeId, activeLines.join("\n").trim());
+    sections.set(activeId, stripStructuralNewlines(activeLines.join("\n")));
     activeId = null;
     activeLines = [];
   };
@@ -265,15 +282,15 @@ function parseCategoryNotes(value?: string | null): ParsedCategoryNotes {
   }
   flushActive();
 
-  return { prefix: prefix.join("\n").trim(), sections };
+  return { prefix: stripStructuralNewlines(prefix.join("\n")), sections };
 }
 
 function serializeCategoryNotes(parsed: ParsedCategoryNotes): string {
   const parts: string[] = [];
-  if (parsed.prefix) parts.push(parsed.prefix);
+  if (parsed.prefix.length > 0) parts.push(parsed.prefix);
   for (const [categoryId, note] of parsed.sections) {
-    if (!note.trim()) continue;
-    parts.push(`[category:${categoryId}]\n${note.trim()}\n[/category]`);
+    if (note.length === 0) continue;
+    parts.push(`[category:${categoryId}]\n${note}\n[/category]`);
   }
   return parts.join("\n\n");
 }
@@ -390,8 +407,21 @@ function setStoredCategoryNote(
   if (isPrimary && !parsed.sections.has(qualifiedCategoryKey)) {
     parsed.prefix = "";
   }
-  if (value.trim()) parsed.sections.set(qualifiedCategoryKey, value);
+  if (value.length > 0) parsed.sections.set(qualifiedCategoryKey, value);
   else parsed.sections.delete(qualifiedCategoryKey);
+  return serializeCategoryNotes(parsed);
+}
+
+/** Trim category and nested question notes only when writing a profile. */
+export function trimCategoryNotesForSave(storedNotes: string): string {
+  const parsed = parseCategoryNotes(storedNotes);
+  parsed.prefix = trimQuestionNotesForSave(parsed.prefix).trim();
+  const trimmedSections = new Map<string, string>();
+  for (const [categoryId, note] of parsed.sections) {
+    const trimmedNote = trimQuestionNotesForSave(note).trim();
+    if (trimmedNote) trimmedSections.set(categoryId, trimmedNote);
+  }
+  parsed.sections = trimmedSections;
   return serializeCategoryNotes(parsed);
 }
 

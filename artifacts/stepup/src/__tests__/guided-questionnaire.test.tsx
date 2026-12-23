@@ -5,6 +5,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import { APP_PROFESSIONS, getProfessionFormConfig } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
+import {
+  getCategoryNote,
+  getCategoryQuestionNote,
+  getQuestionNote,
+  getQuestionNotesText,
+  setCategoryNote,
+  setCategoryQuestionNote,
+  setQuestionNote,
+  setQuestionNotesText,
+} from "@/utils/questionnaire-storage";
 
 afterEach(() => {
   cleanup();
@@ -36,7 +46,112 @@ function setViewport(width: number) {
   window.dispatchEvent(new Event("resize"));
 }
 
+function typeWithSpaceKeydowns(
+  input: HTMLTextAreaElement,
+  text: string,
+): KeyboardEvent[] {
+  let value = "";
+  const spaceEvents: KeyboardEvent[] = [];
+  for (const character of text) {
+    if (character === " ") {
+      const event = new KeyboardEvent("keydown", {
+        key: " ",
+        code: "Space",
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(input, event);
+      spaceEvents.push(event);
+    }
+    value += character;
+    fireEvent.change(input, { target: { value } });
+  }
+  return spaceEvents;
+}
+
 describe("guided child-profile questionnaire", () => {
+  it.each(["private", "organization"] as const)(
+    "retains typed spaces in %s domain and question notes",
+    (profileType) => {
+      const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+      const question = domain.questions[0];
+      const noteText = "צריך הפסקות תנועה קצרות בין מטלות";
+
+      function ProfileNoteHarness() {
+        const [storedNotes, setStoredNotes] = React.useState("");
+        const isPrivateProfile = profileType === "private";
+
+        return (
+          <GuidedQuestionnaire
+            domains={[domain]}
+            professionLabel="קלינאות תקשורת"
+            isOptionSelected={() => false}
+            isQuestionAnswered={() => false}
+            onToggleOption={vi.fn()}
+            getNote={() => isPrivateProfile
+              ? getCategoryNote(storedNotes, "speech_language_pathologist", domain.id, true)
+              : getQuestionNotesText(storedNotes)}
+            onNoteChange={(_domain, _index, value) => {
+              setStoredNotes((current) => isPrivateProfile
+                ? setCategoryNote(
+                    current,
+                    "speech_language_pathologist",
+                    domain.id,
+                    value,
+                    true,
+                  )
+                : setQuestionNotesText(current, value));
+            }}
+            getQuestionNote={(_domain, currentQuestion) => isPrivateProfile
+              ? getCategoryQuestionNote(
+                  storedNotes,
+                  "speech_language_pathologist",
+                  domain.id,
+                  true,
+                  currentQuestion.id,
+                )
+              : getQuestionNote(storedNotes, currentQuestion.id)}
+            onQuestionNoteChange={(_domain, currentQuestion, value) => {
+              setStoredNotes((current) => isPrivateProfile
+                ? setCategoryQuestionNote(
+                    current,
+                    "speech_language_pathologist",
+                    domain.id,
+                    true,
+                    currentQuestion.id,
+                    currentQuestion.text,
+                    value,
+                  )
+                : setQuestionNote(
+                    current,
+                    currentQuestion.id,
+                    currentQuestion.text,
+                    value,
+                  ));
+            }}
+          />
+        );
+      }
+
+      render(<ProfileNoteHarness />);
+
+      const domainNote = screen.getByTestId(`guided-domain-note-${domain.id}`) as HTMLTextAreaElement;
+      const domainSpaceEvents = typeWithSpaceKeydowns(domainNote, noteText);
+      expect(domainNote.value).toBe(noteText);
+      expect(domainSpaceEvents.length).toBe(5);
+      expect(domainSpaceEvents.every((event) => !event.defaultPrevented)).toBe(true);
+
+      fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
+      const questionNote = screen.getByTestId(
+        `guided-question-note-${question.id}`,
+      ) as HTMLTextAreaElement;
+      const questionSpaceEvents = typeWithSpaceKeydowns(questionNote, noteText);
+      expect(questionNote.value).toBe(noteText);
+      expect(questionSpaceEvents.length).toBe(5);
+      expect(questionSpaceEvents.every((event) => !event.defaultPrevented)).toBe(true);
+    },
+  );
+
   it("keeps each question number in its card and accepts an optional question note", () => {
     const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
     const question = domain.questions[0];
