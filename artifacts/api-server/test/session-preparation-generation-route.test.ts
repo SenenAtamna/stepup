@@ -677,7 +677,18 @@ describe("session preparation generation route", () => {
         getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }),
       },
       from(table: string) {
-        const query: any = {
+        interface Query {
+          select(): Query;
+          eq(): Query;
+          in(): Query;
+          single(): Promise<{ data: unknown; error: null }>;
+          maybeSingle(): Promise<{ data: unknown; error: null }>;
+          then(
+            resolve: (value: { data: unknown[]; error: null }) => unknown,
+            reject?: (error: unknown) => unknown,
+          ): Promise<unknown>;
+        }
+        const query: Query = {
           select: () => query,
           eq: () => query,
           in: () => query,

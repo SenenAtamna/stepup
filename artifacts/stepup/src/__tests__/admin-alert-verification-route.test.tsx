@@ -170,7 +170,7 @@ describe("authenticated admin signup verification alert route", () => {
   it("shows awaiting verification, then the verified status after refreshed data", async () => {
     renderAdminAlerts();
 
-    expect(await screen.findByText("ממתין/ה לאימות")).toBeTruthy();
+    expect(await screen.findAllByText("ממתין/ה לאימות")).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "התראות מערכת" })).toBeTruthy();
     expect(screen.getByText("24")).toBeTruthy();
     expect(screen.getByText("8")).toBeTruthy();
@@ -182,7 +182,7 @@ describe("authenticated admin signup verification alert route", () => {
     await waitFor(() => {
       expect(screen.getAllByText("האימייל אומת").length).toBeGreaterThan(0);
     });
-    expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
+    expect(screen.queryAllByText("ממתין/ה לאימות")).toHaveLength(0);
   });
 
   it("shows unavailable verification status without presenting it as pending or verified", async () => {
@@ -190,9 +190,9 @@ describe("authenticated admin signup verification alert route", () => {
 
     renderAdminAlerts();
 
-    expect(await screen.findByText("מצב האימות לא זמין")).toBeTruthy();
-    expect(screen.queryByText("ממתין/ה לאימות")).toBeNull();
-    expect(screen.queryByText("האימייל אומת")).toBeNull();
+    expect(await screen.findAllByText("מצב האימות לא זמין")).toHaveLength(2);
+    expect(screen.queryAllByText("ממתין/ה לאימות")).toHaveLength(0);
+    expect(screen.queryAllByText("האימייל אומת")).toHaveLength(0);
   });
 
   it("filters alerts by status and paginates in groups of twelve", async () => {
@@ -236,7 +236,7 @@ describe("authenticated admin signup verification alert route", () => {
     const openSpy = vi.spyOn(window, "open").mockReturnValue(whatsappWindow as unknown as Window);
 
     renderAdminAlerts();
-    const mobileCard = await screen.findByTestId("mobile-system-alert-new-user-signup-1");
+    const mobileCard = await screen.findByTestId("mobile-system-alert-new-user-new-signup");
     const button = within(mobileCard).getByRole("button", {
       name: "קישור אימות בוואטסאפ למטפלת חדשה",
     });
@@ -271,7 +271,7 @@ describe("authenticated admin signup verification alert route", () => {
 
     renderAdminAlerts();
     fireEvent.click(
-      within(await screen.findByTestId("mobile-system-alert-new-user-signup-1"))
+      within(await screen.findByTestId("mobile-system-alert-new-user-new-signup"))
         .getByRole("button", { name: "העתק קישור אימות למטפלת חדשה" }),
     );
 
@@ -292,7 +292,7 @@ describe("authenticated admin signup verification alert route", () => {
 
     renderAdminAlerts();
     fireEvent.click(
-      within(await screen.findByTestId("mobile-system-alert-new-user-signup-1"))
+      within(await screen.findByTestId("mobile-system-alert-new-user-new-signup"))
         .getByRole("button", { name: "אמת ידנית את האימייל של מטפלת חדשה" }),
     );
 
@@ -315,7 +315,7 @@ describe("authenticated admin signup verification alert route", () => {
   ])("refreshes verification status when an admin returns via %s", async (_eventName, returnToPage) => {
     renderAdminAlerts();
 
-    expect(await screen.findByText("ממתין/ה לאימות")).toBeTruthy();
+    expect(await screen.findAllByText("ממתין/ה לאימות")).toHaveLength(2);
     const initialSignupAlertCalls = apiCall.mock.calls.filter(
       ([name]) => name === "admin/signup-alerts",
     ).length;

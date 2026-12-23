@@ -280,7 +280,7 @@ describe("system alert reporting", () => {
     expect(await recordSystemAlert(fallback)).toBe(false);
     await vi.waitFor(() => expect(fixtures.sendEmail).toHaveBeenCalledOnce());
 
-    const inserted = fixtures.insert.mock.calls[0]?.[0] as Record<string, any>;
+    const inserted = fixtures.insert.mock.calls[0]?.[0] as Record<string, unknown>;
     expect(inserted.details).toMatchObject({
       bank_size: 18,
       raw_item_count: 2,

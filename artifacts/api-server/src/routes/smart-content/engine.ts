@@ -359,7 +359,7 @@ ${numberedBank || "אין מטרות זמינות"}
  * answer.
  */
 export function normalizeGoalRecommendations(
-  value: any,
+  value: unknown,
   goalBank: GoalBankItem[],
   child: Pick<ChildProfile, "diagnosis">,
 ): GoalRecommendation[] {
@@ -387,11 +387,14 @@ function bankIndexForId(value: unknown, goalBank: GoalBankItem[]): number | null
 }
 
 export function normalizeGoalRecommendationsWithDiagnostics(
-  value: any,
+  value: unknown,
   goalBank: GoalBankItem[],
   child: Pick<ChildProfile, "diagnosis">,
 ): GoalRecommendationNormalizationResult {
-  const raw = value && typeof value === "object" ? value : {};
+  const raw: Record<string, unknown> =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : {};
   const rawRecommendations = Array.isArray(raw.recommendations)
     ? raw.recommendations
     : Array.isArray(raw.goals)
