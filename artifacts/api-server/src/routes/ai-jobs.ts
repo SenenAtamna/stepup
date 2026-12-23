@@ -7,6 +7,7 @@ import {
   getOpenAIQualityModel,
 } from "@workspace/integrations-openai-ai-server";
 import { recordAiGenerationFailureAlert } from "../lib/ai-failure-alerts";
+import { recordSystemAlert } from "../lib/system-alerts";
 import {
   buildGenericAiJobCompletionEmail,
   sendGenericAiJobCompletionEmail,
@@ -233,7 +234,12 @@ function safeJobErrorCode(taskType: string, value: unknown): value is string {
   );
 }
 
-export function notificationCopy(taskType: string, success: boolean, errorCode?: string | null) {
+export function notificationCopy(
+  taskType: string,
+  success: boolean,
+  errorCode?: string | null,
+  usedFallback = false,
+) {
   if (!success && errorCode) {
     if (taskType === "annual_work_plan") {
       const specificCopy = ANNUAL_WORK_PLAN_ERROR_COPY[errorCode];
@@ -250,7 +256,9 @@ export function notificationCopy(taskType: string, success: boolean, errorCode?:
   return success
     ? {
         title: `${label} ${masculine ? "מוכן" : "מוכנה"}`,
-        message: `${label} ${masculine ? "מוכן" : "מוכנה"} לצפייה.`,
+        message: usedFallback
+          ? `הוכנה טיוטת גיבוי מובנית עבור ${label}. אפשר לצפות בה ולנסות שוב ב-AI מלא.`
+          : `${label} ${masculine ? "מוכן" : "מוכנה"} לצפייה.`,
       }
     : { title: `לא ניתן להשלים ${label}`, message: "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק." };
 }
@@ -478,8 +486,14 @@ async function makeNotification(input: {
   targetRoute: string;
   success: boolean;
   errorCode?: string;
+  usedFallback?: boolean;
 }) {
-  const { title, message } = notificationCopy(input.taskType, input.success, input.errorCode);
+  const { title, message } = notificationCopy(
+    input.taskType,
+    input.success,
+    input.errorCode,
+    input.usedFallback === true,
+  );
   const { error } = await adminClient().from("generation_notifications").insert({
     therapist_id: input.therapistId,
     job_id: input.jobId,
@@ -563,6 +577,7 @@ async function runDetached(input: {
   let statusCode: number | undefined;
   let retryable: boolean | null = null;
   let secureDocumentDeliveryQueued = false;
+  let usedFallback = false;
   try {
     const response = await fetch(`${apiOrigin()}${input.route.route}`, {
       method: "POST",
@@ -587,14 +602,16 @@ async function runDetached(input: {
         // Avoid reading or logging provider / clinical response content.
       }
       errorCode ||= `http_${response.status}`;
-    } else if (input.route.route === "/generate-smart-content") {
+    } else {
       try {
         const payload = await response.json() as {
           secureDocumentDeliveryQueued?: unknown;
           usedFallback?: unknown;
+          reason?: unknown;
         };
         secureDocumentDeliveryQueued = payload.secureDocumentDeliveryQueued === true;
-        if (payload.usedFallback === true) {
+        usedFallback = payload.usedFallback === true || payload.reason === "deterministic_fallback";
+        if (usedFallback && input.route.route === "/generate-smart-content") {
           await recordAiGenerationFailureAlert({
             taskType: input.route.taskType,
             route: input.route.route,
@@ -645,6 +662,8 @@ async function runDetached(input: {
       httpStatusCode: statusCode ?? null,
       retryable,
       secureDocumentDeliveryQueued,
+      usedFallback,
+      ...(usedFallback ? { fallbackReason: "deterministic_fallback" } : {}),
     },
     finished_at: finishedAt,
   }).eq("id", input.jobId);
@@ -657,6 +676,7 @@ async function runDetached(input: {
     targetRoute,
     success: status === "completed",
     errorCode,
+    usedFallback,
   });
   if (status === "completed") {
     await scheduleCompletionEmail({
@@ -733,6 +753,7 @@ function publicJob(job: any, notification?: any) {
           job.result?.httpStatus ?? job.result?.httpStatusCode,
           job.error_code,
         ),
+    usedFallback: job.status === "done" && job.result?.usedFallback === true,
     createdAt: job.created_at,
     completedAt: job.finished_at,
     isRead: notification?.is_read === true,
@@ -883,7 +904,8 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
     res.status(404).json({ error: "job_not_found" });
     return;
   }
-  if (job.status !== "error") {
+  const isFallbackCompletion = job.status === "done" && job.result?.usedFallback === true;
+  if (job.status !== "error" && !isFallbackCompletion) {
     res.status(202).json({ jobId: job.id, status: job.status, reused: true });
     return;
   }
@@ -892,9 +914,9 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
   const sourceInput = recordInput(metadata);
   const childId = job.child_id || cleanId(metadata.childId);
   const oldHttpStatus = job.result?.httpStatus ?? job.result?.httpStatusCode;
-  const retryable = typeof job.result?.retryable === "boolean"
+  const retryable = isFallbackCompletion || (typeof job.result?.retryable === "boolean"
     ? job.result.retryable
-    : isRetryableJobFailure(oldHttpStatus, job.error_code);
+    : isRetryableJobFailure(oldHttpStatus, job.error_code));
   if (!retryable) {
     res.status(409).json({
       error: "הכשל דורש תיקון פרטים או הרשאות לפני הפעלה מחדש.",
@@ -945,6 +967,12 @@ router.post("/ai-jobs/:jobId/retry", async (req, res) => {
     signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
+    void recordSystemAlert({
+      category: "api",
+      route: "/api/ai-jobs/:jobId/retry",
+      statusCode: 503,
+      errorCode: "retry_start_failed",
+    });
     res.status(503).json({ error: "לא ניתן להתחיל ניסיון נוסף כרגע.", code: "retry_start_failed" });
     return;
   }
@@ -997,6 +1025,7 @@ router.get("/ai-jobs/recent", async (req, res) => {
         errorCode,
         httpStatus: publicJobData?.httpStatus ?? null,
         retryable: publicJobData?.retryable ?? null,
+        usedFallback: publicJobData?.usedFallback === true,
         title: copy.title,
         message: copy.message,
         targetRoute: safeTargetRoute(job?.request?.targetRoute),

@@ -1,7 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { userFacingGenerationMessage } from "@/lib/generation-alerts";
+import { reportClientAiRequestTimeout } from "@/lib/ai-timeout-telemetry";
 
-const SMART_CONTENT_REQUEST_TIMEOUT_MS = 35_000;
+const SMART_CONTENT_REQUEST_TIMEOUT_MS = 65_000;
+const LONG_SMART_CONTENT_REQUEST_TIMEOUT_MS = 135_000;
 
 function generationError(
   raw: string | null | undefined,
@@ -31,6 +33,10 @@ export async function invokeSmartContent(
   let timedOut = false;
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const abortFromCaller = () => controller.abort();
+  const requestTimeoutMs =
+    body.type === "initial_iep" || String(body.type || "").startsWith("annual_work_plan")
+      ? LONG_SMART_CONTENT_REQUEST_TIMEOUT_MS
+      : SMART_CONTENT_REQUEST_TIMEOUT_MS;
   try {
     const token = await getAccessToken();
     if (!token) {
@@ -42,7 +48,7 @@ export async function invokeSmartContent(
     timeoutId = setTimeout(() => {
       timedOut = true;
       controller.abort();
-    }, SMART_CONTENT_REQUEST_TIMEOUT_MS);
+    }, requestTimeoutMs);
 
     const response = await fetch(
       `${import.meta.env.BASE_URL}api/generate-smart-content`,
@@ -78,6 +84,7 @@ export async function invokeSmartContent(
     return { data: json, error: null };
   } catch (err: any) {
     if (timedOut) {
+      reportClientAiRequestTimeout("/api/generate-smart-content");
       return {
         data: null,
         error: generationError(
@@ -117,40 +124,65 @@ export async function fetchGoalRecommendations(input: {
     throw new Error("חיבור פג תוקף, אנא התחבר מחדש");
   }
 
-  const response = await fetch(`${import.meta.env.BASE_URL}api/goal-recommendations`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
-    },
-    signal: input.signal,
-    body: JSON.stringify({
-      childId: input.childId,
-      ...(input.profession?.trim()
-        ? { profession: input.profession.trim() }
-        : {}),
-    }),
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const abortFromCaller = () => controller.abort();
+  if (input.signal?.aborted) controller.abort();
+  else input.signal?.addEventListener("abort", abortFromCaller, { once: true });
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 60_000);
 
-  let data: any = null;
   try {
-    data = await response.json();
-  } catch {
-    // The API normally returns JSON; keep the user-facing error useful if a proxy
-    // returns an HTML error page instead.
-  }
-  if (!response.ok) {
-    throw generationError(
-      data?.error || data?.message,
-      "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
-    );
-  }
+    const response = await fetch(`${import.meta.env.BASE_URL}api/goal-recommendations`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      signal: controller.signal,
+      body: JSON.stringify({
+        childId: input.childId,
+        ...(input.profession?.trim()
+          ? { profession: input.profession.trim() }
+          : {}),
+      }),
+    });
 
-  return {
-    recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
-    reason: typeof data?.reason === "string" ? data.reason : undefined,
-    message: typeof data?.message === "string" ? data.message : undefined,
-  };
+    let data: any = null;
+    try {
+      data = await response.json();
+    } catch {
+      // The API normally returns JSON; keep the user-facing error useful if a proxy
+      // returns an HTML error page instead.
+    }
+    if (!response.ok) {
+      throw generationError(
+        data?.error || data?.message,
+        "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
+      );
+    }
+
+    return {
+      recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
+      reason: typeof data?.reason === "string" ? data.reason : undefined,
+      message: typeof data?.message === "string" ? data.message : undefined,
+    };
+  } catch (error) {
+    if (timedOut) {
+      reportClientAiRequestTimeout("/api/goal-recommendations");
+      throw generationError(
+        "בקשת ה-AI ארכה זמן רב מדי. אפשר לנסות שוב.",
+        "בקשת ה-AI ארכה זמן רב מדי. אפשר לנסות שוב.",
+        "ai_timeout",
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+    input.signal?.removeEventListener("abort", abortFromCaller);
+  }
 }
 
 // ═══════════════════════ ASYNC JOB API ═══════════════════════
@@ -519,6 +551,7 @@ export interface AIGenerationJobOverview {
     errorCode?: string | null;
     httpStatus?: number | null;
     retryable?: boolean | null;
+    usedFallback?: boolean;
     targetRoute: string | null;
     createdAt: string;
     completedAt: string | null;
@@ -533,6 +566,7 @@ export interface AIGenerationJobOverview {
     errorCode?: string | null;
     httpStatus?: number | null;
     retryable?: boolean | null;
+    usedFallback?: boolean;
     targetRoute: string | null;
     isRead: boolean;
     createdAt: string;

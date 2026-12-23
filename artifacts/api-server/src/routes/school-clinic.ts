@@ -75,6 +75,7 @@ import { getOpenAIFastModel, getOpenAIQualityModel } from "@workspace/integratio
 import { isDbConnectionError, DB_UNAVAILABLE_HEBREW } from "../lib/db-error";
 import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { AiGenerationError } from "../lib/ai-failure-alerts";
+import { recordSystemAlert } from "../lib/system-alerts";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
@@ -872,9 +873,17 @@ async function createOrganizationIepDraft(input: {
       if (persistError) throw persistError;
     }
     updateOrganizationIepDraftJob(jobId, { stage: "done", draft });
-  } catch {
+  } catch (error) {
     // Clinical data and model/provider error details must not be written to logs
     // or returned to the client.
+    if (!(error instanceof AiGenerationError)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/school-clinic/organizations/:organizationId/children/:childId/ieps/draft",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+    }
     updateOrganizationIepDraftJob(jobId, {
       stage: "error",
       error: "לא ניתן להפיק טיוטה כרגע. התוכנית לא נשמרה; אפשר לנסות שוב.",
@@ -4332,6 +4341,12 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
     res.json({ draft: normalizeOrganizationIepDraft(generated) });
   } catch (error: any) {
     if (isDatabaseOperationError(error)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/school-clinic/organizations/:organizationId/children/:childId/iep-draft",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
       res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
       return;
     }
@@ -4859,7 +4874,15 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     }
     return res.status(201).json({ session: data });
   } catch (error: any) {
-    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDbConnectionError(error)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/school-clinic/children/:childId/parent-conversation/draft",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
     return res.status(400).json({ error: error.message || "שגיאה בשמירת המפגש" });
   }
 });
@@ -5067,7 +5090,15 @@ router.get("/school-clinic/children/:childId/reports", async (req, res) => {
         code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
       });
     }
-    if (isDatabaseOperationError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDatabaseOperationError(error)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/school-clinic/children/:childId/reports",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
     return res.status(400).json({ error: error.message || "שגיאה בטעינת הדוחות" });
   }
 });

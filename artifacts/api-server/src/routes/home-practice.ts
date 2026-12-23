@@ -10,6 +10,8 @@ import { normalizeProfession, callOpenAIWithRetry } from "./smart-content/engine
 import { getLibraryClinicalDecisionEngine } from "./smart-content/library";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
+import { AiGenerationError } from "../lib/ai-failure-alerts";
+import { recordSystemAlert } from "../lib/system-alerts";
 
 const router: IRouter = Router();
 const LINK_TTL_DAYS = 7;
@@ -199,9 +201,23 @@ router.post("/home-practice/children/:childId/suggestions", requireAuth, async (
         extraValues: collectKnownIdentifiers(child),
       },
       {
-        maxAttempts: 2,
+        maxAttempts: 3,
         overallTimeoutMs: 45_000,
         suppressClinicalContentLogs: true,
+        validateDomainOutput: (parsed) =>
+          parseExercises(
+            (parsed as { exercises?: unknown } | null)?.exercises,
+            [
+              ...collectKnownIdentifiers(child),
+              ...String(child.name ?? "").split(/\s+/u),
+            ],
+          )
+            ? { valid: true }
+            : {
+                valid: false,
+                reasonCode: "home_practice_invalid",
+                technicalRepairInstruction: "Return one to three safe exercises with title and instructions.",
+              },
         usageContext: {
           therapistId: context.user.id,
           childId: child.id,
@@ -218,7 +234,15 @@ router.post("/home-practice/children/:childId/suggestions", requireAuth, async (
       return;
     }
     res.json({ exercises });
-  } catch {
+  } catch (error) {
+    if (!(error instanceof AiGenerationError)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/home-practice/children/:childId/suggestions",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+    }
     res.status(503).json({ error: "לא ניתן להכין הצעות כרגע. אפשר לנסות שוב או להזין תרגילים ידנית." });
   }
 });

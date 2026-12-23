@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { reportClientAiRequestTimeout } from "@/lib/ai-timeout-telemetry";
 
 export type HomePracticeExerciseDraft = {
   title: string;
@@ -46,13 +47,30 @@ async function therapistRequest<T>(path: string, init: RequestInit = {}): Promis
   return payload as T;
 }
 
-export function getHomePracticeSuggestions(childId: string): Promise<{
+export async function getHomePracticeSuggestions(childId: string): Promise<{
   exercises: HomePracticeExerciseDraft[];
 }> {
-  return therapistRequest(`/home-practice/children/${encodeURIComponent(childId)}/suggestions`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, 60_000);
+  try {
+    return await therapistRequest(`/home-practice/children/${encodeURIComponent(childId)}/suggestions`, {
+      method: "POST",
+      signal: controller.signal,
+      body: JSON.stringify({}),
+    });
+  } catch (error) {
+    if (timedOut) {
+      reportClientAiRequestTimeout("/api/home-practice/children/:childId/suggestions");
+      throw new Error("בקשת ה-AI ארכה זמן רב מדי. אפשר לנסות שוב.");
+    }
+    throw error;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 export function createHomePracticeAssignment(input: {

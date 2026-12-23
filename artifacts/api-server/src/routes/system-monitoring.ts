@@ -37,6 +37,31 @@ router.post("/client-crashes", clientCrashLimiter, async (req, res): Promise<voi
   res.status(202).json({ accepted: true, recorded });
 });
 
+router.post("/client-ai-timeouts", clientCrashLimiter, async (req, res): Promise<void> => {
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+    ? req.body as Record<string, unknown>
+    : {};
+  const allowedRoutes = new Set([
+    "/api/generate-smart-content",
+    "/api/goal-recommendations",
+    "/api/home-practice/children/:childId/suggestions",
+  ]);
+  if (
+    Object.keys(body).some((key) => key !== "route") ||
+    typeof body.route !== "string" ||
+    !allowedRoutes.has(body.route)
+  ) {
+    res.status(400).json({ error: "דיווח התקלה אינו תקין." });
+    return;
+  }
+  const recorded = await recordSystemAlert({
+    category: "client",
+    route: body.route,
+    errorCode: "client_ai_request_timeout",
+  });
+  res.status(202).json({ accepted: true, recorded });
+});
+
 function isExpectedJobFailure(errorCode: unknown): boolean {
   return typeof errorCode === "string" &&
     (systemAlertExpectedErrorCodes.has(errorCode) || errorCode.startsWith("session_preparation_"));

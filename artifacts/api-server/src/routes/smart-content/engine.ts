@@ -3885,10 +3885,14 @@ export async function callOpenAIWithRetry(
     maxAttempts?: number;
     overallTimeoutMs?: number;
     fallbackModel?: string;
+    disableQualityEscalation?: boolean;
     logCallDiagnostics?: boolean;
     usageContext?: AIUsageContext;
     suppressClinicalContentLogs?: boolean;
     route?: string;
+    validateDomainOutput?: (parsed: unknown) =>
+      | { valid: true }
+      | { valid: false; reasonCode: string; technicalRepairInstruction: string };
     onAdaptiveValidationFailure?: (diagnostics: {
       failed_field_paths: string[];
       received_top_level_key_types: Record<string, string>;
@@ -3906,6 +3910,30 @@ export async function callOpenAIWithRetry(
     errorCode: "provider_unavailable",
   };
   let lastModel = config.model;
+  let repairInstruction: string | null = null;
+  let previousFailure = false;
+  let healedBy: "salvage" | "retry_repair" | "quality_escalation" | null = null;
+  const fastModel = getOpenAIFastModel();
+  const qualityModel = getOpenAIQualityModel();
+  const canEscalate = config.model === fastModel && retry.disableQualityEscalation !== true;
+  const safeRepairInstructions: Record<string, string> = {
+    goal_recommendations_invalid: "Return at least one recommendation selected from the supplied approved goal identifiers.",
+    home_practice_invalid: "Return one to three exercises, each with a non-empty title and instructions.",
+    adaptive_session_preparation_invalid: "Return non-empty opening, core, and closing strings, plus a string array named materials.",
+    ecological_candidates_invalid: "Return at least one candidate identifier from the supplied approved candidate list.",
+  };
+
+  const markHealing = (value: unknown, method: typeof healedBy) => {
+    if (!value || typeof value !== "object" || !method) return;
+    try {
+      Object.defineProperties(value, {
+        autoHealed: { configurable: true, enumerable: false, value: true },
+        healedBy: { configurable: true, enumerable: false, value: method },
+      });
+    } catch {
+      // Internal healing metadata must never affect the generation result.
+    }
+  };
 
   // PHI egress guard: redact patient-identifying details from BOTH prompts
   // immediately before anything is sent to the AI provider. Structured patterns
@@ -3923,6 +3951,10 @@ export async function callOpenAIWithRetry(
         throw new Error("ai_timeout");
       }
 
+      const remainingBeforeAttempt = deadline - Date.now();
+      const escalateNow = canEscalate
+        && (attempt === MAX_ATTEMPTS || (attempt > 1 && remainingBeforeAttempt <= overallTimeoutMs / 2));
+      const attemptModel = escalateNow ? qualityModel : config.model;
       const requestWithModel = async (model: string, fallbackUsed: boolean) => {
         lastModel = model;
         console.log(`[generate-smart-content] OpenAI attempt ${attempt}/${MAX_ATTEMPTS} model=${model} type=${expectedType}`);
@@ -3941,7 +3973,12 @@ export async function callOpenAIWithRetry(
           response = await openai.chat.completions.create({
             model,
             messages: [
-              { role: 'system', content: safeSystemPrompt },
+              {
+                role: 'system',
+                content: repairInstruction
+                  ? `${safeSystemPrompt}\n\nTechnical output repair: ${repairInstruction}`
+                  : safeSystemPrompt,
+              },
               { role: 'user', content: safeUserPrompt },
             ],
             ...(isGpt5OrNewer
@@ -3956,7 +3993,7 @@ export async function callOpenAIWithRetry(
                   max_tokens: fallbackUsed ? fallbackTokenLimit : config.maxTokens,
                 }),
             response_format: config.responseFormat ?? { type: 'json_object' },
-          }, { signal: controller.signal });
+          }, { signal: controller.signal, maxRetries: 0 });
         } finally {
           clearTimeout(timeout);
         }
@@ -3994,12 +4031,12 @@ export async function callOpenAIWithRetry(
         };
       };
 
-      let completion = await requestWithModel(config.model, false);
+      let completion = await requestWithModel(attemptModel, attemptModel !== config.model);
       const needsFallback = !completion.content || completion.finishReason === "length";
       if (
         needsFallback &&
         retry.fallbackModel &&
-        retry.fallbackModel !== config.model
+        retry.fallbackModel !== attemptModel
       ) {
         completion = await requestWithModel(retry.fallbackModel, true);
       }
@@ -4018,8 +4055,26 @@ export async function callOpenAIWithRetry(
 
       const parsed = validateJsonResponse(content, expectedType);
       if (parsed) {
-        console.log(`[generate-smart-content] ✅ Valid JSON on attempt ${attempt}`);
-        return parsed;
+        const domainValidation = retry.validateDomainOutput?.(parsed);
+        if (!domainValidation || domainValidation.valid) {
+          if (previousFailure || attemptModel !== config.model) {
+            healedBy = attemptModel !== config.model && canEscalate
+              ? "quality_escalation"
+              : "retry_repair";
+            markHealing(parsed, healedBy);
+          }
+          console.log(`[generate-smart-content] ✅ Valid JSON on attempt ${attempt}`);
+          return parsed;
+        }
+        const reasonCode = /^[a-z0-9_-]{1,64}$/i.test(domainValidation.reasonCode)
+          ? domainValidation.reasonCode
+          : "invalid_model_output";
+        repairInstruction = safeRepairInstructions[reasonCode]
+          || "Return valid JSON matching the required schema and use only supplied approved values.";
+        previousFailure = true;
+        lastFailure = { statusCode: 502, errorCode: "invalid_model_output" };
+        console.warn(`[generate-smart-content] Attempt ${attempt} failed domain validation (${reasonCode}).`);
+        continue;
       }
 
       // Strict validation failed — attempt lenient repair + partial acceptance
@@ -4027,8 +4082,12 @@ export async function callOpenAIWithRetry(
       // narrative instead of discarding a near-miss response.
       const salvaged = salvageJsonResponse(content, expectedType);
       if (salvaged) {
-        console.warn(`[generate-smart-content] ⚠️ Strict JSON validation failed on attempt ${attempt}; salvaged usable content for type=${expectedType}`);
-        return salvaged;
+        const domainValidation = retry.validateDomainOutput?.(salvaged);
+        if (!domainValidation || domainValidation.valid) {
+          markHealing(salvaged, "salvage");
+          console.warn(`[generate-smart-content] Strict JSON validation failed on attempt ${attempt}; salvaged usable content for type=${expectedType}`);
+          return salvaged;
+        }
       }
 
       if (expectedType === "adaptive_session_preparation" && retry.onAdaptiveValidationFailure) {
@@ -4043,9 +4102,12 @@ export async function callOpenAIWithRetry(
       }
 
       lastFailure = { statusCode: 502, errorCode: "invalid_model_output" };
+      repairInstruction = "Return valid JSON matching the required schema and use only supplied approved values.";
+      previousFailure = true;
       console.warn(`[generate-smart-content] Attempt ${attempt} returned an invalid output shape.`);
     } catch (err: any) {
       lastFailure = classifyAiGenerationFailure(err);
+      previousFailure = true;
       console.warn(
         `[generate-smart-content] Attempt ${attempt} failed with ${lastFailure.errorCode}.`,
       );

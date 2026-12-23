@@ -73,9 +73,11 @@ import { ensureIepDocx, ensureReportDocx, signIepDocxUrl } from "./iep-docx";
 import { enqueueDocumentDelivery } from "../../lib/document-deliveries";
 import type { AIUsageContext } from "../../lib/ai-usage";
 import {
+  AiGenerationError,
   classifyAiGenerationFailure,
   recordAiGenerationFailureAlert,
 } from "../../lib/ai-failure-alerts";
+import { recordSystemAlert } from "../../lib/system-alerts";
 import { logger } from "../../lib/logger";
 import {
   countUniqueDocumentedSessions,
@@ -2026,6 +2028,13 @@ export async function executeSmartContent(
       );
       if (!persistence.persisted) {
         const failureCode = sessionPreparationFailureCode || "session_preparation_contract_unusable_output";
+        void recordSystemAlert({
+          category: "ai",
+          route: "/api/generate-smart-content",
+          taskType: "session_preparation",
+          statusCode: 503,
+          errorCode: failureCode,
+        });
         const messages: Record<string, string> = {
           session_preparation_contract_empty_activity_selection:
             "לא התקבלה בחירת פעילות מהמאגר המקצועי. ההכנה לא נשמרה; אפשר לנסות שוב.",
@@ -2065,6 +2074,12 @@ export async function executeSmartContent(
         }
       })();
       if (insertError && !isEmptyReturningError(insertError.message)) {
+        void recordSystemAlert({
+          category: "api",
+          route: "/api/generate-smart-content",
+          statusCode: 500,
+          errorCode: "api_unhandled_error",
+        });
         logger.error(
           { failure: "save_failure" },
           "Session preparation could not be saved",
@@ -2091,6 +2106,12 @@ export async function executeSmartContent(
           .from("session_preparations")
           .insert([row]);
         if (adminError && !/duplicate key|23505/i.test(adminError.message || "")) {
+          void recordSystemAlert({
+            category: "api",
+            route: "/api/generate-smart-content",
+            statusCode: 500,
+            errorCode: "api_unhandled_error",
+          });
           logger.error(
             { failure: "save_failure" },
             "Session preparation could not be saved",
@@ -2113,6 +2134,12 @@ export async function executeSmartContent(
         saved = Boolean(adminSaved?.id);
       }
       if (!saved) {
+        void recordSystemAlert({
+          category: "api",
+          route: "/api/generate-smart-content",
+          statusCode: 500,
+          errorCode: "api_unhandled_error",
+        });
         logger.error(
           { failure: "save_failure" },
           "Session preparation could not be confirmed after save",
@@ -2469,6 +2496,12 @@ export async function executeSmartContent(
       // created. Ephemeral, child-less reports such as the dashboard briefing
       // are best-effort: their result is still returned even if it isn't saved.
       if (childId) {
+        void recordSystemAlert({
+          category: "api",
+          route: "/api/generate-smart-content",
+          statusCode: 500,
+          errorCode: "api_unhandled_error",
+        });
         return { status: 500, payload: {
           error: userFacingGenerationError(saveError.message || "save_failed"),
           code: "save_failed",
@@ -2572,6 +2605,14 @@ export async function executeSmartContent(
     } };
   } catch (error: any) {
     console.error(`[generate-smart-content] Fatal error: ${error.message}`);
+    if (!(error instanceof AiGenerationError)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/generate-smart-content",
+        statusCode: 500,
+        errorCode: "api_unhandled_error",
+      });
+    }
     return { status: 500, payload: { error: userFacingGenerationError(error.message) } };
   }
 }
@@ -2892,8 +2933,22 @@ router.post("/goal-recommendations", async (req, res) => {
           extraValues: collectKnownIdentifiers(child),
         },
         {
-          maxAttempts: 2,
+          maxAttempts: 3,
           overallTimeoutMs: 45_000,
+          validateDomainOutput: (parsed) => {
+            const normalized = normalizeGoalRecommendationsWithDiagnostics(
+              parsed,
+              goalBank,
+              child,
+            );
+            return normalized.recommendations.length > 0
+              ? { valid: true }
+              : {
+                  valid: false,
+                  reasonCode: "goal_recommendations_invalid",
+                  technicalRepairInstruction: "Choose at least one valid approved goal identifier.",
+                };
+          },
           usageContext: {
             therapistId: user.id,
             childId,
@@ -2940,6 +2995,14 @@ router.post("/goal-recommendations", async (req, res) => {
       });
     } catch (error: any) {
       const failure = classifyAiGenerationFailure(error);
+      if (!(error instanceof AiGenerationError)) {
+        void recordSystemAlert({
+          category: "api",
+          route: "/api/goal-recommendations",
+          statusCode: 500,
+          errorCode: "api_unhandled_error",
+        });
+      }
       console.warn(`[goal-recommendations] AI recommendation failed with ${failure.errorCode}.`);
       await recordAiGenerationFailureAlert({
         taskType: "goal_recommendations",

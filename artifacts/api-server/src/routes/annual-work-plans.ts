@@ -37,6 +37,8 @@ import {
 import { callOpenAIWithRetry, normalizeProfession } from "./smart-content/engine";
 import { collectKnownIdentifiers } from "./smart-content/redaction";
 import { getAuthenticatedContext, requireAuth } from "../middleware/auth";
+import { recordSystemAlert } from "../lib/system-alerts";
+import { AiGenerationError } from "../lib/ai-failure-alerts";
 import {
   emitSafeRequestEvent,
   safeErrorCodeFrom,
@@ -1783,6 +1785,12 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         statusCode: 200,
       });
     } catch (storageError: any) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/annual-work-plans/generate",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
       const code = String(storageError?.code || "").toUpperCase();
       if (code === "ANNUAL_PLAN_REPLACE_CONFLICT") {
         emitSafeRequestEvent(req, "annual_plan.save_failed", {
@@ -1841,6 +1849,14 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     res.setHeader("Cache-Control", "private, no-store, max-age=0");
     res.status(200).json(responseBody.data);
   } catch (error: unknown) {
+    if (!(error instanceof AiGenerationError)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/annual-work-plans/generate",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+    }
     failureErrorCode = outputValidationFailure
       ? "annual_plan_validation_failed"
       : safeErrorCodeFrom(error, "annual_work_plan_generation_failed");

@@ -254,9 +254,11 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                 const displayMessage = isError
                   ? getAIJobErrorMessage(note.errorCode) || note.message || "היצירה לא הושלמה. אפשר לנסות שוב מתוך התיק."
                   : note.message;
-                const canRetry = isError
-                  && Boolean(note.jobId)
-                  && isAIJobErrorRetryable(note.retryable, note.errorCode, note.httpStatus);
+                const fallbackCompletion = !isError && note.usedFallback === true;
+                const canRetry = Boolean(note.jobId) && (
+                  fallbackCompletion
+                  || (isError && isAIJobErrorRetryable(note.retryable, note.errorCode, note.httpStatus))
+                );
                 return (
                   <div
                     key={note.id}
@@ -275,6 +277,11 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 leading-relaxed">{displayMessage}</p>
+                    {fallbackCompletion && (
+                      <p className="text-xs font-medium text-amber-800">
+                        התוצאה היא טיוטת גיבוי מובנית, ולא יצירת AI מלאה.
+                      </p>
+                    )}
                     <div className="flex gap-2">
                       {note.targetRoute && (
                         <Button size="sm" className="h-8 text-xs gap-1" onClick={() => openResult(note)}>
@@ -284,7 +291,7 @@ export const GenerationNotifier = ({ compact = false }: GenerationNotifierProps)
                       )}
                       {canRetry && (
                         <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => retry(note)}>
-                          נסה שוב מאותו מידע
+                          {fallbackCompletion ? "נסה שוב ב-AI מלא" : "נסה שוב מאותו מידע"}
                         </Button>
                       )}
                     </div>

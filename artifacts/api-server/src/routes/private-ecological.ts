@@ -389,9 +389,19 @@ router.post("/children/:childId/private-ecological", async (req, res): Promise<v
           "ecological_candidate_selection",
           undefined,
           {
-            maxAttempts: 2,
+            maxAttempts: 3,
             overallTimeoutMs: 45_000,
             suppressClinicalContentLogs: true,
+            validateDomainOutput: (parsed) => {
+              const selected = ecologicalGoalsFromModelSelection(parsed, draft.candidates);
+              return selected.length > 0
+                ? { valid: true }
+                : {
+                    valid: false,
+                    reasonCode: "ecological_candidates_invalid",
+                    technicalRepairInstruction: "Return at least one approved candidate identifier.",
+                  };
+            },
             usageContext: {
               therapistId: auth.actor,
               childId: params.data.childId,

@@ -31,11 +31,13 @@ const ALERT_ERROR_CODES = new Set([
   "db_connection_error",
   "deterministic_fallback",
   "ai_timeout",
+  "client_ai_request_timeout",
   "invalid_model_output",
   "provider_rate_limited",
   "provider_unavailable",
   "react_boundary_error",
   "restart_requires_retry",
+  "retry_start_failed",
   "system_failure",
 ]);
 const CLIENT_ROUTE_SEGMENTS = new Set([

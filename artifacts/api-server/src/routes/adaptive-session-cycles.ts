@@ -1093,8 +1093,18 @@ router.post("/adaptive-session-cycles/:cycleId/prepare-next", async (req, res): 
       "adaptive_session_preparation",
       { patientName: childNameForRedaction, extraValues: knownIdentifiers },
       {
-        maxAttempts: 1,
+        maxAttempts: 3,
         suppressClinicalContentLogs: true,
+        validateDomainOutput: (parsed) =>
+          validateAdaptiveSessionPreparationResponse(
+            normalizeAdaptiveSessionPreparationResponse(parsed),
+          )
+            ? { valid: true }
+            : {
+                valid: false,
+                reasonCode: "adaptive_session_preparation_invalid",
+                technicalRepairInstruction: "Return valid opening, core, closing, and materials fields.",
+              },
         usageContext: {
           therapistId: context.userId,
           childId: context.childId,
