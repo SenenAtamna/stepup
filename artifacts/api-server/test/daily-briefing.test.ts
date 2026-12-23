@@ -136,9 +136,13 @@ describe("daily therapist briefings", () => {
 
     expect(mail.html).toContain("STEPUP_COMPACT_PWA_INSTALL_REMINDER");
     expect(mail.text).toContain("https://stepupapp.co/install");
-    expect(mail.text.indexOf("טיפ לגישה מהירה")).toBeLessThan(
+    expect(mail.text.indexOf("כדי להקל על העבודה שלכם")).toBeLessThan(
       mail.text.indexOf("לביטול התקציר היומי"),
     );
+    expect(mail.html).toContain(
+      "כדי להקל על העבודה שלכם — בלי לחפש את StepUp בכל פעם מחדש",
+    );
+    expect(mail.html).toContain('<span dir="ltr">Add to Home Screen</span>');
     expect(withoutReminder.html).not.toContain("STEPUP_COMPACT_PWA_INSTALL_REMINDER");
     expect(withoutReminder.text).not.toContain("https://stepupapp.co/install");
   });

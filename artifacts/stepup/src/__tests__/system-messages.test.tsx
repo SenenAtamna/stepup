@@ -60,7 +60,13 @@ describe("הודעות מערכת למטפלות", () => {
 
   it("מציג הודעה דחופה ומסמן אותה כנקראה עם משוב מיידי", async () => {
     render(<SystemMessagesPage />);
-    expect(screen.getByTestId("pwa-reminder-system-messages-page")).toBeTruthy();
+    const pageReminder = screen.getByTestId("pwa-reminder-system-messages-page");
+    expect(pageReminder.textContent).toContain(
+      "כדי להקל על העבודה שלכם ובלי לחפש את StepUp בכל פעם מחדש",
+    );
+    expect(pageReminder.textContent).toContain(
+      "הוסיפו את האפליקציה למסך הבית בנייד",
+    );
     expect(screen.getByTestId("badge-urgent-msg-01").textContent).toContain("הודעה דחופה");
     expect(screen.getByTestId("text-message-content-msg-01").textContent).toContain("תוכנית העבודה");
 
@@ -86,7 +92,10 @@ describe("הודעות מערכת למטפלות", () => {
     );
     expect(screen.getByTestId("badge-system-message-count").textContent).toContain("1");
     fireEvent.click(screen.getByTestId("button-system-message-bell"));
-    expect(await screen.findByTestId("pwa-reminder-system-message-bell")).toBeTruthy();
+    const bellReminder = await screen.findByTestId("pwa-reminder-system-message-bell");
+    expect(bellReminder.textContent).toContain(
+      "כדי להקל על העבודה שלכם ובלי לחפש את StepUp בכל פעם מחדש",
+    );
     fireEvent.click(await screen.findByTestId("button-bell-mark-read-msg-01"));
     expect(mockMarkAsRead).toHaveBeenCalledWith("msg-01");
     await waitFor(() => expect(screen.queryByTestId("button-bell-mark-read-msg-01")).toBeNull());

@@ -22,8 +22,8 @@ export function PwaInstallReminder({
     >
       <Smartphone className="h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-xs leading-5 text-slate-700">
-        <span className="font-semibold text-teal-900">גישה מהירה:</span>{" "}
-        הוסיפו את StepUp למסך הבית.
+        כדי להקל על העבודה שלכם ובלי לחפש את StepUp בכל פעם מחדש — הוסיפו את
+        האפליקציה למסך הבית בנייד
       </p>
       <a
         href="/install"

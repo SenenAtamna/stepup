@@ -62,7 +62,14 @@ describe("morning briefing", () => {
         pendingIepReviewsCount={0}
       />,
     );
-    expect(screen.getByTestId("pwa-reminder-morning-briefing")).toBeTruthy();
+    const reminder = screen.getByTestId("pwa-reminder-morning-briefing");
+    expect(reminder).toBeTruthy();
+    expect(reminder.textContent).toContain(
+      "כדי להקל על העבודה שלכם ובלי לחפש את StepUp בכל פעם מחדש",
+    );
+    expect(reminder.textContent).toContain(
+      "הוסיפו את האפליקציה למסך הבית בנייד",
+    );
     expect(screen.getByTestId("link-pwa-install-morning-briefing").getAttribute("href")).toBe("/install");
 
     cleanup();

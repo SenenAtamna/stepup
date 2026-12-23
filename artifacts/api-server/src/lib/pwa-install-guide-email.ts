@@ -44,9 +44,10 @@ export function buildPwaInstallGuideEmailHtml(): string {
 
 export function buildCompactPwaReminderEmailText(): string {
   return [
-    "טיפ לגישה מהירה: הוסיפו את StepUp למסך הבית בנייד",
-    "באייפון: Safari → שיתוף → Add to Home Screen.",
-    "באנדרואיד: Chrome → תפריט → הוספה למסך הבית.",
+    "כדי להקל על העבודה שלכם — בלי לחפש את StepUp בכל פעם מחדש",
+    "הוסיפו את StepUp למסך הבית בנייד וכנסו לתיקים ולתיעוד בלחיצה אחת בין מפגשים.",
+    "באייפון (Safari): שיתוף ← הוספה למסך הבית (Add to Home Screen)",
+    "באנדרואיד (Chrome): תפריט (⋮) ← הוספה למסך הבית",
     `למדריך ההתקנה המצולם (דקה אחת) ← ${PWA_INSTALL_GUIDE_EMAIL_URL}`,
   ].join("\n");
 }
@@ -59,11 +60,14 @@ export function buildCompactPwaReminderEmailHtml(): string {
       <tr>
         <td dir="rtl" lang="he" style="padding:14px 16px;text-align:right;direction:rtl;">
           <p style="margin:0 0 6px;color:#115e59;font-size:14px;font-weight:bold;line-height:1.5;">
-            טיפ לגישה מהירה: הוסיפו את StepUp למסך הבית בנייד
+            כדי להקל על העבודה שלכם — בלי לחפש את StepUp בכל פעם מחדש
           </p>
           <p style="margin:0 0 8px;color:#334155;font-size:12px;line-height:1.65;">
-            באייפון: Safari → שיתוף → Add to Home Screen.<br>
-            באנדרואיד: Chrome → תפריט → הוספה למסך הבית.
+            הוסיפו את StepUp למסך הבית בנייד וכנסו לתיקים ולתיעוד בלחיצה אחת בין מפגשים.
+          </p>
+          <p style="margin:0 0 8px;color:#334155;font-size:12px;line-height:1.65;">
+            באייפון (<span dir="ltr">Safari</span>): שיתוף ← הוספה למסך הבית (<span dir="ltr">Add to Home Screen</span>)<br>
+            באנדרואיד (<span dir="ltr">Chrome</span>): תפריט (⋮) ← הוספה למסך הבית
           </p>
           <a href="${PWA_INSTALL_GUIDE_EMAIL_URL}"
             style="color:#0f766e;font-size:13px;font-weight:bold;text-decoration:underline;">

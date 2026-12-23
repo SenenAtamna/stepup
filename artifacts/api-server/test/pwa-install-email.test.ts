@@ -52,11 +52,25 @@ describe("compact PWA install reminder email", () => {
     expect(buildCompactPwaReminderEmailText()).toContain(
       "https://stepupapp.co/install",
     );
-    expect(text.indexOf("טיפ לגישה מהירה")).toBeLessThan(
+    expect(text.indexOf("כדי להקל על העבודה שלכם")).toBeLessThan(
       text.indexOf("ביטול הרשמה"),
     );
     expect(text).not.toContain("STEPUP_EMAIL_FOOTER");
-    expect(buildCompactPwaReminderEmailHtml()).toContain('dir="rtl"');
+    const reminderHtml = buildCompactPwaReminderEmailHtml();
+    expect(reminderHtml).toContain('dir="rtl"');
+    expect(reminderHtml).toContain(
+      "הוסיפו את StepUp למסך הבית בנייד וכנסו לתיקים ולתיעוד בלחיצה אחת בין מפגשים.",
+    );
+    expect(reminderHtml).toContain(
+      'באייפון (<span dir="ltr">Safari</span>): שיתוף ← הוספה למסך הבית (<span dir="ltr">Add to Home Screen</span>)',
+    );
+    expect(reminderHtml).toContain(
+      'באנדרואיד (<span dir="ltr">Chrome</span>): תפריט (⋮) ← הוספה למסך הבית',
+    );
+    expect(reminderHtml).not.toContain("Add to Home Screen).</");
+    expect(buildCompactPwaReminderEmailText()).toContain(
+      "כדי להקל על העבודה שלכם — בלי לחפש את StepUp בכל פעם מחדש",
+    );
   });
 
   it("keeps password-reset, admin-alert, and full PWA campaign templates unchanged", () => {
