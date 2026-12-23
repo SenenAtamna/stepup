@@ -88,6 +88,58 @@ export interface GoalRecommendation {
   fitReason?: string;
 }
 
+export type GoalRecommendationFallbackReasonCategory =
+  | "empty_bank"
+  | "empty_model_array"
+  | "out_of_range_indices"
+  | "unparseable_items";
+
+export interface GoalRecommendationNormalizationDiagnostics {
+  bankSize: number;
+  rawItemCount: number;
+  validCount: number;
+  fallbackReasonCategory?: GoalRecommendationFallbackReasonCategory;
+}
+
+export interface GoalRecommendationNormalizationResult {
+  recommendations: GoalRecommendation[];
+  diagnostics: GoalRecommendationNormalizationDiagnostics;
+}
+
+export function buildGoalRecommendationsResponseFormat(bankSize: number) {
+  const safeBankSize = Number.isSafeInteger(bankSize) && bankSize > 0 ? bankSize : 1;
+  return {
+    type: "json_schema",
+    json_schema: {
+      name: "goal_recommendations",
+      strict: true,
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          recommendations: {
+            type: "array",
+            maxItems: 3,
+            items: {
+              type: "object",
+              additionalProperties: false,
+              properties: {
+                bank_index: {
+                  type: "integer",
+                  minimum: 1,
+                  maximum: safeBankSize,
+                },
+              },
+              required: ["bank_index"],
+            },
+          },
+        },
+        required: ["recommendations"],
+      },
+    },
+  };
+}
+
 // ==================== CONFIG ====================
 
 const FAST_MODEL = getOpenAIFastModel();
@@ -283,8 +335,10 @@ SAFETY RULES:
 - Return at most three suitable choices, and fewer when the profile does not support enough choices.
 - Prefer goals that address explicit needs and match the therapist's profession and the child's age.
 - If the diagnosis explicitly contains ASD or אוטיזם and a communication/social goal exists in the bank, include at least one such goal.
-- Return ONLY JSON in this exact shape. "bank_index" is a 1-based integer from the bank; do not return goal text:
+- Return ONLY the schema-constrained JSON object. "bank_index" is exactly a 1-based integer from 1 to ${goalBank.length}; never use zero-based indexes, strings, descriptions, or identifiers:
 {"recommendations":[{"bank_index":1},{"bank_index":4}]}
+- Return no more than three distinct indexes. If no bank goal is supported by the supplied profile, return {"recommendations":[]}.
+- The numbered bank is authoritative. Never infer or invent an index that is not present in that bank.
 
 CHILD PROFILE DATA:
 <therapist_profile_data_json>
@@ -309,6 +363,34 @@ export function normalizeGoalRecommendations(
   goalBank: GoalBankItem[],
   child: Pick<ChildProfile, "diagnosis">,
 ): GoalRecommendation[] {
+  return normalizeGoalRecommendationsWithDiagnostics(value, goalBank, child).recommendations;
+}
+
+function numericBankIndex(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) ? value : null;
+  }
+  if (typeof value === "string" && /^\d+$/.test(value.trim())) {
+    const parsed = Number(value.trim());
+    return Number.isSafeInteger(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function bankIndexForId(value: unknown, goalBank: GoalBankItem[]): number | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const id = value.trim();
+  const matches = goalBank.flatMap((goal, index) =>
+    typeof goal.id === "string" && goal.id === id ? [index + 1] : [],
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export function normalizeGoalRecommendationsWithDiagnostics(
+  value: any,
+  goalBank: GoalBankItem[],
+  child: Pick<ChildProfile, "diagnosis">,
+): GoalRecommendationNormalizationResult {
   const raw = value && typeof value === "object" ? value : {};
   const rawRecommendations = Array.isArray(raw.recommendations)
     ? raw.recommendations
@@ -316,23 +398,35 @@ export function normalizeGoalRecommendations(
       ? raw.goals
       : [];
   const selectedIndexes: number[] = [];
+  let outOfRangeCount = 0;
+  let unparseableCount = 0;
 
   for (const item of rawRecommendations) {
-    const rawIndex =
-      typeof item === "number"
-        ? item
-        : typeof item === "string" && /^\d+$/.test(item.trim())
-          ? Number(item.trim())
-          : item && typeof item === "object"
-            ? item.bank_index ?? item.index
-            : null;
-    const index = Number(rawIndex);
-    if (
-      !Number.isInteger(index) ||
-      index < 1 ||
-      index > goalBank.length ||
-      selectedIndexes.includes(index)
-    ) {
+    let index: number | null = null;
+    if (typeof item === "number" || typeof item === "string") {
+      index = numericBankIndex(item);
+    } else if (item && typeof item === "object" && !Array.isArray(item)) {
+      const candidate = item as Record<string, unknown>;
+      if (candidate.bank_index !== undefined) {
+        index = numericBankIndex(candidate.bank_index);
+      } else if (candidate.index !== undefined) {
+        index = numericBankIndex(candidate.index);
+      } else {
+        index = bankIndexForId(
+          candidate.bank_id ?? candidate.goal_id ?? candidate.id,
+          goalBank,
+        );
+      }
+    }
+    if (index === null) {
+      unparseableCount += 1;
+      continue;
+    }
+    if (index < 1 || index > goalBank.length) {
+      outOfRangeCount += 1;
+      continue;
+    }
+    if (selectedIndexes.includes(index)) {
       continue;
     }
     selectedIndexes.push(index);
@@ -370,7 +464,30 @@ export function normalizeGoalRecommendations(
     }
   }
 
-  return selected.slice(0, 3);
+  let fallbackReasonCategory: GoalRecommendationFallbackReasonCategory | undefined;
+  if (selectedIndexes.length === 0) {
+    if (goalBank.length === 0) {
+      fallbackReasonCategory = "empty_bank";
+    } else if (rawRecommendations.length === 0) {
+      fallbackReasonCategory = "empty_model_array";
+    } else if (unparseableCount > 0) {
+      fallbackReasonCategory = "unparseable_items";
+    } else if (outOfRangeCount > 0) {
+      fallbackReasonCategory = "out_of_range_indices";
+    } else {
+      fallbackReasonCategory = "unparseable_items";
+    }
+  }
+
+  return {
+    recommendations: selected.slice(0, 3),
+    diagnostics: {
+      bankSize: goalBank.length,
+      rawItemCount: rawRecommendations.length,
+      validCount: selectedIndexes.length,
+      ...(fallbackReasonCategory ? { fallbackReasonCategory } : {}),
+    },
+  };
 }
 
 /**

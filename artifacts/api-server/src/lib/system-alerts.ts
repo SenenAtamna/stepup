@@ -94,10 +94,22 @@ const CLIENT_TASK_TYPES = new Set([
 ]);
 
 type SystemAlertCategory = "ai" | "api" | "client";
+export type AiFallbackReasonCategory =
+  | "empty_bank"
+  | "empty_model_array"
+  | "out_of_range_indices"
+  | "unparseable_items";
+export type AiFallbackDiagnostics = {
+  bankSize: number;
+  rawItemCount: number;
+  validCount: number;
+  fallbackReasonCategory: AiFallbackReasonCategory;
+};
 type AlertState = {
   createdAt: number;
   auditId: string | null;
   suppressedCount: number;
+  fallbackEmailThresholdReached: boolean;
 };
 
 type AlertMetadata = {
@@ -108,6 +120,7 @@ type AlertMetadata = {
   statusCode?: number | null;
   errorCode: string;
   usedFallback?: boolean;
+  fallbackDiagnostics?: AiFallbackDiagnostics;
 };
 
 type AuditInsertResult = {
@@ -236,8 +249,87 @@ function fingerprint(metadata: AlertMetadata): string {
       metadata.statusCode ?? "",
       metadata.errorCode,
       metadata.usedFallback === true ? "fallback" : "no-fallback",
+      metadata.fallbackDiagnostics?.fallbackReasonCategory ?? "",
     ].join("|"))
     .digest("hex");
+}
+
+function isSoftFallback(metadata: AlertMetadata): boolean {
+  return metadata.category === "ai" &&
+    metadata.statusCode === 200 &&
+    metadata.errorCode === "deterministic_fallback" &&
+    metadata.usedFallback === true;
+}
+
+function safeCount(value: unknown): number | null {
+  return typeof value === "number" &&
+    Number.isSafeInteger(value) &&
+    value >= 0 &&
+    value <= 100_000
+    ? value
+    : null;
+}
+
+function normalizeFallbackDiagnostics(
+  metadata: AlertMetadata,
+): AiFallbackDiagnostics | undefined {
+  if (!isSoftFallback(metadata) || !metadata.fallbackDiagnostics) return undefined;
+  const { bankSize, rawItemCount, validCount, fallbackReasonCategory } =
+    metadata.fallbackDiagnostics;
+  const safeBankSize = safeCount(bankSize);
+  const safeRawItemCount = safeCount(rawItemCount);
+  const safeValidCount = safeCount(validCount);
+  const safeReason = new Set<AiFallbackReasonCategory>([
+    "empty_bank",
+    "empty_model_array",
+    "out_of_range_indices",
+    "unparseable_items",
+  ]).has(fallbackReasonCategory)
+    ? fallbackReasonCategory
+    : null;
+  if (
+    safeBankSize === null ||
+    safeRawItemCount === null ||
+    safeValidCount === null ||
+    !safeReason
+  ) return undefined;
+  return {
+    bankSize: safeBankSize,
+    rawItemCount: safeRawItemCount,
+    validCount: safeValidCount,
+    fallbackReasonCategory: safeReason,
+  };
+}
+
+function auditDetails(
+  metadata: AlertMetadata,
+  key: string,
+  suppressedCount: number,
+  fallbackEmailThresholdReached: boolean,
+): Record<string, unknown> {
+  const diagnostics = metadata.fallbackDiagnostics;
+  return {
+    category: metadata.category,
+    route: metadata.route,
+    ...(metadata.taskType ? { task_type: metadata.taskType } : {}),
+    ...(metadata.model !== undefined ? { model: metadata.model } : {}),
+    status_code: metadata.statusCode,
+    error_code: metadata.errorCode,
+    used_fallback: metadata.usedFallback === true,
+    ...(diagnostics
+      ? {
+          bank_size: diagnostics.bankSize,
+          raw_item_count: diagnostics.rawItemCount,
+          valid_count: diagnostics.validCount,
+          fallback_reason_category: diagnostics.fallbackReasonCategory,
+        }
+      : {}),
+    fingerprint: key,
+    suppressed_count: suppressedCount,
+    ...(isSoftFallback(metadata)
+      ? { fallback_email_threshold_reached: fallbackEmailThresholdReached }
+      : {}),
+  };
 }
 
 async function withLock<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -295,11 +387,14 @@ export async function resolveAdminAlertRecipient(admin: SupabaseClient): Promise
 }
 
 function alertCopy(metadata: AlertMetadata, suppressedCount: number): { subject: string; body: string } {
+  const softFallback = isSoftFallback(metadata);
   const categoryLabel =
     metadata.category === "ai" ? "שירות AI" :
       metadata.category === "client" ? "ממשק המשתמש" : "שירות API";
   const lines = [
-    "זוהתה תקלה טכנית ב-StepUp.",
+    softFallback
+      ? "המערכת עברה לגיבוי מובנה לאחר שלא התקבלה בחירת מטרות תקינה."
+      : "זוהתה תקלה טכנית ב-StepUp.",
     "",
     `רכיב: ${categoryLabel}`,
     `נתיב: ${metadata.route}`,
@@ -312,19 +407,25 @@ function alertCopy(metadata: AlertMetadata, suppressedCount: number): { subject:
     "",
     "ההתראה מכילה נתונים טכניים בלבד.",
   ];
-  return { subject: `התראת מערכת StepUp: ${categoryLabel}`, body: lines.join("\n") };
+  return {
+    subject: softFallback
+      ? "התראת fallback חוזר ב-StepUp"
+      : `התראת מערכת StepUp: ${categoryLabel}`,
+    body: lines.join("\n"),
+  };
 }
 
 async function sendAlertNotifications(
   metadata: AlertMetadata,
   suppressedCount: number,
+  options: { sendEmail?: boolean; sendWebhook?: boolean } = {},
 ): Promise<void> {
   const admin = supabaseAdmin();
   if (!admin) return;
   const { subject, body } = alertCopy(metadata, suppressedCount);
   const work: Promise<unknown>[] = [];
 
-  if (!isEmailDeliveryDisabled() && process.env.MAIL_FROM) {
+  if (options.sendEmail !== false && !isEmailDeliveryDisabled() && process.env.MAIL_FROM) {
     work.push((async () => {
       const recipient = await resolveAdminAlertRecipient(admin);
       if (!recipient) {
@@ -347,7 +448,7 @@ async function sendAlertNotifications(
   }
 
   const webhookUrl = process.env.SYSTEM_ALERT_WEBHOOK_URL?.trim();
-  if (webhookUrl) {
+  if (options.sendWebhook !== false && webhookUrl) {
     work.push((async () => {
       let parsed: URL;
       try {
@@ -397,6 +498,9 @@ export async function recordSystemAlert(input: AlertMetadata): Promise<boolean> 
     statusCode: safeStatus(input.statusCode),
     errorCode: normalizeErrorCode(input.errorCode),
     usedFallback: input.usedFallback === true,
+    ...(normalizeFallbackDiagnostics(input)
+      ? { fallbackDiagnostics: normalizeFallbackDiagnostics(input) }
+      : {}),
   };
   const key = fingerprint(metadata);
   try {
@@ -432,6 +536,8 @@ export async function recordSystemAlert(input: AlertMetadata): Promise<boolean> 
             suppressedCount: Number.isSafeInteger(oldDetails.suppressed_count)
               ? Number(oldDetails.suppressed_count)
               : 0,
+            fallbackEmailThresholdReached:
+              oldDetails.fallback_email_threshold_reached === true,
           };
           if (Number.isFinite(existing.createdAt) && now - existing.createdAt < DEDUPE_WINDOW_MS) {
             alertState.set(key, existing);
@@ -441,22 +547,38 @@ export async function recordSystemAlert(input: AlertMetadata): Promise<boolean> 
         }
       }
       if (existing && now - existing.createdAt < DEDUPE_WINDOW_MS) {
-        existing.suppressedCount += 1;
+        const nextSuppressedCount = existing.suppressedCount + 1;
+        const notifyFallbackSpike = isSoftFallback(metadata) &&
+          !existing.fallbackEmailThresholdReached &&
+          nextSuppressedCount + 1 >= 3;
+        const nextThresholdReached =
+          existing.fallbackEmailThresholdReached || notifyFallbackSpike;
+        let updateFailed = false;
         if (existing.auditId) {
           const { error } = await auditLog.update({
-            details: {
-              category: metadata.category,
-              route: metadata.route,
-              ...(metadata.taskType ? { task_type: metadata.taskType } : {}),
-              ...(metadata.model !== undefined ? { model: metadata.model } : {}),
-              status_code: metadata.statusCode,
-              error_code: metadata.errorCode,
-              used_fallback: metadata.usedFallback === true,
-              fingerprint: key,
-              suppressed_count: existing.suppressedCount,
-            },
+            details: auditDetails(
+              metadata,
+              key,
+              nextSuppressedCount,
+              nextThresholdReached,
+            ),
           }).eq("id", existing.auditId);
-          if (error) logger.warn({ category: metadata.category }, "System alert count update failed");
+          if (error) {
+            updateFailed = true;
+            logger.warn({ category: metadata.category }, "System alert count update failed");
+          }
+        }
+        if (!updateFailed) {
+          existing.suppressedCount = nextSuppressedCount;
+          existing.fallbackEmailThresholdReached = nextThresholdReached;
+          if (notifyFallbackSpike) {
+            void sendAlertNotifications(metadata, nextSuppressedCount, {
+              sendEmail: true,
+              sendWebhook: false,
+            }).catch(() => {
+              logger.warn({ category: metadata.category }, "System alert delivery failed");
+            });
+          }
         }
         return false;
       }
@@ -470,17 +592,7 @@ export async function recordSystemAlert(input: AlertMetadata): Promise<boolean> 
         action,
         target_type: metadata.category === "ai" ? "ai_generation" : "system",
         target_id: null,
-        details: {
-          category: metadata.category,
-          route: metadata.route,
-          ...(metadata.taskType ? { task_type: metadata.taskType } : {}),
-          ...(metadata.model !== undefined ? { model: metadata.model } : {}),
-          status_code: metadata.statusCode,
-          error_code: metadata.errorCode,
-          used_fallback: metadata.usedFallback === true,
-          fingerprint: key,
-          suppressed_count: 0,
-        },
+        details: auditDetails(metadata, key, 0, false),
       }).select("id").single();
       if (error) {
         logger.warn({ category: metadata.category }, "System alert persistence failed");
@@ -490,8 +602,12 @@ export async function recordSystemAlert(input: AlertMetadata): Promise<boolean> 
         createdAt: now,
         auditId: typeof data?.id === "string" ? data.id : null,
         suppressedCount: 0,
+        fallbackEmailThresholdReached: false,
       });
-      void sendAlertNotifications(metadata, 0).catch(() => {
+      void sendAlertNotifications(metadata, 0, {
+        sendEmail: !isSoftFallback(metadata),
+        sendWebhook: true,
+      }).catch(() => {
         logger.warn({ category: metadata.category }, "System alert delivery failed");
       });
       return true;

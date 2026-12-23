@@ -647,6 +647,68 @@ describe("session preparation generation route", () => {
     });
     expect(Object.keys(usage || {}).sort()).not.toContain("patientName");
     expect(JSON.stringify(usage)).not.toContain("Synthetic child");
+    expect(fixtures.openAiRequests.at(-1)?.request).toMatchObject({
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "goal_recommendations",
+          strict: true,
+          schema: {
+            properties: {
+              recommendations: {
+                items: {
+                  properties: {
+                    bank_index: { minimum: 1, maximum: 1 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+  });
+
+  it("returns a clean empty-bank response without calling AI", async () => {
+    const child = { ...fixtures.child, id: "00000000-0000-4000-8000-000000000002" };
+    fixtures.profile = { profession: "profession_without_a_goal_library" };
+    fixtures.apiClient = {
+      auth: {
+        getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }),
+      },
+      from(table: string) {
+        const query: any = {
+          select: () => query,
+          eq: () => query,
+          in: () => query,
+          single: async () => table === "children"
+            ? { data: child, error: null }
+            : { data: null, error: null },
+          maybeSingle: async () => table === "profiles"
+            ? { data: fixtures.profile, error: null }
+            : { data: null, error: null },
+          then: (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
+            Promise.resolve({ data: [], error: null }).then(resolve, reject),
+        };
+        return query;
+      },
+    };
+    const app = express();
+    app.use(express.json());
+    app.use("/api", smartContentRouter);
+
+    const response = await request(app)
+      .post("/api/goal-recommendations")
+      .set("Authorization", "Bearer unit-test")
+      .send({ childId: child.id });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      recommendations: [],
+      reason: "insufficient_bank",
+    });
+    expect(fixtures.aiCallCount).toBe(0);
+    expect(fixtures.usageEvents).toEqual([]);
   });
 
   it("automatically chooses one least-recently-worked approved goal for this therapist", async () => {

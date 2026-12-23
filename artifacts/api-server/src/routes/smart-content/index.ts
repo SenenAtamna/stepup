@@ -22,6 +22,7 @@ import {
   buildSessionPreparationPrompt,
   buildUntrustedDocumentEvidenceContext,
   buildGoalRecommendationsPrompt,
+  buildGoalRecommendationsResponseFormat,
   fallbackGoalRecommendations,
   buildFallbackResponse,
   generateSessionPreparationWithQualityRetry,
@@ -33,7 +34,7 @@ import {
   classifySessionPreparationContractFailure,
   persistUsableSessionPreparation,
   selectClinicalDecisionEngineKnowledge,
-  normalizeGoalRecommendations,
+  normalizeGoalRecommendationsWithDiagnostics,
   getGoalRecommendationFitReason,
   isSocialCommunicationGoal,
   callOpenAIWithRetry,
@@ -2881,7 +2882,10 @@ router.post("/goal-recommendations", async (req, res) => {
       const modelResult = await callOpenAIWithRetry(
         buildSystemPrompt(),
         buildGoalRecommendationsPrompt(child, therapistProfession, goalBank),
-        TaskConfig.goal_recommendations,
+        {
+          ...TaskConfig.goal_recommendations,
+          responseFormat: buildGoalRecommendationsResponseFormat(goalBank.length),
+        },
         "goal_recommendations",
         {
           patientName: child.name,
@@ -2897,11 +2901,12 @@ router.post("/goal-recommendations", async (req, res) => {
           },
         },
       );
-      const recommendations = normalizeGoalRecommendations(
+      const normalized = normalizeGoalRecommendationsWithDiagnostics(
         modelResult,
         goalBank,
         child,
       );
+      const recommendations = normalized.recommendations;
       const safeRecommendations = recommendations.length > 0
         ? recommendations
         : fallbackGoalRecommendations(goalBank, child);
@@ -2913,6 +2918,13 @@ router.post("/goal-recommendations", async (req, res) => {
           statusCode: 200,
           errorCode: "deterministic_fallback",
           usedFallback: true,
+          fallbackDiagnostics: {
+            bankSize: normalized.diagnostics.bankSize,
+            rawItemCount: normalized.diagnostics.rawItemCount,
+            validCount: normalized.diagnostics.validCount,
+            fallbackReasonCategory:
+              normalized.diagnostics.fallbackReasonCategory ?? "empty_model_array",
+          },
         });
       }
       return res.status(200).json({

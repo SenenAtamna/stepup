@@ -114,6 +114,18 @@ export function buildAiGenerationFailureAlerts(
         ? statusCodeValue
         : null;
     const usedFallback = details.used_fallback === true || details.usedFallback === true;
+    const softFallback =
+      category === "ai" &&
+      errorCode === "deterministic_fallback" &&
+      statusCode === 200 &&
+      usedFallback;
+    const fallbackReasonValue = details.fallback_reason_category;
+    const fallbackReasonLabel =
+      fallbackReasonValue === "empty_bank" ? "בנק מטרות ריק" :
+        fallbackReasonValue === "empty_model_array" ? "המודל החזיר מערך ריק" :
+          fallbackReasonValue === "out_of_range_indices" ? "אינדקסים מחוץ לטווח" :
+            fallbackReasonValue === "unparseable_items" ? "פריטים לא ניתנים לפענוח" :
+              null;
     if (
       !errorCode ||
       (category === "ai" && !taskType) ||
@@ -130,13 +142,18 @@ export function buildAiGenerationFailureAlerts(
     const suppressedCount = Number.isSafeInteger(details.suppressed_count)
       ? Math.max(0, Number(details.suppressed_count))
       : 0;
-    const type = category === "ai"
-      ? "ai_generation_failure"
+    const type = softFallback
+      ? "ai_fallback"
+      : category === "ai"
+        ? "ai_generation_failure"
       : category === "client" ? "client_crash" : "system_failure";
+    const message = softFallback
+      ? `מעבר לגיבוי מובנה (Fallback) · ${taskLabel} · ${route} · ${model}${fallbackReasonLabel ? ` · ${fallbackReasonLabel}` : ""} · HTTP 200${suppressedCount ? ` · ${suppressedCount} מופעים נוספים` : ""}`
+      : `${category === "ai" ? "כשל AI" : "כשל מערכת"} · ${taskLabel} · ${route}${category === "ai" ? ` · fallback ${usedFallback ? "כן" : "לא"} · ${model}` : ""} · ${errorCode}${statusLabel}${suppressedCount ? ` · ${suppressedCount} מופעים הושתקו` : ""}`;
     return [{
       id: `ai-failure-${row.id}`,
       type,
-      message: `${category === "ai" ? "כשל AI" : "כשל מערכת"} · ${taskLabel} · ${route}${category === "ai" ? ` · fallback ${usedFallback ? "כן" : "לא"} · ${model}` : ""} · ${errorCode}${statusLabel}${suppressedCount ? ` · ${suppressedCount} מופעים הושתקו` : ""}`,
+      message,
       target_id: "",
       target_name: `שירות AI — ${taskLabel}`,
       created_at: row.created_at,

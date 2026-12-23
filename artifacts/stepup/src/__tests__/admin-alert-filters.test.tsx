@@ -57,8 +57,8 @@ describe("admin alert filtering", () => {
       target: { value: "inactive" },
     });
 
-    expect(screen.getByText("מטפל שני")).toBeTruthy();
-    expect(screen.queryByText("מטפל ראשון")).toBeNull();
+    expect(screen.getByTestId("mobile-system-alert-alert-inactive")).toBeTruthy();
+    expect(screen.queryByTestId("mobile-system-alert-alert-expiring")).toBeNull();
     expect(screen.getByText("מוצגות 1 מתוך 1 התראות")).toBeTruthy();
   });
 
@@ -83,5 +83,30 @@ describe("admin alert filtering", () => {
     expect(row.textContent).toContain("כשל בשירות AI");
     expect(row.textContent).toContain("כשל טכני בניסוח תיעוד מפגש · gpt-5-nano · provider_unavailable");
     expect(row.textContent).toContain("משתמש/ת therapist-1");
+  });
+
+  it("renders the soft fallback in a readable mobile card with its complete target and message", () => {
+    fixture.alerts = [
+      {
+        id: "ai-failure-fallback-1",
+        type: "ai_fallback",
+        message: "מעבר לגיבוי מובנה (Fallback) · המלצות מטרות · /api/goal-recommendations · gpt-6-luna · HTTP 200",
+        target_id: "",
+        target_name: "שירות AI — המלצות מטרות",
+        created_at: "2026-12-23T10:30:00.000Z",
+        is_read: false,
+      },
+    ];
+
+    render(<AdminAlerts />);
+
+    const card = screen.getByTestId("mobile-system-alert-ai-failure-fallback-1");
+    expect(card.className).toContain("border");
+    expect(screen.getByTestId("mobile-system-alert-message-ai-failure-fallback-1").textContent)
+      .toContain("מעבר לגיבוי מובנה (Fallback)");
+    expect(screen.getByTestId("mobile-system-alert-target-ai-failure-fallback-1").textContent)
+      .toBe("שירות AI — המלצות מטרות");
+    expect(card.textContent).toContain("HTTP 200");
+    expect(card.textContent).toContain("יעד:");
   });
 });

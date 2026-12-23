@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
 const { fixture, apiCall } = vi.hoisted(() => ({
@@ -236,10 +236,11 @@ describe("authenticated admin signup verification alert route", () => {
     const openSpy = vi.spyOn(window, "open").mockReturnValue(whatsappWindow as unknown as Window);
 
     renderAdminAlerts();
-    const button = await screen.findByRole("button", {
+    const mobileCard = await screen.findByTestId("mobile-system-alert-new-user-signup-1");
+    const button = within(mobileCard).getByRole("button", {
       name: "קישור אימות בוואטסאפ למטפלת חדשה",
     });
-    expect(screen.getByText("ללא סימון דיוור — אימות חשבון בלבד")).toBeTruthy();
+    expect(within(mobileCard).getByText("ללא סימון דיוור — אימות חשבון בלבד")).toBeTruthy();
     fireEvent.click(button);
 
     await waitFor(() => {
@@ -270,7 +271,8 @@ describe("authenticated admin signup verification alert route", () => {
 
     renderAdminAlerts();
     fireEvent.click(
-      await screen.findByRole("button", { name: "העתק קישור אימות למטפלת חדשה" }),
+      within(await screen.findByTestId("mobile-system-alert-new-user-signup-1"))
+        .getByRole("button", { name: "העתק קישור אימות למטפלת חדשה" }),
     );
 
     await waitFor(() => {
@@ -290,7 +292,8 @@ describe("authenticated admin signup verification alert route", () => {
 
     renderAdminAlerts();
     fireEvent.click(
-      await screen.findByRole("button", { name: "אמת ידנית את האימייל של מטפלת חדשה" }),
+      within(await screen.findByTestId("mobile-system-alert-new-user-signup-1"))
+        .getByRole("button", { name: "אמת ידנית את האימייל של מטפלת חדשה" }),
     );
 
     await waitFor(() => {

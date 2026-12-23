@@ -26,6 +26,7 @@ const typeConfig: Record<string, { label: string; icon: LucideIcon; color: strin
   inactive: { label: "מטפל לא פעיל", icon: UserX, color: "bg-slate-50 text-slate-600" },
   org_quota: { label: "ארגון במכסה", icon: Building, color: "bg-red-50 text-red-600" },
   new_user: { label: "משתמש חדש", icon: UserPlus, color: "bg-emerald-50 text-emerald-700" },
+  ai_fallback: { label: "מעבר לגיבוי מובנה", icon: AlertTriangle, color: "bg-amber-50 text-amber-700" },
   ai_generation_failure: { label: "כשל בשירות AI", icon: AlertTriangle, color: "bg-red-50 text-red-700" },
   system_failure: { label: "כשל במערכת", icon: AlertTriangle, color: "bg-red-50 text-red-700" },
   client_crash: { label: "קריסת ממשק", icon: AlertTriangle, color: "bg-amber-50 text-amber-700" },
@@ -208,6 +209,110 @@ const AdminAlerts = () => {
     setPage((current) => Math.min(current, pageCount));
   }, [pageCount]);
 
+  const renderAlertActions = (alert: (typeof alerts)[number]) => {
+    if (alert.type !== "new_user") return null;
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        {alert.verification_status === "awaiting_verification" ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {alert.whatsapp_phone_available ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-9"
+                  data-testid={`button-whatsapp-verification-${alert.id}`}
+                  aria-label={`קישור אימות בוואטסאפ ל${alert.target_name}`}
+                  title="פתיחת טיוטת WhatsApp תפעולית לאימות חשבון בלבד"
+                  disabled={preparingWhatsAppAlertId === alert.id || verificationActionAlertId === alert.id}
+                  onClick={() => void handleWhatsAppVerification(alert)}
+                >
+                  {preparingWhatsAppAlertId === alert.id ? (
+                    <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <MessageCircle className="ml-1 h-3.5 w-3.5 text-emerald-700" />
+                  )}
+                  קישור אימות בוואטסאפ
+                </Button>
+                {!alert.has_whatsapp_consent ? (
+                  <Badge
+                    variant="outline"
+                    className="text-[10px] font-normal text-slate-600"
+                    data-testid={`verification-consent-note-${alert.id}`}
+                  >
+                    ללא סימון דיוור — אימות חשבון בלבד
+                  </Badge>
+                ) : null}
+              </>
+            ) : (
+              <span className="text-xs text-slate-500">
+                אין מספר טלפון ישראלי תקין בפרופיל
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9"
+              aria-label={`העתק קישור אימות ל${alert.target_name}`}
+              disabled={verificationActionAlertId === alert.id || preparingWhatsAppAlertId === alert.id}
+              onClick={() => void handleCopyVerificationLink(alert)}
+            >
+              {verificationActionAlertId === alert.id ? (
+                <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Copy className="ml-1 h-3.5 w-3.5" />
+              )}
+              העתק קישור אימות
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9"
+              aria-label={`אמת ידנית את האימייל של ${alert.target_name}`}
+              disabled={verificationActionAlertId === alert.id || preparingWhatsAppAlertId === alert.id}
+              onClick={() => void handleManualVerification(alert)}
+            >
+              <Check className="ml-1 h-3.5 w-3.5" />
+              אמת ידנית
+            </Button>
+          </div>
+        ) : null}
+        {alert.is_read ? (
+          <Badge className="bg-slate-100 text-slate-600">נבדקה</Badge>
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={savingAlertId === alert.id}
+            onClick={() => void handleSignupAlertAction(
+              alert.id.replace(/^new-user-/, ""),
+              "review",
+            )}
+          >
+            {savingAlertId === alert.id ? (
+              <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Check className="ml-1 h-3.5 w-3.5" />
+            )}
+            סמן כטופלה
+          </Button>
+        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={savingAlertId === alert.id}
+          onClick={() => void handleSignupAlertAction(
+            alert.id.replace(/^new-user-/, ""),
+            "dismiss",
+          )}
+        >
+          <X className="ml-1 h-3.5 w-3.5" />
+          הסר
+        </Button>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-4" dir="rtl">
       <div className="flex items-center justify-between">
@@ -293,9 +398,85 @@ const AdminAlerts = () => {
         מוצגות {pageAlerts.length} מתוך {filteredAlerts.length} התראות
       </p>
 
-      <Card className="border-none overflow-hidden">
+      <div className="space-y-3 md:hidden" data-testid="system-alert-mobile-cards">
+        {loading ? (
+          <Card><CardContent className="p-4 text-sm text-slate-500">טוען התראות…</CardContent></Card>
+        ) : error ? (
+          <Card><CardContent className="p-4"><AdminDataError message={error} onRetry={refetch} /></CardContent></Card>
+        ) : filteredAlerts.length === 0 ? (
+          <Card>
+            <CardContent className="p-6 text-center text-sm text-slate-500">
+              {alerts.length === 0
+                ? "אין התראות כרגע במערכת."
+                : "אין התראות התואמות לסינון שנבחר."}
+            </CardContent>
+          </Card>
+        ) : (
+          pageAlerts.map((alert) => {
+            const config = typeConfig[alert.type] || {
+              label: alert.type,
+              icon: AlertTriangle,
+              color: "bg-slate-50 text-slate-600",
+            };
+            const Icon = config.icon;
+            return (
+              <Card
+                key={alert.id}
+                className="border border-slate-200 shadow-sm"
+                data-testid={`mobile-system-alert-${alert.id}`}
+              >
+                <CardContent className="space-y-3 p-4">
+                  <div className="flex min-w-0 items-center justify-between gap-3">
+                    <Badge className={`${config.color} max-w-[70%] gap-1 whitespace-normal`}>
+                      <Icon className="h-3 w-3 shrink-0" />
+                      <span className="break-words">{config.label}</span>
+                    </Badge>
+                    <time className="shrink-0 text-xs text-slate-500">
+                      {formatAlertDate(alert.created_at || "")}
+                    </time>
+                  </div>
+                  <p
+                    className="break-words whitespace-pre-wrap text-sm font-medium leading-6 text-slate-800"
+                    data-testid={`mobile-system-alert-message-${alert.id}`}
+                  >
+                    {alert.message}
+                  </p>
+                  <div className="flex min-w-0 items-start gap-2 text-sm">
+                    <span className="shrink-0 font-semibold text-slate-700">יעד:</span>
+                    <span
+                      className="min-w-0 break-words text-slate-600"
+                      data-testid={`mobile-system-alert-target-${alert.id}`}
+                    >
+                      {alert.target_name || "—"}
+                    </span>
+                  </div>
+                  {alert.type === "new_user" && alert.verification_status ? (
+                    <Badge
+                      className={
+                        alert.verification_status === "verified"
+                          ? "bg-emerald-50 text-emerald-700"
+                          : alert.verification_status === "awaiting_verification"
+                            ? "bg-amber-50 text-amber-700"
+                            : "bg-slate-50 text-slate-600"
+                      }
+                    >
+                      {alert.verification_status === "verified"
+                        ? "האימייל אומת"
+                        : alert.verification_status === "awaiting_verification"
+                          ? "ממתין/ה לאימות"
+                          : "מצב האימות לא זמין"}
+                    </Badge>
+                  ) : null}
+                  {renderAlertActions(alert)}
+                </CardContent>
+              </Card>
+            );
+          })
+        )}
+      </div>
+
+      <Card className="hidden overflow-hidden border-none md:block">
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -387,106 +568,7 @@ const AdminAlerts = () => {
                         </TableCell>
                         <TableCell>{formatAlertDate(alert.created_at || "")}</TableCell>
                         <TableCell>
-                          {alert.type === "new_user" ? (
-                            <div className="flex flex-wrap items-center gap-2">
-                              {alert.verification_status === "awaiting_verification" ? (
-                                <div className="flex flex-wrap items-center gap-2">
-                                  {alert.whatsapp_phone_available ? (
-                                    <>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-9"
-                                        data-testid={`button-whatsapp-verification-${alert.id}`}
-                                        aria-label={`קישור אימות בוואטסאפ ל${alert.target_name}`}
-                                        title="פתיחת טיוטת WhatsApp תפעולית לאימות חשבון בלבד"
-                                        disabled={preparingWhatsAppAlertId === alert.id || verificationActionAlertId === alert.id}
-                                        onClick={() => void handleWhatsAppVerification(alert)}
-                                      >
-                                        {preparingWhatsAppAlertId === alert.id ? (
-                                          <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
-                                        ) : (
-                                          <MessageCircle className="ml-1 h-3.5 w-3.5 text-emerald-700" />
-                                        )}
-                                        קישור אימות בוואטסאפ
-                                      </Button>
-                                      {!alert.has_whatsapp_consent ? (
-                                        <Badge
-                                          variant="outline"
-                                          className="text-[10px] font-normal text-slate-600"
-                                          data-testid={`verification-consent-note-${alert.id}`}
-                                        >
-                                          ללא סימון דיוור — אימות חשבון בלבד
-                                        </Badge>
-                                      ) : null}
-                                    </>
-                                  ) : (
-                                    <span className="text-xs text-slate-500">
-                                      אין מספר טלפון ישראלי תקין בפרופיל
-                                    </span>
-                                  )}
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9"
-                                    aria-label={`העתק קישור אימות ל${alert.target_name}`}
-                                    disabled={verificationActionAlertId === alert.id || preparingWhatsAppAlertId === alert.id}
-                                    onClick={() => void handleCopyVerificationLink(alert)}
-                                  >
-                                    {verificationActionAlertId === alert.id ? (
-                                      <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
-                                    ) : (
-                                      <Copy className="ml-1 h-3.5 w-3.5" />
-                                    )}
-                                    העתק קישור אימות
-                                  </Button>
-                                  <Button
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-9"
-                                    aria-label={`אמת ידנית את האימייל של ${alert.target_name}`}
-                                    disabled={verificationActionAlertId === alert.id || preparingWhatsAppAlertId === alert.id}
-                                    onClick={() => void handleManualVerification(alert)}
-                                  >
-                                    <Check className="ml-1 h-3.5 w-3.5" />
-                                    אמת ידנית
-                                  </Button>
-                                </div>
-                              ) : null}
-                              {alert.is_read ? (
-                                <Badge className="bg-slate-100 text-slate-600">נבדקה</Badge>
-                              ) : (
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  disabled={savingAlertId === alert.id}
-                                  onClick={() => void handleSignupAlertAction(
-                                    alert.id.replace(/^new-user-/, ""),
-                                    "review",
-                                  )}
-                                >
-                                  {savingAlertId === alert.id ? (
-                                    <Loader2 className="ml-1 h-3.5 w-3.5 animate-spin" />
-                                  ) : (
-                                    <Check className="ml-1 h-3.5 w-3.5" />
-                                  )}
-                                  סמן כטופלה
-                                </Button>
-                              )}
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                disabled={savingAlertId === alert.id}
-                                onClick={() => void handleSignupAlertAction(
-                                  alert.id.replace(/^new-user-/, ""),
-                                  "dismiss",
-                                )}
-                              >
-                                <X className="ml-1 h-3.5 w-3.5" />
-                                הסר
-                              </Button>
-                            </div>
-                          ) : null}
+                          {renderAlertActions(alert)}
                         </TableCell>
                       </TableRow>
                     );
@@ -494,7 +576,6 @@ const AdminAlerts = () => {
                 )}
               </TableBody>
             </Table>
-          </div>
         </CardContent>
       </Card>
       {pageCount > 1 ? (

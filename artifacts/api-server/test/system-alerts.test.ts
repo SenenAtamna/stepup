@@ -252,4 +252,51 @@ describe("system alert reporting", () => {
     expect(webhookPayload.route).toBe("/api/children/:id");
     expect(JSON.stringify(webhookPayload)).not.toMatch(/550e8400|@|patient|clinical/i);
   });
+
+  it("records soft fallbacks silently and emails only on the third matching event", async () => {
+    vi.stubEnv("EMAIL_DELIVERY_DISABLED", "0");
+    vi.stubEnv("ADMIN_ALERT_EMAIL", "ops@example.org");
+    vi.stubEnv("MAIL_FROM", "alerts@stepupapp.co");
+    const fallback = {
+      category: "ai" as const,
+      route: "/api/goal-recommendations",
+      taskType: "goal_recommendations",
+      model: "gpt-6-luna",
+      statusCode: 200,
+      errorCode: "deterministic_fallback",
+      usedFallback: true,
+      fallbackDiagnostics: {
+        bankSize: 18,
+        rawItemCount: 2,
+        validCount: 0,
+        fallbackReasonCategory: "out_of_range_indices" as const,
+      },
+    };
+
+    expect(await recordSystemAlert(fallback)).toBe(true);
+    expect(fixtures.sendEmail).not.toHaveBeenCalled();
+    expect(await recordSystemAlert(fallback)).toBe(false);
+    expect(fixtures.sendEmail).not.toHaveBeenCalled();
+    expect(await recordSystemAlert(fallback)).toBe(false);
+    await vi.waitFor(() => expect(fixtures.sendEmail).toHaveBeenCalledOnce());
+
+    const inserted = fixtures.insert.mock.calls[0]?.[0] as Record<string, any>;
+    expect(inserted.details).toMatchObject({
+      bank_size: 18,
+      raw_item_count: 2,
+      valid_count: 0,
+      fallback_reason_category: "out_of_range_indices",
+      fallback_email_threshold_reached: false,
+    });
+    expect(JSON.stringify(inserted)).not.toMatch(/goal text|patient|clinical|@/i);
+    expect(fixtures.update.mock.calls.at(-1)?.[0]).toMatchObject({
+      details: {
+        suppressed_count: 2,
+        fallback_email_threshold_reached: true,
+      },
+    });
+
+    await recordSystemAlert(fallback);
+    expect(fixtures.sendEmail).toHaveBeenCalledOnce();
+  });
 });

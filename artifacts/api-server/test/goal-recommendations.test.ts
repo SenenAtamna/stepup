@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGoalRecommendationsPrompt,
+  buildGoalRecommendationsResponseFormat,
   filterGoalBankForProfessionAndAge,
   fallbackGoalRecommendations,
   getGoalBankProfessionLookupValues,
   isGoalBankEntryAgeEligible,
   normalizeProfession,
   normalizeGoalRecommendations,
+  normalizeGoalRecommendationsWithDiagnostics,
   getGoalRecommendationFitReason,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
@@ -172,10 +174,33 @@ describe("safe goal recommendations", () => {
     );
 
     expect(prompt).toContain('"bank_index":1');
+    expect(prompt).toContain("exactly a 1-based integer from 1 to 4");
     expect(prompt).toContain("at most three");
     expect(prompt).toContain("Do not infer a diagnosis");
     expect(prompt).toContain("אוהב פאזלים");
     expect(prompt).not.toContain("ילד שלא נשלח");
+  });
+
+  it("builds a strict structured-output schema bounded by the current bank", () => {
+    expect(buildGoalRecommendationsResponseFormat(goalBank.length)).toMatchObject({
+      type: "json_schema",
+      json_schema: {
+        name: "goal_recommendations",
+        strict: true,
+        schema: {
+          properties: {
+            recommendations: {
+              maxItems: 3,
+              items: {
+                properties: {
+                  bank_index: { type: "integer", minimum: 1, maximum: goalBank.length },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
   });
 
   it("restores exact bank wording and ignores invented descriptions", () => {
@@ -204,6 +229,71 @@ describe("safe goal recommendations", () => {
         category: goalBank[1].category,
       },
     ]);
+  });
+
+  it("accepts numeric strings and unique bank identifiers while continuing past duplicates and bad indexes", () => {
+    const bankWithIds = goalBank.map((goal, index) => ({
+      ...goal,
+      id: `approved-goal-${index + 1}`,
+    }));
+    const result = normalizeGoalRecommendationsWithDiagnostics(
+      {
+        recommendations: [
+          { bank_index: "2" },
+          { bank_index: 2 },
+          { bank_index: 99 },
+          { goal_id: "approved-goal-3" },
+          { bank_index: "not-an-index" },
+          { bank_index: 1 },
+        ],
+      },
+      bankWithIds,
+      { diagnosis: "בדיקה" },
+    );
+
+    expect(result.recommendations.map((goal) => goal.id)).toEqual([
+      "bank-2",
+      "bank-3",
+      "bank-1",
+    ]);
+    expect(result.diagnostics).toEqual({
+      bankSize: 4,
+      rawItemCount: 6,
+      validCount: 3,
+    });
+  });
+
+  it.each([
+    { value: { recommendations: [] }, reason: "empty_model_array" },
+    { value: { recommendations: [{ bank_index: 0 }, { bank_index: "99" }] }, reason: "out_of_range_indices" },
+    { value: { recommendations: [{ unexpected: true }] }, reason: "unparseable_items" },
+  ] as const)("classifies an empty normalized result as $reason", ({ value, reason }) => {
+    const result = normalizeGoalRecommendationsWithDiagnostics(
+      value,
+      goalBank,
+      { diagnosis: "" },
+    );
+    expect(result.recommendations).toEqual([]);
+    expect(result.diagnostics).toMatchObject({
+      bankSize: goalBank.length,
+      validCount: 0,
+      fallbackReasonCategory: reason,
+    });
+  });
+
+  it("reports an empty bank without manufacturing a recommendation", () => {
+    const result = normalizeGoalRecommendationsWithDiagnostics(
+      { recommendations: [{ bank_index: 1 }] },
+      [],
+      { diagnosis: "" },
+    );
+    expect(result.recommendations).toEqual([]);
+    expect(result.diagnostics).toEqual({
+      bankSize: 0,
+      rawItemCount: 1,
+      validCount: 0,
+      fallbackReasonCategory: "empty_bank",
+    });
   });
 
   it("adds a communication/social bank goal for ASD without exceeding three", () => {

@@ -151,6 +151,37 @@ describe("new user system alerts", () => {
     expect(JSON.stringify(alerts)).not.toContain("אין להציג את תוכן המטופל");
   });
 
+  it("labels HTTP 200 deterministic fallbacks separately from AI failures", () => {
+    const alerts = buildAiGenerationFailureAlerts(
+      [{
+        id: "fallback-1",
+        target_id: null,
+        created_at: "2026-10-19T10:00:00.000Z",
+        details: {
+          category: "ai",
+          task_type: "goal_recommendations",
+          route: "/api/goal-recommendations",
+          status_code: 200,
+          error_code: "deterministic_fallback",
+          model: "gpt-6-luna",
+          used_fallback: true,
+          bank_size: 18,
+          raw_item_count: 2,
+          valid_count: 0,
+          fallback_reason_category: "out_of_range_indices",
+        },
+      }],
+      now,
+    );
+
+    expect(alerts[0]).toMatchObject({
+      type: "ai_fallback",
+      message: expect.stringContaining("מעבר לגיבוי מובנה (Fallback)"),
+      target_name: "שירות AI — המלצות מטרות",
+    });
+    expect(alerts[0]?.message).toContain("אינדקסים מחוץ לטווח");
+  });
+
   it("shows generic API and client failures without requiring AI model metadata", () => {
     const alerts = buildAiGenerationFailureAlerts(
       [

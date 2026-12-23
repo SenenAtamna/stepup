@@ -1,4 +1,8 @@
-import { recordSystemAlert, resetSystemAlertsForTests } from "./system-alerts";
+import {
+  recordSystemAlert,
+  resetSystemAlertsForTests,
+  type AiFallbackDiagnostics,
+} from "./system-alerts";
 
 export type AiFailureMetadata = {
   statusCode: 502 | 503;
@@ -142,6 +146,7 @@ export async function recordAiGenerationFailureAlert(input: {
   statusCode?: number;
   errorCode: string;
   usedFallback: boolean;
+  fallbackDiagnostics?: AiFallbackDiagnostics;
 }): Promise<boolean> {
   const taskType = normalizedTaskType(input.taskType);
   const route = TASK_ROUTES[taskType] || "/api/ai-generation";
@@ -163,6 +168,7 @@ export async function recordAiGenerationFailureAlert(input: {
     statusCode,
     errorCode,
     usedFallback,
+    ...(input.fallbackDiagnostics ? { fallbackDiagnostics: input.fallbackDiagnostics } : {}),
   });
 }
 
