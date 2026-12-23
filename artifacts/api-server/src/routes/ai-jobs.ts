@@ -1012,12 +1012,13 @@ router.get("/ai-jobs/recent", async (req, res) => {
       const errorCode = job && safeJobErrorCode(String(job.type || ""), job.error_code)
         ? job.error_code
         : null;
+      const publicJobData = job ? publicJob(job) : null;
       const copy = notificationCopy(
         String(job?.type || "ai_generation"),
         item.kind === "ready",
         errorCode,
+        publicJobData?.usedFallback === true,
       );
-      const publicJobData = job ? publicJob(job) : null;
       return {
         id: item.id,
         jobId: item.job_id,

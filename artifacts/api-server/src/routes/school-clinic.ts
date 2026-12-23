@@ -4343,7 +4343,7 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
     if (isDatabaseOperationError(error)) {
       void recordSystemAlert({
         category: "api",
-        route: "/api/school-clinic/organizations/:organizationId/children/:childId/iep-draft",
+        route: "/api/school-clinic/children/:childId/iep-draft",
         statusCode: 503,
         errorCode: "api_unhandled_error",
       });
@@ -4874,15 +4874,7 @@ router.post("/school-clinic/children/:childId/sessions", async (req, res) => {
     }
     return res.status(201).json({ session: data });
   } catch (error: any) {
-    if (isDbConnectionError(error)) {
-      void recordSystemAlert({
-        category: "api",
-        route: "/api/school-clinic/children/:childId/parent-conversation/draft",
-        statusCode: 503,
-        errorCode: "api_unhandled_error",
-      });
-      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
-    }
+    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה בשמירת המפגש" });
   }
 });
@@ -5026,7 +5018,15 @@ router.post("/school-clinic/children/:childId/parent-conversation/draft", async 
     if (!draft) return res.status(400).json({ error: "לא התקבלה טיוטה תקינה מהמערכת" });
     return res.json({ draft: restorePatientName(draft, child.name) });
   } catch (error: any) {
-    if (isDbConnectionError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDbConnectionError(error)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/school-clinic/children/:childId/parent-conversation/draft",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
     if (error instanceof AiGenerationError) {
       return res.status(error.statusCode).json({
         error: "שירות יצירת התוכן אינו זמין כרגע. אפשר לנסות שוב.",
@@ -5090,15 +5090,7 @@ router.get("/school-clinic/children/:childId/reports", async (req, res) => {
         code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
       });
     }
-    if (isDatabaseOperationError(error)) {
-      void recordSystemAlert({
-        category: "api",
-        route: "/api/school-clinic/children/:childId/reports",
-        statusCode: 503,
-        errorCode: "api_unhandled_error",
-      });
-      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
-    }
+    if (isDatabaseOperationError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
     return res.status(400).json({ error: error.message || "שגיאה בטעינת הדוחות" });
   }
 });
@@ -5436,7 +5428,15 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
         code: ORGANIZATION_SCHEMA_SETUP_REQUIRED_CODE,
       });
     }
-    if (isDatabaseOperationError(error)) return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    if (isDatabaseOperationError(error)) {
+      void recordSystemAlert({
+        category: "api",
+        route: "/api/school-clinic/children/:childId/reports",
+        statusCode: 503,
+        errorCode: "api_unhandled_error",
+      });
+      return res.status(503).json({ error: DB_UNAVAILABLE_HEBREW, code: "db_unavailable" });
+    }
     if (error instanceof AiGenerationError) {
       return res.status(error.statusCode).json({
         error: "שירות יצירת התוכן אינו זמין כרגע. אפשר לנסות שוב.",

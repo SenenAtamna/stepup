@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   hasDocumentingChildAssignment: vi.fn(),
   sendGenericAiJobCompletionEmail: vi.fn(),
   recordAiGenerationFailureAlert: vi.fn(),
+  recordSystemAlert: vi.fn(),
 }));
 
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
@@ -31,6 +32,13 @@ vi.mock("../src/lib/ai-failure-alerts", async (importOriginal) => {
   return {
     ...actual,
     recordAiGenerationFailureAlert: mocks.recordAiGenerationFailureAlert,
+  };
+});
+vi.mock("../src/lib/system-alerts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/system-alerts")>();
+  return {
+    ...actual,
+    recordSystemAlert: mocks.recordSystemAlert,
   };
 });
 
@@ -113,6 +121,7 @@ beforeEach(() => {
   mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
   mocks.sendGenericAiJobCompletionEmail.mockResolvedValue(true);
   mocks.recordAiGenerationFailureAlert.mockReset().mockResolvedValue(true);
+  mocks.recordSystemAlert.mockReset().mockResolvedValue(true);
   mocks.authenticateOrganization.mockResolvedValue({
     organizationId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
     user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
@@ -735,5 +744,96 @@ describe("shared background AI jobs", () => {
       .set("Authorization", "Bearer token-user-a");
     expect(retryRes.status).toBe(409);
     expect(retryRes.body).toMatchObject({ code: "job_not_retryable", retryable: false });
+  });
+
+  it("exposes usedFallback on /ai-jobs/recent and allows retrying completed fallback jobs", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    tables.children = [{ id: childId }];
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    globalThis.fetch = vi.fn(async (url: string | URL) => {
+      if (String(url).includes("/ai-jobs/start")) {
+        return new Response(JSON.stringify({ jobId: "retried-job-id", status: "queued" }), {
+          status: 202,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ success: true, usedFallback: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const started = await request(app)
+      .post("/ai-jobs/start")
+      .set("Authorization", "Bearer token-user-a")
+      .send({
+        operation: "smart_content",
+        childId,
+        input: { type: "progress_check" },
+      });
+    expect(started.status).toBe(202);
+    await vi.waitFor(() => expect(tables.ai_generation_jobs[0]?.status).toBe("done"));
+    expect(tables.ai_generation_jobs[0]?.result).toMatchObject({
+      usedFallback: true,
+      fallbackReason: "deterministic_fallback",
+    });
+
+    const recent = await request(app)
+      .get("/ai-jobs/recent")
+      .set("Authorization", "Bearer token-user-a");
+    expect(recent.status).toBe(200);
+    expect(recent.body.jobs[0]).toMatchObject({
+      jobId: started.body.jobId,
+      usedFallback: true,
+    });
+    expect(recent.body.notifications[0]).toMatchObject({
+      jobId: started.body.jobId,
+      usedFallback: true,
+    });
+    expect(recent.body.notifications[0].message).toContain("טיוטת גיבוי מובנית");
+
+    const retryRes = await request(app)
+      .post(`/ai-jobs/${started.body.jobId}/retry`)
+      .set("Authorization", "Bearer token-user-a");
+    expect(retryRes.status).toBe(202);
+    expect(retryRes.body).toMatchObject({ jobId: "retried-job-id" });
+  });
+
+  it("records a system alert when /ai-jobs/:jobId/retry fails to start a new job", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const userA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    tables.children = [{ id: childId }];
+    tables.ai_generation_jobs = [
+      {
+        id: "job-retry-start-fail",
+        therapist_id: userA,
+        child_id: childId,
+        type: "progress_check",
+        status: "error",
+        error_code: "provider_unavailable",
+        result: { httpStatus: 503, retryable: true },
+        request: { operation: "smart_content", scope: "private", childId, input: { type: "progress_check" } },
+      },
+    ];
+    globalThis.fetch = vi.fn(async () => new Response("", { status: 500 })) as typeof fetch;
+
+    const app = express();
+    app.use(express.json());
+    app.use(aiJobsRouter);
+
+    const retryRes = await request(app)
+      .post("/ai-jobs/job-retry-start-fail/retry")
+      .set("Authorization", "Bearer token-user-a");
+    expect(retryRes.status).toBe(503);
+    expect(retryRes.body).toMatchObject({ code: "retry_start_failed" });
+    expect(mocks.recordSystemAlert).toHaveBeenCalledWith({
+      category: "api",
+      route: "/api/ai-jobs/:jobId/retry",
+      statusCode: 503,
+      errorCode: "retry_start_failed",
+    });
   });
 });

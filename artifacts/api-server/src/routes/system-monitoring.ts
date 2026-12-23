@@ -18,6 +18,16 @@ const clientCrashLimiter = rateLimit({
   },
 });
 
+const clientAiTimeoutLimiter = rateLimit({
+  windowMs: 15 * 60_000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => {
+    res.status(429).json({ error: "ניתן לדווח שוב בהמשך." });
+  },
+});
+
 router.post("/client-crashes", clientCrashLimiter, async (req, res): Promise<void> => {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
     ? req.body as Record<string, unknown>
@@ -37,7 +47,7 @@ router.post("/client-crashes", clientCrashLimiter, async (req, res): Promise<voi
   res.status(202).json({ accepted: true, recorded });
 });
 
-router.post("/client-ai-timeouts", clientCrashLimiter, async (req, res): Promise<void> => {
+router.post("/client-ai-timeouts", clientAiTimeoutLimiter, async (req, res): Promise<void> => {
   const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
     ? req.body as Record<string, unknown>
     : {};

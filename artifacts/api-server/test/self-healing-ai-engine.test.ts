@@ -1,0 +1,312 @@
+import express from "express";
+import request from "supertest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  createCompletion: vi.fn(),
+  recordAIUsage: vi.fn(),
+  recordAiGenerationFailureAlert: vi.fn(),
+  recordSystemAlert: vi.fn(),
+  createClient: vi.fn(),
+  checkSubscriptionAccess: vi.fn(),
+  enforceAiUsageCap: vi.fn(),
+}));
+
+vi.mock("@workspace/integrations-openai-ai-server", () => ({
+  openai: {
+    chat: {
+      completions: {
+        create: mocks.createCompletion,
+      },
+    },
+  },
+  getOpenAIFastModel: () => "gpt-6-luna",
+  getOpenAIQualityModel: () => "gpt-6.1-sol",
+}));
+
+vi.mock("../src/lib/ai-usage", () => ({
+  recordAIUsage: mocks.recordAIUsage,
+}));
+
+vi.mock("../src/lib/ai-failure-alerts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/ai-failure-alerts")>();
+  return {
+    ...actual,
+    recordAiGenerationFailureAlert: mocks.recordAiGenerationFailureAlert,
+  };
+});
+
+vi.mock("../src/lib/system-alerts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../src/lib/system-alerts")>();
+  return {
+    ...actual,
+    recordSystemAlert: mocks.recordSystemAlert,
+  };
+});
+
+vi.mock("@supabase/supabase-js", () => ({
+  createClient: mocks.createClient,
+}));
+
+vi.mock("../src/lib/subscription", () => ({
+  checkSubscriptionAccess: mocks.checkSubscriptionAccess,
+}));
+
+vi.mock("../src/lib/ai-usage-caps", () => ({
+  enforceAiUsageCap: mocks.enforceAiUsageCap,
+}));
+
+import { callOpenAIWithRetry } from "../src/routes/smart-content/engine";
+import smartContentRouter from "../src/routes/smart-content/index";
+
+describe("self-healing AI engine and automatic quality escalation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("VITE_SUPABASE_URL", "https://supabase.invalid");
+    vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-test");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-test");
+    mocks.recordAIUsage.mockResolvedValue(undefined);
+    mocks.recordAiGenerationFailureAlert.mockResolvedValue(true);
+    mocks.recordSystemAlert.mockResolvedValue(true);
+    mocks.checkSubscriptionAccess.mockResolvedValue({ allowed: true });
+    mocks.enforceAiUsageCap.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("disables SDK retries, escalates from gpt-6-luna to gpt-6.1-sol on domain failure, and avoids false alerts", async () => {
+    mocks.createCompletion
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: JSON.stringify({ recommendations: [] }) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 },
+      })
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: JSON.stringify({ recommendations: [{ bank_index: 1, reason: "מתאים" }] }) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 120, completion_tokens: 25, total_tokens: 145 },
+      });
+
+    const result = await callOpenAIWithRetry(
+      "System prompt",
+      "User prompt",
+      { model: "gpt-6-luna", temperature: 0.2, maxTokens: 1000 },
+      "goal_recommendations",
+      {},
+      {
+        maxAttempts: 2,
+        overallTimeoutMs: 20_000,
+        route: "/api/goal-recommendations",
+        usageContext: {
+          therapistId: "therapist-1",
+          childId: "child-1",
+          taskType: "goal_recommendations",
+        },
+        validateDomainOutput: (parsed: unknown) => {
+          const rec = parsed && typeof parsed === "object"
+            ? (parsed as { recommendations?: unknown[] }).recommendations
+            : null;
+          return Array.isArray(rec) && rec.length > 0
+            ? { valid: true }
+            : {
+                valid: false,
+                reasonCode: "goal_recommendations_invalid",
+                technicalRepairInstruction: "ignored custom text",
+              };
+        },
+      },
+    );
+
+    expect(result).toEqual({ recommendations: [{ bank_index: 1, reason: "מתאים" }] });
+    expect(result.autoHealed).toBe(true);
+    expect(result.healedBy).toBe("quality_escalation");
+    expect(Object.keys(result)).toEqual(["recommendations"]);
+
+    expect(mocks.createCompletion).toHaveBeenCalledTimes(2);
+    expect(mocks.createCompletion.mock.calls[0]?.[0]?.model).toBe("gpt-6-luna");
+    expect(mocks.createCompletion.mock.calls[0]?.[1]).toMatchObject({ maxRetries: 0 });
+    expect(mocks.createCompletion.mock.calls[1]?.[0]?.model).toBe("gpt-6.1-sol");
+    expect(mocks.createCompletion.mock.calls[1]?.[1]).toMatchObject({ maxRetries: 0 });
+    expect(mocks.createCompletion.mock.calls[1]?.[0]?.messages?.[0]?.content).toContain(
+      "Technical output repair: Return at least one recommendation selected from the supplied approved goal identifiers.",
+    );
+
+    expect(mocks.recordAIUsage).toHaveBeenCalledTimes(2);
+    expect(mocks.recordAIUsage.mock.calls[1]?.[0]).toMatchObject({
+      model: "gpt-6.1-sol",
+      taskType: "goal_recommendations",
+    });
+    expect(mocks.recordAiGenerationFailureAlert).not.toHaveBeenCalled();
+    expect(mocks.recordSystemAlert).not.toHaveBeenCalled();
+  });
+
+  it("recovers POST /goal-recommendations via quality escalation without falling back to deterministic_fallback", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const bankRows = [
+      {
+        id: "bank-1",
+        profession: "ריפוי בעיסוק",
+        category: "מוטוריקה עדינה",
+        base_goal: "שיפור אחיזת עיפרון מותאמת לגיל",
+        age_min: 4,
+        age_max: 10,
+      },
+    ];
+
+    const makeQuery = (table: string) => {
+      const builder: Record<string, unknown> = {};
+      Object.assign(builder, {
+        select: () => builder,
+        eq: () => builder,
+        in: () => builder,
+        order: () => builder,
+        limit: () => builder,
+        maybeSingle: async () => {
+          if (table === "profiles") {
+            return { data: { profession: "ריפוי בעיסוק" }, error: null };
+          }
+          if (table === "children") {
+            return {
+              data: {
+                id: childId,
+                name: "ילד בדיקה",
+                age: 6,
+                gender: "זכר",
+                diagnosis: "",
+                strengths: "אוהב לצייר",
+              },
+              error: null,
+            };
+          }
+          if (table === "child_professional_profiles") {
+            return { data: { id: "prof-1", motor_fine_status: "זקוק/ה לתמיכה" }, error: null };
+          }
+          return { data: null, error: null };
+        },
+        single: async () => (builder.maybeSingle as () => Promise<unknown>)(),
+        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) => {
+          if (table === "goal_bank") {
+            return Promise.resolve({ data: bankRows, error: null }).then(resolve);
+          }
+          return Promise.resolve({ data: [], error: null }).then(resolve);
+        },
+      });
+      return builder;
+    };
+
+    mocks.createClient.mockImplementation(() => ({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "therapist-1", email: "therapist@example.test" } },
+          error: null,
+        }),
+      },
+      from: (table: string) => makeQuery(table),
+    }));
+
+    mocks.createCompletion
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: JSON.stringify({ recommendations: [] }) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 90, completion_tokens: 8, total_tokens: 98 },
+      })
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: JSON.stringify({ recommendations: [] }) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 95, completion_tokens: 8, total_tokens: 103 },
+      })
+      .mockResolvedValueOnce({
+        choices: [{ message: { content: JSON.stringify({ recommendations: [{ bank_index: 1, reason: "מתאים לפרופיל" }] }) }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 120, completion_tokens: 24, total_tokens: 144 },
+      });
+
+    const app = express();
+    app.use(express.json());
+    app.use(smartContentRouter);
+
+    const response = await request(app)
+      .post("/goal-recommendations")
+      .set("Authorization", "Bearer valid-token")
+      .send({ childId });
+
+    expect(response.status).toBe(200);
+    expect(response.body.reason).toBe("ok");
+    expect(response.body.recommendations).toHaveLength(1);
+    expect(response.body.recommendations[0]).toMatchObject({
+      id: "bank-1",
+      category: "מוטוריקה עדינה",
+    });
+    expect(mocks.createCompletion).toHaveBeenCalledTimes(3);
+    expect(mocks.createCompletion.mock.calls[2]?.[0]?.model).toBe("gpt-6.1-sol");
+    expect(mocks.recordAiGenerationFailureAlert).not.toHaveBeenCalled();
+    expect(mocks.recordSystemAlert).not.toHaveBeenCalled();
+  });
+
+  it("does not emit duplicate system alerts when POST /goal-recommendations fails with AiGenerationError", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const bankRows = [
+      {
+        id: "bank-1",
+        profession: "ריפוי בעיסוק",
+        category: "מוטוריקה עדינה",
+        base_goal: "שיפור אחיזת עיפרון מותאמת לגיל",
+        age_min: 4,
+        age_max: 10,
+      },
+    ];
+
+    const makeQuery = (table: string) => {
+      const builder: Record<string, unknown> = {};
+      Object.assign(builder, {
+        select: () => builder,
+        eq: () => builder,
+        in: () => builder,
+        order: () => builder,
+        limit: () => builder,
+        maybeSingle: async () => {
+          if (table === "profiles") {
+            return { data: { profession: "ריפוי בעיסוק" }, error: null };
+          }
+          if (table === "children") {
+            return {
+              data: { id: childId, name: "ילד בדיקה", age: 6, gender: "זכר" },
+              error: null,
+            };
+          }
+          return { data: null, error: null };
+        },
+        single: async () => (builder.maybeSingle as () => Promise<unknown>)(),
+        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) => {
+          if (table === "goal_bank") {
+            return Promise.resolve({ data: bankRows, error: null }).then(resolve);
+          }
+          return Promise.resolve({ data: [], error: null }).then(resolve);
+        },
+      });
+      return builder;
+    };
+
+    mocks.createClient.mockImplementation(() => ({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "therapist-1", email: "therapist@example.test" } },
+          error: null,
+        }),
+      },
+      from: (table: string) => makeQuery(table),
+    }));
+
+    mocks.createCompletion.mockRejectedValue(Object.assign(new Error("Upstream 503"), { status: 503 }));
+
+    const app = express();
+    app.use(express.json());
+    app.use(smartContentRouter);
+
+    const response = await request(app)
+      .post("/goal-recommendations")
+      .set("Authorization", "Bearer valid-token")
+      .send({ childId });
+
+    expect(response.status).toBe(200);
+    expect(response.body.reason).toBe("deterministic_fallback");
+    expect(mocks.recordSystemAlert).not.toHaveBeenCalled();
+  });
+});

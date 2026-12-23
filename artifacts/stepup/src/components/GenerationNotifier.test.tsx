@@ -247,4 +247,40 @@ describe("background AI notification bell", () => {
     expect(screen.getByRole("button", { name: "פתיחה" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "נסה שוב מאותו מידע" })).toBeTruthy();
   });
+
+  it("surfaces fallback draft notice and full-AI retry button when usedFallback is true", async () => {
+    const targetRoute = "/child/cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    mocks.retryAIGenerationJob.mockResolvedValue({ jobId: "job-fallback-retried", status: "queued" });
+    mocks.overviewQueue.push({
+      jobs: [{
+        jobId: "job-fallback",
+        status: "done",
+        usedFallback: true,
+      }],
+      notifications: [{
+        id: "notif-fallback",
+        jobId: "job-fallback",
+        kind: "ready",
+        usedFallback: true,
+        title: "סיכום הטיפול מוכן",
+        message: "הוכנה טיוטת גיבוי מובנית עבור סיכום הטיפול.",
+        targetRoute,
+        isRead: false,
+        createdAt: new Date().toISOString(),
+      }],
+      unreadCount: 1,
+    });
+    renderNotifier();
+
+    await waitFor(() => expect(mocks.fetchAIGenerationOverview).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "תהליכי יצירה" }));
+
+    expect(
+      await screen.findByText("התוצאה היא טיוטת גיבוי מובנית, ולא יצירת AI מלאה."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "פתיחה" })).toBeTruthy();
+    const retryButton = screen.getByRole("button", { name: "נסה שוב ב-AI מלא" });
+    fireEvent.click(retryButton);
+    await waitFor(() => expect(mocks.retryAIGenerationJob).toHaveBeenCalledWith("job-fallback"));
+  });
 });

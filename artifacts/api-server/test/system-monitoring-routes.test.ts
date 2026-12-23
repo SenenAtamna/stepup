@@ -110,4 +110,29 @@ describe("system monitoring routes", () => {
     expect(response.body).toEqual({ success: true });
     expect(mocks.sendTestEmail).toHaveBeenCalledWith("admin-id");
   });
+
+  it("records allowlisted client AI timeout telemetry and rejects unknown routes or extra fields", async () => {
+    const app = createApp();
+    const accepted = await request(app).post("/client-ai-timeouts").send({
+      route: "/api/generate-smart-content",
+    });
+    expect(accepted.status).toBe(202);
+    expect(mocks.recordAlert).toHaveBeenCalledWith({
+      category: "client",
+      route: "/api/generate-smart-content",
+      errorCode: "client_ai_request_timeout",
+    });
+
+    const rejectedRoute = await request(app).post("/client-ai-timeouts").send({
+      route: "/api/unknown-route",
+    });
+    expect(rejectedRoute.status).toBe(400);
+
+    const rejectedExtra = await request(app).post("/client-ai-timeouts").send({
+      route: "/api/goal-recommendations",
+      clinicalNote: "פרט אישי",
+    });
+    expect(rejectedExtra.status).toBe(400);
+    expect(mocks.recordAlert).toHaveBeenCalledTimes(1);
+  });
 });

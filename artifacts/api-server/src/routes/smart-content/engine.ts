@@ -3953,7 +3953,8 @@ export async function callOpenAIWithRetry(
 
       const remainingBeforeAttempt = deadline - Date.now();
       const escalateNow = canEscalate
-        && (attempt === MAX_ATTEMPTS || (attempt > 1 && remainingBeforeAttempt <= overallTimeoutMs / 2));
+        && attempt > 1
+        && (attempt === MAX_ATTEMPTS || remainingBeforeAttempt <= overallTimeoutMs / 2);
       const attemptModel = escalateNow ? qualityModel : config.model;
       const requestWithModel = async (model: string, fallbackUsed: boolean) => {
         lastModel = model;
@@ -4088,6 +4089,15 @@ export async function callOpenAIWithRetry(
           console.warn(`[generate-smart-content] Strict JSON validation failed on attempt ${attempt}; salvaged usable content for type=${expectedType}`);
           return salvaged;
         }
+        const reasonCode = /^[a-z0-9_-]{1,64}$/i.test(domainValidation.reasonCode)
+          ? domainValidation.reasonCode
+          : "invalid_model_output";
+        repairInstruction = safeRepairInstructions[reasonCode]
+          || "Return valid JSON matching the required schema and use only supplied approved values.";
+        previousFailure = true;
+        lastFailure = { statusCode: 502, errorCode: "invalid_model_output" };
+        console.warn(`[generate-smart-content] Attempt ${attempt} salvaged content failed domain validation (${reasonCode}).`);
+        continue;
       }
 
       if (expectedType === "adaptive_session_preparation" && retry.onAdaptiveValidationFailure) {
