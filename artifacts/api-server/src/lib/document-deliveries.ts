@@ -8,6 +8,7 @@ import {
 import { logger } from "./logger";
 import { randomUUID } from "node:crypto";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
+import { shouldIncludePwaReminderForUser } from "./pwa-install-reminder";
 
 const MAX_ATTEMPTS = 3;
 let admin: any;
@@ -74,7 +75,10 @@ export async function processDelivery(id: string, suppliedToken?: string): Promi
       return;
     }
     if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
-    const mail = buildDocumentDeliveryEmail(token);
+    const includePwaReminder = await shouldIncludePwaReminderForUser(
+      leased.therapist_id,
+    );
+    const mail = buildDocumentDeliveryEmail(token, { includePwaReminder });
     const response = await sendEmailViaProvider({
       method: "POST",
       headers: {

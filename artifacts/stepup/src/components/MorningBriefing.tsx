@@ -4,6 +4,7 @@ import React from 'react';
 import { Card } from "@/components/ui/card";
 import { Calendar, FileText, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { DashboardFilter } from '@/lib/therapist-work';
+import { PwaInstallReminder } from "@/components/PwaInstallReminder";
 
 export type BriefingFilter = DashboardFilter | "today";
 
@@ -28,7 +29,8 @@ const MorningBriefing = ({
     } ${activeFilter === id ? "ring-2 ring-primary/40" : "border-slate-100"}`;
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+    <div className="space-y-2">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <Card className={chipClass("today")}>
           <button
             type="button"
@@ -101,6 +103,11 @@ const MorningBriefing = ({
             </span>
           </button>
         </Card>
+      </div>
+      <PwaInstallReminder
+        placement="morning-briefing"
+        className="justify-between"
+      />
     </div>
   );
 };

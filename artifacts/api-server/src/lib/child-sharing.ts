@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import { publicAppOrigin } from "./public-app-url";
 import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
+import { appendCompactPwaReminderEmailText } from "./pwa-install-guide-email";
+import { shouldIncludePwaReminderForUser } from "./pwa-install-reminder";
 
 export const CHILD_SHARE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -40,64 +42,84 @@ export function hashShareToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-export function buildChildShareEmail(token: string) {
+export function buildChildShareEmail(token: string, includePwaReminder = false) {
   const link = `${publicAppOrigin()}/child-share?token=${encodeURIComponent(token)}`;
   return {
     subject: "הזמנה מאובטחת לצפייה בתל״א ב-StepUp",
-    text: `מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.\n\nלצפייה בהזמנה ולאישורה יש להתחבר לחשבון StepUp:\n${link}\n\nהגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.`,
+    text: appendCompactPwaReminderEmailText(
+      `מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.\n\nלצפייה בהזמנה ולאישורה יש להתחבר לחשבון StepUp:\n${link}\n\nהגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.`,
+      includePwaReminder,
+    ),
     html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
       <h2>הזמנה מאובטחת לצפייה בתל״א ב-StepUp</h2>
       <p>מטפל/ת ב-StepUp הזמין/ה אותך לצפות בתל״א של מטופל/ת.</p>
       <p><a href="${link}">כניסה מאובטחת לצפייה בהזמנה</a></p>
       <p style="color:#64748b">הגישה היא לצפייה בלבד בתל״א, ללא גישה לתיק המטופל או אפשרות עריכה.</p>
-    `),
+    `, { includePwaReminder }),
   };
 }
 
-export function buildReportShareEmail(token: string) {
+export function buildReportShareEmail(token: string, includePwaReminder = false) {
   const link = `${publicAppOrigin()}/report-share?token=${encodeURIComponent(token)}`;
   return {
     subject: "הזמנה מאובטחת לצפייה במסמך ב-StepUp",
-    text: `מטפל/ת ב-StepUp הזמין/ה אותך לצפייה במסמך.\n\nלצפייה בהזמנה יש להתחבר לחשבון StepUp:\n${link}\n\nמטעמי פרטיות, פרטי מטופל/ת ותוכן המסמך אינם מופיעים בהודעה זו. אם ההודעה אינה מופיעה בתיבת הדואר הנכנס, יש לבדוק גם בתיקיית הספאם/דואר זבל.`,
+    text: appendCompactPwaReminderEmailText(
+      `מטפל/ת ב-StepUp הזמין/ה אותך לצפייה במסמך.\n\nלצפייה בהזמנה יש להתחבר לחשבון StepUp:\n${link}\n\nמטעמי פרטיות, פרטי מטופל/ת ותוכן המסמך אינם מופיעים בהודעה זו. אם ההודעה אינה מופיעה בתיבת הדואר הנכנס, יש לבדוק גם בתיקיית הספאם/דואר זבל.`,
+      includePwaReminder,
+    ),
     html: buildEmailDocument(`
        ${buildEmailBrandHeader()}
       <h2>הזמנה מאובטחת ב-StepUp</h2>
       <p>מטפל/ת ב-StepUp הזמין/ה אותך לצפייה במסמך.</p>
       <p><a href="${link}">כניסה מאובטחת לצפייה בהזמנה</a></p>
       <p style="color:#64748b">מטעמי פרטיות, פרטי מטופל/ת ותוכן המסמך אינם מופיעים בהודעה זו. אם ההודעה אינה מופיעה בתיבת הדואר הנכנס, יש לבדוק גם בתיקיית הספאם/דואר זבל.</p>
-    `),
+    `, { includePwaReminder }),
   };
 }
 
-async function sendInvitation(row: any, token: string): Promise<void> {
+async function sendInvitation(
+  row: any,
+  token: string,
+  recipientUserId?: string | null,
+): Promise<void> {
   if (isEmailDeliveryDisabled()) {
     console.warn("[child-share] email delivery is disabled for this test run");
     return;
   }
   if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
+  const includePwaReminder = await shouldIncludePwaReminderForUser(recipientUserId);
   const response = await sendEmailViaProvider({
     method: "POST",
     headers: { "Idempotency-Key": `child-share/${row.id}/${row.token_hash}` },
     body: {
       from: process.env.MAIL_FROM,
       to: [row.recipient_email],
-      ...buildChildShareEmail(token),
+      ...buildChildShareEmail(token, includePwaReminder),
     },
   });
   if (!response.ok) throw new Error(`provider status ${response.status}`);
 }
 
-async function sendReportInvitation(row: any, token: string): Promise<void> {
+async function sendReportInvitation(
+  row: any,
+  token: string,
+  recipientUserId?: string | null,
+): Promise<void> {
   if (isEmailDeliveryDisabled()) {
     console.warn("[report-share] email delivery is disabled for this test run");
     return;
   }
   if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
+  const includePwaReminder = await shouldIncludePwaReminderForUser(recipientUserId);
   const response = await sendEmailViaProvider({
     method: "POST",
     headers: { "Idempotency-Key": `report-share/${row.id}/${row.token_hash}` },
-    body: { from: process.env.MAIL_FROM, to: [row.recipient_email], ...buildReportShareEmail(token) },
+    body: {
+      from: process.env.MAIL_FROM,
+      to: [row.recipient_email],
+      ...buildReportShareEmail(token, includePwaReminder),
+    },
   });
   if (!response.ok) throw new Error(`provider status ${response.status}`);
 }
@@ -110,6 +132,15 @@ export async function findTherapistByEmail(email: string) {
     .maybeSingle();
   if (error) throw new Error(error.message);
   return data;
+}
+
+async function findRecipientUserIdSafely(email: string): Promise<string | null> {
+  try {
+    const recipient = await findTherapistByEmail(email);
+    return typeof recipient?.id === "string" ? recipient.id : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function createChildShareInvitation(input: {
@@ -151,7 +182,7 @@ export async function resendChildShareInvitation(id: string, ownerId: string) {
   if (!updated) return;
   const recipient = await findTherapistByEmail(updated.recipient_email);
   if (!recipient) return;
-  await sendInvitation(updated, token);
+  await sendInvitation(updated, token, recipient.id);
   await admin().from("child_share_invitations")
     .update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq("id", id);
@@ -172,7 +203,7 @@ export async function createReportShareInvitation(input: {
   }).maybeSingle();
   if (error) throw new Error(error.message);
   if (!row) return { queued: true };
-  await sendReportInvitation(row, token);
+  await sendReportInvitation(row, token, recipient.id);
   await admin().from("report_share_invitations").update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", row.id);
   return { queued: true };
 }
@@ -185,7 +216,11 @@ export async function resendReportShareInvitation(id: string, ownerId: string) {
   }).maybeSingle();
   if (error) throw new Error(error.message);
   if (!row) throw new Error("unavailable");
-  await sendReportInvitation(row, token);
+  await sendReportInvitation(
+    row,
+    token,
+    await findRecipientUserIdSafely(row.recipient_email),
+  );
   await admin().from("report_share_invitations").update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", id);
 }
 
@@ -212,7 +247,11 @@ export async function transitionLegacyChildShareInvitation(input: {
   // not be emailed.
   const invitationSent = row.token_hash === tokenHash;
   if (invitationSent) {
-    await sendReportInvitation(row, token);
+    await sendReportInvitation(
+      row,
+      token,
+      await findRecipientUserIdSafely(row.recipient_email),
+    );
     await admin().from("report_share_invitations")
       .update({ sent_at: new Date().toISOString(), updated_at: new Date().toISOString() })
       .eq("id", row.id);

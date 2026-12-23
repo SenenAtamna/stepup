@@ -9,6 +9,7 @@ import {
 import { claimOrganizationDocumentWork } from "./organization-document-work";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import { logger } from "./logger";
+import { shouldIncludePwaReminderForUser } from "./pwa-install-reminder";
 
 const MAX_ATTEMPTS = 3;
 let admin: any;
@@ -142,7 +143,12 @@ export async function processOrganizationDocumentDelivery(id: string, suppliedTo
         return;
       }
       if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
-      const mail = buildOrganizationDocumentDeliveryEmail(token);
+      const includePwaReminder = await shouldIncludePwaReminderForUser(
+        leased.therapist_id,
+      );
+      const mail = buildOrganizationDocumentDeliveryEmail(token, {
+        includePwaReminder,
+      });
       const response = await sendEmailViaProvider({
         method: "POST",
         headers: { "Idempotency-Key": `school-clinic-document-delivery/${leased.id}/${leased.token_hash}` },

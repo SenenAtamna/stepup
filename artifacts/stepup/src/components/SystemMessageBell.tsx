@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AlertCircle, Bell, Check, ChevronLeft, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { PwaInstallReminder } from "@/components/PwaInstallReminder";
 import {
   useTherapistSystemMessages,
   type TherapistSystemMessage,
@@ -188,6 +189,11 @@ export function SystemMessageBell({ compact = false }: SystemMessageBellProps) {
             })}
           </div>
         )}
+
+        <PwaInstallReminder
+          placement="system-message-bell"
+          className="items-start"
+        />
 
         <Button type="button" variant="outline" className="w-full justify-between gap-2" onClick={goToInbox} data-testid="button-open-message-inbox">
           <span>לכל ההודעות</span>

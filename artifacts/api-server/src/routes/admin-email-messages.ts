@@ -24,6 +24,8 @@ import {
   PWA_INSTALL_INVITE_TEMPLATE_KEY,
   stripPwaInstallInviteDraftMarker,
 } from "../lib/pwa-install-invite-email";
+import { appendCompactPwaReminderEmailText } from "../lib/pwa-install-guide-email";
+import { getPwaReminderEligibleUserIds } from "../lib/pwa-install-reminder";
 import { logger } from "../lib/logger";
 import { publicAppOrigin } from "../lib/public-app-url";
 import { callOpenAIWithRetry } from "./smart-content/engine";
@@ -786,6 +788,16 @@ async function processScheduledMarketingCampaign(
 
   for (let offset = 0; offset < recipientKeys.length; offset += EMAIL_SEND_BATCH_SIZE) {
     const batch = recipientKeys.slice(offset, offset + EMAIL_SEND_BATCH_SIZE);
+    const batchRecipients = batch
+      .map((recipientKey) => recipientsByKey.get(recipientKey))
+      .filter((recipient): recipient is AdminEmailRecipient => Boolean(recipient));
+    const pwaReminderEligibleIds = await getPwaReminderEligibleUserIds(
+      batchRecipients.map((recipient) => recipient.id),
+      {
+        admin,
+        verifiedUserIds: new Set(batchRecipients.map((recipient) => recipient.id)),
+      },
+    );
     await Promise.all(
       batch.map(async (recipientKey) => {
         const { data: claim, error: claimError } = await admin.rpc(
@@ -819,6 +831,21 @@ async function processScheduledMarketingCampaign(
             return;
           }
 
+          if (usePwaInviteRendering && !pwaReminderEligibleIds.has(recipient.id)) {
+            const { error } = await admin.rpc(
+              "finish_admin_email_campaign_recipient",
+              {
+                p_campaign_id: campaign.campaign_id,
+                p_recipient_key: recipientKey,
+                p_status: "skipped",
+                p_failure_code: "pwa_already_installed_or_unverified",
+              },
+            );
+            if (error) throw error;
+            claimIsOpen = false;
+            return;
+          }
+
           const token = randomBytes(32).toString("base64url");
           const tokenHash = createHash("sha256").update(token).digest("hex");
           const { error: tokenError } = await admin
@@ -834,16 +861,15 @@ async function processScheduledMarketingCampaign(
                 pwaInstallInviteFooterOptions(unsubscribeUrl),
               )
             : null;
-          const text =
-            pwaInviteEmail?.text ??
-            [
+          const text = pwaInviteEmail?.text ?? appendCompactPwaReminderEmailText([
               campaignContent,
               "",
+              "<!-- STEPUP_EMAIL_FOOTER -->",
               "קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.",
               `להסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}`,
               `מפעיל השירות: STEPUP — ${appOrigin}`,
               `לשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`,
-            ].join("\n");
+            ].join("\n"), pwaReminderEligibleIds.has(recipient.id));
           const response = await sendEmailViaProvider({
             method: "POST",
             headers: {
@@ -860,6 +886,7 @@ async function processScheduledMarketingCampaign(
                 buildAdminEmailHtml(campaign.subject, campaignContent, {
                   unsubscribeUrl,
                   supportWhatsAppUrl,
+                  includePwaReminder: pwaReminderEligibleIds.has(recipient.id),
                 }),
             },
           });
@@ -1430,7 +1457,10 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       res.status(200).set("Cache-Control", "no-store").json({
         html: usePwaInviteRendering
           ? buildPwaInstallInviteEmail(footerOptions).html
-          : buildAdminEmailHtml(subject, content, footerOptions),
+          : buildAdminEmailHtml(subject, content, {
+              ...footerOptions,
+              includePwaReminder: true,
+            }),
         eligible_count: summary.eligible_count,
       });
       return;
@@ -1701,10 +1731,18 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       const supportWhatsAppUrl =
         "https://wa.me/972549397798?text=" +
         encodeURIComponent("שלום, אשמח לקבל מידע נוסף על STEPUP");
+      const pwaReminderEligibleIds = await getPwaReminderEligibleUserIds(
+        recipients.map((recipient) => recipient.id),
+        {
+          admin,
+          verifiedUserIds: new Set(recipients.map((recipient) => recipient.id)),
+        },
+      );
       res.status(200).json({
         html: buildAdminEmailHtml(subject, content, {
           unsubscribeUrl,
           supportWhatsAppUrl,
+          includePwaReminder: pwaReminderEligibleIds.size > 0,
         }),
         eligible_count: recipients.length,
       });
@@ -2215,6 +2253,12 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       });
       return;
     }
+    if (usePwaInviteRendering && campaignType !== "marketing") {
+      res.status(400).json({
+        error: "קמפיין ההתקנה הייעודי זמין רק במסלול דיוור עם הסכמה שיווקית",
+      });
+      return;
+    }
     if (!recipientIds) {
       res.status(400).json({
         error: `יש לבחור בין נמען אחד ל־${MAX_RECIPIENTS} נמענים תקינים`,
@@ -2276,6 +2320,15 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
       });
       return;
     }
+    const pwaReminderEligibleIds = await getPwaReminderEligibleUserIds(
+      recipients.map((recipient) => recipient.id),
+      {
+        admin,
+        ...(campaignType === "marketing"
+          ? { verifiedUserIds: new Set(recipients.map((recipient) => recipient.id)) }
+          : {}),
+      },
+    );
     const loadedIds = new Set(recipients.map((recipient) => recipient.id));
     if (recipientIds!.some((id) => !loadedIds.has(id))) {
       res.status(campaignType === "marketing" ? 403 : 400).json({
@@ -2525,11 +2578,38 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             }
           }
 
+          if (usePwaInviteRendering && !pwaReminderEligibleIds.has(recipient.id)) {
+            if (recipientClaimed && campaignId && recipientKey) {
+              const { error: finishSkippedError } = await admin.rpc(
+                "finish_admin_email_campaign_recipient",
+                {
+                  p_campaign_id: campaignId,
+                  p_recipient_key: recipientKey,
+                  p_status: "skipped",
+                  p_failure_code: "pwa_already_installed_or_unverified",
+                },
+              );
+              if (finishSkippedError) throw finishSkippedError;
+              recipientClaimed = false;
+            }
+            return deliveryResult(
+              recipient,
+              false,
+              "pwa_already_installed_or_unverified",
+              true,
+            );
+          }
+
           let unsubscribeUrl: string | undefined;
           let oneClickUnsubscribeUrl: string | undefined;
           let supportWhatsAppUrl: string | undefined;
-          let text = content;
-          let html = buildAdminEmailHtml(subject, content);
+          let text = appendCompactPwaReminderEmailText(
+            content,
+            pwaReminderEligibleIds.has(recipient.id),
+          );
+          let html = buildAdminEmailHtml(subject, content, {
+            includePwaReminder: pwaReminderEligibleIds.has(recipient.id),
+          });
 
           if (campaignType === "marketing") {
             const token = randomBytes(32).toString("base64url");
@@ -2553,13 +2633,22 @@ router.post("/admin/email-messages", async (req, res): Promise<void> => {
             if (pwaInviteEmail) {
               text = pwaInviteEmail.text;
             } else {
-              text += `\n\nקיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}\nמפעיל השירות: STEPUP — ${publicAppOrigin()}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`;
+              text = appendCompactPwaReminderEmailText(
+                [
+                  content,
+                  "",
+                  "<!-- STEPUP_EMAIL_FOOTER -->",
+                  `קיבלתם את העדכון כי בחרתם לקבל הודעות מ-STEPUP.\nלהסרה מרשימת העדכונים ללא התחברות: ${unsubscribeUrl}\nמפעיל השירות: STEPUP — ${publicAppOrigin()}\nלשאלות או להצעות לשיפור ב-WhatsApp: ${supportWhatsAppUrl}`,
+                ].join("\n"),
+                pwaReminderEligibleIds.has(recipient.id),
+              );
             }
             html =
               pwaInviteEmail?.html ??
               buildAdminEmailHtml(subject, content, {
                 unsubscribeUrl,
                 supportWhatsAppUrl,
+                includePwaReminder: pwaReminderEligibleIds.has(recipient.id),
               });
           }
 

@@ -520,7 +520,10 @@ async function sendCompletionEmail(input: {
   if (!input.email || !process.env.MAIL_FROM || process.env.NODE_ENV === "test") return;
   if (emailSentInProcess.has(input.jobId)) return;
   emailSentInProcess.add(input.jobId);
-  const sent = await sendGenericAiJobCompletionEmail(input);
+  const sent = await sendGenericAiJobCompletionEmail({
+    ...input,
+    recipientUserId: input.therapistId,
+  });
   if (!sent) emailSentInProcess.delete(input.jobId);
 }
 

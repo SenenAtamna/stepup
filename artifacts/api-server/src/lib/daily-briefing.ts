@@ -2,6 +2,11 @@ import { createHash, createHmac } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { buildEmailBrandHeader, buildEmailDocument } from "./email-brand";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
+import { appendCompactPwaReminderEmailText } from "./pwa-install-guide-email";
+import {
+  getPwaReminderEligibleUserIds,
+  getVerifiedAuthUserEmailsById,
+} from "./pwa-install-reminder";
 import { logger } from "./logger";
 import { documentDeliveryAppOrigin } from "./public-app-url";
 
@@ -185,6 +190,8 @@ export function buildDailyBriefingEmail(input: {
   unsubscribeUrl: string;
   appUrl?: string;
   localDate: string;
+  includePwaReminder?: boolean;
+  isPreview?: boolean;
 }) {
   const appUrl = input.appUrl ?? `${documentDeliveryAppOrigin()}/`;
   const profileText = input.snapshot.profileComplete
@@ -203,7 +210,7 @@ export function buildDailyBriefingEmail(input: {
     ? `יש ${input.snapshot.homePracticePendingParents} משפחות עם קישור תרגול פעיל שטרם סומן בו תרגול.`
     : "אין קישורי תרגול פעילים שממתינים לעדכון הורים.";
   const subject = "תקציר הבוקר שלך ב-StepUp";
-  const text = [
+  const text = appendCompactPwaReminderEmailText([
     "שלום,",
     "",
     `תקציר אישי ליום ${input.localDate}:`,
@@ -216,10 +223,13 @@ export function buildDailyBriefingEmail(input: {
     "מידע שימושי: פרטים אישיים וקליניים זמינים רק לאחר כניסה מאובטחת ל-StepUp.",
     `כניסה ל-StepUp: ${appUrl}`,
     "",
-    `לביטול התקציר היומי: ${input.unsubscribeUrl}`,
+    "<!-- STEPUP_EMAIL_FOOTER -->",
+    input.isPreview
+      ? "הודעת בדיקה בלבד; לא נשלח תקציר אישי ולא השתנו העדפות."
+      : `לביטול התקציר היומי: ${input.unsubscribeUrl}`,
     "",
     "צוות StepUp",
-  ].join("\n");
+  ].join("\n"), input.includePwaReminder === true);
   const html = buildEmailDocument(`
     ${buildEmailBrandHeader()}
     <h1 style="margin:0 0 10px;color:#0f2744;font-size:24px;">תקציר הבוקר שלך</h1>
@@ -245,12 +255,15 @@ export function buildDailyBriefingEmail(input: {
         <a href="${escapeHtml(appUrl)}" style="display:block;color:#ffffff;text-decoration:none;font-size:16px;font-weight:bold;">כניסה מאובטחת ל-StepUp</a>
       </td></tr>
     </table>
-    <p style="margin:24px 0 0;font-size:13px;color:#64748b;">
-      לא רוצים לקבל את התקציר היומי?
-      <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#0f766e;text-decoration:underline;">לחצו כאן לביטול</a>.
-      אפשר לנהל את ההעדפה גם בהגדרות הפרופיל. הודעות שירות אחרות והעדפות WhatsApp/SMS לא ישתנו.
-    </p>
-  `);
+    <!-- STEPUP_EMAIL_FOOTER -->
+    ${input.isPreview
+      ? `<p style="margin:24px 0 0;font-size:13px;color:#64748b;">הודעת בדיקה בלבד; לא נשלח תקציר אישי ולא השתנו העדפות.</p>`
+      : `<p style="margin:24px 0 0;font-size:13px;color:#64748b;">
+          לא רוצים לקבל את התקציר היומי?
+          <a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#0f766e;text-decoration:underline;">לחצו כאן לביטול</a>.
+          אפשר לנהל את ההעדפה גם בהגדרות הפרופיל. הודעות שירות אחרות והעדפות WhatsApp/SMS לא ישתנו.
+        </p>`}
+  `, { includePwaReminder: input.includePwaReminder });
   return { subject, text, html };
 }
 
@@ -508,6 +521,7 @@ async function processDelivery(
   profile: TherapistProfile,
   delivery: DailyBriefingDelivery,
   now: Date,
+  includePwaReminder: boolean,
 ): Promise<void> {
   if (delivery.status === "sent" || delivery.status === "failed") return;
   const pref = await admin
@@ -585,6 +599,7 @@ async function processDelivery(
       snapshot,
       unsubscribeUrl: buildUnsubscribeUrl(token),
       localDate: delivery.local_date,
+      includePwaReminder,
     });
     const response = await sendEmailViaProvider({
       method: "POST",
@@ -642,9 +657,20 @@ export async function runDailyTherapistBriefings(
     if (page.length < 500) break;
   }
 
+  const candidateIds = eligible.map((profile) => profile.id);
+  const verifiedAuthEmails = await getVerifiedAuthUserEmailsById(candidateIds, admin);
+  const verifiedUserIds = new Set(verifiedAuthEmails.keys());
+  const verifiedEligible = eligible.filter((profile) =>
+    verifiedAuthEmails.get(profile.id) === profile.email?.trim().toLowerCase(),
+  );
+  const pwaReminderEligibleIds = await getPwaReminderEligibleUserIds(candidateIds, {
+    admin,
+    verifiedUserIds,
+  });
+
   let disabledUserIds = new Set<string>();
-  for (let offset = 0; offset < eligible.length; offset += 500) {
-    const ids = eligible.slice(offset, offset + 500).map((profile) => profile.id);
+  for (let offset = 0; offset < verifiedEligible.length; offset += 500) {
+    const ids = verifiedEligible.slice(offset, offset + 500).map((profile) => profile.id);
     const { data: preferences, error: preferenceError } = await admin
       .from("daily_briefing_preferences")
       .select("user_id")
@@ -657,7 +683,7 @@ export async function runDailyTherapistBriefings(
     ]);
   }
   let processed = 0;
-  for (const profile of eligible) {
+  for (const profile of verifiedEligible) {
     if (
       disabledUserIds.has(profile.id) ||
       isProfileCreatedOnLocalDate(profile.created_at, localDate)
@@ -687,13 +713,19 @@ export async function runDailyTherapistBriefings(
         const dueAt = Date.parse(retry?.next_attempt_at ?? "");
         if (Number.isFinite(dueAt) && dueAt > now.getTime()) continue;
       }
-      await processDelivery(admin, profile, delivery, now);
+      await processDelivery(
+        admin,
+        profile,
+        delivery,
+        now,
+        pwaReminderEligibleIds.has(profile.id),
+      );
       processed += 1;
     } catch (error) {
       logger.error({ err: error, userId: profile.id, localDate }, "[daily-briefing] recipient processing failed");
     }
   }
-  return { considered: eligible.length, processed };
+  return { considered: verifiedEligible.length, processed };
 }
 
 export function createDailyBriefingUnsubscribePage(input: {

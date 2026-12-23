@@ -9,6 +9,7 @@ import {
 import { claimOrganizationDocumentWork } from "./organization-document-work";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "./email-delivery";
 import { logger } from "./logger";
+import { shouldIncludePwaReminderForUser } from "./pwa-install-reminder";
 
 const MAX_ATTEMPTS = 3;
 let admin: any;
@@ -175,7 +176,12 @@ export async function processOrganizationEcologicalDelivery(id: string, supplied
     try {
       if (isEmailDeliveryDisabled()) throw new Error("Email delivery disabled for this test run");
       if (!process.env.MAIL_FROM) throw new Error("MAIL_FROM is required");
-      const mail = buildOrganizationEcologicalDocumentDeliveryEmail(token);
+      const includePwaReminder = await shouldIncludePwaReminderForUser(
+        leased.therapist_id,
+      );
+      const mail = buildOrganizationEcologicalDocumentDeliveryEmail(token, {
+        includePwaReminder,
+      });
       const response = await sendEmailViaProvider({
         method: "POST",
         headers: { "Idempotency-Key": `organization-ecological-delivery/${leased.id}/${leased.token_hash}` },

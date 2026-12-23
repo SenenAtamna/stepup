@@ -16,7 +16,11 @@ import { runDueAdminEmailCampaigns } from "../src/routes/admin-email-messages";
 
 const therapistId = "11111111-1111-4111-8111-111111111111";
 
-function makeDatabase(options: { email?: string; profileCreatedAt?: string } = {}) {
+function makeDatabase(options: {
+  email?: string;
+  profileCreatedAt?: string;
+  emailConfirmed?: boolean;
+} = {}) {
   const preferences = new Map<string, Record<string, unknown>>();
   const tokens = new Map<string, string>();
   const deliveries = new Map<string, Record<string, any>>();
@@ -37,6 +41,25 @@ function makeDatabase(options: { email?: string; profileCreatedAt?: string } = {
   const campaignClaims = { due: 0, finished: 0 };
 
   const admin = {
+    auth: {
+      admin: {
+        getUserById: async (id: string) => ({
+          data: {
+            user: id === therapistId
+              ? {
+                  id,
+                  email: therapist.email,
+                  email_confirmed_at: options.emailConfirmed === false
+                    ? null
+                    : "2026-01-01T00:00:00.000Z",
+                }
+              : null,
+          },
+          error: null,
+        }),
+        listUsers: async () => ({ data: { users: [] }, error: null }),
+      },
+    },
     rpc: async (name: string) => {
       if (name === "claim_due_admin_email_campaign") {
         campaignClaims.due += 1;
@@ -270,6 +293,20 @@ describe("daily briefing scheduler", () => {
     );
 
     expect(result).toEqual({ considered: 1, processed: 0 });
+    expect(mocks.sendEmailViaProvider).not.toHaveBeenCalled();
+    expect(database.deliveries.size).toBe(0);
+  });
+
+  it("does not create or send a briefing to an unverified account", async () => {
+    const database = makeDatabase({ emailConfirmed: false });
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
+
+    const result = await runDailyTherapistBriefings(
+      database.admin,
+      new Date("2026-11-10T06:00:00.000Z"),
+    );
+
+    expect(result).toEqual({ considered: 0, processed: 0 });
     expect(mocks.sendEmailViaProvider).not.toHaveBeenCalled();
     expect(database.deliveries.size).toBe(0);
   });

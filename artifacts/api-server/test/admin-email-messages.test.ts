@@ -107,6 +107,8 @@ type Profile = {
   email: string | null;
   profession: string | null;
   is_admin: boolean;
+  pwa_installed_at?: string | null;
+  pwa_last_standalone_at?: string | null;
 };
 
 type EmailTemplate = {
@@ -935,6 +937,10 @@ describe("POST /admin/email-messages", () => {
     unsubscribedProfileIds.add(PROFILE_IDS.optedOut);
     mocks.callerId = PROFILE_IDS.admin;
     mocks.callOpenAIWithRetry.mockReset();
+    for (const profile of profiles) {
+      profile.pwa_installed_at = null;
+      profile.pwa_last_standalone_at = null;
+    }
   });
 
   afterEach(async () => {
@@ -1692,6 +1698,47 @@ describe("POST /admin/email-messages", () => {
     );
   });
 
+  it("skips PWA invitation emails for recipients with install telemetry", async () => {
+    const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+    const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+    const recipientProfile = profiles.find(
+      (profile) => profile.id === PROFILE_IDS.therapistB,
+    );
+    if (!recipientProfile) throw new Error("test recipient fixture missing");
+    recipientProfile.pwa_last_standalone_at = "2026-12-01T00:00:00.000Z";
+    emailDraftRows.push({
+      id: draftId,
+      admin_id: PROFILE_IDS.admin,
+      subject: PWA_INSTALL_INVITE_SUBJECT,
+      body: createPwaInstallInviteDraftBody(),
+      status: "draft",
+      campaign_id: null,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+    process.env.MAIL_FROM = "STEPUP <no-reply@example.com>";
+    process.env.EMAIL_DELIVERY_DISABLED = "0";
+    const route = await startRoute();
+    server = route.server;
+
+    const response = await fetch(route.url, {
+      method: "POST",
+      headers: { Authorization: "Bearer admin-token", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "send_draft",
+        draft_id: draftId,
+        campaign_id: campaignId,
+        recipient_ids: [PROFILE_IDS.therapistB],
+        marketing_confirmed: true,
+      }),
+    });
+    const result = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(result).toMatchObject({ sent: 0, skipped: 1, failed: 0 });
+    expect(mocks.providerRequests).toHaveLength(0);
+  });
+
   it("sends edited PWA template content through the standard consent-gated campaign renderer", async () => {
     const draftId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const campaignId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
@@ -2327,7 +2374,7 @@ describe("POST /admin/email-messages", () => {
     expect(json.html).toContain('<a href="https://stepupapp.co"');
     expectOneStepUpLogo(json.html);
     expect(json.html).toContain("STEPUP");
-    expect(json.html).not.toContain("StepUp");
+    expect(json.html).toContain("StepUp");
     expect(json.html).toContain('dir="rtl" lang="he" style="margin:0 0 14px;text-align:right;direction:rtl;');
     expect(json.html).toContain('<bdi dir="ltr" style="unicode-bidi:isolate;">1.</bdi>');
     expect(json.html).toContain('overflow-wrap:break-word;">כלים שעוזרים להתקדם</div>');
@@ -2824,13 +2871,13 @@ describe("POST /admin/email-messages", () => {
         expect.objectContaining({
           to: ["a@clinic.org"],
           subject: "עדכון חשוב",
-          text: "תוכן הודעת בדיקה",
+          text: expect.stringContaining("תוכן הודעת בדיקה"),
           html: expect.stringContaining('dir="rtl"'),
         }),
         expect.objectContaining({
           to: ["b@clinic.org"],
           subject: "עדכון חשוב",
-          text: "תוכן הודעת בדיקה",
+          text: expect.stringContaining("תוכן הודעת בדיקה"),
           html: expect.stringContaining("https://stepupapp.co"),
         }),
       ]),
@@ -2838,7 +2885,8 @@ describe("POST /admin/email-messages", () => {
     for (const request of mocks.providerRequests) {
       expectOneStepUpLogo(String(request.html));
       expect(String(request.html)).toContain('<a href="https://stepupapp.co"');
-      expect(request.text).toBe("תוכן הודעת בדיקה");
+      expect(String(request.text)).toContain("תוכן הודעת בדיקה");
+      expect(String(request.text)).toContain("טיפ לגישה מהירה");
     }
   });
 
@@ -2887,7 +2935,8 @@ describe("POST /admin/email-messages", () => {
     );
     expect(request.html).toEqual(expect.stringContaining("שלום &amp; תודה"));
     expect(request.html).not.toContain("<script>alert");
-    expect(request.text).toBe("שלום & תודה\n\n• <קישור> בטוח");
+    expect(request.text).toContain("שלום & תודה\n\n• <קישור> בטוח");
+    expect(request.text).toContain("טיפ לגישה מהירה");
     expectOneStepUpLogo(String(request.html));
   });
 

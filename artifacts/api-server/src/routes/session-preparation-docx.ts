@@ -11,6 +11,10 @@ import {
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { buildEmailBrandHeader, buildEmailDocument } from "../lib/email-brand";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
+import {
+  appendCompactPwaReminderEmailText,
+} from "../lib/pwa-install-guide-email";
+import { shouldIncludePwaReminderForUser } from "../lib/pwa-install-reminder";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { respondWithInternalError } from "../lib/http-errors";
 import { documentDeliveryAppOrigin } from "../lib/public-app-url";
@@ -128,11 +132,11 @@ async function releaseQuota(
   }
 }
 
-function buildEmail(token: string) {
+function buildEmail(token: string, includePwaReminder = false) {
   const url = `${documentDeliveryAppOrigin()}/session-preparation-docx-download?token=${encodeURIComponent(token)}`;
   return {
     subject: "הכנה למפגש מוכנה להורדה · STEPUP",
-    text: [
+    text: appendCompactPwaReminderEmailText([
       "שלום,",
       "",
       "מסמך הכנה למפגש מוכן באזור המאובטח של StepUp.",
@@ -141,7 +145,7 @@ function buildEmail(token: string) {
       "",
       "הקישור תקף ל-24 שעות וניתן למימוש חד-פעמי.",
       "צוות STEPUP",
-    ].join("\n"),
+    ].join("\n"), includePwaReminder),
     html: buildEmailDocument([
       buildEmailBrandHeader(),
       "<p>שלום,</p>",
@@ -150,7 +154,7 @@ function buildEmail(token: string) {
       `<p><a href="${url}">פתיחת המסמך המאובטח</a></p>`,
       "<p>הקישור תקף ל-24 שעות וניתן למימוש חד-פעמי.</p>",
       "<p>צוות STEPUP</p>",
-    ].join("")),
+    ].join(""), { includePwaReminder }),
   };
 }
 
@@ -477,7 +481,8 @@ router.post("/session-preparations/:id/docx/email", async (req, res): Promise<vo
     }
     preparation.generation_metadata = { ...metadata, [DELIVERY_KEY]: delivery };
 
-    const email = buildEmail(token);
+    const includePwaReminder = await shouldIncludePwaReminderForUser(userId);
+    const email = buildEmail(token, includePwaReminder);
     const response = await sendEmailViaProvider({
       method: "POST",
       headers: { "Idempotency-Key": `session-preparation-docx/${userId}/${preparation.id}/${tokenHash.slice(0, 24)}` },

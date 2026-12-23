@@ -1,4 +1,5 @@
 export const PWA_INSTALL_GUIDE_EMAIL_URL = "https://stepupapp.co/install";
+export const FULL_PWA_INSTALL_GUIDE_MARKER = "STEPUP_FULL_PWA_INSTALL_GUIDE";
 
 export const PWA_INSTALL_GUIDE_EMAIL_TEXT = [
   "טיפ לחיסכון בזמן בין טיפולים: הוספת StepUp למסך הבית בנייד",
@@ -10,6 +11,7 @@ export const PWA_INSTALL_GUIDE_EMAIL_TEXT = [
 
 export function buildPwaInstallGuideEmailHtml(): string {
   return `
+    <!-- ${FULL_PWA_INSTALL_GUIDE_MARKER} -->
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
       style="width:100%;margin:24px 0 8px;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:14px;">
       <tr>
@@ -38,4 +40,91 @@ export function buildPwaInstallGuideEmailHtml(): string {
       </tr>
     </table>
   `;
+}
+
+export function buildCompactPwaReminderEmailText(): string {
+  return [
+    "טיפ לגישה מהירה: הוסיפו את StepUp למסך הבית בנייד",
+    "באייפון: Safari → שיתוף → Add to Home Screen.",
+    "באנדרואיד: Chrome → תפריט → הוספה למסך הבית.",
+    `למדריך ההתקנה המצולם (דקה אחת) ← ${PWA_INSTALL_GUIDE_EMAIL_URL}`,
+  ].join("\n");
+}
+
+export function buildCompactPwaReminderEmailHtml(): string {
+  return `
+    <!-- STEPUP_COMPACT_PWA_INSTALL_REMINDER -->
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+      style="width:100%;margin:20px 0 8px;background:#f0fdfa;border:1px solid #ccfbf1;border-radius:10px;">
+      <tr>
+        <td dir="rtl" lang="he" style="padding:14px 16px;text-align:right;direction:rtl;">
+          <p style="margin:0 0 6px;color:#115e59;font-size:14px;font-weight:bold;line-height:1.5;">
+            טיפ לגישה מהירה: הוסיפו את StepUp למסך הבית בנייד
+          </p>
+          <p style="margin:0 0 8px;color:#334155;font-size:12px;line-height:1.65;">
+            באייפון: Safari → שיתוף → Add to Home Screen.<br>
+            באנדרואיד: Chrome → תפריט → הוספה למסך הבית.
+          </p>
+          <a href="${PWA_INSTALL_GUIDE_EMAIL_URL}"
+            style="color:#0f766e;font-size:13px;font-weight:bold;text-decoration:underline;">
+            למדריך ההתקנה המצולם (דקה אחת) ←
+          </a>
+        </td>
+      </tr>
+    </table>
+  `;
+}
+
+export function hasPwaInstallGuideContent(value: string): boolean {
+  return value.toLowerCase().includes("/install") ||
+    value.includes(FULL_PWA_INSTALL_GUIDE_MARKER) ||
+    value.includes("STEPUP_COMPACT_PWA_INSTALL_REMINDER");
+}
+
+export function appendCompactPwaReminderEmailText(
+  text: string,
+  includePwaReminder: boolean,
+): string {
+  const footerMarker = "<!-- STEPUP_EMAIL_FOOTER -->";
+  const cleanText = text.replace(footerMarker, "");
+  if (!includePwaReminder || hasPwaInstallGuideContent(text)) return cleanText;
+  if (text.includes(footerMarker)) {
+    return text.replace(
+      footerMarker,
+      `${buildCompactPwaReminderEmailText()}\n\n`,
+    );
+  }
+  return `${cleanText.trimEnd()}\n\n${buildCompactPwaReminderEmailText()}`;
+}
+
+export function appendCompactPwaReminderEmailHtml(
+  html: string,
+  includePwaReminder: boolean,
+): string {
+  if (!includePwaReminder || hasPwaInstallGuideContent(html)) return html;
+  const reminder = buildCompactPwaReminderEmailHtml();
+  const closingBody = html.toLowerCase().lastIndexOf("</body>");
+  if (closingBody >= 0) {
+    return `${html.slice(0, closingBody)}${reminder}${html.slice(closingBody)}`;
+  }
+  const closingDiv = html.toLowerCase().lastIndexOf("</div>");
+  if (closingDiv >= 0) {
+    return `${html.slice(0, closingDiv)}${reminder}${html.slice(closingDiv)}`;
+  }
+  return `${html}${reminder}`;
+}
+
+export function addCompactPwaReminderToEmailContent(
+  content: string,
+  includePwaReminder: boolean,
+): string {
+  const footerMarker = "<!-- STEPUP_EMAIL_FOOTER -->";
+  if (!includePwaReminder || hasPwaInstallGuideContent(content)) {
+    return content.replace(footerMarker, "");
+  }
+  const reminder = buildCompactPwaReminderEmailHtml();
+  if (content.includes(footerMarker)) {
+    return content.replace(footerMarker, `${reminder}\n${footerMarker}`);
+  }
+  return `${content}\n${reminder}`;
 }

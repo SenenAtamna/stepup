@@ -39,7 +39,18 @@ function setHook(values: Partial<ReturnType<typeof useTherapistSystemMessages>> 
 }
 
 describe("הודעות מערכת למטפלות", () => {
-  afterEach(cleanup);
+  const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+  afterEach(() => {
+    cleanup();
+    if (originalMatchMedia) {
+      Object.defineProperty(window, "matchMedia", originalMatchMedia);
+    } else {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: undefined,
+      });
+    }
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -49,6 +60,7 @@ describe("הודעות מערכת למטפלות", () => {
 
   it("מציג הודעה דחופה ומסמן אותה כנקראה עם משוב מיידי", async () => {
     render(<SystemMessagesPage />);
+    expect(screen.getByTestId("pwa-reminder-system-messages-page")).toBeTruthy();
     expect(screen.getByTestId("badge-urgent-msg-01").textContent).toContain("הודעה דחופה");
     expect(screen.getByTestId("text-message-content-msg-01").textContent).toContain("תוכנית העבודה");
 
@@ -74,6 +86,7 @@ describe("הודעות מערכת למטפלות", () => {
     );
     expect(screen.getByTestId("badge-system-message-count").textContent).toContain("1");
     fireEvent.click(screen.getByTestId("button-system-message-bell"));
+    expect(await screen.findByTestId("pwa-reminder-system-message-bell")).toBeTruthy();
     fireEvent.click(await screen.findByTestId("button-bell-mark-read-msg-01"));
     expect(mockMarkAsRead).toHaveBeenCalledWith("msg-01");
     await waitFor(() => expect(screen.queryByTestId("button-bell-mark-read-msg-01")).toBeNull());
@@ -88,5 +101,24 @@ describe("הודעות מערכת למטפלות", () => {
     );
     fireEvent.click(screen.getByTestId("button-system-message-bell"));
     expect(screen.getByTestId("bell-state-empty").textContent).toContain("אין הודעות כרגע");
+    expect(screen.getByTestId("pwa-reminder-system-message-bell")).toBeTruthy();
+  });
+
+  it("מסתיר את התזכורת במסכי ההודעות כשהאפליקציה במצב standalone", () => {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn(() => ({ matches: true })),
+    });
+    render(<SystemMessagesPage />);
+    expect(screen.queryByTestId("pwa-reminder-system-messages-page")).toBeNull();
+
+    cleanup();
+    render(
+      <MemoryRouter>
+        <SystemMessageBell compact />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByTestId("button-system-message-bell"));
+    expect(screen.queryByTestId("pwa-reminder-system-message-bell")).toBeNull();
   });
 });

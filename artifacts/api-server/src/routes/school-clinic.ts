@@ -4414,6 +4414,7 @@ router.post("/school-clinic/children/:childId/ieps", async (req, res) => {
           iepId: iep.id,
           updatedAt: iep.updated_at || iep.created_at,
           recipientEmail: auth.user.email,
+          recipientUserId: auth.user.id,
         });
       } catch {
         emailWarning = "התל״א נשמרה, אך לא ניתן היה לשלוח את הודעת המייל.";
@@ -4468,6 +4469,7 @@ router.patch("/school-clinic/children/:childId/ieps/:iepId", async (req, res) =>
           iepId: result.data.id,
           updatedAt: result.data.updated_at,
           recipientEmail: auth.user.email,
+          recipientUserId: auth.user.id,
         });
       } catch {
         emailWarning = "התל״א נשמרה, אך לא ניתן היה לשלוח את הודעת המייל.";

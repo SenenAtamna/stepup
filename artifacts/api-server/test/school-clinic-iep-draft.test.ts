@@ -646,6 +646,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
         iepId: "saved-organization-iep",
         updatedAt: "2026-10-13T10:00:00.000Z",
         recipientEmail: "account-therapist@example.test",
+        recipientUserId: "therapist-assigned",
       });
       expect(mocks.sendOrganizationIepSavedEmail).not.toHaveBeenCalledWith(
         expect.objectContaining({ recipientEmail: "therapist@example.test" }),
@@ -675,6 +676,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
         iepId: "saved-organization-iep",
         updatedAt: expect.any(String),
         recipientEmail: "account-therapist@example.test",
+        recipientUserId: "therapist-assigned",
       });
     });
   });
@@ -700,6 +702,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
         iepId: "saved-organization-iep",
         updatedAt: "2026-10-13T10:00:00.000Z",
         recipientEmail: "account-therapist@example.test",
+        recipientUserId: "therapist-assigned",
       });
     });
   });

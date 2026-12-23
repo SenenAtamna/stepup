@@ -6,6 +6,8 @@ import {
 import { randomUUID } from "node:crypto";
 import { buildEmailBrandHeader, buildEmailDocument } from "../lib/email-brand";
 import { isEmailDeliveryDisabled, sendEmailViaProvider } from "../lib/email-delivery";
+import { appendCompactPwaReminderEmailText } from "../lib/pwa-install-guide-email";
+import { shouldIncludePwaReminderForUser } from "../lib/pwa-install-reminder";
 import { checkSubscriptionAccess } from "../lib/subscription";
 import { authenticate, ensureCanDocumentChild, isOrganizationProfileComplete } from "./school-clinic";
 import {
@@ -52,7 +54,11 @@ function safeLabel(value: unknown): string | undefined {
   return label ? label.slice(0, 80) : undefined;
 }
 
-function emailHtml(templateTitle: string, interestLabel?: string): string {
+function emailHtml(
+  templateTitle: string,
+  interestLabel?: string,
+  includePwaReminder = false,
+): string {
   const safeTitle = templateTitle.replace(/[<>&"]/g, (character) => ({
     "<": "&lt;",
     ">": "&gt;",
@@ -65,7 +71,7 @@ function emailHtml(templateTitle: string, interestLabel?: string): string {
     <p style="margin:0 0 12px;">מצורף דף העבודה ״${safeTitle}״ בפורמט Word.${interestLabel ? ` נושא הפעילות: ${interestLabel}.` : ""}</p>
     <p style="margin:0;color:#475569;font-size:14px;">הקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.</p>
     <p style="margin:24px 0 0;color:#475569;">בברכה,<br>צוות STEPUP</p>
-  `);
+  `, { includePwaReminder });
 }
 
 async function reserveWorksheetQuota(
@@ -432,6 +438,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     });
     const templateTitle = professionModule.templateTitles?.[parsed.data.templateId] || template.title;
     const filename = `STEPUP-worksheet-${worksheet.templateId}.docx`;
+    const includePwaReminder = await shouldIncludePwaReminderForUser(user.id);
     const requestId =
       typeof req.get("Idempotency-Key") === "string" &&
       /^[A-Za-z0-9._:-]{8,120}$/.test(req.get("Idempotency-Key")!)
@@ -444,8 +451,11 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
         from: process.env.MAIL_FROM,
         to: [user.email],
         subject: `דף עבודה להדפסה · STEPUP — ${templateTitle}`,
-        text: `שלום,\n\nמצורף דף העבודה ״${templateTitle}״ בפורמט Word.\nהקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.\n\nבברכה,\nצוות STEPUP`,
-        html: emailHtml(templateTitle, interestLabel),
+        text: appendCompactPwaReminderEmailText(
+          `שלום,\n\nמצורף דף העבודה ״${templateTitle}״ בפורמט Word.\nהקובץ כולל פעילות חזותית כללית בלבד, ללא שם תלמיד/ה או מידע מתוך תיק.\n\nבברכה,\nצוות STEPUP`,
+          includePwaReminder,
+        ),
+        html: emailHtml(templateTitle, interestLabel, includePwaReminder),
         attachments: [{
           filename,
           content: docx.toString("base64"),

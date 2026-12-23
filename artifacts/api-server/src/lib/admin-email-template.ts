@@ -1,4 +1,8 @@
 import { buildEmailBrandHeader } from "./email-brand";
+import {
+  buildCompactPwaReminderEmailHtml,
+  hasPwaInstallGuideContent,
+} from "./pwa-install-guide-email";
 import { publicAppOrigin } from "./public-app-url";
 
 function escapeHtml(value: string): string {
@@ -88,10 +92,18 @@ function renderContent(content: string): string {
 export function buildAdminEmailHtml(
   subject: string,
   content: string,
-  options: { unsubscribeUrl?: string; supportWhatsAppUrl?: string } = {},
+  options: {
+    unsubscribeUrl?: string;
+    supportWhatsAppUrl?: string;
+    includePwaReminder?: boolean;
+  } = {},
 ): string {
   const safeSubject = escapeHtml(subject);
   const renderedContent = renderContent(content);
+  const pwaReminder =
+    options.includePwaReminder === true && !hasPwaInstallGuideContent(content)
+      ? buildCompactPwaReminderEmailHtml()
+      : "";
   const appOrigin = publicAppOrigin();
   const unsubscribeFooter = options.unsubscribeUrl
     ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;margin-top:22px;">
@@ -147,6 +159,7 @@ export function buildAdminEmailHtml(
                 ${buildEmailBrandHeader(appOrigin)}
                 <h1 style="margin:0 0 24px;color:#102a43;font-size:26px;line-height:1.35;">${safeSubject}</h1>
                 <div style="color:#334e68;font-size:16px;">${renderedContent}</div>
+                ${pwaReminder}
                 ${supportLink}
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:28px 0 26px;">
                   <tr>

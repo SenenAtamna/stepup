@@ -5,6 +5,7 @@ import {
   useTherapistSystemMessages,
   type TherapistSystemMessage,
 } from "@/hooks/use-therapist-system-messages";
+import { PwaInstallReminder } from "@/components/PwaInstallReminder";
 
 function formatMessageDate(value: string) {
   const date = new Date(value);
@@ -201,6 +202,10 @@ export default function SystemMessagesPage() {
           })}
         </section>
       )}
+      <PwaInstallReminder
+        placement="system-messages-page"
+        className="justify-between"
+      />
     </main>
   );
 }

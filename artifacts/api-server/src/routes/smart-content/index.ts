@@ -124,6 +124,7 @@ function scheduleLegacyJobCompletionEmail(input: {
     jobId: input.jobId,
     email: input.email,
     targetRoute: input.targetRoute,
+    recipientUserId: input.therapistId,
   });
   if (input.elapsedMs >= LEGACY_JOB_EMAIL_THRESHOLD_MS) {
     void send();

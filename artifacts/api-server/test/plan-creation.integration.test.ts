@@ -1060,6 +1060,7 @@ describeWithIsolatedProject("synthetic StepUp plan creation integration", () => 
       iepId: organizationIepId,
       updatedAt: expect.any(String),
       recipientEmail: speechTherapist.email,
+      recipientUserId: speechTherapist.id,
     });
     expect(capturedOrganizationEmail.recipientEmail).toMatch(/\.test$/);
     expect(capturedOrganizationEmail.recipientEmail).not.toBe("senenatamnii@gmail.com");

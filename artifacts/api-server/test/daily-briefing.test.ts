@@ -107,6 +107,66 @@ describe("daily therapist briefings", () => {
     expect(mail.html).not.toMatch(/שם מטופל|אבחנה|הערות טיפול|child-private-id/i);
   });
 
+  it("adds the compact PWA reminder only when the caller marks the recipient eligible", () => {
+    const mail = buildDailyBriefingEmail({
+      snapshot: {
+        profileComplete: true,
+        todayMeetings: 0,
+        pendingDocumentation: 0,
+        serviceUpdatesThisWeek: 0,
+        homePracticePendingParents: 0,
+      },
+      unsubscribeUrl: "https://stepupapp.co/email-unsubscribe#token=preview",
+      appUrl: "https://stepupapp.co/",
+      localDate: "2026-11-10",
+      includePwaReminder: true,
+    });
+    const withoutReminder = buildDailyBriefingEmail({
+      snapshot: {
+        profileComplete: true,
+        todayMeetings: 0,
+        pendingDocumentation: 0,
+        serviceUpdatesThisWeek: 0,
+        homePracticePendingParents: 0,
+      },
+      unsubscribeUrl: "https://stepupapp.co/email-unsubscribe#token=preview",
+      appUrl: "https://stepupapp.co/",
+      localDate: "2026-11-10",
+    });
+
+    expect(mail.html).toContain("STEPUP_COMPACT_PWA_INSTALL_REMINDER");
+    expect(mail.text).toContain("https://stepupapp.co/install");
+    expect(mail.text.indexOf("טיפ לגישה מהירה")).toBeLessThan(
+      mail.text.indexOf("לביטול התקציר היומי"),
+    );
+    expect(withoutReminder.html).not.toContain("STEPUP_COMPACT_PWA_INSTALL_REMINDER");
+    expect(withoutReminder.text).not.toContain("https://stepupapp.co/install");
+  });
+
+  it("marks preview briefings as synthetic without presenting a working unsubscribe action", () => {
+    const mail = buildDailyBriefingEmail({
+      snapshot: {
+        profileComplete: false,
+        todayMeetings: 0,
+        pendingDocumentation: 0,
+        serviceUpdatesThisWeek: 0,
+        homePracticePendingParents: 0,
+      },
+      unsubscribeUrl: "",
+      appUrl: "https://stepupapp.co/",
+      localDate: "2026-12-23",
+      includePwaReminder: true,
+      isPreview: true,
+    });
+
+    expect(mail.subject).toContain("תקציר הבוקר");
+    expect(mail.html).toContain("הודעת בדיקה בלבד");
+    expect(mail.text).toContain("הודעת בדיקה בלבד");
+    expect(mail.html).not.toContain("לחצו כאן לביטול");
+    expect(mail.text).not.toContain("לביטול התקציר היומי");
+    expect(mail.text).toContain("https://stepupapp.co/install");
+  });
+
   it("uses a stable per-user unsubscribe token but stores only its hash", () => {
     process.env.SESSION_SECRET = "test-session-secret-that-is-not-a-real-credential";
     const token = generateUnsubscribeToken("therapist-a");

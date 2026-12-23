@@ -7,7 +7,17 @@ import MorningBriefing from "@/components/MorningBriefing";
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  if (originalMatchMedia) {
+    Object.defineProperty(window, "matchMedia", originalMatchMedia);
+  } else {
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: undefined,
+    });
+  }
 });
+
+const originalMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
 
 describe("morning briefing", () => {
   it("shows actionable empty-day copy and sends the day action when selected", () => {
@@ -42,5 +52,31 @@ describe("morning briefing", () => {
     fireEvent.click(screen.getByTestId("button-briefing-unlocked"));
     fireEvent.click(screen.getByTestId("button-briefing-iep-due"));
     expect(onFilter.mock.calls).toEqual([["unlocked"], ["iep_due"]]);
+  });
+
+  it("shows the install reminder in browser mode and hides it in standalone mode", () => {
+    render(
+      <MorningBriefing
+        todayPatients={[]}
+        unlockedSessionsCount={0}
+        pendingIepReviewsCount={0}
+      />,
+    );
+    expect(screen.getByTestId("pwa-reminder-morning-briefing")).toBeTruthy();
+    expect(screen.getByTestId("link-pwa-install-morning-briefing").getAttribute("href")).toBe("/install");
+
+    cleanup();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn(() => ({ matches: true })),
+    });
+    render(
+      <MorningBriefing
+        todayPatients={[]}
+        unlockedSessionsCount={0}
+        pendingIepReviewsCount={0}
+      />,
+    );
+    expect(screen.queryByTestId("pwa-reminder-morning-briefing")).toBeNull();
   });
 });

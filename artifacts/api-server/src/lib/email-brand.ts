@@ -1,4 +1,5 @@
 import { publicAppOrigin } from "./public-app-url";
+import { addCompactPwaReminderToEmailContent } from "./pwa-install-guide-email";
 
 /**
  * Shared, privacy-safe branding for transactional emails.
@@ -32,7 +33,14 @@ export function buildEmailBrandHeader(appOrigin = publicAppOrigin()): string {
  * Wraps email content in a fluid table with an Outlook-specific fixed-width
  * fallback. Email clients do not consistently honor max-width on divs.
  */
-export function buildEmailDocument(content: string): string {
+export function buildEmailDocument(
+  content: string,
+  options: { includePwaReminder?: boolean } = {},
+): string {
+  const emailContent = addCompactPwaReminderToEmailContent(
+    content,
+    options.includePwaReminder === true,
+  );
   return `<!doctype html>
 <html lang="he" dir="rtl">
   <head>
@@ -49,7 +57,7 @@ export function buildEmailDocument(content: string): string {
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:560px;background:#ffffff;">
             <tr>
               <td dir="rtl" lang="he" style="padding:32px;text-align:right;font-family:Arial,'Noto Sans Hebrew',sans-serif;line-height:1.7;color:#172033;">
-                ${content}
+                 ${emailContent}
               </td>
             </tr>
           </table>
