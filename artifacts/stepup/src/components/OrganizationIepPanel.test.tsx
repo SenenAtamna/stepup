@@ -25,6 +25,7 @@ vi.mock("@/lib/smartContent", () => ({
 }));
 
 import { OrganizationIepPanel } from "./OrganizationIepPanel";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const draft = {
   summary: "טיוטה לא שמורה",
@@ -106,11 +107,83 @@ beforeEach(() => {
 });
 
 describe("organization IEP AI draft editor", () => {
+  it("blocks creation when a selected organizational profile has an unanswered domain", () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains.slice(0, 2);
+    const incompleteProfile = {
+      ...profile,
+      content: {
+        ...profile.content,
+        selectedDomainIds: domains.map((domain) => domain.id),
+        background: "רקע קיים",
+        answers: {
+          [domains[0].questions[0].id]: [domains[0].questions[0].options[0]],
+        },
+        notes: {},
+      },
+    };
+    render(
+      <OrganizationIepPanel
+        childId="organization-child-1"
+        childAge={6}
+        organizationId="organization-1"
+        ieps={[]}
+        goalOptions={[]}
+        currentUserId="therapist-1"
+        clinicalProfiles={[incompleteProfile]}
+        canManage
+        onSaved={vi.fn()}
+      />,
+    );
+
+    expect((screen.getByTestId("button-edit-organization-iep") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("organization-iep-profile-completeness-guidance").textContent)
+      .toContain(domains[1].label);
+    expect(mocks.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it("blocks AI drafts when the child age is missing", () => {
+    render(
+      <OrganizationIepPanel
+        childId="organization-child-1"
+        organizationId="organization-1"
+        ieps={[{
+          id: "current-iep",
+          childId: "organization-child-1",
+          schoolYear: "2026–2027",
+          period: "תחילת שנה",
+          isActive: true,
+          content: {
+            summary: "",
+            strengths_and_successes: "",
+            present_level: "",
+            goals: [],
+            recommendations: "",
+            parent_recommendations: "",
+          },
+          createdAt: "2026-10-01",
+        }]}
+        goalOptions={[]}
+        currentUserId="therapist-1"
+        clinicalProfiles={[profile]}
+        canManage
+        onSaved={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
+    fireEvent.click(screen.getByTestId("button-open-organization-iep-ai"));
+    expect((screen.getByTestId("button-generate-organization-iep-ai") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("organization-iep-profile-completeness-guidance").textContent)
+      .toContain("גיל תקין");
+    expect(mocks.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
   it("starts a detached job and keeps the saved result separate and inactive", async () => {
     const onSaved = vi.fn();
     render(
       <OrganizationIepPanel
         childId="organization-child-1"
+        childAge={6}
         organizationId="organization-1"
         ieps={[]}
         goalOptions={[]}
@@ -171,6 +244,7 @@ describe("organization IEP AI draft editor", () => {
     render(
       <OrganizationIepPanel
         childId="organization-child-1"
+        childAge={6}
         organizationId="organization-1"
         ieps={[]}
         goalOptions={[]}
@@ -220,6 +294,7 @@ describe("organization IEP AI draft editor", () => {
     render(
       <OrganizationIepPanel
         childId="organization-child-1"
+        childAge={6}
         ieps={[
           {
             id: "current-iep",
@@ -312,6 +387,7 @@ describe("organization IEP AI draft editor", () => {
     render(
       <OrganizationIepPanel
         childId="organization-child-1"
+        childAge={6}
         organizationId="organization-1"
         ieps={[]}
         goalOptions={[]}
@@ -392,6 +468,7 @@ describe("organization IEP AI draft editor", () => {
     render(
       <OrganizationIepPanel
         childId="organization-child-1"
+        childAge={6}
         organizationId="organization-1"
         ieps={[]}
         goalOptions={[]}
@@ -502,6 +579,7 @@ describe("organization IEP AI draft editor", () => {
     render(
       <OrganizationIepPanel
         childId="organization-child-1"
+        childAge={6}
         organizationId="organization-1"
         ieps={[savedIep]}
         goalOptions={[]}

@@ -56,6 +56,8 @@ import {
   type SessionPreparationGoal,
 } from "../../lib/session-preparation-goals";
 import { hasCompleteWorksheetProfile } from "../../lib/worksheet-profile";
+import { detectDiagnosisClusters } from "../../lib/diagnosis";
+import { parsePrivateDiagnosis } from "../../lib/clinical-domain-selection";
 import {
   filterChildProfileToSelectedDomains,
   hasCompleteSelectedDomains,
@@ -599,7 +601,11 @@ export async function executeSmartContent(
 
     // Fetch therapist profession if not provided
     let therapistProfession = profession;
-    if (normalizedType === "session_preparation" || !therapistProfession) {
+    if (
+      normalizedType === "session_preparation"
+      || normalizedType === "initial_iep"
+      || !therapistProfession
+    ) {
       const { data: profileData, error: profileError } = await supabaseClient
         .from("profiles")
         .select("profession")
@@ -610,11 +616,22 @@ export async function executeSmartContent(
           { failure: "profession_lookup_failed" },
           "Session preparation profession lookup failed",
         );
+        if (normalizedType === "initial_iep") {
+          return {
+            status: 503,
+            payload: {
+              error: "לא ניתן לאמת כרגע את מקצוע המטפל/ת. אפשר לנסות שוב.",
+              code: "profession_lookup_unavailable",
+            },
+          };
+        }
       }
       if (normalizedType === "session_preparation") {
         // The authenticated therapist profile is the source of truth; accept
         // the request value only for older profiles without a saved profession.
         therapistProfession = profileData?.profession || therapistProfession || "כללי";
+      } else if (normalizedType === "initial_iep") {
+        therapistProfession = profileData?.profession || "";
       } else if (!therapistProfession) {
         therapistProfession = profileData?.profession || "כללי";
       }
@@ -736,6 +753,24 @@ export async function executeSmartContent(
       if (normalizedType === "initial_iep") {
         if (!childProfile) {
           return { status: 400, payload: { error: "childId required for iep" } };
+        }
+        if (!therapistProfession.trim()) {
+          return {
+            status: 400,
+            payload: {
+              error: "לא ניתן לאמת את מקצוע המטפל/ת עבור התיק.",
+              code: "unsupported_profession",
+            },
+          };
+        }
+        if (!hasCompleteWorksheetProfile(childData, therapistProfession)) {
+          return {
+            status: 400,
+            payload: {
+              error: "להפקת תל״א יש להשלים גיל תקין ולענות או להוסיף הערה בכל תחום שנבחר בפרופיל.",
+              code: "child_profile_incomplete",
+            },
+          };
         }
 
         // ── HARD LIMIT: at most 3 plans per school year, one per period ─────
@@ -875,7 +910,12 @@ export async function executeSmartContent(
         // A therapist may approve a manually written goal, but when the bank
         // contains a communication/social goal, at least one exact bank goal
         // from that domain must remain in the approved list.
-        const hasAsd = /ASD|אוטיזם/i.test(childProfile.diagnosis || "");
+        const parsedDiagnosis = parsePrivateDiagnosis(childProfile.diagnosis);
+        const hasAsd = detectDiagnosisClusters(
+          childProfile.diagnosis,
+          parsedDiagnosis.status,
+          therapistProfession,
+        ).includes("asd_communication");
         const socialBankGoals = goalBank.filter((goal: any) =>
           isSocialCommunicationGoal({ category: goal.category }),
         );

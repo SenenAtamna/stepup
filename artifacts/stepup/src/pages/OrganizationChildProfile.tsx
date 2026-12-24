@@ -790,8 +790,11 @@ function OrganizationChildRecord() {
               profession={currentProfession || ""}
               ageBand={typeof child.age === "number" ? `גיל ${child.age}` : ""}
               approvedGoals={adaptiveApprovedGoals}
+              approvedGoalsReady={!loading}
               canGenerate={canRecordSession}
               professionMismatchDetected={currentProfileProfessionMismatch}
+              organizationClinicalProfile={adaptiveClinicalProfile}
+              organizationChildAge={child.age}
               onCompleteProfile={openProfessionalProfile}
               onOpenOrgClinicalProfile={actions.canEditOwnProfile ? openProfessionalProfile : undefined}
               />

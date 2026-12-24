@@ -1202,12 +1202,19 @@ const ChildProfile = () => {
                 privateChildProfile={{
                   age: child.age,
                   birthDate: child.birthDate,
+                  selectedDomainIds: child.selectedDomainIds,
                   sensory_status: child.sensoryStatus,
                   motor_gross_status: child.motorGrossStatus,
                   motor_fine_status: child.motorFineStatus,
                   social_status: child.socialStatus,
                   cognitive_status: child.cognitiveStatus,
                   adl_status: child.adlStatus,
+                  sensory_notes: child.sensoryNotes,
+                  motor_gross_notes: child.motorGrossNotes,
+                  motor_fine_notes: child.motorFineNotes,
+                  social_notes: child.socialNotes,
+                  cognitive_notes: child.cognitiveNotes,
+                  adl_notes: child.adlNotes,
                 }}
                 onCompleteProfile={() => launchWizard("profile")}
                 onEditChildProfile={() => setEditChildOpen(true)}

@@ -1,6 +1,7 @@
 import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AiGenerationError } from "../src/lib/ai-failure-alerts";
+import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
 
 vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
@@ -409,6 +410,22 @@ async function requestDraft(baseUrl: string, organizationHeader = organizationId
   });
 }
 
+async function requestBackgroundDraft(baseUrl: string) {
+  return fetch(`${baseUrl}/school-clinic/children/${childId}/ieps/draft`, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer test-token",
+      "Content-Type": "application/json",
+      "x-organization-id": organizationId,
+    },
+    body: JSON.stringify({
+      profileId: selectedProfileId,
+      schoolYear: "2026–2027",
+      period: "beginning",
+    }),
+  });
+}
+
 async function requestCreateIep(baseUrl: string, sourceProfileId?: string) {
   return fetch(`${baseUrl}/school-clinic/children/${childId}/ieps`, {
     method: "POST",
@@ -458,6 +475,107 @@ beforeEach(() => {
 
 
 describe("organization IEP AI draft privacy and authorization", () => {
+  it("rejects an incomplete selected-domain profile before enqueueing or calling AI", async () => {
+    const selected = getLibraryProfessionQuestionnaire("ריפוי בעיסוק").categories.slice(0, 2);
+    const profileRow = rows.school_clinic_child_profiles[0];
+    const originalContent = structuredClone(profileRow.content);
+    profileRow.content = {
+      diagnosis: "",
+      diagnosisStatus: "none",
+      background: "רקע קיים",
+      selectedDomainIds: selected.map((domain) => domain.id),
+      answers: {
+        [selected[0].questions[0].id]: [selected[0].questions[0].options[0]],
+      },
+      notes: {},
+      strengths: "",
+      adaptations: "",
+    };
+    try {
+      await withServer(async (baseUrl) => {
+        const response = await requestBackgroundDraft(baseUrl);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          code: "organization_profile_incomplete",
+        });
+        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+      });
+    } finally {
+      profileRow.content = originalContent;
+    }
+  });
+
+  it("rejects an invalid organizational child age before enqueueing or calling AI", async () => {
+    const child = rows.school_clinic_children[0];
+    const originalAge = child.age;
+    child.age = 121;
+    try {
+      await withServer(async (baseUrl) => {
+        const response = await requestBackgroundDraft(baseUrl);
+        expect(response.status).toBe(400);
+        expect(await response.json()).toMatchObject({
+          code: "organization_profile_incomplete",
+        });
+        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+      });
+    } finally {
+      child.age = originalAge;
+    }
+  });
+
+  it("sends selected-domain expansions and question notes without internal markers", async () => {
+    const questionnaire = getLibraryProfessionQuestionnaire("ריפוי בעיסוק");
+    const selected = questionnaire.categories[0];
+    const unselected = questionnaire.categories[1];
+    const question = selected.questions[0];
+    const unselectedQuestion = unselected.questions[0];
+    const profileRow = rows.school_clinic_child_profiles[0];
+    const originalContent = structuredClone(profileRow.content);
+    const clinicalNote = "נדרשת השהיה קצרה לפני מעבר לפעילות הבאה.";
+    profileRow.content = {
+      diagnosis: "קשב וריכוז",
+      diagnosisStatus: "in_evaluation",
+      selectedDomainIds: [selected.id],
+      background: "רקע תפקודי",
+      answers: {
+        [question.id]: [question.options[0]],
+        [unselectedQuestion.id]: [unselectedQuestion.options[0]],
+      },
+      notes: {
+        [selected.id]: [
+          "הרחבה קלינית לתחום שנבחר.",
+          `[question-note:${question.id}]`,
+          `שאלה: ${question.text}`,
+          clinicalNote,
+          "[/question-note]",
+        ].join("\n"),
+        [unselected.id]: "הערה בתחום שלא נבחר",
+      },
+      strengths: "מתמיד/ה",
+      adaptations: "רמז חזותי",
+    };
+    try {
+      await withServer(async (baseUrl) => {
+        const response = await requestDraft(baseUrl);
+        const body = await response.json();
+        const prompt = String(mocks.callOpenAIWithRetry.mock.calls[0]?.[1] || "");
+        expect(response.status).toBe(200);
+        expect(body.draft.summary).toBe(generatedIep.summary);
+        expect(prompt).toContain(question.text);
+        expect(prompt).toContain(question.options[0]);
+        expect(prompt).toContain("הרחבה קלינית לתחום שנבחר");
+        expect(prompt).toContain(clinicalNote);
+        expect(prompt).not.toContain(unselectedQuestion.text);
+        expect(prompt).not.toContain("הערה בתחום שלא נבחר");
+        expect(prompt).not.toContain("[question-note:");
+        expect(prompt).not.toContain(selected.id);
+        expect(prompt).not.toContain(question.id);
+      });
+    } finally {
+      profileRow.content = originalContent;
+    }
+  });
+
   it("uses only the assigned child's organization records and returns an unsaved editable draft", async () => {
     await withServer(async (baseUrl) => {
       const response = await requestDraft(baseUrl);

@@ -8,6 +8,7 @@ import {
 } from "@/components/AnnualWorkPlanWorkspace";
 import { DocxPreviewProvider } from "@/components/DocxPreviewProvider";
 import { buildExportFilename } from "@/lib/export-filename";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const api = vi.hoisted(() => ({
   invokeApi: vi.fn(),
@@ -170,6 +171,25 @@ const validPrivateProfile = {
   adl_status: "",
 };
 
+const validOrganizationClinicalProfile = {
+  id: "org-profile-fixture",
+  childId: "org-child-fixture",
+  therapistId: "therapist-fixture",
+  therapistName: "מטפל/ת לדוגמה",
+  profession: "ריפוי בעיסוק",
+  content: {
+    diagnosis: "",
+    diagnosisStatus: "none" as const,
+    background: "רקע תפקודי",
+    answers: { legacy_functional_note: ["מידע תפקודי קודם"] },
+    notes: {},
+    strengths: "מתמיד/ה",
+    adaptations: "רמז חזותי",
+  },
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  isComplete: true,
+};
+
 function planWithTwentySessions() {
   const counts = [7, 7, 6];
   const starts = [1, 8, 15];
@@ -268,10 +288,12 @@ describe("annual work plan inline workspace", () => {
       social_status: " כן ",
       cognitive_status: "לא",
       adl_status: "",
-    }, new Date("2026-03-01T00:00:00.000Z"))).toEqual({
+    }, "קלינאות תקשורת", new Date("2026-03-01T00:00:00.000Z"))).toEqual({
       hasValidAge: true,
       filledFunctionalDomainsCount: 3,
       missingDomainsNeeded: 0,
+      missingDomainLabels: [],
+      selectedDomainCount: null,
       isProfileReadyForAnnualPlan: true,
     });
     expect(getPrivateAnnualPlanProfilePrecheck({
@@ -283,12 +305,185 @@ describe("annual work plan inline workspace", () => {
       social_status: "",
       cognitive_status: "",
       adl_status: "",
-    }, new Date("2026-03-01T00:00:00.000Z"))).toEqual({
+    }, "קלינאות תקשורת", new Date("2026-03-01T00:00:00.000Z"))).toEqual({
       hasValidAge: false,
       filledFunctionalDomainsCount: 0,
       missingDomainsNeeded: 3,
+      missingDomainLabels: [],
+      selectedDomainCount: null,
       isProfileReadyForAnnualPlan: false,
     });
+  });
+
+  it("allows a fully answered set of one or two selected clinical domains", () => {
+    const config = getProfessionFormConfig("קלינאות תקשורת");
+    for (const selectedCount of [1, 2]) {
+      const selected = config.domains.slice(0, selectedCount);
+      const profile: any = {
+        ...validPrivateProfile,
+        selectedDomainIds: selected.map((domain) => domain.id),
+      };
+      const statusFieldByStorageKey: Record<string, string> = {
+        sensory: "sensory_status",
+        motor_gross: "motor_gross_status",
+        motor_fine: "motor_fine_status",
+        social: "social_status",
+        cognitive: "cognitive_status",
+        adl: "adl_status",
+      };
+      for (const domain of selected) {
+        const question = domain.questions[0];
+        const field = statusFieldByStorageKey[domain.notesStorageKey];
+        profile[field] = `${profile[field] || ""}\n[question:${question.id}] ${question.options[0]}`.trim();
+      }
+      expect(getPrivateAnnualPlanProfilePrecheck(
+        profile,
+        "קלינאות תקשורת",
+        new Date("2026-03-01T00:00:00.000Z"),
+      )).toMatchObject({
+        selectedDomainCount: selectedCount,
+        missingDomainLabels: [],
+        isProfileReadyForAnnualPlan: true,
+      });
+    }
+  });
+
+  it("blocks a four-domain selection when one selected domain has no evidence", () => {
+    const config = getProfessionFormConfig("קלינאות תקשורת");
+    const selected = config.domains.slice(0, 4);
+    const profile: any = {
+      ...validPrivateProfile,
+      selectedDomainIds: selected.map((domain) => domain.id),
+    };
+    const statusFieldByStorageKey: Record<string, string> = {
+      sensory: "sensory_status",
+      motor_gross: "motor_gross_status",
+      motor_fine: "motor_fine_status",
+      social: "social_status",
+      cognitive: "cognitive_status",
+      adl: "adl_status",
+    };
+    for (const domain of selected.slice(0, 3)) {
+      const question = domain.questions[0];
+      const field = statusFieldByStorageKey[domain.notesStorageKey];
+      profile[field] = `${profile[field] || ""}\n[question:${question.id}] ${question.options[0]}`.trim();
+    }
+    expect(getPrivateAnnualPlanProfilePrecheck(
+      profile,
+      "קלינאות תקשורת",
+      new Date("2026-03-01T00:00:00.000Z"),
+    )).toMatchObject({
+      selectedDomainCount: 4,
+      missingDomainLabels: [selected[3].label],
+      isProfileReadyForAnnualPlan: false,
+    });
+  });
+
+  it("blocks private generation when a selected domain is not clinically complete", () => {
+    const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={{
+          ...validPrivateProfile,
+          selectedDomainIds: [domain.id],
+        }}
+        approvedGoals={[{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect((screen.getByTestId("button-generate-annual-work-plan") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
+      .toContain(domain.label);
+    expect(api.startAIGenerationJob).not.toHaveBeenCalled();
+  });
+
+  it("allows generation after all selected domains are answered", async () => {
+    const config = getProfessionFormConfig("קלינאות תקשורת");
+    const selected = config.domains.slice(0, 2);
+    const profile: any = {
+      age: 7,
+      selectedDomainIds: selected.map((domain) => domain.id),
+      sensory_status: "",
+      motor_gross_status: "",
+      motor_fine_status: "",
+      social_status: "",
+      cognitive_status: "",
+      adl_status: "",
+    };
+    const statusFieldByStorageKey: Record<string, string> = {
+      sensory: "sensory_status",
+      motor_gross: "motor_gross_status",
+      motor_fine: "motor_fine_status",
+      social: "social_status",
+      cognitive: "cognitive_status",
+      adl: "adl_status",
+    };
+    for (const domain of selected) {
+      const question = domain.questions[0];
+      const field = statusFieldByStorageKey[domain.notesStorageKey];
+      profile[field] = `${profile[field] || ""}\n[question:${question.id}] ${question.options[0]}`.trim();
+    }
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={profile}
+        approvedGoals={[{
+          id: "goal-1",
+          description: "מטרה מאושרת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect((screen.getByTestId("button-generate-annual-work-plan") as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByTestId("button-generate-annual-work-plan"));
+    await waitFor(() => expect(api.startAIGenerationJob).toHaveBeenCalledTimes(1));
+  });
+
+  it("blocks organization generation until each selected profile domain is complete", () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains.slice(0, 2);
+    const incompleteProfile = {
+      ...validOrganizationClinicalProfile,
+      content: {
+        ...validOrganizationClinicalProfile.content,
+        selectedDomainIds: domains.map((domain) => domain.id),
+        answers: {
+          [domains[0].questions[0].id]: [domains[0].questions[0].options[0]],
+        },
+      },
+    };
+    render(
+      <AnnualWorkPlanWorkspace
+        scope="organization"
+        organizationId="org-fixture"
+        childId="org-child-fixture"
+        profession="ריפוי בעיסוק"
+        canGenerate
+        approvedGoals={[{ id: "org-goal-1", description: "מטרה מאושרת" }]}
+        approvedGoalsReady
+        organizationClinicalProfile={incompleteProfile}
+        organizationChildAge={6}
+        onCompleteProfile={vi.fn()}
+      />,
+    );
+
+    expect((screen.getByTestId("button-generate-annual-work-plan") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("annual-plan-organization-profile-guidance").textContent)
+      .toContain(domains[1].label);
+    expect(api.startAIGenerationJob).not.toHaveBeenCalled();
   });
 
   it("blocks private generation with missing age and fewer than three functional domains", () => {
@@ -733,17 +928,10 @@ describe("annual work plan inline workspace", () => {
         childName="שם מטופל ארגוני סינתטי"
         profession="ריפוי בעיסוק"
         ageBand="גיל 6"
-        approvedGoals={[]}
+        approvedGoals={[{ id: "org-goal-1", description: "מטרה מאושרת" }]}
         approvedGoalsReady
-        privateChildProfile={{
-          age: null,
-          sensory_status: "",
-          motor_gross_status: "",
-          motor_fine_status: "",
-          social_status: "",
-          cognitive_status: "",
-          adl_status: "",
-        }}
+        organizationClinicalProfile={validOrganizationClinicalProfile}
+        organizationChildAge={6}
         onCompleteProfile={vi.fn()}
       />,
     );
@@ -822,6 +1010,10 @@ describe("annual work plan inline workspace", () => {
         organizationId="org-fixture"
         childId="org-child-fixture"
         profession="ריפוי בעיסוק"
+        approvedGoals={[{ id: "org-goal-1", description: "מטרה מאושרת" }]}
+        approvedGoalsReady
+        organizationClinicalProfile={validOrganizationClinicalProfile}
+        organizationChildAge={6}
         onCompleteProfile={vi.fn()}
       />,
     );
@@ -1038,6 +1230,10 @@ describe("annual work plan inline workspace", () => {
         scope="organization"
         organizationId="synthetic-organization-id"
         canGenerate
+        approvedGoals={[{ id: "org-goal-1", description: "מטרה מאושרת" }]}
+        approvedGoalsReady
+        organizationClinicalProfile={validOrganizationClinicalProfile}
+        organizationChildAge={6}
         onCompleteProfile={vi.fn()}
         onOpenOrgClinicalProfile={openProfile}
       />,

@@ -135,4 +135,31 @@ describe("private profile domain selection", () => {
     expect(hasCompleteSelectedDomains(child, profession, [selected.id])).toBe(false);
     expect(hasCompleteWorksheetProfile(child, profession)).toBe(false);
   });
+
+  it("allows one or two fully completed domains and blocks four when one is missing", () => {
+    const selectedDomains = questionnaire.categories.slice(0, 4);
+    const makeSelectedProfile = (count: number, completedCount: number) => {
+      const selectedIds = selectedDomains.slice(0, count).map((domain) => domain.id);
+      const child: Record<string, unknown> = profile({
+        sensory_notes: `[stepup:selected-domains:v1] ${selectedIds.join(",")}`,
+      });
+      for (const domain of selectedDomains.slice(0, completedCount)) {
+        const question = domain.questions[0];
+        const field = statusField[domain.notesStorageKey];
+        child[field] = [
+          typeof child[field] === "string" ? child[field] : "",
+          `[question:${question.id}] ${question.options[0]}`,
+        ].filter(Boolean).join("\n");
+      }
+      return child;
+    };
+
+    for (const count of [1, 2]) {
+      const child = makeSelectedProfile(count, count);
+      expect(hasCompleteWorksheetProfile(child, profession)).toBe(true);
+    }
+
+    const incomplete = makeSelectedProfile(4, 3);
+    expect(hasCompleteWorksheetProfile(incomplete, profession)).toBe(false);
+  });
 });

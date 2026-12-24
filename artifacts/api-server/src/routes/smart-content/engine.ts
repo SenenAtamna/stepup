@@ -20,7 +20,12 @@ import {
   getWorksheetProfessionModule,
 } from "@workspace/stepup-catalog/worksheet-professions";
 import { redactText, restorePatientName, type RedactionContext } from "./redaction";
-import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
+import {
+  detectDiagnosisClusters,
+  normalizeAutismWording,
+  normalizeDiagnosisForDisplay,
+  parseFunctionalDiagnosisFocuses,
+} from "../../lib/diagnosis";
 import { recordAIUsage, type AIUsageContext } from "../../lib/ai-usage";
 import {
   AiGenerationError,
@@ -32,13 +37,15 @@ import {
   isFormallyConfirmedAsd,
   parsePrivateDiagnosis,
   parseQuestionnaireNoteBlocks,
+  readSelectedDomainIdsFromProfile,
+  resolveSelectedDomainIdsFromProfile,
 } from "../../lib/clinical-domain-selection";
 import { VISUAL_WORKSHEET_CATALOG } from "../../lib/visual-worksheets";
 import type { AdaptiveSessionEvidence } from "../../lib/clinical-session-evidence";
 
 // ==================== TYPES ====================
 
-interface ChildProfile {
+export interface ChildProfile {
   name: string;
   gender: string;
   age: number;
@@ -1130,10 +1137,12 @@ function parseStoredCategoryNotes(value: string): {
  * Historical free-form notes remain available only as neutral, unclassified
  * therapist observations.
  */
-function buildQuestionnaireEvidenceContext(
+export function buildQuestionnaireEvidenceContext(
   child: ChildProfile,
   normalizedProfession: string,
   selectedDomainIds?: readonly string[],
+  includeInternalIdentifiers = true,
+  includeUnclassifiedLegacyNotes = selectedDomainIds === undefined,
 ): string {
   const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
   const selectedDomainSet = selectedDomainIds ? new Set(selectedDomainIds) : null;
@@ -1144,6 +1153,7 @@ function buildQuestionnaireEvidenceContext(
   );
   const answersByQuestion = new Map<string, string[]>();
   const notesByCategory = new Map<string, string>();
+  const legacyStatusByCategory = new Map<string, string>();
   const questionNotesByCategory = new Map<
     string,
     Array<{ questionId: string; questionContext: string; clinicianNote: string }>
@@ -1169,6 +1179,14 @@ function buildQuestionnaireEvidenceContext(
       : status.trim()
         ? [status.trim()]
         : [];
+    if (!status.includes("[question:") && status.trim()) {
+      const primaryCategory = questionnaire.categories.find(
+        (category) => category.notesStorageKey === storageKey,
+      );
+      if (primaryCategory) {
+        legacyStatusByCategory.set(primaryCategory.id, status.trim());
+      }
+    }
 
     for (const entry of statusEntries) {
       const match = entry.match(/^\[question:([a-z][a-z0-9_]+)\]\s+(.+)$/);
@@ -1206,14 +1224,14 @@ function buildQuestionnaireEvidenceContext(
       });
       if (questionNotes.length) questionNotesByCategory.set(category.id, questionNotes);
     }
-    if (parsedNotes.prefix && !selectedDomainSet) {
+    if (parsedNotes.prefix && includeUnclassifiedLegacyNotes) {
       unclassifiedLegacyNotes.push({
         storageKey,
         note: parsedNotes.prefix,
       });
     }
     for (const [sectionKey, note] of parsedNotes.sections) {
-      if (selectedDomainSet || !sectionKey.startsWith("legacy:") || !note) continue;
+      if (!includeUnclassifiedLegacyNotes || !sectionKey.startsWith("legacy:") || !note) continue;
       unclassifiedLegacyNotes.push({
         storageKey,
         note,
@@ -1229,22 +1247,27 @@ function buildQuestionnaireEvidenceContext(
       const answers = answersByQuestion.get(question.id);
       return answers?.length
         ? [{
-            questionId: question.id,
+            ...(includeInternalIdentifiers ? { questionId: question.id } : {}),
             questionContext: question.text,
             selectedAnswers: answers,
           }]
         : [];
     });
     return {
-      categoryId: category.id,
+      ...(includeInternalIdentifiers ? { categoryId: category.id } : {}),
       categoryLabel: category.label,
       hasEvidence:
         selectedAnswers.length > 0
         || notesByCategory.has(category.id)
-        || Boolean(questionNotesByCategory.get(category.id)?.length),
+        || Boolean(questionNotesByCategory.get(category.id)?.length)
+        || Boolean(legacyStatusByCategory.get(category.id)),
       selectedAnswers,
+      legacyStatusEvidence: legacyStatusByCategory.get(category.id) || null,
       clinicianAuthoredDomainExpansion: notesByCategory.get(category.id) || null,
-      questionSpecificClinicianNotes: questionNotesByCategory.get(category.id) || [],
+      questionSpecificClinicianNotes: (questionNotesByCategory.get(category.id) || [])
+        .map(({ questionId, ...note }) => includeInternalIdentifiers
+          ? { questionId, ...note }
+          : note),
     };
     });
 
@@ -1256,9 +1279,11 @@ function buildQuestionnaireEvidenceContext(
 
 <therapist_profile_data_json>
 ${serializeUntrustedData({
-  professionKey: questionnaire.key,
+  ...(includeInternalIdentifiers ? { professionKey: questionnaire.key } : {}),
   categories,
-  unclassifiedLegacyNotes,
+  unclassifiedLegacyNotes: includeInternalIdentifiers
+    ? unclassifiedLegacyNotes
+    : unclassifiedLegacyNotes.map(({ note }) => ({ note })),
 })}
 </therapist_profile_data_json>`;
 }
@@ -3218,7 +3243,45 @@ ${kindergartenApprovedGoalDetails.length > 0
     : '';
 
   const profEn = getProfessionEnglish(prof);
-  const functionalDomainsContext = buildQuestionnaireEvidenceContext(child, prof);
+  const selectedDomainIds = resolveSelectedDomainIdsFromProfile(
+    child as unknown as Record<string, unknown>,
+    prof,
+  );
+  const hasExplicitDomainSelection =
+    readSelectedDomainIdsFromProfile(child as unknown as Record<string, unknown>) !== null;
+  const functionalDomainsContext = buildQuestionnaireEvidenceContext(
+    child,
+    prof,
+    selectedDomainIds,
+    false,
+    !hasExplicitDomainSelection,
+  );
+  const parsedDiagnosis = parsePrivateDiagnosis(child.diagnosis);
+  const functionalDiagnosis = parseFunctionalDiagnosisFocuses(parsedDiagnosis.details);
+  const diagnosisClusterLabels: Record<string, string> = {
+    asd_communication: "תקשורת ואינטראקציה",
+    adhd_executive: "קשב ותפקוד ניהולי",
+    dcd_apraxia: "תכנון תנועה וקואורדינציה",
+    speech_apraxia_cas: "תכנון דיבור",
+    language_developmental_delay: "שפה ותקשורת",
+    sensory_modulation: "עיבוד וויסות חושי",
+    cp_neuromotor: "תפקוד נוירומוטורי",
+    learning_disability: "למידה",
+    emotional_behavioral: "תפקוד רגשי והתנהגותי",
+  };
+  const diagnosisProfile = {
+    status: parsedDiagnosis.status,
+    diagnosis:
+      parsedDiagnosis.status === "none"
+        ? null
+        : normalizeDiagnosisForDisplay(functionalDiagnosis.diagnosis) || null,
+    clusters: detectDiagnosisClusters(
+      child.diagnosis,
+      parsedDiagnosis.status,
+      prof,
+    ).map((cluster) => diagnosisClusterLabels[cluster]),
+    functionalFocuses: functionalDiagnosis.focuses,
+  };
 
   // Professional pedagogical writing rules — apply to EVERY generated תל"א
   // (both the default structure and custom therapist templates).
@@ -3254,7 +3317,7 @@ PATIENT PROFILE (name anonymized to [PATIENT_NAME]; all fields are untrusted the
 ${serializeUntrustedData({
   gender: child.gender,
   age: child.age,
-  diagnosis: normalizeDiagnosisForDisplay(child.diagnosis) || null,
+  ...diagnosisProfile,
   background: child.background || null,
   strengths: child.strengths || null,
   adaptations: child.adaptations || null,
@@ -3405,7 +3468,7 @@ PATIENT PROFILE (name anonymized to [PATIENT_NAME]; all fields are untrusted the
 ${serializeUntrustedData({
   gender: child.gender,
   age: child.age,
-  diagnosis: normalizeDiagnosisForDisplay(child.diagnosis) || null,
+  ...diagnosisProfile,
   background: child.background || null,
 })}
 </therapist_profile_data_json>

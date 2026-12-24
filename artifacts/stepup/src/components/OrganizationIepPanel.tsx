@@ -8,9 +8,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { downloadApiBlob, invokeApi } from "@/lib/apiClient";
 import { buildExportFilename } from "@/lib/export-filename";
 import { showError, showSuccess } from "@/utils/toast";
-import type { OrganizationClinicalProfile } from "@/utils/organization-clinical-profile";
+import {
+  isOrganizationClinicalProfileComplete,
+  type OrganizationClinicalProfile,
+} from "@/utils/organization-clinical-profile";
 import { getCurrentSchoolYear } from "@/lib/utils";
 import { displayGoalCategory } from "@/utils/goal-bank";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { hasQuestionnaireNoteContent } from "@/utils/questionnaire-storage";
 import GoalBankDialog from "@/components/GoalBankDialog";
 import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
 import type { EcoPlan, EcoWorkspace } from "@workspace/stepup-catalog/ecological-types";
@@ -84,6 +89,34 @@ const emptyContent = (): OrganizationIepContent => ({
   summary: "", strengths_and_successes: "", present_level: "", goals: [emptyGoal()],
   recommendations: "", parent_recommendations: "",
 });
+
+function organizationProfileReadiness(profile: OrganizationClinicalProfile) {
+  const config = getProfessionFormConfig(profile.profession);
+  const content = profile.content;
+  const selectedIds = content.selectedDomainIds;
+  const selected = selectedIds
+    ? config.domains.filter((domain) => selectedIds.includes(domain.id))
+    : [];
+  const missingDomainLabels = selected.flatMap((domain) => {
+    const hasAnswer = domain.questions.some((question) =>
+      (content.answers[question.id] || []).some((answer) => answer.trim()),
+    );
+    const hasNote = hasQuestionnaireNoteContent(content.notes[domain.id] || "");
+    return hasAnswer || hasNote ? [] : [domain.label];
+  });
+  return {
+    complete:
+      profile.isComplete
+      && isOrganizationClinicalProfileComplete(content, config.domains),
+    missingDomainLabels,
+    missingContext: !(
+      content.background.trim()
+      || content.strengths.trim()
+      || content.adaptations.trim()
+    ),
+    hasSelection: selectedIds === undefined || selectedIds.length > 0,
+  };
+}
 
 type GoalOption = { id: string; title: string; category?: string };
 type GoalSuggestion = { id: string; description: string; category?: string };
@@ -218,11 +251,39 @@ export function OrganizationIepPanel({
   const [organizationObservationMessage, setOrganizationObservationMessage] = useState<string | null>(null);
   const [loadingOrganizationObservations, setLoadingOrganizationObservations] = useState(false);
   const organizationGoalEvidenceKey = useRef("");
-  const completeProfiles = useMemo(
+  const hasValidChildAge =
+    childAge !== null
+    && Number.isFinite(childAge)
+    && childAge >= 0
+    && childAge <= 120;
+  const visibleClinicalProfiles = useMemo(
     () => clinicalProfiles.filter((profile) =>
-      profile.isComplete && (canManage || profile.therapistId === currentUserId),
+      canManage || profile.therapistId === currentUserId,
     ),
     [canManage, clinicalProfiles, currentUserId],
+  );
+  const incompleteClinicalProfile = visibleClinicalProfiles.find((profile) =>
+    !organizationProfileReadiness(profile).complete,
+  );
+  const incompleteClinicalProfileReadiness = incompleteClinicalProfile
+    ? organizationProfileReadiness(incompleteClinicalProfile)
+    : null;
+  const profileGateMessage = !hasValidChildAge
+    ? "יש להשלים גיל תקין בתיק הילד/ה לפני יצירת תל״א."
+    : !visibleClinicalProfiles.length
+      ? "יש ליצור ולשמור פרופיל מקצועי של מטפל/ת משויך/ת לפני יצירת תל״א."
+      : incompleteClinicalProfileReadiness?.missingDomainLabels.length
+        ? `יש להשלים מידע בכל התחומים שנבחרו בפרופיל: ${incompleteClinicalProfileReadiness.missingDomainLabels.join(", ")}.`
+        : incompleteClinicalProfileReadiness?.hasSelection === false
+          ? "יש לבחור תחום תפקודי אחד לפחות בפרופיל המקצועי."
+          : incompleteClinicalProfileReadiness?.missingContext
+            ? "יש למלא רקע, חוזקות או התאמות בפרופיל המקצועי."
+            : "יש להשלים את הפרופיל המקצועי לפני יצירת תל״א.";
+  const completeProfiles = useMemo(
+    () => visibleClinicalProfiles.filter((profile) =>
+      hasValidChildAge && organizationProfileReadiness(profile).complete,
+    ),
+    [hasValidChildAge, visibleClinicalProfiles],
   );
   const active = useMemo(() => ieps.find((iep) => iep.isActive) || ieps[0], [ieps]);
   const [schoolYear, setSchoolYear] = useState(active?.schoolYear || "");
@@ -442,7 +503,7 @@ export function OrganizationIepPanel({
 
   const beginCreate = () => {
     if (!completeProfiles.length) {
-      setError("יש להשלים פרופיל מקצועי לפני יצירת תוכנית תל״א חדשה.");
+      setError(profileGateMessage);
       return;
     }
     setSchoolYear(getCurrentSchoolYear());
@@ -513,7 +574,10 @@ export function OrganizationIepPanel({
   };
 
   const generateDraft = async () => {
-    if (!canManage || !schoolYear.trim() || !selectedProfileId || generatingAi) return;
+    if (!canManage || !schoolYear.trim() || !selectedClinicalProfile || generatingAi) {
+      if (!selectedClinicalProfile) setAiError(profileGateMessage);
+      return;
+    }
     setGeneratingAi(true);
     setAiError(null);
     setDraftSources(null);
@@ -585,12 +649,14 @@ export function OrganizationIepPanel({
       <CardContent className="space-y-5">
         {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800" data-testid="organization-iep-error">{error}</p>}
         {clinicalProfileSetupRequired && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-iep-profile-setup-required">נדרשת השלמת הגדרת הפרופילים המקצועיים במסד הנתונים. יש לפנות למנהל/ת המערכת לפני יצירת תוכנית חדשה.</p>}
+        {!clinicalProfileSetupRequired && !completeProfiles.length && (
+          <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-iep-profile-completeness-guidance">
+            {profileGateMessage}
+          </p>
+        )}
         {!active && !editing && (
           <div className="space-y-2 rounded-xl border border-dashed border-slate-200 bg-slate-50 p-5 text-center text-sm text-slate-500" data-testid="organization-iep-empty">
             <p>אין עדיין תוכנית תל״א ארגונית.</p>
-            {!clinicalProfileSetupRequired && !completeProfiles.length && (
-              <p className="text-amber-800">יש להשלים ולשמור פרופיל מקצועי של מטפל/ת משויך/ת לפני יצירת תוכנית.</p>
-            )}
           </div>
         )}
         {active && !editing && (
@@ -742,7 +808,7 @@ export function OrganizationIepPanel({
                     {generatingAi && <p role="status" className="text-sm text-violet-800" data-testid="organization-iep-ai-progress"><Loader2 className="ml-2 inline h-4 w-4 animate-spin" />{aiStage}</p>}
                     <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                       <Button type="button" variant="outline" onClick={() => setAiOpen(false)} disabled={generatingAi}>סגירה</Button>
-                       <Button type="button" onClick={() => void generateDraft()} disabled={generatingAi || !schoolYear.trim() || !selectedProfileId} className="gap-2" data-testid="button-generate-organization-iep-ai">
+                       <Button type="button" onClick={() => void generateDraft()} disabled={generatingAi || !schoolYear.trim() || !selectedClinicalProfile || !hasValidChildAge} className="gap-2" data-testid="button-generate-organization-iep-ai">
                         {generatingAi ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
                         {generatingAi ? "מכין טיוטה..." : "יצירת טיוטה"}
                       </Button>

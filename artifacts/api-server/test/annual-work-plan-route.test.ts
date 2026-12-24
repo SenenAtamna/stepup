@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
 
 vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
@@ -15,6 +16,7 @@ const fixtures = vi.hoisted(() => ({
     therapist_id: "therapist-synthetic",
     name: "שם ילד סינתטי",
     age: 5,
+    diagnosis: "",
     sensory_status: "תמיכה חזותית",
     sensory_notes: "רמזים פשוטים [question:ot_sens_01] והתאמה חזותית",
     motor_fine_status: "תרגול הדרגתי",
@@ -82,6 +84,7 @@ const fixtures = vi.hoisted(() => ({
   insertErrorCode: "",
   loadedProfession: "",
   prompts: [] as any[],
+  questionnaireEvidenceCalls: [] as any[],
   aiResponse: null as any,
   aiResponseQueue: [] as any[],
   activityResponseQueue: [] as any[],
@@ -293,13 +296,42 @@ vi.mock("../src/routes/school-clinic", () => {
       profile: { profession: "ריפוי בעיסוק" },
     }),
     hasDocumentingChildAssignment: async () => fixtures.organizationAssignmentAllowed,
-    isOrganizationProfileComplete: (content: any) => Boolean(
-      content?.background
-      && Object.values(content?.answers || {}).some((options: any) => options.some((item: string) => item.trim())),
-    ),
+    isOrganizationProfileComplete: (content: any) => {
+      const evidenceCount =
+        Object.values(content?.answers || {}).filter((options: any) =>
+          options.some((item: string) => item.trim()),
+        ).length
+        + Object.values(content?.notes || {}).filter((note: any) =>
+          typeof note === "string" && note.trim(),
+        ).length;
+      return Boolean(
+        content?.background
+        && (Array.isArray(content?.selectedDomainIds)
+          ? content.selectedDomainIds.length > 0
+            && evidenceCount >= content.selectedDomainIds.length
+          : evidenceCount > 0),
+      );
+    },
     filterOrganizationProfileToSelectedDomains: (content: any) => content,
     normalizeOrganizationProfileContent: (content: any) =>
       content && typeof content === "object" ? content : null,
+    buildOrganizationProfileAiContext: (content: any) => ({
+      diagnosis: content?.diagnosisStatus === "none"
+        ? { status: "none", details: null, clusters: [], functionalFocuses: [] }
+        : { status: content?.diagnosisStatus || "in_evaluation", details: content?.diagnosis || null, clusters: [], functionalFocuses: [] },
+      background: content?.background || null,
+      strengths: content?.strengths || null,
+      adaptations: content?.adaptations || null,
+      selectedDomains: Object.values(content?.answers || {}).map((answers: any) => ({
+        domain: "תחום שנבחר",
+        answers: answers.map((answer: string) => ({
+          question: "שאלה מקצועית",
+          selectedAnswers: [answer],
+        })),
+        clinicianAuthoredDomainExpansion: null,
+        questionSpecificClinicianNotes: [],
+      })),
+    }),
   };
 });
 
@@ -329,6 +361,19 @@ vi.mock("@workspace/integrations-openai-ai-server", () => ({
 }));
 
 vi.mock("../src/routes/smart-content/engine", () => ({
+  buildQuestionnaireEvidenceContext: (
+    child: unknown,
+    _profession: string,
+    selectedDomainIds: readonly string[],
+    includeInternalIdentifiers: boolean,
+  ) => {
+    fixtures.questionnaireEvidenceCalls.push({
+      selectedDomainIds: [...selectedDomainIds],
+      includeInternalIdentifiers,
+      child,
+    });
+    return "תשובות והערות מתוך התחומים שנבחרו בלבד";
+  },
   callOpenAIWithRetry: async (...args: any[]) => {
     fixtures.prompts.push(args);
     if (args[3] === "annual_work_plan_activities") {
@@ -380,12 +425,31 @@ afterEach(() => {
   fixtures.organizationFilters = [];
   fixtures.organizationChild.name = "שם ילד ארגוני סינתטי";
   fixtures.organizationProfile.profession = "ריפוי בעיסוק";
+  fixtures.organizationProfile.content = {
+    diagnosis: "",
+    diagnosisStatus: "none",
+    background: "מתנסה במשחק מובנה בסביבה מוכרת.",
+    selectedDomainIds: ["sensory_processing"],
+    answers: { ot_sens_01: ["מגע עמוק (חיבוקים, לחץ על ידיים)"] },
+    notes: {},
+    strengths: "מתעניין/ת במשחקי בנייה.",
+    adaptations: "זמן תגובה נוסף.",
+  };
+  fixtures.child.diagnosis = "";
+  fixtures.child.sensory_notes = "רמזים פשוטים [question:ot_sens_01] והתאמה חזותית";
+  fixtures.child.sensory_status = "תמיכה חזותית";
+  fixtures.child.motor_fine_status = "תרגול הדרגתי";
+  fixtures.child.motor_gross_status = "";
+  fixtures.child.social_status = "מסגרת קטנה";
+  fixtures.child.cognitive_status = "";
+  fixtures.child.adl_status = "";
   fixtures.persistedPlan = null;
   fixtures.existingAnnualPlan = null;
   fixtures.activePlanLookupErrorCode = "";
   fixtures.insertErrorCode = "";
   fixtures.loadedProfession = "";
   fixtures.prompts.length = 0;
+  fixtures.questionnaireEvidenceCalls.length = 0;
   fixtures.aiResponseQueue.length = 0;
   fixtures.activityResponseQueue.length = 0;
   fixtures.defaultCoreResponse = null;
@@ -482,6 +546,97 @@ describe("annual work plan API", () => {
     expect(documentXml).not.toContain("[question:");
     expect(documentXml).not.toContain(fixtures.child.name);
     expect(documentXml).not.toContain(fixtures.child.id);
+  });
+
+  it("allows a complete two-domain selection and sends only those domains with diagnosis status", async () => {
+    const questionnaire = getLibraryProfessionQuestionnaire("ריפוי בעיסוק");
+    const selectedDomains = questionnaire.categories.slice(0, 2);
+    const unselectedDomain = questionnaire.categories[3];
+    const statusFields: Record<string, string> = {
+      sensory: "sensory_status",
+      motor_gross: "motor_gross_status",
+      motor_fine: "motor_fine_status",
+      social: "social_status",
+      cognitive: "cognitive_status",
+      adl: "adl_status",
+    };
+    Object.keys(statusFields).forEach((key) => {
+      (fixtures.child as any)[statusFields[key]] = "";
+    });
+    fixtures.child.sensory_notes =
+      `[stepup:selected-domains:v1] ${selectedDomains.map((domain) => domain.id).join(",")}`;
+    fixtures.child.diagnosis =
+      "בבירור אבחוני: קשב וריכוז (מוקדים תפקודיים: קשב ותפקוד ניהולי)";
+    for (const domain of [...selectedDomains, unselectedDomain]) {
+      const question = domain.questions[0];
+      const field = statusFields[domain.notesStorageKey];
+      (fixtures.child as any)[field] = [
+        (fixtures.child as any)[field],
+        `[question:${question.id}] ${question.options[0]}`,
+      ].filter(Boolean).join("\n");
+    }
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(200);
+    expect(fixtures.questionnaireEvidenceCalls).toEqual([expect.objectContaining({
+      selectedDomainIds: selectedDomains.map((domain) => domain.id),
+      includeInternalIdentifiers: false,
+    })]);
+    const scopedChild = fixtures.questionnaireEvidenceCalls[0].child as Record<string, unknown>;
+    expect(String(scopedChild[statusFields[unselectedDomain.notesStorageKey]] || ""))
+      .not.toContain(`[question:${unselectedDomain.questions[0].id}]`);
+    const userPrompt = fixtures.prompts[0][1] as string;
+    expect(userPrompt).toContain("in_evaluation");
+    expect(userPrompt).toContain("קשב ותפקוד ניהולי");
+    expect(userPrompt).not.toContain("[stepup:selected-domains:");
+    expect(userPrompt).not.toContain(`[question:${unselectedDomain.questions[0].id}]`);
+    expect(userPrompt).not.toContain("שם ילד סינתטי");
+  });
+
+  it("returns HTTP 400 when one of four selected private domains is incomplete", async () => {
+    const questionnaire = getLibraryProfessionQuestionnaire("ריפוי בעיסוק");
+    const selectedDomains = questionnaire.categories.slice(0, 4);
+    const statusFields: Record<string, string> = {
+      sensory: "sensory_status",
+      motor_gross: "motor_gross_status",
+      motor_fine: "motor_fine_status",
+      social: "social_status",
+      cognitive: "cognitive_status",
+      adl: "adl_status",
+    };
+    Object.keys(statusFields).forEach((key) => {
+      (fixtures.child as any)[statusFields[key]] = "";
+    });
+    fixtures.child.sensory_notes =
+      `[stepup:selected-domains:v1] ${selectedDomains.map((domain) => domain.id).join(",")}`;
+    for (const domain of selectedDomains.slice(0, 3)) {
+      const question = domain.questions[0];
+      const field = statusFields[domain.notesStorageKey];
+      (fixtures.child as any)[field] = [
+        (fixtures.child as any)[field],
+        `[question:${question.id}] ${question.options[0]}`,
+      ].filter(Boolean).join("\n");
+    }
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .send({ childId: fixtures.child.id });
+
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe("child_profile_incomplete");
+    expect(fixtures.prompts).toHaveLength(0);
+    expect(fixtures.persistedPlan).toBeNull();
   });
 
   it("rejects arbitrary request keys instead of silently accepting extra payload", async () => {
@@ -906,6 +1061,27 @@ describe("annual work plan API", () => {
     expect(fixtures.prompts[0][1]).not.toContain(fixtures.organizationChild.name);
     expect(fixtures.prompts[0][1]).not.toContain(fixtures.organizationChild.id);
     expect(fixtures.prompts[0][5].usageContext).not.toHaveProperty("childId");
+  });
+
+  it("returns HTTP 400 when an organizational selected domain is incomplete", async () => {
+    fixtures.organizationProfile.content.selectedDomainIds = [
+      "sensory_processing",
+      "motor_fine",
+    ];
+    const app = express();
+    app.use(express.json());
+    app.use("/api", annualWorkPlansRouter);
+
+    const response = await request(app)
+      .post("/api/annual-work-plans/generate")
+      .set("Authorization", "Bearer synthetic-test-token")
+      .set("x-organization-id", fixtures.organizationId)
+      .send({ childId: fixtures.organizationChild.id });
+
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe("organization_profile_incomplete");
+    expect(fixtures.prompts).toHaveLength(0);
+    expect(fixtures.persistedPlan).toBeNull();
   });
 
   it("returns a safe profession-mismatch code before generating an organization plan", async () => {
