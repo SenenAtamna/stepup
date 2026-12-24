@@ -513,7 +513,7 @@ describe("annual work plan inline workspace", () => {
 
     expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
-      .toContain("גיל תקין ולפחות שלושה תחומי תפקוד");
+      .toContain("צריך להשלים גיל תקין בפרופיל הילד/ה");
     expect(screen.getByTestId("annual-plan-profile-domain-counter").textContent)
       .toContain("הושלמו 2 מתוך 3 תחומי תפקוד נדרשים");
     fireEvent.click(screen.getByTestId("button-edit-child-profile-from-annual-plan"));
@@ -573,6 +573,10 @@ describe("annual work plan inline workspace", () => {
     render(
       <AnnualWorkPlanWorkspace
         childId="synthetic-child-id"
+        profession="קלינאות תקשורת"
+        privateChildProfile={validPrivateProfile}
+        approvedGoals={[{ id: "goal-1", description: "מטרה מאושרת", profession: "קלינאות תקשורת", status: "in_progress" }]}
+        approvedGoalsReady
         onCompleteProfile={vi.fn()}
       />,
     );
@@ -609,7 +613,7 @@ describe("annual work plan inline workspace", () => {
 
     expect(screen.getByTestId("button-generate-annual-work-plan").hasAttribute("disabled")).toBe(true);
     expect(screen.getByTestId("annual-plan-profile-precheck").textContent)
-      .toContain("צריך להשלים תחומי תפקוד");
+      .toContain("צריך להשלים לפחות שלושה תחומי תפקוד");
     expect(screen.getByTestId("annual-plan-profile-domain-counter").textContent)
       .toContain("הושלמו 2 מתוך 3 תחומי תפקוד נדרשים");
     expect(api.startAIGenerationJob).not.toHaveBeenCalled();
@@ -724,6 +728,9 @@ describe("annual work plan inline workspace", () => {
       childId: "synthetic-child-id",
       childName: "שם מטופל סינתטי",
       profession: "קלינאות תקשורת",
+      privateChildProfile: validPrivateProfile,
+      approvedGoals: [{ id: "goal-1", description: "מטרה מאושרת", profession: "קלינאות תקשורת", status: "in_progress" as const }],
+      approvedGoalsReady: true,
       onCompleteProfile: vi.fn(),
     };
     const view = render(
@@ -1127,6 +1134,9 @@ describe("annual work plan inline workspace", () => {
     const props = {
       childId: "synthetic-child-id",
       profession: "קלינאות תקשורת",
+      privateChildProfile: validPrivateProfile,
+      approvedGoals: [{ id: "goal-1", description: "מטרה מאושרת", profession: "קלינאות תקשורת", status: "in_progress" as const }],
+      approvedGoalsReady: true,
       onCompleteProfile: vi.fn(),
     };
     const view = render(
@@ -1168,6 +1178,9 @@ describe("annual work plan inline workspace", () => {
     const props = {
       childId: "synthetic-child-id",
       profession: "קלינאות תקשורת",
+      privateChildProfile: validPrivateProfile,
+      approvedGoals: [{ id: "goal-1", description: "מטרה מאושרת", profession: "קלינאות תקשורת", status: "in_progress" as const }],
+      approvedGoalsReady: true,
       onCompleteProfile: vi.fn(),
     };
     const view = render(
@@ -1211,6 +1224,8 @@ describe("annual work plan inline workspace", () => {
       <AnnualWorkPlanWorkspace
         childId="synthetic-child-id"
         profession="קלינאות תקשורת"
+        privateChildProfile={validPrivateProfile}
+        approvedGoalsReady={false}
         onCompleteProfile={vi.fn()}
       />,
     );
