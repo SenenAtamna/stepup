@@ -15,24 +15,17 @@ const hasIsolatedTestSupabase = Boolean(
     APPLICATION_SUPABASE_URL,
 );
 
-const coreSource = JSON.parse(
+const approvedGoalSourceFixture = JSON.parse(
   readFileSync(
     new URL(
-      "../../../attached_assets/Pasted--system-architecture-AI-Clinical-Decision-Engine-School_1788079749824.txt",
+      "./fixtures/approved-clinical-goal-sources.json",
       import.meta.url,
     ),
     "utf8",
   ),
 );
-const adolescentSource = JSON.parse(
-  readFileSync(
-    new URL(
-      "../../../attached_assets/Pasted--profession-label-clinical-domains-domain-id-a-17898145_1789814507385.txt",
-      import.meta.url,
-    ),
-    "utf8",
-  ),
-);
+const coreSource = approvedGoalSourceFixture;
+const adolescentSource = approvedGoalSourceFixture.adolescent_source;
 const goalBankMigration = readFileSync(
   new URL(
     "../../../supabase/migrations/20261019001058_expand_approved_goal_bank_by_profession_and_age.sql",

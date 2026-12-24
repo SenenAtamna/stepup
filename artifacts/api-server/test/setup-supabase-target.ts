@@ -13,12 +13,24 @@ function projectRefFromUrl(value: string): string {
   return match[1];
 }
 
+function firstNonEmptyEnvironmentValue(
+  ...values: Array<string | undefined>
+): string {
+  for (const value of values) {
+    const trimmed = value?.trim();
+    if (trimmed) return trimmed;
+  }
+  return "";
+}
+
 const testUrl = process.env.SUPABASE_TEST_URL ?? "";
 const testAnonKey = process.env.SUPABASE_TEST_ANON_KEY ?? "";
 const testServiceRoleKey = process.env.SUPABASE_TEST_SERVICE_ROLE_KEY ?? "";
 const designatedTestRef = process.env.SUPABASE_TEST_PROJECT_REF ?? "";
-const applicationUrl =
-  process.env.SUPABASE_PRODUCTION_URL ?? process.env.VITE_SUPABASE_URL ?? "";
+const applicationUrl = firstNonEmptyEnvironmentValue(
+  process.env.SUPABASE_PRODUCTION_URL,
+  process.env.VITE_SUPABASE_URL,
+);
 const anyTestConfig = Boolean(
   testUrl || testAnonKey || testServiceRoleKey || designatedTestRef,
 );

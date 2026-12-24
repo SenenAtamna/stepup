@@ -63,6 +63,48 @@ jobs:
           node scripts/generate-ecological-output-guidance.mjs --check
           node scripts/generate-organization-plan-schemas.mjs --check
 
+      - name: Install API test system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            fonts-dejavu-core \
+            fonts-noto-core \
+            imagemagick \
+            libreoffice-writer \
+            poppler-utils \
+            postgresql-client \
+            unzip
+
+          if ! compgen -G "/usr/lib/postgresql/*/bin/initdb" >/dev/null; then
+            sudo apt-get install -y --no-install-recommends postgresql
+          fi
+
+          initdb_path="$(find /usr/lib/postgresql -mindepth 3 -maxdepth 3 -type f -name initdb -print -quit 2>/dev/null || true)"
+          if [[ -z "$initdb_path" ]]; then
+            echo "::error::PostgreSQL initdb was not found under /usr/lib/postgresql."
+            exit 1
+          fi
+          postgres_bin_dir="$(dirname "$initdb_path")"
+          echo "$postgres_bin_dir" >> "$GITHUB_PATH"
+          export PATH="$postgres_bin_dir:$PATH"
+
+          if ! command -v magick >/dev/null 2>&1; then
+            convert_path="$(command -v convert || true)"
+            if [[ -z "$convert_path" ]]; then
+              echo "::error::ImageMagick is installed but neither magick nor convert is available."
+              exit 1
+            fi
+            sudo ln -s "$convert_path" /usr/local/bin/magick
+          fi
+
+          for tool in libreoffice soffice pdfinfo pdftotext pdftoppm magick unzip initdb pg_ctl psql; do
+            if ! command -v "$tool" >/dev/null 2>&1; then
+              echo "::error::Required API test tool '$tool' is not available in PATH."
+              exit 1
+            fi
+            printf '%s: %s\n' "$tool" "$(command -v "$tool")"
+          done
+
       - name: Test API unit suites without external integrations
         run: >-
           pnpm --filter @workspace/api-server exec node scripts/run-vitest.mjs
