@@ -1624,7 +1624,15 @@ describe("school/clinic care-team regression coverage", () => {
             background: "רקע ייחודי מתוך הפרופיל הארגוני",
             selectedDomainIds: [selectedDomain.id],
             answers: { [selectedQuestion.id]: [selectedQuestion.options[0]] },
-            notes: {},
+            notes: {
+              [selectedDomain.id]: [
+                "הרחבה קלינית ייחודית של המטפלת בתחום",
+                `[question-note:${selectedQuestion.id}]`,
+                `שאלה: ${selectedQuestion.text}`,
+                "הערה ייחודית לשאלה שנבחרה",
+                "[/question-note]",
+              ].join("\n"),
+            },
             strengths: "חוזקה מתוך הפרופיל הארגוני",
             adaptations: "התאמה מתוך הפרופיל הארגוני",
           },
@@ -1695,6 +1703,9 @@ describe("school/clinic care-team regression coverage", () => {
           },
         );
         tableReads.length = 0;
+        mocks.callOpenAIWithRetry.mockResolvedValue({
+          recommendations: [{ bank_index: 1 }],
+        });
 
         const response = await request(
           baseUrl,
@@ -1711,7 +1722,18 @@ describe("school/clinic care-team regression coverage", () => {
           { id: "bank-1", description: ownGoal, category: "תחום מתאים" },
         ]);
         expect(body.difficultyEnvironments).toEqual(["transitions"]);
-        expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+        expect(mocks.callOpenAIWithRetry).toHaveBeenCalledOnce();
+        const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
+        expect(prompt).toContain("רקע ייחודי מתוך הפרופיל הארגוני");
+        expect(prompt).toContain("חוזקה מתוך הפרופיל הארגוני");
+        expect(prompt).toContain("הרחבה קלינית ייחודית של המטפלת בתחום");
+        expect(prompt).toContain("הערה ייחודית לשאלה שנבחרה");
+        expect(prompt).toContain("Give full clinical weight to every therapist-authored domain expansion and question-specific note");
+        expect(prompt).not.toContain("אין לכלול תשובה מפרופיל אחר");
+        expect(mocks.callOpenAIWithRetry.mock.calls[0]?.[2]?.responseFormat).toMatchObject({
+          type: "json_schema",
+          json_schema: { strict: true },
+        });
         expect(tableReads).toContain("school_clinic_children");
         expect(tableReads).toContain("school_clinic_child_profiles");
         expect(tableReads).toContain("goal_bank");

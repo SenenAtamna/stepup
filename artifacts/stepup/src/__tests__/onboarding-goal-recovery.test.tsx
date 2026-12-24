@@ -153,6 +153,15 @@ function saveGenerateDraft(profession: string, approvedGoals: string[]) {
   );
 }
 
+function childWithCompletedFirstDomain(profession: string) {
+  const domain = getProfessionFormConfig(profession).domains[0];
+  return {
+    ...child,
+    selectedDomainIds: [domain.id],
+    [domain.notesStorageKey]: "הערה קלינית קיימת",
+  };
+}
+
 function StatefulWizardHarness() {
   const [open, setOpen] = React.useState(true);
   const [profession, setProfession] = React.useState("ריפוי בעיסוק");
@@ -193,9 +202,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     mockUpdate.mockReturnValue({
       eq: vi.fn(async () => ({ error: null })),
     });
-    mockFetchGoalRecommendations.mockRejectedValue(
-      new Error("לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית."),
-    );
+    mockFetchGoalRecommendations.mockResolvedValue({ recommendations: [] });
     mockFetchGoalBank.mockResolvedValue({
       "מטרות ידניות": ["שיפור השתתפות בפעילות משותפת"],
     });
@@ -212,7 +219,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
 
   it("blocks a whitespace-only restored plan and generates after a nonblank goal is added", async () => {
     saveGenerateDraft("ריפוי בעיסוק", ["   ", "\t"]);
-    renderWizard();
+    renderWizard({ child: childWithCompletedFirstDomain("ריפוי בעיסוק") });
 
     const generateButton = await screen.findByRole("button", {
       name: /הפק תל"א לשנת/,
@@ -224,7 +231,10 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     fireEvent.click(generateButton);
     expect(mockStartBackgroundGeneration).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "חזרה לאישור מטרות" }));
+    cleanup();
+    localStorage.clear();
+    renderWizard();
+    await saveMinimalProfileAndLoadGoals();
     await screen.findByTestId("wizard-approved-goals-count");
     expect(
       (screen.getByRole("button", {
@@ -303,7 +313,10 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     "sends the exact $profession goal description after restoring a draft",
     async ({ profession, description }) => {
       saveGenerateDraft(profession, [description]);
-      renderWizard({ profession });
+      renderWizard({
+        profession,
+        child: childWithCompletedFirstDomain(profession),
+      });
 
       await waitFor(() => {
         expect(document.body.textContent).toContain(description);
@@ -478,25 +491,34 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     );
   }, 15000);
 
-  it("keeps manual bank selection available without auto-approving local goals when the API is unavailable", async () => {
+  it("keeps stage four closed after an AI error and allows an explicit retry", async () => {
+    mockFetchGoalRecommendations
+      .mockRejectedValueOnce(new Error("ניתוח AI לא זמין"))
+      .mockResolvedValueOnce({
+        recommendations: [{
+          id: "bank-1",
+          description: "שיפור השתתפות בפעילות משותפת",
+          category: "מטרות ידניות",
+        }],
+      });
     renderWizard();
 
     await saveMinimalProfileAndLoadGoals();
 
     await waitFor(() => {
       expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(1);
-      expect(document.body.textContent).toContain("אפשר לבחור מטרות מבנק המטרות ידנית");
+      expect(document.body.textContent).toContain("ניתוח AI לא זמין");
     });
-    await waitFor(() => {
-      expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
-    });
-    expect(screen.queryByText("מטרות מאושרות (1)")).toBeNull();
-    expect(screen.queryByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeNull();
+    expect(screen.getByTestId("wizard-profile-step")).toBeTruthy();
+    expect(screen.queryByTestId("wizard-approved-goals-count")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("wizard-save-profile"));
+    expect(await screen.findByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+    expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(2);
   });
 
   it("ignores child A recommendations after switching to child B", async () => {
     let resolveChildA!: (value: any) => void;
-    let resolveChildB!: (value: any) => void;
     mockFetchGoalRecommendations
       .mockImplementationOnce(
         () =>
@@ -504,12 +526,13 @@ describe("OnboardingWizard goal recommendation recovery", () => {
             resolveChildA = resolve;
           }),
       )
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            resolveChildB = resolve;
-          }),
-      );
+      .mockResolvedValueOnce({
+        recommendations: [{
+          id: "child-b-goal",
+          description: "מטרה של ילד ב׳",
+          category: "ילד ב׳",
+        }],
+      });
 
     const view = renderWizard();
     await saveMinimalProfileAndLoadGoals();
@@ -540,7 +563,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       );
     });
     await waitFor(() => {
-      expect(screen.getByText("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
+      expect(screen.getByText("מטרה של ילד ב׳")).toBeTruthy();
     });
 
     resolveChildA({
@@ -557,23 +580,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       expect(screen.queryByText("מטרה סודית של ילד א׳")).toBeNull();
     });
 
-    fireEvent.click(screen.getByText("שיפור השתתפות בפעילות משותפת"));
-    await waitFor(() => {
-      expect(screen.getByDisplayValue("שיפור השתתפות בפעילות משותפת")).toBeTruthy();
-    });
-
-    resolveChildB({
-      recommendations: [
-        {
-          id: "child-b-goal",
-          description: "מטרה של ילד ב׳",
-          category: "ילד ב׳",
-        },
-      ],
-    });
-    await waitFor(() => {
-      expect(screen.getByText("מטרה של ילד ב׳")).toBeTruthy();
-    });
+    expect(screen.queryByText("מטרה סודית של ילד א׳")).toBeNull();
   });
 
   it("ignores old-profession recommendations and keeps the current goal bank manual", async () => {
@@ -624,17 +631,6 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     expect(screen.getByText(/אשף הקמת תל"א — ילד בדיקה/)).toBeTruthy();
     await saveMinimalProfileAndLoadGoals("קלינאות תקשורת");
 
-    await waitFor(() => {
-      expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
-        expect.objectContaining({
-          childId: child.id,
-          profession: "קלינאות תקשורת",
-        }),
-      );
-       expect(screen.getByText("הרחבת אוצר מילים")).toBeTruthy();
-       expect(screen.queryByDisplayValue("הרחבת אוצר מילים")).toBeNull();
-    });
-
     resolveOldProfession({
       recommendations: [
         {
@@ -646,7 +642,18 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByText("מטרה ישנה ממקצוע אחר")).toBeNull();
+      expect(mockFetchGoalRecommendations).toHaveBeenCalledWith(
+        expect.objectContaining({
+          childId: child.id,
+          profession: "קלינאות תקשורת",
+        }),
+      );
+       expect(screen.getByText("הרחבת אוצר מילים")).toBeTruthy();
+       expect(screen.queryByDisplayValue("הרחבת אוצר מילים")).toBeNull();
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByDisplayValue("מטרה ישנה ממקצוע אחר")).toBeNull();
     });
 
     await waitFor(() => {
@@ -682,11 +689,24 @@ describe("OnboardingWizard goal recommendation recovery", () => {
 
     render(<StatefulWizardHarness />);
 
+    const resubmitRestoredProfile = async () => {
+      const retryButton = await screen.findByTestId("wizard-retry-recommendations");
+      expect((retryButton as HTMLButtonElement).disabled).toBe(false);
+      const callsBeforeSubmit = mockFetchGoalRecommendations.mock.calls.length;
+      fireEvent.click(retryButton);
+      await waitFor(() => {
+        expect(mockFetchGoalRecommendations).toHaveBeenCalledTimes(callsBeforeSubmit + 1);
+      });
+      await screen.findByTestId("wizard-approved-goals-count");
+    };
     const enterGoals = async () => {
       if (screen.queryByTestId("wizard-next-domains")) {
         await saveMinimalProfileAndLoadGoals(
           screen.getByTestId("stateful-profession").textContent || "ריפוי בעיסוק",
         );
+      }
+      if (screen.queryByTestId("wizard-retry-recommendations")) {
+        await resubmitRestoredProfile();
       }
       await waitFor(() => {
         expect(screen.getByTestId("wizard-approved-goals-count").textContent).toContain(
@@ -724,6 +744,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     await closeWizard();
 
     fireEvent.click(screen.getByRole("button", { name: "פתח אשף" }));
+    await resubmitRestoredProfile();
     await waitFor(() => {
       expect(screen.getByDisplayValue("המלצת קלינאות תקשורת")).toBeTruthy();
       expect(screen.getByDisplayValue("מטרה ידנית בקלינאות תקשורת")).toBeTruthy();
@@ -734,6 +755,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "בחר ריפוי בעיסוק" }));
     fireEvent.click(screen.getByRole("button", { name: "פתח אשף" }));
+    await resubmitRestoredProfile();
     await waitFor(() => {
       expect(screen.getByDisplayValue("המלצת ריפוי בעיסוק")).toBeTruthy();
       expect(screen.getByDisplayValue("מטרה ידנית בריפוי בעיסוק")).toBeTruthy();
@@ -765,7 +787,6 @@ describe("OnboardingWizard goal recommendation recovery", () => {
 
     await waitFor(() => {
       expect(recommendationResolvers[professions[0]]).toBeDefined();
-      expect(bankResolvers[professions[0]]).toBeDefined();
     });
 
     view.rerender(
@@ -778,10 +799,16 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       />,
     );
     await screen.findByTestId("wizard-profile-step");
+    recommendationResolvers[professions[0]]({
+      recommendations: [{
+        id: "first-profession-recommendation",
+        description: "מטרה ישנה מהמלצה",
+        category: "ריפוי בעיסוק",
+      }],
+    });
     await saveMinimalProfileAndLoadGoals(professions[1]);
     await waitFor(() => {
       expect(recommendationResolvers[professions[1]]).toBeDefined();
-      expect(bankResolvers[professions[1]]).toBeDefined();
     });
 
     view.rerender(
@@ -794,47 +821,30 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       />,
     );
     await screen.findByTestId("wizard-profile-step");
+    recommendationResolvers[professions[1]]({
+      recommendations: [{
+        id: "second-profession-recommendation",
+        description: "מטרה אמצעית מהמלצה",
+        category: "קלינאות תקשורת",
+      }],
+    });
     await saveMinimalProfileAndLoadGoals(professions[2]);
     await waitFor(() => {
       expect(recommendationResolvers[professions[2]]).toBeDefined();
-      expect(bankResolvers[professions[2]]).toBeDefined();
     });
 
     recommendationResolvers[professions[2]]({
-      recommendations: [
-        {
-          id: "final-profession-recommendation",
-          description: "מטרה סופית מהמלצה",
-          category: "פיזיותרפיה",
-        },
-      ],
+      recommendations: [{
+        id: "final-profession-recommendation",
+        description: "מטרה סופית מהמלצה",
+        category: "פיזיותרפיה",
+      }],
+    });
+    await waitFor(() => {
+      expect(bankResolvers[professions[2]]).toBeDefined();
     });
     bankResolvers[professions[2]]({
       "מטרות פיזיותרפיה": ["מטרה סופית ידנית"],
-    });
-    recommendationResolvers[professions[0]]({
-      recommendations: [
-        {
-          id: "first-profession-recommendation",
-          description: "מטרה ישנה מהמלצה",
-          category: "ריפוי בעיסוק",
-        },
-      ],
-    });
-    bankResolvers[professions[1]]({
-      "מטרות קלינאות": ["מטרה אמצעית ידנית"],
-    });
-    recommendationResolvers[professions[1]]({
-      recommendations: [
-        {
-          id: "second-profession-recommendation",
-          description: "מטרה אמצעית מהמלצה",
-          category: "קלינאות תקשורת",
-        },
-      ],
-    });
-    bankResolvers[professions[0]]({
-      "מטרות ריפוי בעיסוק": ["מטרה ישנה ידנית"],
     });
 
     await waitFor(() => {

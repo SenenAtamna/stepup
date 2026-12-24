@@ -12,6 +12,7 @@ import {
   getGoalRecommendationFitReason,
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
+import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
 
 const goalBank = [
   {
@@ -178,6 +179,45 @@ describe("safe goal recommendations", () => {
     expect(prompt).toContain("Return no more than 4 distinct indexes");
     expect(prompt).toContain("Do not infer a diagnosis");
     expect(prompt).toContain("אוהב פאזלים");
+    expect(prompt).not.toContain("ילד שלא נשלח");
+  });
+
+  it("includes every selected-domain expansion and validated question note as weighted evidence", () => {
+    const questionnaire = getLibraryProfessionQuestionnaire("מנתח/ת התנהגות");
+    const category = questionnaire.categories[0];
+    const question = category.questions[0];
+    const domainExpansion = "זקוק לתזכורת חזותית בתחילת פעילות קבוצתית";
+    const questionNote = "מתחיל לאחר הדגמה קצרה וממשיך באופן עצמאי";
+    const storedNotes = [
+      `[stepup:selected-domains:v1] ${category.id}`,
+      `[category:${questionnaire.key}:${category.id}]`,
+      domainExpansion,
+      `[question-note:${question.id}]`,
+      `שאלה: ${question.text}`,
+      questionNote,
+      "[/question-note]",
+      "[/category]",
+    ].join("\n");
+    const storageField = `${category.notesStorageKey}_notes`;
+    const prompt = buildGoalRecommendationsPrompt(
+      {
+        name: "ילד שלא נשלח",
+        gender: "לא צוין",
+        age: 7,
+        [storageField]: storedNotes,
+      },
+      "מנתח/ת התנהגות",
+      goalBank,
+      undefined,
+      [category.id],
+    );
+
+    expect(prompt).toContain(domainExpansion);
+    expect(prompt).toContain(questionNote);
+    expect(prompt).toContain(question.text);
+    expect(prompt).toContain("Give full clinical weight to every therapist-authored domain expansion and question-specific note");
+    expect(prompt).not.toContain("[question-note:");
+    expect(prompt).not.toContain("[/category]");
     expect(prompt).not.toContain("ילד שלא נשלח");
   });
 

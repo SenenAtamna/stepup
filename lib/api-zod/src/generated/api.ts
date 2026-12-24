@@ -1299,7 +1299,7 @@ export const RecommendOrganizationIepGoalsBody = zod.object({
   "profileId": zod.string().min(1)
 })
 
-export const recommendOrganizationIepGoalsResponseRecommendationsMax = 5;
+export const recommendOrganizationIepGoalsResponseRecommendationsMax = 6;
 
 export const recommendOrganizationIepGoalsResponseDifficultyEnvironmentsItemMax = 100;
 

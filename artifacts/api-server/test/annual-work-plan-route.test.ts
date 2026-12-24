@@ -72,7 +72,7 @@ const fixtures = vi.hoisted(() => ({
       owner_therapist_id: "therapist-synthetic",
       created_by: "therapist-synthetic",
     },
-  ] as any[],
+  ],
   organizationAssignmentAllowed: true,
   updatedPlan: null as Record<string, unknown> | null,
   organizationFilters: [] as Array<{ table: string; column: string; value: unknown }>,

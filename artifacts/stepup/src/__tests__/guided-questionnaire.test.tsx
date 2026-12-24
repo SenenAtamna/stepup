@@ -3,6 +3,7 @@ import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
+import ClinicalDomainSelectionCard from "@/components/ClinicalDomainSelectionCard";
 import { APP_PROFESSIONS, getProfessionFormConfig } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
 import {
@@ -70,6 +71,57 @@ function typeWithSpaceKeydowns(
 }
 
 describe("guided child-profile questionnaire", () => {
+  it("expands domain subtopics in the selection card without toggling the domain", () => {
+    const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+    const onToggle = vi.fn();
+
+    render(
+      <ClinicalDomainSelectionCard
+        domain={domain}
+        checked={false}
+        onToggle={onToggle}
+        testId={`domain-${domain.id}`}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId(`domain-${domain.id}-preview-toggle`));
+
+    expect(screen.getByTestId(`domain-${domain.id}-subtopics`).textContent)
+      .toContain(displayClinicalText(domain.questions[0].text));
+    expect(screen.getByTestId(`domain-${domain.id}`).getAttribute("data-state"))
+      .toBe("unchecked");
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it("offers concrete clinical prompts for both domain and question expansions", () => {
+    const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+    const onNoteChange = vi.fn();
+
+    render(
+      <GuidedQuestionnaire
+        domains={[domain]}
+        professionLabel="קלינאות תקשורת"
+        isOptionSelected={() => false}
+        isQuestionAnswered={() => false}
+        onToggleOption={vi.fn()}
+        getNote={() => ""}
+        onNoteChange={onNoteChange}
+        getQuestionNote={() => ""}
+        onQuestionNoteChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("הרחבה והערות קליניות לתחום")).toBeTruthy();
+    fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${domain.questions[0].id}`));
+    expect(screen.getByText("הרחבה קלינית לשאלה 1 (לא חובה)")).toBeTruthy();
+    fireEvent.click(screen.getByTestId(`guided-domain-note-heading-${domain.id}-0`));
+    expect(onNoteChange).toHaveBeenCalledWith(
+      domain,
+      0,
+      "רמת תיווך ועצמאות: ",
+    );
+  });
+
   it("accepts a saved note as completion evidence for a selected domain", async () => {
     const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
 
@@ -280,7 +332,7 @@ describe("guided child-profile questionnaire", () => {
           );
         });
         expect(panel.querySelector(".grid")?.className).toMatch(/grid-cols-1/);
-        const notes = screen.getByLabelText("הערות נוספות לתחום, הצלחות ותמיכות שעוזרות (לא חובה)");
+        const notes = screen.getByLabelText("הרחבה מסכמת לתחום (לא חובה)");
         expect(notes).toHaveProperty("value", longNote);
         expect(notes.className).toMatch(/w-full/);
         expect(notes.className).toMatch(/min-w-0/);
@@ -346,7 +398,7 @@ describe("guided child-profile questionnaire", () => {
     expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
   });
 
-  it("provides a sticky domain stepper and collapses a blank domain note until requested", async () => {
+  it("provides a sticky domain stepper and a visible domain-note expansion field", async () => {
     const domains = getProfessionFormConfig("קלינאות תקשורת").domains.slice(0, 2);
     const onBeforeNavigate = vi.fn(async () => true);
     render(
@@ -364,10 +416,7 @@ describe("guided child-profile questionnaire", () => {
 
     const stepper = screen.getByTestId("guided-questionnaire-domain-stepper");
     expect(stepper.className).toMatch(/sticky/);
-    const note = screen.getByTestId(`guided-domain-note-toggle-${domains[0].id}`);
     const noteArea = screen.getByTestId(`guided-domain-note-${domains[0].id}`);
-    expect(noteArea.parentElement?.className).toContain("hidden");
-    fireEvent.click(note);
     expect(noteArea.parentElement?.className).not.toContain("hidden");
 
     fireEvent.click(screen.getByTestId(`guided-questionnaire-domain-step-${domains[1].id}`));

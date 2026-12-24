@@ -133,6 +133,7 @@ export function OrganizationClinicalProfileEditor({
   const [activeStage, setActiveStage] = useState<0 | 1 | 2 | 3>(0);
   const savedProfileIdRef = useRef(myProfile?.id || "");
   const loadedProfileIdRef = useRef("");
+  const goalSuggestionRequestIdRef = useRef(0);
   const isReadyForIepDraft = isOrganizationClinicalProfileComplete(content, formConfig.domains);
 
   useEffect(() => {
@@ -151,6 +152,8 @@ export function OrganizationClinicalProfileEditor({
 
   const invalidateGoalSuggestions = () => {
     if (!goalSuggestionsAttempted) return;
+    goalSuggestionRequestIdRef.current += 1;
+    setLoadingGoalSuggestions(false);
     setGoalSuggestions([]);
     setGoalSuggestionMessage("הפרופיל השתנה מאז יצירת ההצעות. שמרו שוב כדי לקבל הצעות מעודכנות.");
   };
@@ -276,6 +279,7 @@ export function OrganizationClinicalProfileEditor({
     setGoalSuggestions([]);
     setGoalSuggestionMessage(null);
     setLoadingGoalSuggestions(true);
+    const requestId = ++goalSuggestionRequestIdRef.current;
     const profileId = savedProfileIdRef.current || myProfile?.id;
     if (!profileId) {
       setGoalSuggestionMessage("הפרופיל נשמר, אך לא ניתן לזהות אותו לצורך הצעת מטרות. נסו לשמור שוב.");
@@ -288,6 +292,7 @@ export function OrganizationClinicalProfileEditor({
         { profileId },
         { organizationId },
       );
+      if (goalSuggestionRequestIdRef.current !== requestId) return;
       if (result.error || result.data?.error) {
         setGoalSuggestionMessage(result.data?.error || result.error?.message || "לא ניתן להציע מטרות כרגע.");
         return;
@@ -305,9 +310,12 @@ export function OrganizationClinicalProfileEditor({
       }
       setActiveStage(3);
     } catch (error) {
+      if (goalSuggestionRequestIdRef.current !== requestId) return;
       setGoalSuggestionMessage(error instanceof Error ? error.message : "לא ניתן להציע מטרות כרגע.");
     } finally {
-      setLoadingGoalSuggestions(false);
+      if (goalSuggestionRequestIdRef.current === requestId) {
+        setLoadingGoalSuggestions(false);
+      }
     }
   };
 

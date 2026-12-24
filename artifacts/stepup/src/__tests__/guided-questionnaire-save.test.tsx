@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => {
   const eq = vi.fn(async () => ({ error: null }));
   const update = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ update }));
-  const invokeApi = vi.fn(async () => ({ data: {}, error: null }));
+  const invokeApi = vi.fn(async (_path?: string) => ({ data: {}, error: null }));
   const fetchGoalRecommendations = vi.fn(async () => ({ recommendations: [] }));
   const showError = vi.fn();
   const showSuccess = vi.fn();
@@ -122,6 +122,144 @@ afterEach(() => {
 });
 
 describe("guided questionnaire draft saving", () => {
+  it("keeps organization goal suggestions closed until the AI request resolves", async () => {
+    let resolveRecommendations!: (value: {
+      data: {
+        recommendations: Array<{ id: string; description: string; category: string }>;
+      };
+      error: null;
+    }) => void;
+    mocks.invokeApi.mockImplementation(async (path = "") => {
+      if (path.includes("/recommend-goals")) {
+        return new Promise((resolve) => {
+          resolveRecommendations = resolve;
+        });
+      }
+      return { data: { profile: { id: "org-guided-profile" } }, error: null };
+    });
+    const domain = getOrganizationProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    const question = domain.questions[0];
+
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-gated-profile-child"
+        currentUserId="org-gated-profile-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "הקשר יומיומי לצורך תכנון התמיכה" },
+    });
+    fireEvent.click(screen.getByTestId("organization-profile-next-domains"));
+    fireEvent.click(screen.getByTestId(`organization-profile-domain-${domain.id}`));
+    fireEvent.click(screen.getByTestId("organization-profile-next-questionnaire"));
+    fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
+    fireEvent.change(screen.getByTestId("organization-profile-strengths"), {
+      target: { value: "משתתף בהתמדה בפעילויות מובנות" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+
+    await waitFor(() => expect(mocks.invokeApi).toHaveBeenCalledWith(
+      expect.stringContaining("/recommend-goals"),
+      expect.anything(),
+      expect.anything(),
+    ));
+    expect(screen.getByTestId(`guided-questionnaire-domain-${domain.id}`)).toBeTruthy();
+    expect(screen.queryByTestId("organization-profile-goal-suggestions")).toBeNull();
+    expect(screen.getByText("הפרופיל נשמר ונשלח לניתוח AI. מסך המטרות ייפתח לאחר קבלת התשובה."))
+      .toBeTruthy();
+
+    resolveRecommendations({
+      data: {
+        recommendations: [{
+          id: "org-goal-1",
+          description: "ישתתף בפעילות עם תיווך מותאם",
+          category: "השתתפות",
+        }],
+      },
+      error: null,
+    });
+    expect(await screen.findByTestId("organization-profile-goal-suggestions")).toBeTruthy();
+    expect(screen.getByText("ישתתף בפעילות עם תיווך מותאם")).toBeTruthy();
+  });
+
+  it("ignores stale organization recommendations after a profile edit", async () => {
+    const resolveRecommendations: Array<(value: {
+      data: {
+        recommendations: Array<{ id: string; description: string; category: string }>;
+      };
+      error: null;
+    }) => void> = [];
+    mocks.invokeApi.mockImplementation(async (path = "") => {
+      if (path.includes("/recommend-goals")) {
+        return new Promise((resolve) => {
+          resolveRecommendations.push(resolve);
+        });
+      }
+      return { data: { profile: { id: "org-stale-profile" } }, error: null };
+    });
+    const domain = getOrganizationProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    const question = domain.questions[0];
+
+    render(
+      <OrganizationClinicalProfileEditor
+        childId="org-stale-profile-child"
+        currentUserId="org-stale-profile-therapist"
+        currentUserProfession="ריפוי בעיסוק"
+        canEdit
+        profiles={[]}
+        onSaved={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "רקע נוכחי לתכנון" },
+    });
+    fireEvent.click(screen.getByTestId("organization-profile-next-domains"));
+    fireEvent.click(screen.getByTestId(`organization-profile-domain-${domain.id}`));
+    fireEvent.click(screen.getByTestId("organization-profile-next-questionnaire"));
+    fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
+    fireEvent.change(screen.getByTestId("organization-profile-strengths"), {
+      target: { value: "חוזקה תפקודית נוכחית" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+    await waitFor(() => expect(resolveRecommendations).toHaveLength(1));
+
+    fireEvent.change(screen.getByTestId(`guided-domain-note-${domain.id}`), {
+      target: { value: "הרחבה שנוספה לאחר השליחה הראשונה" },
+    });
+    fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
+    await waitFor(() => expect(resolveRecommendations).toHaveLength(2));
+
+    resolveRecommendations[0]({
+      data: {
+        recommendations: [{
+          id: "stale-org-goal",
+          description: "המלצה ישנה שיש להתעלם ממנה",
+          category: "תחום",
+        }],
+      },
+      error: null,
+    });
+    expect(screen.queryByTestId("organization-profile-goal-suggestions")).toBeNull();
+
+    resolveRecommendations[1]({
+      data: {
+        recommendations: [{
+          id: "current-org-goal",
+          description: "המלצה עדכנית לפי ההרחבה",
+          category: "תחום",
+        }],
+      },
+      error: null,
+    });
+    expect(await screen.findByTestId("organization-profile-goal-suggestions")).toBeTruthy();
+    expect(screen.getByText("המלצה עדכנית לפי ההרחבה")).toBeTruthy();
+    expect(screen.queryByText("המלצה ישנה שיש להתעלם ממנה")).toBeNull();
+  });
+
   it("reopens a private child profile at the first unfinished domain", async () => {
     const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
     render(
@@ -231,7 +369,8 @@ describe("guided questionnaire draft saving", () => {
     fireEvent.click(screen.getByTestId("edit-child-save-profile-goals"));
 
     await waitFor(() => expect(mocks.fetchGoalRecommendations).toHaveBeenCalledOnce());
-    expect(mocks.showSuccess).toHaveBeenCalledExactlyOnceWith("הפרופיל נשמר. כעת אפשר לבחור מטרות.");
+    expect(mocks.showSuccess).toHaveBeenCalledWith("הפרופיל נשלח לניתוח AI. כעת אפשר לבדוק את הצעות המטרות.");
+    expect(mocks.showSuccess).toHaveBeenCalledTimes(2);
     expect(mocks.showError).not.toHaveBeenCalled();
   });
 

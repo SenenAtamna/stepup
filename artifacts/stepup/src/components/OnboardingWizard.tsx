@@ -550,6 +550,10 @@ const OnboardingWizard = ({
 
   const invalidateGoalRecommendations = () => {
     if (!recommendationsAttempted && !recommendationsReady) return;
+    recommendationRequestIdRef.current += 1;
+    recommendationAbortControllerRef.current?.abort();
+    recommendationAbortControllerRef.current = null;
+    setLoadingRecommendations(false);
     setRecommendedGoals([]);
     setSelectedRecommendedGoalIds([]);
     setRecommendationError("הפרופיל השתנה. שמרו אותו שוב כדי לקבל הצעות מעודכנות.");
@@ -720,17 +724,6 @@ const OnboardingWizard = ({
       }
     }
   };
-
-  useEffect(() => {
-    if (
-      !open
-      || !draftReady
-      || step !== "goals"
-      || recommendationsAttempted
-      || !allSelectedDomainsComplete
-    ) return;
-    void loadGoalRecommendations();
-  }, [open, draftReady, step, recommendationsAttempted, allSelectedDomainsComplete]);
 
   const saveProfileData = async (): Promise<boolean> => {
     setSavingProfile(true);

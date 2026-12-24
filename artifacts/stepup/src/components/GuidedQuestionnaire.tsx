@@ -603,7 +603,7 @@ export default function GuidedQuestionnaire({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {headings.map((heading) => (
+                    {headings.map((heading, headingIndex) => (
                       <Button
                         key={heading}
                         type="button"
@@ -619,7 +619,7 @@ export default function GuidedQuestionnaire({
                             appendClinicalNoteHeading(domainNote, heading),
                           );
                         }}
-                        data-testid={`guided-domain-note-heading-${domain.id}`}
+                        data-testid={`guided-domain-note-heading-${domain.id}-${headingIndex}`}
                       >
                         {heading}
                       </Button>

@@ -3,6 +3,7 @@ import {
   filterChildProfileToSelectedDomains,
   hasCompleteSelectedDomains,
   hasLegacyFunctionalProfile,
+  parseQuestionnaireNoteBlocks,
   readSelectedDomainIdsFromProfile,
   resolveSelectedDomainIdsFromProfile,
   stripPrivateQuestionnaireMetadata,
@@ -50,6 +51,25 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("private profile domain selection", () => {
+  it("separates domain expansions from question-specific clinician notes", () => {
+    const questionNote = "מתקשה להתחיל ללא תזכורת";
+    const result = parseQuestionnaireNoteBlocks([
+      "רמת תיווך ועצמאות: נדרשת תזכורת מילולית.",
+      `[question-note:${selectedQuestion.id}]`,
+      `שאלה: ${selectedQuestion.text}`,
+      questionNote,
+      "[/question-note]",
+    ].join("\n"));
+
+    expect(result.domainNote).toContain("נדרשת תזכורת מילולית");
+    expect(result.domainNote).not.toContain("[question-note:");
+    expect(result.questionNotes).toEqual([{
+      questionId: selectedQuestion.id,
+      questionText: selectedQuestion.text,
+      note: questionNote,
+    }]);
+  });
+
   it("requires evidence for each explicit domain and filters all unselected fields", () => {
     const selectedStorage = selected.notesStorageKey;
     const unselectedStorage = unselected.notesStorageKey;

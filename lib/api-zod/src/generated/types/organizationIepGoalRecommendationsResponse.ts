@@ -8,7 +8,7 @@
 import type { OrganizationIepGoalRecommendation } from './organizationIepGoalRecommendation';
 
 export interface OrganizationIepGoalRecommendationsResponse {
-  /** @maxItems 5 */
+  /** @maxItems 6 */
   recommendations: OrganizationIepGoalRecommendation[];
   /**
      * @maxItems 20

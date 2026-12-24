@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import {
   LayoutList,
   Wand2,
   Lock,
+  Loader2,
   Stethoscope
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -111,6 +112,8 @@ const EditChildDialog = ({
   const [recommendationAttempted, setRecommendationAttempted] = useState(false);
   const [recommendationsStale, setRecommendationsStale] = useState(false);
   const [recommendationMessage, setRecommendationMessage] = useState<string | null>(null);
+  const recommendationRequestIdRef = useRef(0);
+  const recommendationAbortControllerRef = useRef<AbortController | null>(null);
   const [educationalSettingType, setEducationalSettingType] = useState("");
   const [settingLoadMessage, setSettingLoadMessage] = useState<string | null>(null);
   const [settingDirty, setSettingDirty] = useState(false);
@@ -199,6 +202,10 @@ const EditChildDialog = ({
 
   const invalidateGoalRecommendations = () => {
     if (recommendationAttempted) {
+      recommendationRequestIdRef.current += 1;
+      recommendationAbortControllerRef.current?.abort();
+      recommendationAbortControllerRef.current = null;
+      setRecommendationLoading(false);
       setRecommendationsStale(true);
       setSelectedRecommendedGoalIds([]);
     }
@@ -397,23 +404,39 @@ const EditChildDialog = ({
     setRecommendedGoalEdits({});
     setRecommendationMessage(null);
     setRecommendationLoading(true);
+    const requestId = ++recommendationRequestIdRef.current;
+    const controller = new AbortController();
+    recommendationAbortControllerRef.current?.abort();
+    recommendationAbortControllerRef.current = controller;
     try {
       const result = await fetchGoalRecommendations({
         childId: child.id,
         profession: therapistProfession,
+        signal: controller.signal,
       });
+      if (
+        recommendationRequestIdRef.current !== requestId
+        || controller.signal.aborted
+      ) return;
       setGoalRecommendations(result.recommendations.slice(0, 6));
       setRecommendationMessage(result.message || null);
       setActiveStage(3);
       showSuccess("הפרופיל נשלח לניתוח AI. כעת אפשר לבדוק את הצעות המטרות.");
     } catch (error) {
+      if (
+        recommendationRequestIdRef.current !== requestId
+        || controller.signal.aborted
+      ) return;
       setRecommendationMessage(
         error instanceof Error
           ? error.message
           : "לא ניתן להציע מטרות כרגע. אפשר לבחור מטרות ידנית.",
       );
     } finally {
-      setRecommendationLoading(false);
+      if (recommendationRequestIdRef.current === requestId) {
+        setRecommendationLoading(false);
+        recommendationAbortControllerRef.current = null;
+      }
     }
   };
 
