@@ -42,6 +42,10 @@ import { ClinicalWorkDisclaimer } from '@/components/ClinicalWorkDisclaimer';
 import { StudentDataPrivacyNotice } from '@/components/StudentDataPrivacyNotice';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
+import ClinicalDomainSelectionCard from "@/components/ClinicalDomainSelectionCard";
+import ClinicalProfileSummaryFields, {
+  type ClinicalProfileSummaryField,
+} from "@/components/ClinicalProfileSummaryFields";
 import DiagnosisEditor from '@/components/DiagnosisEditor';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
 import {
@@ -63,6 +67,7 @@ import {
   parseStoredStatus,
   serializeStoredStatus,
   setCategoryNote,
+  setCategoryQuestionNote,
   setSelectedDomainIdsInNotes,
   trimCategoryNotesForSave,
   toggleQuestionOption,
@@ -76,7 +81,7 @@ import {
   fetchGoalBankFromDB,
 } from '@/utils/goal-bank';
 import {
-  isConfirmedAutismDiagnosis,
+  getDiagnosisRelatedDomainIds,
   parseStructuredDiagnosis,
 } from '@/utils/diagnosis';
 import { getCurrentSchoolYear } from '@/lib/utils';
@@ -253,6 +258,8 @@ const OnboardingWizard = ({
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [recommendationError, setRecommendationError] = useState<string | null>(null);
   const [recommendationsAttempted, setRecommendationsAttempted] = useState(false);
+  const [recommendationsReady, setRecommendationsReady] = useState(false);
+  const [hasEverRequestedRecommendations, setHasEverRequestedRecommendations] = useState(false);
   const selectedRecommendedGoals = recommendedGoals
     .filter((goal) => selectedRecommendedGoalIds.includes(goal.id))
     .map((goal) => recommendedGoalEdits[goal.id] ?? goal.description);
@@ -303,6 +310,8 @@ const OnboardingWizard = ({
     setRecommendedGoals([]);
     setRecommendationError(null);
     setRecommendationsAttempted(false);
+    setRecommendationsReady(false);
+    setHasEverRequestedRecommendations(false);
     return () => recommendationAbortControllerRef.current?.abort();
   }, [open, child.id, profession]);
 
@@ -397,6 +406,10 @@ const OnboardingWizard = ({
     );
 
     setStep(restoredStep);
+    setRecommendationsReady(false);
+    setHasEverRequestedRecommendations(
+      startStep === "profile" && restoredStep === "goals",
+    );
     setProfileStage(
       draft?.profileStage === 1 || draft?.profileStage === 2
         ? draft.profileStage
@@ -536,11 +549,12 @@ const OnboardingWizard = ({
   }, [open, step, profession]);
 
   const invalidateGoalRecommendations = () => {
-    if (!recommendationsAttempted) return;
+    if (!recommendationsAttempted && !recommendationsReady) return;
     setRecommendedGoals([]);
     setSelectedRecommendedGoalIds([]);
     setRecommendationError("הפרופיל השתנה. שמרו אותו שוב כדי לקבל הצעות מעודכנות.");
     setRecommendationsAttempted(false);
+    setRecommendationsReady(false);
   };
 
   const toggleOption = (
@@ -646,7 +660,7 @@ const OnboardingWizard = ({
     onOpenChange(false);
   };
 
-  const loadGoalRecommendations = async () => {
+  const loadGoalRecommendations = async (): Promise<boolean> => {
     const requestId = ++recommendationRequestIdRef.current;
     const requestChildId = child.id;
     const requestProfession = profession;
@@ -661,6 +675,8 @@ const OnboardingWizard = ({
 
     setLoadingRecommendations(true);
     setRecommendationsAttempted(true);
+    setHasEverRequestedRecommendations(true);
+    setRecommendationsReady(false);
     setRecommendationError(null);
     try {
       const response = await fetchGoalRecommendations({
@@ -668,8 +684,9 @@ const OnboardingWizard = ({
         profession: requestProfession,
         signal: controller.signal,
       });
-      if (!isCurrentRequest()) return;
+      if (!isCurrentRequest()) return false;
       setRecommendedGoals(response.recommendations);
+      setRecommendationsReady(true);
       setSelectedRecommendedGoalIds((current) =>
         current.filter((id) => response.recommendations.some((goal) => goal.id === id)),
       );
@@ -686,14 +703,16 @@ const OnboardingWizard = ({
             "לא נמצאו המלצות מתאימות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",
         );
       }
+      return true;
     } catch (error: any) {
-      if (!isCurrentRequest()) return;
+      if (!isCurrentRequest()) return false;
       const message =
         error?.message ||
         'לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.';
       setRecommendedGoals([]);
       setRecommendationError(message);
       showError(message);
+      return false;
     } finally {
       if (isCurrentRequest()) {
         setLoadingRecommendations(false);
@@ -763,9 +782,8 @@ const OnboardingWizard = ({
     }
     const saved = await saveProfileData();
     if (!saved) return;
-      showSuccess('הפרופיל נשמר');
-      setStep('goals');
-      void loadGoalRecommendations();
+    showSuccess("הפרופיל נשמר. נשלח כעת לניתוח AI לצורך הצעת מטרות.");
+    if (await loadGoalRecommendations()) setStep("goals");
   };
 
   const handleProfileStageNext = () => {
@@ -797,14 +815,11 @@ const OnboardingWizard = ({
   };
 
   const selectedDiagnosisStatus = parseStructuredDiagnosis(formData.diagnosis).status;
-  const suggestedFocusDomainIds = isConfirmedAutismDiagnosis(
+  const suggestedFocusDomainIds = getDiagnosisRelatedDomainIds(
     formData.diagnosis,
     selectedDiagnosisStatus,
-  )
-    ? formConfig.domains
-        .filter((domain) => /social|communication|חבר|תקשור/i.test(`${domain.id} ${domain.label}`))
-        .map((domain) => domain.id)
-    : [];
+    formConfig.domains,
+  );
 
   // ── Generate from approved goals (goals step + one-click generate step) ──
   const handleGenerate = async () => {
@@ -1215,7 +1230,7 @@ const OnboardingWizard = ({
                     בחרו תחום אחד או יותר למילוי. לא סומנו תחומים מראש. בחירה זו רק ממקדת את השאלון ואינה המלצה למטרה.
                     {suggestedFocusDomainIds.length > 0 && (
                       <p className="mt-1 font-medium">
-                        לפי האבחנה שאושרה, אפשר לשקול להתמקד גם ב{suggestedFocusDomainIds
+                        לפי האבחנה או הבירור שצוינו, אפשר לשקול להתמקד גם ב{suggestedFocusDomainIds
                           .map((id) => formConfig.domains.find((domain) => domain.id === id))
                           .filter(Boolean)
                           .map((domain) => displayDomainLabel(domain!.label || domain!.id))
@@ -1230,19 +1245,14 @@ const OnboardingWizard = ({
                     {formConfig.domains.map((domain) => {
                       const checked = selectedDomainIds.includes(domain.id);
                       return (
-                        <label
+                        <ClinicalDomainSelectionCard
                           key={domain.id}
-                          className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
-                            checked ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
-                          }`}
-                        >
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={() => toggleSelectedDomain(domain.id)}
-                            data-testid={`wizard-domain-toggle-${domain.id}`}
+                          domain={domain}
+                          checked={checked}
+                          suggested={suggestedFocusDomainIds.includes(domain.id)}
+                          onToggle={() => toggleSelectedDomain(domain.id)}
+                          testId={`wizard-domain-toggle-${domain.id}`}
                           />
-                          <span className="font-medium">{displayDomainLabel(domain.label || domain.id)}</span>
-                        </label>
                       );
                     })}
                   </div>
@@ -1303,6 +1313,34 @@ const OnboardingWizard = ({
                             isPrimaryNotesCategory(formConfig.domains, formConfig.domains.indexOf(domain)),
                           )
                       }
+                      getQuestionNote={(domain, question) => {
+                        const domainIndex = formConfig.domains.indexOf(domain);
+                        const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                        return getCategoryQuestionNote(
+                          formData[notesKey],
+                          formConfig.professionKey,
+                          domain.id,
+                          isPrimaryNotesCategory(formConfig.domains, domainIndex),
+                          question.id,
+                        );
+                      }}
+                      onQuestionNoteChange={(domain, question, value) => {
+                        invalidateGoalRecommendations();
+                        const domainIndex = formConfig.domains.indexOf(domain);
+                        const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+                        setFormData((current) => ({
+                          ...current,
+                          [notesKey]: setCategoryQuestionNote(
+                            current[notesKey],
+                            formConfig.professionKey,
+                            domain.id,
+                            isPrimaryNotesCategory(formConfig.domains, domainIndex),
+                            question.id,
+                            displayClinicalText(question.text),
+                            value,
+                          ),
+                        }));
+                      }}
                       onNoteChange={(domain, _index, value) => {
                         invalidateGoalRecommendations();
                         setCategoryNotes((current) => ({ ...current, [domain.id]: value }));
@@ -1322,6 +1360,24 @@ const OnboardingWizard = ({
                         .join(", ")}.
                     </p>
                   )}
+                  <ClinicalProfileSummaryFields
+                    idPrefix="wizard"
+                    title="הערות מסכמות לפני שליחה לניתוח"
+                    values={{
+                      background: formData.background,
+                      strengths: formData.strengths,
+                      adaptations: formData.adaptations,
+                    }}
+                    onChange={(field: ClinicalProfileSummaryField, value) => {
+                      invalidateGoalRecommendations();
+                      setFormData((current) => ({ ...current, [field]: value }));
+                    }}
+                  />
+                  {recommendationError && (
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="wizard-recommendation-status">
+                      {recommendationError}
+                    </p>
+                  )}
                   <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
                     <Button type="button" variant="outline" onClick={() => setProfileStage(1)} className="min-h-11 gap-2">
                       <ArrowRight className="h-4 w-4" />
@@ -1330,12 +1386,18 @@ const OnboardingWizard = ({
                     <Button
                       type="button"
                       onClick={() => void handleSaveProfile()}
-                      disabled={savingProfile || !allSelectedDomainsComplete}
+                      disabled={savingProfile || loadingRecommendations || !allSelectedDomainsComplete}
                       className="min-h-11 gap-2"
                       data-testid="wizard-save-profile"
                     >
-                      {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                      שמירת הפרופיל וקבלת הצעות
+                      {savingProfile || loadingRecommendations ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                      {savingProfile
+                        ? "שומר/ת את הפרופיל..."
+                        : loadingRecommendations
+                          ? "שולח/ת לניתוח AI..."
+                          : hasEverRequestedRecommendations
+                            ? "שמירת העדכון ושליחה מחדש ל-AI"
+                            : "שמירת הפרופיל ושליחה ל-AI"}
                       <ArrowLeft className="h-4 w-4" />
                     </Button>
                   </div>
@@ -1345,7 +1407,49 @@ const OnboardingWizard = ({
           )}
 
           {/* ── STEP: GOALS ── */}
-          {step === 'goals' && (
+          {step === "goals" && startStep === "profile" && !recommendationsReady ? (
+            <Card className="rounded-2xl border border-violet-100 bg-violet-50/50" data-testid="wizard-goal-recommendations-gate">
+              <CardContent className="space-y-4 p-5 text-center">
+                <div className="flex items-center justify-center gap-2 text-violet-950">
+                  {loadingRecommendations || savingProfile
+                    ? <Loader2 className="h-5 w-5 animate-spin text-violet-700" />
+                    : <Sparkles className="h-5 w-5 text-violet-700" />}
+                  <h3 className="font-bold">
+                    {loadingRecommendations || savingProfile
+                      ? "שולחים את הפרופיל לניתוח AI"
+                      : "נדרשת שליחה מפורשת לפני הצגת המטרות"}
+                  </h3>
+                </div>
+                <p className="text-sm leading-6 text-violet-900">
+                  שלב בחירת המטרות ייפתח לאחר קבלת תשובת ניתוח. הערות המטפל/ת וההרחבות שנשמרו נכללות בבקשה.
+                </p>
+                {recommendationError && (
+                  <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                    {recommendationError}
+                  </p>
+                )}
+                {!loadingRecommendations && !savingProfile && (
+                  <div className="flex flex-col justify-center gap-2 sm:flex-row">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => { setStep("profile"); setProfileStage(2); }}
+                    >
+                      חזרה לפרופיל
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => void handleSaveProfile()}
+                      disabled={!allSelectedDomainsComplete}
+                      data-testid="wizard-retry-recommendations"
+                    >
+                      שליחה לניתוח AI
+                    </Button>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          ) : step === 'goals' && (
             <div className="space-y-5">
               <div className="flex items-start gap-3 bg-amber-50 border border-amber-100 rounded-2xl p-3">
                 <ListChecks className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />

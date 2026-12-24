@@ -201,6 +201,12 @@ export function trimQuestionNotesForSave(storedText: string): string {
   return serializeQuestionNotes(parsed);
 }
 
+export function appendClinicalNoteHeading(current: string, heading: string): string {
+  if (current.includes(heading)) return current;
+  const separator = current.length === 0 || current.endsWith("\n") ? "" : "\n";
+  return `${current}${separator}${heading} `;
+}
+
 /** Therapist-facing option text only — never the `[question:id]` storage marker. */
 export function displayStoredStatusOptions(value?: string | null): string[] {
   return parseStoredStatus(value)

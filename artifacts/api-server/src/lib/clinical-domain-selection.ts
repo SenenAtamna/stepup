@@ -85,6 +85,33 @@ export function hasQuestionnaireNoteContent(value: unknown): boolean {
   return Boolean(withoutQuestionNotes.trim() || questionNotes.length);
 }
 
+export function parseQuestionnaireNoteBlocks(value: unknown): {
+  domainNote: string;
+  questionNotes: Array<{ questionId: string; questionText: string | null; note: string }>;
+} {
+  const source = typeof value === "string" ? value : "";
+  const questionNotes: Array<{
+    questionId: string;
+    questionText: string | null;
+    note: string;
+  }> = [];
+  const domainNote = source.replace(
+    /^\[question-note:([a-z][a-z0-9_]*)\][ \t]*\r?\n([\s\S]*?)\r?\n\[\/question-note\][ \t]*$/gm,
+    (_block, questionId: string, body: string) => {
+      const lines = body.split(/\r?\n/);
+      const firstLine = lines[0] || "";
+      const questionText = firstLine.match(/^שאלה:\s*(.*)$/)?.[1]?.trim() || null;
+      const note = lines.slice(1).join("\n").trim();
+      if (note) questionNotes.push({ questionId, questionText, note });
+      return "";
+    },
+  );
+  return {
+    domainNote: domainNote.trim(),
+    questionNotes,
+  };
+}
+
 function parseNotes(value: string): { prefix: string; sections: Map<string, string> } {
   const prefix: string[] = [];
   const sections = new Map<string, string>();

@@ -26,6 +26,10 @@ import { StudentDataPrivacyNotice } from '@/components/StudentDataPrivacyNotice'
 import GoalBankDialog from './GoalBankDialog';
 import GuidedQuestionnaire from './GuidedQuestionnaire';
 import ProfileGoalSuggestions from './ProfileGoalSuggestions';
+import ClinicalDomainSelectionCard from "@/components/ClinicalDomainSelectionCard";
+import ClinicalProfileSummaryFields, {
+  type ClinicalProfileSummaryField,
+} from "@/components/ClinicalProfileSummaryFields";
 import DiagnosisEditor from './DiagnosisEditor';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
 import { displayClinicalText } from '@/utils/goal-bank';
@@ -52,6 +56,10 @@ import {
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
 } from '@/utils/questionnaire-storage';
+import {
+  getDiagnosisRelatedDomainIds,
+  parseStructuredDiagnosis,
+} from "@/utils/diagnosis";
 
 interface EditChildDialogProps {
   child: Child;
@@ -216,6 +224,11 @@ const EditChildDialog = ({
   };
   const allSelectedDomainsComplete = selectedDomains.length > 0
     && selectedDomains.every(isSelectedDomainComplete);
+  const suggestedDomainIds = getDiagnosisRelatedDomainIds(
+    formData.diagnosis,
+    parseStructuredDiagnosis(formData.diagnosis).status,
+    formConfig.domains,
+  );
 
   const toggleSelectedDomain = (domainId: string) => {
     invalidateGoalRecommendations();
@@ -384,7 +397,6 @@ const EditChildDialog = ({
     setRecommendedGoalEdits({});
     setRecommendationMessage(null);
     setRecommendationLoading(true);
-    setActiveStage(3);
     try {
       const result = await fetchGoalRecommendations({
         childId: child.id,
@@ -392,6 +404,8 @@ const EditChildDialog = ({
       });
       setGoalRecommendations(result.recommendations.slice(0, 6));
       setRecommendationMessage(result.message || null);
+      setActiveStage(3);
+      showSuccess("הפרופיל נשלח לניתוח AI. כעת אפשר לבדוק את הצעות המטרות.");
     } catch (error) {
       setRecommendationMessage(
         error instanceof Error
@@ -557,23 +571,21 @@ const EditChildDialog = ({
             {activeStage === 1 && (
               <section className="space-y-4" data-testid="edit-child-domain-selection">
                 <div className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm leading-6 text-sky-950">
-                  בחרו תחום אחד או יותר למילוי. לא נבחר תחום אוטומטית. הבחירה ממקדת את השאלון בלבד.
+                  בחרו תחום אחד או יותר למילוי. לא נבחר תחום אוטומטית; אפשר לפתוח כל כרטיס כדי לראות את תתי־הנושאים.
                 </div>
                 <p className="text-xs text-slate-600" aria-live="polite">
                   נבחרו {selectedDomainIds.length} מתוך {formConfig.domains.length} תחומים
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {formConfig.domains.map((domain) => (
-                    <label key={domain.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
-                      selectedDomainIds.includes(domain.id) ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
-                    }`}>
-                      <Checkbox
-                        checked={selectedDomainIds.includes(domain.id)}
-                        onCheckedChange={() => toggleSelectedDomain(domain.id)}
-                        data-testid={`edit-child-domain-toggle-${domain.id}`}
+                    <ClinicalDomainSelectionCard
+                      key={domain.id}
+                      domain={domain}
+                      checked={selectedDomainIds.includes(domain.id)}
+                      suggested={suggestedDomainIds.includes(domain.id)}
+                      onToggle={() => toggleSelectedDomain(domain.id)}
+                      testId={`edit-child-domain-toggle-${domain.id}`}
                       />
-                      <span className="font-medium">{displayClinicalText(domain.label || domain.id)}</span>
-                    </label>
                   ))}
                 </div>
               </section>
@@ -684,6 +696,31 @@ const EditChildDialog = ({
                   עדיין חסר מענה או הערה ב: {selectedDomains.filter((domain) => !isSelectedDomainComplete(domain)).map((domain) => displayClinicalText(domain.label || domain.id)).join(", ")}.
                 </p>
               )}
+              <ClinicalProfileSummaryFields
+                idPrefix="edit-child"
+                title="הערות מסכמות לפני שליחה לניתוח"
+                values={{
+                  background: formData.background,
+                  strengths: formData.strengths,
+                  adaptations: formData.adaptations,
+                }}
+                onChange={(field: ClinicalProfileSummaryField, value) => {
+                  invalidateGoalRecommendations();
+                  setFormData((current) => ({ ...current, [field]: value }));
+                }}
+                disabled={loading || recommendationLoading}
+              />
+              {recommendationMessage && !recommendationLoading && (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="edit-child-recommendation-status">
+                  {recommendationMessage}
+                </p>
+              )}
+              {recommendationLoading && (
+                <p role="status" className="flex items-center gap-2 rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-900">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  הפרופיל נשמר ונשלח לניתוח AI. מסך המטרות ייפתח לאחר קבלת התשובה.
+                </p>
+              )}
               </div>
             )}
 
@@ -774,7 +811,7 @@ const EditChildDialog = ({
                 <>
                   <Button type="button" variant="outline" onClick={() => setActiveStage(1)} className="h-11 rounded-2xl">שינוי בחירת התחומים</Button>
                   <Button type="button" onClick={() => void prepareGoalStep()} disabled={loading || recommendationLoading || !allSelectedDomainsComplete} className="flex-1 h-11 rounded-2xl" data-testid="edit-child-save-profile-goals">
-                    {loading || recommendationLoading ? "שומר ומכין הצעות..." : "שמירת הפרופיל וקבלת הצעות"}
+                    {loading ? "שומר/ת את הפרופיל..." : recommendationLoading ? "שולח/ת לניתוח AI..." : recommendationAttempted ? "שמירת העדכון ושליחה מחדש ל-AI" : "שמירת הפרופיל ושליחה ל-AI"}
                   </Button>
                 </>
               )}

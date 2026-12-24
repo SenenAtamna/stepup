@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Loader2, Save } from "lucide-react";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -9,6 +8,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { invokeApi } from "@/lib/apiClient";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import ProfileGoalSuggestions from "@/components/ProfileGoalSuggestions";
+import ClinicalDomainSelectionCard from "@/components/ClinicalDomainSelectionCard";
+import ClinicalProfileSummaryFields, {
+  type ClinicalProfileSummaryField,
+} from "@/components/ClinicalProfileSummaryFields";
 import type { GoalRecommendation } from "@/lib/smartContent";
 import {
   getOrganizationProfessionFormConfig,
@@ -16,6 +19,7 @@ import {
 } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
 import {
+  getDiagnosisRelatedDomainIds,
   parseStructuredDiagnosis,
   type DiagnosisStatus,
 } from "@/utils/diagnosis";
@@ -188,6 +192,11 @@ export function OrganizationClinicalProfileEditor({
   const selectedDomains = formConfig.domains.filter((domain) =>
     content.selectedDomainIds?.includes(domain.id),
   );
+  const suggestedDomainIds = getDiagnosisRelatedDomainIds(
+    content.diagnosis,
+    content.diagnosisStatus,
+    formConfig.domains,
+  );
   const isDomainComplete = (domain: (typeof formConfig.domains)[number]) =>
     domain.questions.some((question) =>
       (content.answers[question.id] || []).some((answer) => answer.trim()),
@@ -256,22 +265,23 @@ export function OrganizationClinicalProfileEditor({
     }
     const saved = await persistProfile(true);
     if (saved !== true) return;
-    setActiveStage(3);
     if (isKindergartenTeacher) {
       setGoalSuggestionsAttempted(false);
       setGoalSuggestions([]);
       setGoalSuggestionMessage(null);
+      setActiveStage(3);
       return;
     }
     setGoalSuggestionsAttempted(true);
     setGoalSuggestions([]);
     setGoalSuggestionMessage(null);
+    setLoadingGoalSuggestions(true);
     const profileId = savedProfileIdRef.current || myProfile?.id;
     if (!profileId) {
       setGoalSuggestionMessage("הפרופיל נשמר, אך לא ניתן לזהות אותו לצורך הצעת מטרות. נסו לשמור שוב.");
+      setLoadingGoalSuggestions(false);
       return;
     }
-    setLoadingGoalSuggestions(true);
     try {
       const result = await invokeApi(
         `school-clinic/children/${childId}/ieps/recommend-goals`,
@@ -287,12 +297,13 @@ export function OrganizationClinicalProfileEditor({
             typeof item?.id === "string" &&
             typeof item?.description === "string" &&
             item.description.trim(),
-          ).slice(0, 3) as GoalRecommendation[]
+          ).slice(0, 6) as GoalRecommendation[]
         : [];
       setGoalSuggestions(suggestions);
       if (!suggestions.length) {
         setGoalSuggestionMessage(result.data?.message || "לא נמצאו כרגע מטרות מתאימות. אפשר לבחור מטרות במסך הכנת התל״א.");
       }
+      setActiveStage(3);
     } catch (error) {
       setGoalSuggestionMessage(error instanceof Error ? error.message : "לא ניתן להציע מטרות כרגע.");
     } finally {
@@ -398,7 +409,7 @@ export function OrganizationClinicalProfileEditor({
               {canEdit && activeStage === 1 && (
                 <section className="space-y-4" data-testid="organization-profile-domain-selection">
                   <div className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm leading-6 text-sky-950">
-                    בחרו תחום אחד או יותר למילוי. לא סומנו תחומים מראש; הבחירה ממקדת את השאלון בלבד.
+                    בחרו תחום אחד או יותר למילוי. לא סומנו תחומים מראש; פתחו כרטיס כדי לראות את תתי־הנושאים.
                   </div>
                   <p className="text-xs text-slate-600" aria-live="polite">
                     נבחרו {content.selectedDomainIds?.length || 0} מתוך {formConfig.domains.length} תחומים
@@ -407,17 +418,15 @@ export function OrganizationClinicalProfileEditor({
                     {formConfig.domains.map((domain) => {
                       const selected = content.selectedDomainIds?.includes(domain.id) || false;
                       return (
-                        <label key={domain.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
-                          selected ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
-                        }`}>
-                          <Checkbox
-                            checked={selected}
-                            onCheckedChange={() => toggleSelectedDomain(domain.id)}
-                            disabled={!canEdit}
-                            data-testid={`organization-profile-domain-${domain.id}`}
+                        <ClinicalDomainSelectionCard
+                          key={domain.id}
+                          domain={domain}
+                          checked={selected}
+                          suggested={suggestedDomainIds.includes(domain.id)}
+                          onToggle={() => toggleSelectedDomain(domain.id)}
+                          disabled={!canEdit}
+                          testId={`organization-profile-domain-${domain.id}`}
                           />
-                          <span className="font-medium">{displayClinicalText(domain.label || domain.id)}</span>
-                        </label>
                       );
                     })}
                   </div>
@@ -488,6 +497,30 @@ export function OrganizationClinicalProfileEditor({
                     : "יש לבחור לפחות תחום תפקודי אחד."}
                 </p>
               )}
+              {canEdit && activeStage === 2 && (
+                <ClinicalProfileSummaryFields
+                  idPrefix="organization-profile"
+                  title="הערות מסכמות לפני שליחה לניתוח"
+                  values={{
+                    background: content.background,
+                    strengths: content.strengths,
+                    adaptations: content.adaptations,
+                  }}
+                  onChange={(field: ClinicalProfileSummaryField, value) => updateText(field, value)}
+                  disabled={saving || loadingGoalSuggestions}
+                />
+              )}
+              {canEdit && activeStage === 2 && goalSuggestionMessage && !loadingGoalSuggestions && (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-profile-recommendation-status">
+                  {goalSuggestionMessage}
+                </p>
+              )}
+              {canEdit && activeStage === 2 && loadingGoalSuggestions && (
+                <p role="status" className="flex items-center gap-2 rounded-xl border border-violet-100 bg-violet-50 p-3 text-sm text-violet-900">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  הפרופיל נשמר ונשלח לניתוח AI. מסך המטרות ייפתח לאחר קבלת התשובה.
+                </p>
+              )}
               {!canEdit && (
                 <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-profile-read-only">
                   אפשר לצפות בפרופיל שלך כאן. עריכת פרופיל זמינה למטפל/ת עם שיוך פעיל לילד/ה.
@@ -547,7 +580,15 @@ export function OrganizationClinicalProfileEditor({
               data-testid="button-save-organization-clinical-profile"
             >
               {saving || (!isKindergartenTeacher && loadingGoalSuggestions) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-              {saving ? "שומר/ת..." : !isKindergartenTeacher && loadingGoalSuggestions ? "מציע/ה מטרות..." : isKindergartenTeacher ? "שמירת הפרופיל" : "שמירת הפרופיל וקבלת הצעות"}
+              {saving
+                ? "שומר/ת..."
+                : !isKindergartenTeacher && loadingGoalSuggestions
+                  ? "שולח/ת לניתוח AI..."
+                  : isKindergartenTeacher
+                    ? "שמירת הפרופיל"
+                    : goalSuggestionsAttempted
+                      ? "שמירת העדכון ושליחה מחדש ל-AI"
+                      : "שמירת הפרופיל ושליחה ל-AI"}
             </Button>
           </div>
         </div>

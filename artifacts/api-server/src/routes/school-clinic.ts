@@ -79,15 +79,22 @@ import { recordSystemAlert } from "../lib/system-alerts";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { getLibraryProfessionQuestionnaire } from "./smart-content/library";
-import { hasQuestionnaireNoteContent } from "../lib/clinical-domain-selection";
+import {
+  hasQuestionnaireNoteContent,
+  parseQuestionnaireNoteBlocks,
+} from "../lib/clinical-domain-selection";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 import { buildChildDossierDocx } from "./smart-content/iep-docx";
 import {
+  buildGoalRecommendationsPrompt,
+  buildGoalRecommendationsResponseFormat,
   buildOrganizationIepDraftResponseFormat,
   buildOrganizationIepReportResponseFormat,
   buildSystemPrompt,
   callOpenAIWithRetry,
   getGoalBankProfessionLookupValues,
+  normalizeGoalRecommendationsWithDiagnostics,
+  TaskConfig,
 } from "./smart-content/engine";
 import { collectKnownIdentifiers, restorePatientName } from "./smart-content/redaction";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
@@ -4197,15 +4204,166 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       supportFocuses,
       observations: difficultyEnvironments.map((environment) => ({ environment, documentsDifficulty: true })),
     });
-    const recommendations = ranked.slice(0, Math.min(6, ranked.length)).map((goal) => ({
+    const rankedGoalBank = ranked.slice(0, 60).map((goal) => ({
       id: goal.id,
-      description: goal.goal,
+      profession,
       category: goal.domain,
+      base_goal: goal.goal,
+      indicators: goal.indicators,
+      strategies: goal.strategies,
+      age_min: goal.minAge,
+      age_max: goal.maxAge,
     }));
+    if (!rankedGoalBank.length) {
+      res.json(RecommendOrganizationIepGoalsResponse.parse({
+        recommendations: [],
+        difficultyEnvironments,
+        message: "לא נמצאו מטרות מאושרות המתאימות לגיל, למקצוע ולמסגרת.",
+      }));
+      return;
+    }
+
+    const questionnaire = getLibraryProfessionQuestionnaire(profession);
+    const selectedDomainEvidence = scopedContent.selectedDomainIds.flatMap((domainId) => {
+      const category = questionnaire.categories.find((item) => item.id === domainId);
+      if (!category) return [];
+      const parsedNotes = parseQuestionnaireNoteBlocks(scopedContent.notes[domainId] || "");
+      const questionNotes = parsedNotes.questionNotes.flatMap((note) => {
+        const question = category.questions.find((item) => item.id === note.questionId);
+        return question
+          ? [{
+              questionId: question.id,
+              question: question.text,
+              clinicianNote: note.note,
+            }]
+          : [];
+      });
+      const answers = category.questions.flatMap((question) => {
+        const selectedAnswers = scopedContent.answers[question.id] || [];
+        return selectedAnswers.length
+          ? [{
+              questionId: question.id,
+              question: question.text,
+              selectedAnswers,
+            }]
+          : [];
+      });
+      return [{
+        domainId,
+        domainLabel: category.label,
+        selectedAnswers: answers,
+        clinicianAuthoredDomainExpansion: parsedNotes.domainNote || null,
+        questionSpecificClinicianNotes: questionNotes,
+      }];
+    });
+    const diagnosisPrefix = scopedContent.diagnosisStatus === "confirmed"
+      ? "אבחנה רשמית: "
+      : scopedContent.diagnosisStatus === "in_evaluation"
+        ? "בבירור אבחוני: "
+        : "";
+    const recommendationChild = {
+      name: "",
+      gender: "לא צוין",
+      age: age ?? 0,
+      diagnosis: scopedContent.diagnosis && scopedContent.diagnosisStatus !== "none"
+        ? `${diagnosisPrefix}${scopedContent.diagnosis}`
+        : "",
+      background: scopedContent.background,
+      strengths: scopedContent.strengths,
+      adaptations: scopedContent.adaptations,
+    };
+    const organizationProfileEvidence = {
+      profileType: "school_clinic_professional_profile",
+      diagnosisStatus: scopedContent.diagnosisStatus,
+      diagnosis: scopedContent.diagnosis && scopedContent.diagnosisStatus !== "none"
+        ? scopedContent.diagnosis
+        : null,
+      background: scopedContent.background,
+      strengths: scopedContent.strengths,
+      adaptations: scopedContent.adaptations,
+    };
+
+    if (!(await enforceAiUsageCap(auth.user.id, res))) return;
+    let recommendations: Array<{ id: string; description: string; category: string }> = [];
+    let fallbackMessage: string | undefined;
+    try {
+      const modelResult = await callOpenAIWithRetry(
+        buildSystemPrompt(),
+        buildGoalRecommendationsPrompt(
+          recommendationChild,
+          profession,
+          rankedGoalBank,
+          organizationProfileEvidence,
+          scopedContent.selectedDomainIds,
+          selectedDomainEvidence,
+        ),
+        {
+          ...TaskConfig.goal_recommendations,
+          responseFormat: buildGoalRecommendationsResponseFormat(rankedGoalBank.length),
+        },
+        "goal_recommendations",
+        {
+          patientName: typeof childResult.data.name === "string" ? childResult.data.name : undefined,
+          extraValues: collectKnownIdentifiers(childResult.data),
+        },
+        {
+          maxAttempts: 3,
+          overallTimeoutMs: 45_000,
+          route: "/school-clinic/children/:childId/ieps/recommend-goals",
+          validateDomainOutput: (parsed) => {
+            const normalized = normalizeGoalRecommendationsWithDiagnostics(
+              parsed,
+              rankedGoalBank,
+              recommendationChild,
+            );
+            return normalized.diagnostics.validCount >= Math.min(3, rankedGoalBank.length)
+              ? { valid: true }
+              : {
+                  valid: false,
+                  reasonCode: "goal_recommendations_invalid",
+                  technicalRepairInstruction: "Choose valid indexes from the approved bank.",
+                };
+          },
+          usageContext: {
+            therapistId: selectedProfile.therapist_id,
+            childId,
+            organizationId: auth.organizationId,
+            taskType: "goal_recommendations",
+          },
+        },
+      );
+      const normalized = normalizeGoalRecommendationsWithDiagnostics(
+        modelResult,
+        rankedGoalBank,
+        recommendationChild,
+      );
+      recommendations = normalized.recommendations.flatMap((recommendation) => {
+        const bankIndex = Number(recommendation.id.replace(/^bank-/, ""));
+        const goal = rankedGoalBank[bankIndex - 1];
+        return goal?.id
+          ? [{ id: goal.id, description: goal.base_goal, category: goal.category }]
+          : [];
+      });
+      if (!recommendations.length) {
+        recommendations = ranked.slice(0, 6).map((goal) => ({
+          id: goal.id,
+          description: goal.goal,
+          category: goal.domain,
+        }));
+        fallbackMessage = "לא התקבלו הצעות תקינות מהניתוח; מוצגות חלופות מתוך בנק המטרות המאושר.";
+      }
+    } catch {
+      recommendations = ranked.slice(0, 6).map((goal) => ({
+        id: goal.id,
+        description: goal.goal,
+        category: goal.domain,
+      }));
+      fallbackMessage = "ניתוח AI אינו זמין כרגע; מוצגות חלופות מתוך בנק המטרות המאושר.";
+    }
     res.json(RecommendOrganizationIepGoalsResponse.parse({
       recommendations,
       difficultyEnvironments,
-      ...(!recommendations.length ? { message: "לא נמצאו מטרות מאושרות המתאימות לגיל, למקצוע ולמסגרת." } : {}),
+      ...(fallbackMessage ? { message: fallbackMessage } : {}),
     }));
   } catch (error: any) {
     if (isDbConnectionError(error)) {

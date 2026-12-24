@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleHelp, SkipForward } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { appendClinicalNoteHeading } from "@/utils/questionnaire-storage";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -54,7 +55,6 @@ export default function GuidedQuestionnaire({
   const [announcement, setAnnouncement] = useState("");
   const [saveFailed, setSaveFailed] = useState(false);
   const [expandedQuestionNotes, setExpandedQuestionNotes] = useState<Record<string, boolean>>({});
-  const [expandedDomainNotes, setExpandedDomainNotes] = useState<Record<string, boolean>>({});
   const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const hasInteracted = useRef(false);
   const autoSaveCallback = useRef(onAutoSave);
@@ -525,7 +525,7 @@ export default function GuidedQuestionnaire({
                       );
                     })}
                   </div>
-                  {getQuestionNote && onQuestionNoteChange && (() => {
+              {getQuestionNote && onQuestionNoteChange && (() => {
                     const note = getQuestionNote(domain, question);
                     const isNoteExpanded =
                       expandedQuestionNotes[question.id] ?? Boolean(note.trim());
@@ -559,7 +559,7 @@ export default function GuidedQuestionnaire({
                               htmlFor={noteId}
                               className="text-xs font-medium text-slate-600"
                             >
-                              הערה לשאלה {questionIndex + 1} (לא חובה)
+                              הרחבה קלינית לשאלה {questionIndex + 1} (לא חובה)
                             </Label>
                             <Textarea
                               id={noteId}
@@ -570,7 +570,7 @@ export default function GuidedQuestionnaire({
                               }}
                               disabled={inputsDisabled || isSaving}
                               className="min-h-20 w-full min-w-0 rounded-xl border-slate-200 bg-white text-base md:text-sm"
-                              placeholder="הוסיפו דוגמה או תצפית קצרה..."
+                               placeholder="תארו דוגמה, רמת תיווך או השפעה על התפקוד בשגרה..."
                               data-testid={`guided-question-note-${question.id}`}
                             />
                           </div>
@@ -586,43 +586,61 @@ export default function GuidedQuestionnaire({
 
             {(() => {
               const domainNote = getNote(domain, activeIndex);
-              const isNoteExpanded = expandedDomainNotes[domain.id] ?? Boolean(domainNote.trim());
               const noteId = `${idPrefix}-${domain.id}-notes`;
+              const headings = [
+                "רמת תיווך ועצמאות:",
+                "ביטוי בתפקוד היומיומי:",
+                "גורמים מסייעים / מעכבים:",
+              ];
               return (
-                <div className="space-y-2">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    className="min-h-11 px-3 text-sm font-semibold text-primary md:hidden"
-                    aria-expanded={isNoteExpanded}
-                    aria-controls={noteId}
-                    onClick={() => setExpandedDomainNotes((current) => ({
-                      ...current,
-                      [domain.id]: !isNoteExpanded,
-                    }))}
-                    data-testid={`guided-domain-note-toggle-${domain.id}`}
-                  >
-                    {isNoteExpanded ? "הסתרת הערה" : "+ הוסף הערה / פירוט"}
-                  </Button>
-                  <div className={isNoteExpanded ? "space-y-2" : "hidden space-y-2 md:block"}>
-                    <Label htmlFor={noteId} className="hidden text-xs font-bold text-slate-600 md:block">
-                      הערות נוספות לתחום, הצלחות ותמיכות שעוזרות (לא חובה)
-                    </Label>
-                    <Textarea
-                      id={noteId}
-                      value={domainNote}
-                      onChange={(event) => {
-                        clearSaved();
-                        onNoteChange(domain, activeIndex, event.target.value);
-                      }}
-                      disabled={inputsDisabled || isSaving}
-                      className="min-h-24 w-full min-w-0 rounded-xl border-slate-200 bg-white text-base md:text-sm"
-                      placeholder="אפשר להוסיף מידע כללי על התחום, מעבר להערות שצורפו לשאלות."
-                      data-testid={`guided-domain-note-${domain.id}`}
-                    />
+                <section className="space-y-2 rounded-xl border border-primary/15 bg-white p-3 md:p-4" aria-labelledby={`${noteId}-heading`}>
+                  <div className="space-y-1">
+                    <h5 id={`${noteId}-heading`} className="text-sm font-bold text-slate-800">
+                      הרחבה והערות קליניות לתחום
+                    </h5>
+                    <p className="text-xs leading-5 text-slate-600">
+                      אפשר לפרט תפקוד בשגרה, עצמאות, הצלחות, תמיכות והקשר. גם הערות קצרות לשאלות נשמרות.
+                    </p>
                   </div>
-                </div>
+                  <div className="flex flex-wrap gap-2">
+                    {headings.map((heading) => (
+                      <Button
+                        key={heading}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="min-h-10 text-xs"
+                        disabled={inputsDisabled || isSaving}
+                        onClick={() => {
+                          clearSaved();
+                          onNoteChange(
+                            domain,
+                            activeIndex,
+                            appendClinicalNoteHeading(domainNote, heading),
+                          );
+                        }}
+                        data-testid={`guided-domain-note-heading-${domain.id}`}
+                      >
+                        {heading}
+                      </Button>
+                    ))}
+                  </div>
+                  <Label htmlFor={noteId} className="text-xs font-semibold text-slate-600">
+                    הרחבה מסכמת לתחום (לא חובה)
+                  </Label>
+                  <Textarea
+                    id={noteId}
+                    value={domainNote}
+                    onChange={(event) => {
+                      clearSaved();
+                      onNoteChange(domain, activeIndex, event.target.value);
+                    }}
+                    disabled={inputsDisabled || isSaving}
+                    className="min-h-28 w-full min-w-0 rounded-xl border-slate-200 bg-white text-base md:text-sm"
+                    placeholder="אפשר להוסיף מידע כללי על התחום, מעבר להערות שצורפו לשאלות."
+                    data-testid={`guided-domain-note-${domain.id}`}
+                  />
+                </section>
               );
             })()}
           </div>

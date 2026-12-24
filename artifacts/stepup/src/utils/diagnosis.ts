@@ -72,6 +72,58 @@ export function isConfirmedAutismDiagnosis(
   return /(?:\bASD\b|autism(?:\s+spectrum\s+disorder)?|אוטיז|אוטיסט|רצף.{0,12}אוטיסט|ספקטרום.{0,12}אוטיסט)/i.test(parsed.details);
 }
 
+export function getDiagnosisRelatedDomainIds(
+  diagnosis: unknown,
+  statusOverride: DiagnosisStatus | undefined,
+  domains: readonly {
+    id: string;
+    label?: string;
+    questions?: readonly { text: string }[];
+  }[],
+): string[] {
+  const parsed = parseStructuredDiagnosis(diagnosis, statusOverride);
+  if (parsed.status === "none" || !parsed.details.trim()) return [];
+
+  const diagnosisMappings = [
+    {
+      diagnosis: /(?:\bASD\b|autism|אוטיז|אוטיסט|רצף.{0,12}אוטיסט|ספקטרום.{0,12}אוטיסט)/i,
+      domain: /תקשור|חבר|שפה|הבעה|social|communication|language/i,
+    },
+    {
+      diagnosis: /(?:\bADHD\b|קשב|ריכוז|היפראקטיב|attention|executive)/i,
+      domain: /קשב|ריכוז|תכנון|ארגון|ניהול|קוגניט|ויסות|attention|executive|self.?regulation/i,
+    },
+    {
+      diagnosis: /(?:DCD|סרבול מוטורי|אפרקסיה|מוטור)/i,
+      domain: /מוטור|תיאום|קואורדינציה|גרפו|ניידות|יציבה|motor|coordination/i,
+    },
+    {
+      diagnosis: /(?:ויסות חושי|עיבוד חושי|sensory)/i,
+      domain: /חוש|תחוש|ויסות|sensory/i,
+    },
+    {
+      diagnosis: /(?:עיכוב שפתי|עיכוב התפתחותי|לקות למידה|שפה|דיבור|אפראקסיה|learning)/i,
+      domain: /שפה|דיבור|תקשור|הבעה|הבנה|קוגניט|למידה|לימוד|language|communication|learning/i,
+    },
+  ];
+
+  const matchedMappings = diagnosisMappings.filter((mapping) =>
+    mapping.diagnosis.test(parsed.details),
+  );
+  if (!matchedMappings.length) return [];
+
+  return domains
+    .filter((domain) => {
+      const domainText = [
+        domain.id,
+        domain.label || "",
+        ...(domain.questions || []).map((question) => question.text),
+      ].join(" ");
+      return matchedMappings.some((mapping) => mapping.domain.test(domainText));
+    })
+    .map((domain) => domain.id);
+}
+
 function autismTermPattern(): RegExp {
   return /(?:\bASD\b|autism(?:\s+spectrum\s+disorder)?|(?:עם|על)?\s*ה?רצף\s+ה?אוטיסט(?:יות|ים|ית|י)?|ה?ספקטרום\s+ה?אוטיסט(?:יות|ים|ית|י)?|אוטיזם|אוטיסט(?:יות|ים|ית|י)?)/gi;
 }
