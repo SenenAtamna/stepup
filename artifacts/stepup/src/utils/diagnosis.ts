@@ -1,5 +1,77 @@
 export const AUTISM_DIAGNOSIS_DISPLAY_LABEL = "עם הרצף האוטיסטי";
 
+export type DiagnosisStatus = "confirmed" | "in_evaluation" | "none";
+
+export const DIAGNOSIS_STATUS_LABELS: Record<DiagnosisStatus, string> = {
+  confirmed: "אבחנה רשמית",
+  in_evaluation: "בתהליך בירור",
+  none: "ללא אבחנה",
+};
+
+export const COMMON_DIAGNOSIS_TAGS = [
+  "ASD / תקשורת",
+  "ADHD / קשב וריכוז",
+  "עיכוב שפתי או התפתחותי",
+  "אפרקסיה",
+  "DCD / סרבול מוטורי",
+  "ויסות חושי",
+  "לקות למידה",
+] as const;
+
+const STRUCTURED_DIAGNOSIS_PREFIX =
+  /^(אבחנה רשמית|בבירור אבחוני):\s*/;
+
+export function parseStructuredDiagnosis(
+  value: unknown,
+  statusOverride?: DiagnosisStatus,
+): { status: DiagnosisStatus; details: string; isLegacy: boolean } {
+  const raw = String(value ?? "").trim();
+  const prefix = raw.match(STRUCTURED_DIAGNOSIS_PREFIX);
+  if (prefix) {
+    return {
+      status: statusOverride ?? (prefix[1] === "אבחנה רשמית" ? "confirmed" : "in_evaluation"),
+      details: raw.slice(prefix[0].length).trim(),
+      isLegacy: false,
+    };
+  }
+
+  if (statusOverride) {
+    return { status: statusOverride, details: raw, isLegacy: false };
+  }
+
+  if (/^(ללא אבחנה רשמית|אין אבחנה|ללא אבחנה)$/i.test(raw)) {
+    return { status: "none", details: "", isLegacy: true };
+  }
+
+  // Legacy free text is retained verbatim but never treated as formal confirmation.
+  return {
+    status: raw ? "in_evaluation" : "none",
+    details: raw,
+    isLegacy: Boolean(raw),
+  };
+}
+
+export function serializeStructuredDiagnosis(
+  status: DiagnosisStatus,
+  details: string,
+): string {
+  const cleanedDetails = details.trim();
+  if (status === "none") return "ללא אבחנה רשמית";
+  return `${status === "confirmed" ? "אבחנה רשמית" : "בבירור אבחוני"}: ${cleanedDetails}`;
+}
+
+export function isConfirmedAutismDiagnosis(
+  diagnosis: unknown,
+  statusOverride?: DiagnosisStatus,
+): boolean {
+  const parsed = parseStructuredDiagnosis(diagnosis, statusOverride);
+  if (parsed.status !== "confirmed" || !parsed.details) return false;
+  if (/\b(?:חשד|נשלל|שלילה|ללא|אין|לא אובחן|לא מאובחן|בבירור|בהערכה|ייתכן|יתכן|אפשרות|נשללה)\b/i.test(parsed.details)) {
+    return false;
+  }
+  return /(?:\bASD\b|autism(?:\s+spectrum\s+disorder)?|אוטיז|אוטיסט|רצף.{0,12}אוטיסט|ספקטרום.{0,12}אוטיסט)/i.test(parsed.details);
+}
+
 function autismTermPattern(): RegExp {
   return /(?:\bASD\b|autism(?:\s+spectrum\s+disorder)?|(?:עם|על)?\s*ה?רצף\s+ה?אוטיסט(?:יות|ים|ית|י)?|ה?ספקטרום\s+ה?אוטיסט(?:יות|ים|ית|י)?|אוטיזם|אוטיסט(?:יות|ים|ית|י)?)/gi;
 }

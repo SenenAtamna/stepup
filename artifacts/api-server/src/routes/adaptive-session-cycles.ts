@@ -1679,7 +1679,7 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
       if (profileError) throw profileError;
       worksheetProfileComplete = Boolean(
         childProfile
-        && isOrganizationProfileComplete(childProfile.content)
+        && isOrganizationProfileComplete(childProfile.content, childProfile.profession)
         && resolveWorksheetProfession(childProfile.profession) === professionKey,
       );
     }

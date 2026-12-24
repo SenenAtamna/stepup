@@ -3,6 +3,16 @@
  */
 import { formatAppDate } from "./utils";
 import { DEFAULT_FREE_CHILD_LIMIT } from "./admin-catalog";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import {
+  getCategoryNote,
+  getSelectedDomainIdsFromNotes,
+  hasDomainClinicalEvidence,
+  isPrimaryNotesCategory,
+  parseStoredStatus,
+  setSelectedDomainIdsInNotes,
+  stripQuestionnaireMetadata,
+} from "@/utils/questionnaire-storage";
 
 export type SubscriptionTier = 'active' | 'expired' | 'cancelled' | 'free' | 'small' | 'pro' | 'clinic';
 
@@ -373,6 +383,7 @@ export class Child {
   cognitiveNotes: string;
   adlStatus: string;
   adlNotes: string;
+  selectedDomainIds: string[] | null;
   strengths: string;
   adaptations: string;
 
@@ -404,17 +415,19 @@ export class Child {
     this.parentConversationNotes = data.parent_conversation_notes || "";
     
     this.sensoryStatus = data.sensory_status || "";
-    this.sensoryNotes = data.sensory_notes || "";
+    const storedSensoryNotes = data.sensory_notes || "";
+    this.selectedDomainIds = getSelectedDomainIdsFromNotes(storedSensoryNotes);
+    this.sensoryNotes = stripQuestionnaireMetadata(storedSensoryNotes);
     this.motorGrossStatus = data.motor_gross_status || "";
-    this.motorGrossNotes = data.motor_gross_notes || "";
+    this.motorGrossNotes = stripQuestionnaireMetadata(data.motor_gross_notes || "");
     this.motorFineStatus = data.motor_fine_status || "";
-    this.motorFineNotes = data.motor_fine_notes || "";
+    this.motorFineNotes = stripQuestionnaireMetadata(data.motor_fine_notes || "");
     this.socialStatus = data.social_status || "";
-    this.socialNotes = data.social_notes || "";
+    this.socialNotes = stripQuestionnaireMetadata(data.social_notes || "");
     this.cognitiveStatus = data.cognitive_status || "";
-    this.cognitiveNotes = data.cognitive_notes || "";
+    this.cognitiveNotes = stripQuestionnaireMetadata(data.cognitive_notes || "");
     this.adlStatus = data.adl_status || "";
-    this.adlNotes = data.adl_notes || "";
+    this.adlNotes = stripQuestionnaireMetadata(data.adl_notes || "");
     this.strengths = data.strengths || "";
     this.adaptations = data.adaptations || "";
 
@@ -440,7 +453,7 @@ export class Child {
     return this.name.charAt(0).toUpperCase();
   }
 
-  isProfileComplete(): boolean {
+  isProfileComplete(profession?: string | null): boolean {
     const functionalFields = [
       this.sensoryStatus,
       this.motorGrossStatus,
@@ -450,6 +463,45 @@ export class Child {
       this.adlStatus
     ];
     const filledFields = functionalFields.filter(f => f && f.length > 0).length;
+    const hasValidAge = Number.isFinite(this.age) && this.age >= 0 && this.age <= 120;
+    if (!hasValidAge) return false;
+
+    if (this.selectedDomainIds !== null) {
+      if (this.selectedDomainIds.length === 0 || !profession) return false;
+      const config = getProfessionFormConfig(profession);
+      const selected = config.domains.filter((domain) => this.selectedDomainIds?.includes(domain.id));
+      if (selected.length !== this.selectedDomainIds.length) return false;
+      return selected.every((domain) => {
+        const statusValue = {
+          sensory: this.sensoryStatus,
+          motor_gross: this.motorGrossStatus,
+          motor_fine: this.motorFineStatus,
+          social: this.socialStatus,
+          cognitive: this.cognitiveStatus,
+          adl: this.adlStatus,
+        }[domain.notesStorageKey];
+        const notesValue = {
+          sensory: this.sensoryNotes,
+          motor_gross: this.motorGrossNotes,
+          motor_fine: this.motorFineNotes,
+          social: this.socialNotes,
+          cognitive: this.cognitiveNotes,
+          adl: this.adlNotes,
+        }[domain.notesStorageKey];
+        const index = config.domains.indexOf(domain);
+        return hasDomainClinicalEvidence(
+          domain,
+          parseStoredStatus(statusValue),
+          getCategoryNote(
+            notesValue,
+            config.professionKey,
+            domain.id,
+            isPrimaryNotesCategory(config.domains, index),
+          ),
+        );
+      });
+    }
+
     return filledFields >= 3;
   }
 
@@ -467,7 +519,9 @@ export class Child {
       parent_conversation_method: this.parentConversationMethod,
       parent_conversation_notes: this.parentConversationNotes,
       sensory_status: this.sensoryStatus,
-      sensory_notes: this.sensoryNotes,
+      sensory_notes: this.selectedDomainIds === null
+        ? this.sensoryNotes
+        : setSelectedDomainIdsInNotes(this.sensoryNotes, this.selectedDomainIds),
       motor_gross_status: this.motorGrossStatus,
       motor_gross_notes: this.motorGrossNotes,
       motor_fine_status: this.motorFineStatus,

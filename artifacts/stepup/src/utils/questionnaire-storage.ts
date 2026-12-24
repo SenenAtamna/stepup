@@ -50,6 +50,7 @@ const CATEGORY_START_MARKER =
 const CATEGORY_END_MARKER = /^\[\/category\]$/;
 const QUESTION_NOTE_START_MARKER = /^\[question-note:([^\]\r\n]+)\]$/;
 const QUESTION_NOTE_END_MARKER = /^\[\/question-note\]$/;
+const SELECTED_DOMAINS_MARKER = /^\[stepup:selected-domains:v1\]\s*(.*)$/;
 
 function encodeQuestionAnswer(questionId: string, option: string): string {
   return `[question:${questionId}] ${option}`;
@@ -243,6 +244,7 @@ export function toggleQuestionOption(
 interface ParsedCategoryNotes {
   prefix: string;
   sections: Map<string, string>;
+  selectedDomainIds: string[] | null;
 }
 
 function getQualifiedCategoryKey(
@@ -255,6 +257,7 @@ function getQualifiedCategoryKey(
 function parseCategoryNotes(value?: string | null): ParsedCategoryNotes {
   const prefix: string[] = [];
   const sections = new Map<string, string>();
+  let selectedDomainIds: string[] | null = null;
   const lines = (value || "").split(/\r?\n/);
   let activeId: string | null = null;
   let activeLines: string[] = [];
@@ -267,6 +270,14 @@ function parseCategoryNotes(value?: string | null): ParsedCategoryNotes {
   };
 
   for (const line of lines) {
+    const selectedDomains = line.trim().match(SELECTED_DOMAINS_MARKER);
+    if (selectedDomains) {
+      selectedDomainIds = selectedDomains[1]
+        .split(",")
+        .map((item) => item.trim())
+        .filter((item) => /^[a-z][a-z0-9_]*$/.test(item));
+      continue;
+    }
     const start = line.trim().match(CATEGORY_START_MARKER);
     if (start) {
       flushActive();
@@ -282,17 +293,68 @@ function parseCategoryNotes(value?: string | null): ParsedCategoryNotes {
   }
   flushActive();
 
-  return { prefix: stripStructuralNewlines(prefix.join("\n")), sections };
+  return {
+    prefix: stripStructuralNewlines(prefix.join("\n")),
+    sections,
+    selectedDomainIds,
+  };
 }
 
 function serializeCategoryNotes(parsed: ParsedCategoryNotes): string {
   const parts: string[] = [];
+  if (parsed.selectedDomainIds !== null) {
+    parts.push(`[stepup:selected-domains:v1] ${parsed.selectedDomainIds.join(",")}`);
+  }
   if (parsed.prefix.length > 0) parts.push(parsed.prefix);
   for (const [categoryId, note] of parsed.sections) {
     if (note.length === 0) continue;
     parts.push(`[category:${categoryId}]\n${note}\n[/category]`);
   }
   return parts.join("\n\n");
+}
+
+/** Versioned selection metadata stored beside notes without a schema change. */
+export function getSelectedDomainIdsFromNotes(storedNotes: string): string[] | null {
+  return parseCategoryNotes(storedNotes).selectedDomainIds;
+}
+
+export function setSelectedDomainIdsInNotes(
+  storedNotes: string,
+  domainIds: readonly string[],
+): string {
+  const parsed = parseCategoryNotes(storedNotes);
+  parsed.selectedDomainIds = [...new Set(domainIds.filter((id) => /^[a-z][a-z0-9_]*$/.test(id)))];
+  return serializeCategoryNotes(parsed);
+}
+
+/** Remove internal selection metadata before rendering, exporting, or prompting. */
+export function stripQuestionnaireMetadata(storedNotes: string): string {
+  const parsed = parseCategoryNotes(storedNotes);
+  parsed.selectedDomainIds = null;
+  return serializeCategoryNotes(parsed);
+}
+
+export function hasDomainClinicalEvidence(
+  domain: DomainSection,
+  statusEntries: readonly string[],
+  domainNote: string,
+): boolean {
+  const hasAnswer = domain.questions.some((question) =>
+    question.options.some((option) => isQuestionOptionSelected(statusEntries, question, option)),
+  );
+  return hasAnswer || Boolean(domainNote.trim());
+}
+
+export function inferSelectedDomainIds(
+  domains: readonly DomainSection[],
+  getStatus: (domain: DomainSection) => readonly string[],
+  getNote: (domain: DomainSection, index: number) => string,
+): string[] {
+  return domains.flatMap((domain, index) =>
+    hasDomainClinicalEvidence(domain, getStatus(domain), getNote(domain, index))
+      ? [domain.id]
+      : [],
+  );
 }
 
 export function isPrimaryNotesCategory(

@@ -186,7 +186,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
         res.status(503).json({ error: "לא ניתן לטעון כרגע את הפרופיל המקצועי של התיק." });
         return;
       }
-      if (!childProfile || !isOrganizationProfileComplete(childProfile.content)) {
+      if (!childProfile || !isOrganizationProfileComplete(childProfile.content, childProfile.profession)) {
         res.status(422).json({ error: "כדי ליצור דף עבודה יש להשלים פרופיל מקצועי ופרטי תפקוד בתיק הארגוני." });
         return;
       }

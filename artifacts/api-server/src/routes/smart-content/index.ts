@@ -57,6 +57,12 @@ import {
 } from "../../lib/session-preparation-goals";
 import { hasCompleteWorksheetProfile } from "../../lib/worksheet-profile";
 import {
+  filterChildProfileToSelectedDomains,
+  hasCompleteSelectedDomains,
+  inferSelectedDomainIdsFromProfile,
+  readSelectedDomainIdsFromProfile,
+} from "../../lib/clinical-domain-selection";
+import {
   FALLBACK_THEME_INTERESTS,
   SESSION_SCAFFOLDING_LEVELS,
 } from "../../lib/visual-worksheets";
@@ -2885,9 +2891,32 @@ router.post("/goal-recommendations", async (req, res) => {
       (typeof req.body?.profession === "string" && req.body.profession.trim()
         ? req.body.profession.trim()
         : "כללי");
+    const age = resolveClinicalAgeFromProfile(child).age;
+    const explicitSelection = readSelectedDomainIdsFromProfile(child as Record<string, unknown>);
+    const selectedDomainIds = explicitSelection
+      ?? inferSelectedDomainIdsFromProfile(child as Record<string, unknown>, therapistProfession);
+    if (
+      age === null ||
+      selectedDomainIds.length === 0 ||
+      !hasCompleteSelectedDomains(
+        child as Record<string, unknown>,
+        therapistProfession,
+        selectedDomainIds,
+      )
+    ) {
+      return res.status(400).json({
+        error: "כדי לקבל המלצות יש להשלים גיל ומענה או הערה בכל תחום שנבחר.",
+        code: "selected_profile_domains_incomplete",
+      });
+    }
+    const selectedChild = filterChildProfileToSelectedDomains(
+      child as Record<string, unknown>,
+      therapistProfession,
+      selectedDomainIds,
+    );
     const approvedLibraryGoalBank = getLibraryProfessionGoalBank(
       therapistProfession,
-      child.age,
+      age,
     );
     let goalBank: any[];
     if (approvedLibraryGoalBank !== null) {
@@ -2908,7 +2937,7 @@ router.post("/goal-recommendations", async (req, res) => {
       goalBank = filterGoalBankForProfessionAndAge(
         bankRows || [],
         therapistProfession,
-        child.age,
+        age,
       );
     }
     if (goalBank.length === 0) {
@@ -2923,7 +2952,13 @@ router.post("/goal-recommendations", async (req, res) => {
     try {
       const modelResult = await callOpenAIWithRetry(
         buildSystemPrompt(),
-        buildGoalRecommendationsPrompt(child, therapistProfession, goalBank),
+        buildGoalRecommendationsPrompt(
+          selectedChild as typeof child,
+          therapistProfession,
+          goalBank,
+          undefined,
+          selectedDomainIds,
+        ),
         {
           ...TaskConfig.goal_recommendations,
           responseFormat: buildGoalRecommendationsResponseFormat(goalBank.length),
@@ -2940,9 +2975,9 @@ router.post("/goal-recommendations", async (req, res) => {
             const normalized = normalizeGoalRecommendationsWithDiagnostics(
               parsed,
               goalBank,
-              child,
+              selectedChild,
             );
-            return normalized.recommendations.length > 0
+            return normalized.recommendations.length >= Math.min(3, goalBank.length)
               ? { valid: true }
               : {
                   valid: false,
@@ -2960,12 +2995,12 @@ router.post("/goal-recommendations", async (req, res) => {
       const normalized = normalizeGoalRecommendationsWithDiagnostics(
         modelResult,
         goalBank,
-        child,
+        selectedChild,
       );
       const recommendations = normalized.recommendations;
       const safeRecommendations = recommendations.length > 0
         ? recommendations
-        : fallbackGoalRecommendations(goalBank, child);
+        : fallbackGoalRecommendations(goalBank, selectedChild);
       if (recommendations.length === 0) {
         await recordAiGenerationFailureAlert({
           taskType: "goal_recommendations",
@@ -2986,7 +3021,7 @@ router.post("/goal-recommendations", async (req, res) => {
       return res.status(200).json({
         recommendations: safeRecommendations.map((recommendation) => ({
           ...recommendation,
-          fitReason: getGoalRecommendationFitReason(recommendation, child),
+          fitReason: getGoalRecommendationFitReason(recommendation, selectedChild),
         })),
         reason: recommendations.length > 0 ? "ok" : "deterministic_fallback",
         message:
@@ -3014,9 +3049,9 @@ router.post("/goal-recommendations", async (req, res) => {
         usedFallback: true,
       });
       return res.status(200).json({
-        recommendations: fallbackGoalRecommendations(goalBank, child).map((recommendation) => ({
+        recommendations: fallbackGoalRecommendations(goalBank, selectedChild).map((recommendation) => ({
           ...recommendation,
-          fitReason: getGoalRecommendationFitReason(recommendation, child),
+          fitReason: getGoalRecommendationFitReason(recommendation, selectedChild),
         })),
         reason: "deterministic_fallback",
         message: "הוצעו מטרות מתוך בנק המטרות. אפשר לערוך או להחליף אותן.",

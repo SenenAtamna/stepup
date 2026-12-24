@@ -48,6 +48,7 @@ import {
   authenticate as authenticateOrganization,
   hasDocumentingChildAssignment,
   isOrganizationProfileComplete,
+  filterOrganizationProfileToSelectedDomains,
   normalizeOrganizationProfileContent,
 } from "./school-clinic";
 
@@ -164,22 +165,26 @@ function profileSupports(child: Record<string, any>, childName: string, identifi
 
 function organizationProfileSupports(
   profile: NonNullable<ReturnType<typeof normalizeOrganizationProfileContent>>,
+  profession: string,
   childName: string,
   identifiers: string[],
 ): string[] {
+  const scopedProfile = filterOrganizationProfileToSelectedDomains(profile, profession) || profile;
   const clean = (value: unknown, limit = 500) =>
     sanitizeAnnualPlanText(value, childName, identifiers, limit);
   const lines = [
-    profile.diagnosis ? `מידע אבחוני שנמסר: ${clean(profile.diagnosis)}` : "",
-    profile.background ? `רקע: ${clean(profile.background)}` : "",
-    profile.strengths ? `חוזקות: ${clean(profile.strengths)}` : "",
-    profile.adaptations ? `התאמות: ${clean(profile.adaptations)}` : "",
-    ...Object.entries(profile.answers).flatMap(([questionId, answers]) =>
+    scopedProfile.diagnosis
+      ? `מידע אבחוני (${scopedProfile.diagnosisStatus || "סטטוס לא צוין"}): ${clean(scopedProfile.diagnosis)}`
+      : "",
+    scopedProfile.background ? `רקע: ${clean(scopedProfile.background)}` : "",
+    scopedProfile.strengths ? `חוזקות: ${clean(scopedProfile.strengths)}` : "",
+    scopedProfile.adaptations ? `התאמות: ${clean(scopedProfile.adaptations)}` : "",
+    ...Object.entries(scopedProfile.answers).flatMap(([questionId, answers]) =>
       answers.filter((answer) => clean(answer)).map((answer) =>
         `פרט תפקודי ${questionId}: ${clean(answer)}`,
       ),
     ),
-    ...Object.entries(profile.notes).flatMap(([domainId, note]) =>
+    ...Object.entries(scopedProfile.notes).flatMap(([domainId, note]) =>
       clean(note) ? [`${displayAnnualPlanDomainLabel(domainId)}: ${clean(note)}`] : [],
     ),
   ];
@@ -1361,7 +1366,10 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       organizationProfile = normalizeOrganizationProfileContent(profileResult.data?.content);
       if (
         !organizationProfile
-        || !isOrganizationProfileComplete(profileResult.data?.content)
+        || !isOrganizationProfileComplete(
+          profileResult.data?.content,
+          profileResult.data?.profession,
+        )
       ) {
         res.status(422).json({
           error: "להפקת תוכנית שנתית יש להשלים פרופיל מקצועי ארגוני מלא למקצוע הנוכחי.",
@@ -1423,7 +1431,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       stage = "child_profile";
       const childResult = await supabase
         .from("children")
-        .select("id, therapist_id, name, age, gender, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes, strengths, adaptations, yearly_goals")
+        .select("id, therapist_id, name, age, gender, diagnosis, background, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes, strengths, adaptations, yearly_goals")
         .eq("id", childId)
         .eq("therapist_id", user.id)
         .maybeSingle();
@@ -1437,13 +1445,6 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
         return;
       }
       child = childResult.data as Record<string, any>;
-      if (!hasCompleteWorksheetProfile(child)) {
-        res.status(422).json({
-          error: "להפקת תוכנית שנתית יש להשלים גיל ולפחות שלושה תחומי תפקוד בפרופיל.",
-          code: "child_profile_incomplete",
-        });
-        return;
-      }
       const resolvedAge = resolveClinicalAgeFromProfile(child).age;
       if (resolvedAge === null) {
         res.status(422).json({
@@ -1479,6 +1480,13 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
       }
       professionKey = resolvedProfessionKey;
       therapist = privateTherapist;
+      if (!hasCompleteWorksheetProfile(child, therapist.profession)) {
+        res.status(422).json({
+          error: "להפקת תוכנית שנתית יש להשלים גיל ולענות או להוסיף הערה בכל תחום שנבחר בפרופיל.",
+          code: "child_profile_incomplete",
+        });
+        return;
+      }
 
       stage = "approved_goals";
       approvedGoals = await loadSessionPreparationGoals(
@@ -1538,7 +1546,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const identifiers = collectKnownIdentifiers(child);
     const childName = typeof child.name === "string" ? child.name : "";
     const supports = organizationProfile
-      ? organizationProfileSupports(organizationProfile, childName, identifiers)
+      ? organizationProfileSupports(organizationProfile, therapist.profession, childName, identifiers)
       : profileSupports(child, childName, identifiers);
     const approved = approvedGoals.map((goal, index) => ({
       id: `goal-${index + 1}`,

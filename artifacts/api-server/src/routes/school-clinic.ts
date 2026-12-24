@@ -78,6 +78,7 @@ import { AiGenerationError } from "../lib/ai-failure-alerts";
 import { recordSystemAlert } from "../lib/system-alerts";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
+import { getLibraryProfessionQuestionnaire } from "./smart-content/library";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 import { buildChildDossierDocx } from "./smart-content/iep-docx";
 import {
@@ -422,10 +423,23 @@ export function normalizeOrganizationProfileContent(value: unknown) {
   const boundedText = (input: unknown, limit: number) =>
     typeof input === "string" && input.length <= limit ? input.trim() : null;
   const diagnosis = boundedText(source.diagnosis, 4000);
+  const diagnosisStatus = source.diagnosisStatus;
+  const selectedDomainIds = source.selectedDomainIds;
   const background = boundedText(source.background, 4000);
   const strengths = boundedText(source.strengths, 4000);
   const adaptations = boundedText(source.adaptations, 4000);
   if ([diagnosis, background, strengths, adaptations].some((item) => item === null)) return null;
+  if (
+    diagnosisStatus !== undefined &&
+    !["confirmed", "in_evaluation", "none"].includes(String(diagnosisStatus))
+  ) return null;
+  if (
+    selectedDomainIds !== undefined &&
+    (!Array.isArray(selectedDomainIds) ||
+      selectedDomainIds.length > 30 ||
+      selectedDomainIds.some((id) => typeof id !== "string" || !/^[a-z][a-z0-9_]*$/.test(id)) ||
+      new Set(selectedDomainIds).size !== selectedDomainIds.length)
+  ) return null;
 
   const rawAnswers = asPlainRecord(source.answers);
   const rawNotes = asPlainRecord(source.notes);
@@ -443,6 +457,8 @@ export function normalizeOrganizationProfileContent(value: unknown) {
   }
   return {
     diagnosis: diagnosis!,
+    ...(diagnosisStatus ? { diagnosisStatus: diagnosisStatus as "confirmed" | "in_evaluation" | "none" } : {}),
+    ...(Array.isArray(selectedDomainIds) ? { selectedDomainIds: selectedDomainIds as string[] } : {}),
     background: background!,
     answers,
     notes,
@@ -464,14 +480,64 @@ function hasOrganizationProfileDetails(content: unknown): boolean {
   );
 }
 
-export function isOrganizationProfileComplete(content: unknown): boolean {
+export function inferOrganizationSelectedDomainIds(
+  content: unknown,
+  profession: string,
+): string[] {
+  const profile = normalizeOrganizationProfileContent(content);
+  if (!profile) return [];
+  if (profile.selectedDomainIds !== undefined) return profile.selectedDomainIds;
+  const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
+  return questionnaire.categories.flatMap((domain) => {
+    const hasAnswer = domain.questions.some((question) =>
+      (profile.answers[question.id] || []).some((answer) => answer.trim()),
+    );
+    return hasAnswer || Boolean(profile.notes[domain.id]?.trim()) ? [domain.id] : [];
+  });
+}
+
+export function filterOrganizationProfileToSelectedDomains(
+  content: unknown,
+  profession: string,
+) {
+  const profile = normalizeOrganizationProfileContent(content);
+  if (!profile) return null;
+  const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
+  const selectedDomainIds = inferOrganizationSelectedDomainIds(profile, profession);
+  const selectedDomains = questionnaire.categories.filter((domain) => selectedDomainIds.includes(domain.id));
+  const selectedQuestionIds = new Set(selectedDomains.flatMap((domain) => domain.questions.map((question) => question.id)));
+  return {
+    ...profile,
+    selectedDomainIds,
+    answers: Object.fromEntries(Object.entries(profile.answers).filter(([questionId]) =>
+      selectedQuestionIds.has(questionId),
+    )),
+    notes: Object.fromEntries(Object.entries(profile.notes).filter(([domainId]) =>
+      selectedDomainIds.includes(domainId),
+    )),
+  };
+}
+
+export function isOrganizationProfileComplete(content: unknown, profession?: string): boolean {
   const profile = normalizeOrganizationProfileContent(content);
   if (!profile) return false;
   const hasFunctionalDetail = Object.values(profile.answers)
     .some((options) => options.some((option) => option.trim()))
     || Object.values(profile.notes).some((note) => note.trim());
   const hasContext = Boolean(profile.background || profile.strengths || profile.adaptations);
-  return hasFunctionalDetail && hasContext;
+  if (!hasContext) return false;
+  if (profile.selectedDomainIds === undefined) return hasFunctionalDetail;
+  if (!profession || profile.selectedDomainIds.length === 0) return false;
+  const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
+  const selected = questionnaire.categories.filter((domain) =>
+    profile.selectedDomainIds?.includes(domain.id),
+  );
+  if (selected.length !== profile.selectedDomainIds.length) return false;
+  return selected.every((domain) =>
+    domain.questions.some((question) =>
+      (profile.answers[question.id] || []).some((answer) => answer.trim()),
+    ) || Boolean(profile.notes[domain.id]?.trim()),
+  );
 }
 
 const documentingAssignmentRoles = new Set(["מובילה", "מטפלת נוספת"]);
@@ -700,7 +766,7 @@ async function createOrganizationIepDraft(input: {
       !selectedProfile
       || !profession
       || !activelyAssignedTherapists.has(selectedProfile.therapist_id)
-      || !isOrganizationProfileComplete(selectedProfile.content)
+      || !isOrganizationProfileComplete(selectedProfile.content, selectedProfile.profession)
     ) {
       updateOrganizationIepDraftJob(jobId, {
         stage: "error",
@@ -1589,7 +1655,7 @@ async function workspace(
       profession: item.profession,
       content: item.content,
       updatedAt: item.updated_at,
-      isComplete: isOrganizationProfileComplete(item.content),
+      isComplete: isOrganizationProfileComplete(item.content, item.profession),
     })),
     audit: asArray(auditResult.data),
     joinRequests: asArray<any>(joinRequestsResult.data as any[] | null | undefined).map((request: any) => ({
@@ -2726,7 +2792,7 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
         profession: data.profession,
         content: data.content,
         updatedAt: data.updated_at,
-        isComplete: isOrganizationProfileComplete(data.content),
+        isComplete: isOrganizationProfileComplete(data.content, data.profession),
       },
     });
   } catch (error: any) {
@@ -4006,7 +4072,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     const assignedIds = new Set(asArray(assignmentResult.data).map((row: any) => row.therapist_id));
     const content = normalizeOrganizationProfileContent(selectedProfile?.content);
     if (!childResult.data || !selectedProfile || !profession || !assignedIds.has(selectedProfile.therapist_id)
-      || !content || !isOrganizationProfileComplete(content)) {
+      || !content || !isOrganizationProfileComplete(content, profession)) {
       res.status(400).json({ error: "יש לבחור פרופיל מקצועי מלא של מטפל/ת המשויך/ת לתיק" }); return;
     }
     if (!canManageOrganization(auth) && selectedProfile.therapist_id !== auth.user.id) {
@@ -4034,6 +4100,11 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
       ? childResult.data.age
       : null;
+    const scopedContent = filterOrganizationProfileToSelectedDomains(content, profession);
+    if (!scopedContent || !scopedContent.selectedDomainIds?.length) {
+      res.status(400).json({ error: "יש לבחור לפחות תחום אחד ולהשלים בו מידע תפקודי." });
+      return;
+    }
     const settingType = typeof settingResult.data?.setting_type === "string"
       ? settingResult.data.setting_type
       : null;
@@ -4081,10 +4152,14 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       return inferGoalEnvironmentIds(text, earlyChildhood);
     }))].slice(0, 20);
     const supportFocuses = [
-      ...Object.values(content.answers).flat(),
-      ...Object.values(content.notes),
-      content.strengths,
-      content.adaptations,
+      ...(scopedContent.diagnosis
+        ? [`${scopedContent.diagnosisStatus || "לא צוין סטטוס אבחנה"}: ${scopedContent.diagnosis}`]
+        : []),
+      scopedContent.background,
+      ...Object.values(scopedContent.answers).flat(),
+      ...Object.values(scopedContent.notes),
+      scopedContent.strengths,
+      scopedContent.adaptations,
     ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
     const ranked = recommendSmartGoals(approvedCandidates, {
       age,
@@ -4093,7 +4168,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       supportFocuses,
       observations: difficultyEnvironments.map((environment) => ({ environment, documentsDifficulty: true })),
     });
-    const recommendations = ranked.slice(0, 5).map((goal) => ({
+    const recommendations = ranked.slice(0, Math.min(6, ranked.length)).map((goal) => ({
       id: goal.id,
       description: goal.goal,
       category: goal.domain,
@@ -4296,7 +4371,7 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
     if (
       !selectedProfile || !profession
       || !activelyAssignedTherapists.has(selectedProfile.therapist_id)
-      || !isOrganizationProfileComplete(selectedProfile.content)
+      || !isOrganizationProfileComplete(selectedProfile.content, profession)
     ) {
       res.status(400).json({ error: "יש לבחור פרופיל מקצועי שמור ומלא של מטפל/ת המשויך/ת לתיק" });
       return;
@@ -4325,7 +4400,10 @@ router.post("/school-clinic/children/:childId/iep-draft", async (req, res) => {
         : null,
       selectedProfessionalProfile: {
         profession,
-        content: normalizeOrganizationProfileContent(selectedProfile.content),
+        content: filterOrganizationProfileToSelectedDomains(
+          selectedProfile.content,
+          profession,
+        ),
       },
     };
     if (!(await enforceAiUsageCap(auth.user.id, res))) return;
