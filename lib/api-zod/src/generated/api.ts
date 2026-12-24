@@ -1155,6 +1155,9 @@ export const SaveOrganizationClinicalProfileParams = zod.object({
 
 export const saveOrganizationClinicalProfileBodyContentDiagnosisMax = 4000;
 
+export const saveOrganizationClinicalProfileBodyContentSelectedDomainIdsItemRegExp = new RegExp('^[a-z][a-z0-9_]*$');
+export const saveOrganizationClinicalProfileBodyContentSelectedDomainIdsMax = 30;
+
 export const saveOrganizationClinicalProfileBodyContentBackgroundMax = 4000;
 
 export const saveOrganizationClinicalProfileBodyContentAnswersItemMax = 500;
@@ -1172,6 +1175,8 @@ export const saveOrganizationClinicalProfileBodyContentAdaptationsMax = 4000;
 export const SaveOrganizationClinicalProfileBody = zod.object({
   "content": zod.object({
   "diagnosis": zod.string().max(saveOrganizationClinicalProfileBodyContentDiagnosisMax),
+  "diagnosisStatus": zod.enum(['confirmed', 'in_evaluation', 'none']).optional(),
+  "selectedDomainIds": zod.array(zod.string().regex(saveOrganizationClinicalProfileBodyContentSelectedDomainIdsItemRegExp)).max(saveOrganizationClinicalProfileBodyContentSelectedDomainIdsMax).optional(),
   "background": zod.string().max(saveOrganizationClinicalProfileBodyContentBackgroundMax),
   "answers": zod.record(zod.string(), zod.array(zod.string().max(saveOrganizationClinicalProfileBodyContentAnswersItemMax)).max(saveOrganizationClinicalProfileBodyContentAnswersMaxOne)),
   "notes": zod.record(zod.string(), zod.string().max(saveOrganizationClinicalProfileBodyContentNotesMaxOne)),
@@ -1181,6 +1186,9 @@ export const SaveOrganizationClinicalProfileBody = zod.object({
 })
 
 export const saveOrganizationClinicalProfileResponseProfileContentDiagnosisMax = 4000;
+
+export const saveOrganizationClinicalProfileResponseProfileContentSelectedDomainIdsItemRegExp = new RegExp('^[a-z][a-z0-9_]*$');
+export const saveOrganizationClinicalProfileResponseProfileContentSelectedDomainIdsMax = 30;
 
 export const saveOrganizationClinicalProfileResponseProfileContentBackgroundMax = 4000;
 
@@ -1205,6 +1213,8 @@ export const SaveOrganizationClinicalProfileResponse = zod.object({
   "profession": zod.string(),
   "content": zod.object({
   "diagnosis": zod.string().max(saveOrganizationClinicalProfileResponseProfileContentDiagnosisMax),
+  "diagnosisStatus": zod.enum(['confirmed', 'in_evaluation', 'none']).optional(),
+  "selectedDomainIds": zod.array(zod.string().regex(saveOrganizationClinicalProfileResponseProfileContentSelectedDomainIdsItemRegExp)).max(saveOrganizationClinicalProfileResponseProfileContentSelectedDomainIdsMax).optional(),
   "background": zod.string().max(saveOrganizationClinicalProfileResponseProfileContentBackgroundMax),
   "answers": zod.record(zod.string(), zod.array(zod.string().max(saveOrganizationClinicalProfileResponseProfileContentAnswersItemMax)).max(saveOrganizationClinicalProfileResponseProfileContentAnswersMaxOne)),
   "notes": zod.record(zod.string(), zod.string().max(saveOrganizationClinicalProfileResponseProfileContentNotesMaxOne)),
@@ -1231,7 +1241,11 @@ export const startOrganizationIepDraftBodyGoalIdsMax = 15;
 
 export const startOrganizationIepDraftBodySuggestedGoalsItemMax = 500;
 
-export const startOrganizationIepDraftBodySuggestedGoalsMax = 3;
+export const startOrganizationIepDraftBodySuggestedGoalsMax = 6;
+
+export const startOrganizationIepDraftBodySuggestedGoalIdsMax = 6;
+
+export const startOrganizationIepDraftBodySuggestedGoalEditsMaxOne = 500;
 
 
 
@@ -1240,7 +1254,9 @@ export const StartOrganizationIepDraftBody = zod.object({
   "schoolYear": zod.string().min(1).max(startOrganizationIepDraftBodySchoolYearMax),
   "period": zod.enum(['beginning', 'mid', 'end']),
   "goalIds": zod.array(zod.string()).max(startOrganizationIepDraftBodyGoalIdsMax).optional(),
-  "suggestedGoals": zod.array(zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalsItemMax)).max(startOrganizationIepDraftBodySuggestedGoalsMax).optional()
+  "suggestedGoals": zod.array(zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalsItemMax)).max(startOrganizationIepDraftBodySuggestedGoalsMax).optional(),
+  "suggestedGoalIds": zod.array(zod.uuid()).max(startOrganizationIepDraftBodySuggestedGoalIdsMax).optional(),
+  "suggestedGoalEdits": zod.record(zod.string(), zod.string().min(1).max(startOrganizationIepDraftBodySuggestedGoalEditsMaxOne)).optional()
 })
 
 export const startOrganizationIepDraftResponseDraftGoalsMax = 6;

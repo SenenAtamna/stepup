@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrganizationIepDraftJobInputPeriod } from './organizationIepDraftJobInputPeriod';
+import type { OrganizationIepDraftJobInputSuggestedGoalEdits } from './organizationIepDraftJobInputSuggestedGoalEdits';
 
 export interface OrganizationIepDraftJobInput {
   profileId: string;
@@ -18,9 +19,12 @@ export interface OrganizationIepDraftJobInput {
   /** @maxItems 15 */
   goalIds?: string[];
   /**
-     * @maxItems 3
+     * @maxItems 6
      * @items.minLength 1
      * @items.maxLength 500
      */
   suggestedGoals?: string[];
+  /** @maxItems 6 */
+  suggestedGoalIds?: string[];
+  suggestedGoalEdits?: OrganizationIepDraftJobInputSuggestedGoalEdits;
 }

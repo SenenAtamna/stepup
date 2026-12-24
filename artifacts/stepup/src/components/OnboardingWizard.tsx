@@ -37,10 +37,12 @@ import {
   type GoalRecommendation,
 } from '@/lib/smartContent';
 import GenerationProgress from '@/components/GenerationProgress';
+import GuidedQuestionnaire from '@/components/GuidedQuestionnaire';
 import { ClinicalWorkDisclaimer } from '@/components/ClinicalWorkDisclaimer';
 import { StudentDataPrivacyNotice } from '@/components/StudentDataPrivacyNotice';
 import { showSuccess, showError } from '@/utils/toast';
 import { Child } from '@/lib/models';
+import DiagnosisEditor from '@/components/DiagnosisEditor';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
 import {
   userFacingGenerationMessage,
@@ -52,12 +54,16 @@ import {
   NOTES_FORM_KEY_BY_STORAGE,
   STATUS_FORM_KEY_BY_STORAGE,
   getCategoryNote,
+  getCategoryQuestionNote,
   getUnclassifiedHistoricalNotes,
+  hasDomainClinicalEvidence,
+  inferSelectedDomainIds,
   isPrimaryNotesCategory,
   isQuestionOptionSelected,
   parseStoredStatus,
   serializeStoredStatus,
   setCategoryNote,
+  setSelectedDomainIdsInNotes,
   trimCategoryNotesForSave,
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
@@ -69,6 +75,10 @@ import {
   displayGoalText,
   fetchGoalBankFromDB,
 } from '@/utils/goal-bank';
+import {
+  isConfirmedAutismDiagnosis,
+  parseStructuredDiagnosis,
+} from '@/utils/diagnosis';
 import { getCurrentSchoolYear } from '@/lib/utils';
 import { loadGenPrefs, saveGenPrefs } from '@/utils/gen-prefs';
 import { IEP_PERIOD_LABELS, IEP_PERIOD_ORDER, inferIepPeriod, type IepPeriod } from '@/utils/iep-period';
@@ -86,6 +96,8 @@ import {
 type WizardStep = 'profile' | 'goals' | 'generate' | 'review';
 
 type WizardFormData = {
+  age: string;
+  gender: string;
   diagnosis: string;
   background: string;
   sensory: string[];
@@ -105,6 +117,8 @@ type WizardFormData = {
 };
 
 const getInitialFormData = (child: Child): WizardFormData => ({
+  age: String(child.age ?? ''),
+  gender: child.gender || 'זכר',
   diagnosis: child.diagnosis || '',
   background: child.background || '',
   sensory: parseStoredStatus(child.sensoryStatus),
@@ -136,6 +150,8 @@ const restoreFormData = (
       : fallback[key] as string[];
 
   return {
+    age: text('age'),
+    gender: text('gender'),
     diagnosis: text('diagnosis'),
     background: text('background'),
     sensory: selections('sensory'),
@@ -153,6 +169,28 @@ const restoreFormData = (
     strengths: text('strengths'),
     adaptations: text('adaptations'),
   };
+};
+
+const getInitialSelectedDomainIds = (
+  child: Child,
+  config: ReturnType<typeof getProfessionFormConfig>,
+): string[] => {
+  if (Array.isArray(child.selectedDomainIds)) return child.selectedDomainIds;
+  const initial = getInitialFormData(child);
+  return inferSelectedDomainIds(
+    config.domains,
+    (domain) => initial[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+    (domain, index) => {
+      const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+      const primary = isPrimaryNotesCategory(config.domains, index);
+      const stored = initial[notesKey];
+      const general = getCategoryNote(stored, config.professionKey, domain.id, primary);
+      const questionNotes = domain.questions.map((question) =>
+        getCategoryQuestionNote(stored, config.professionKey, domain.id, primary, question.id),
+      ).filter(Boolean);
+      return [general, ...questionNotes].join("\n");
+    },
+  );
 };
 
 // Seconds before one-click generation auto-starts (cancelable grace window).
@@ -192,25 +230,35 @@ const OnboardingWizard = ({
   const schoolYear = getCurrentSchoolYear();
 
   const [step, setStep] = useState<WizardStep>(startStep);
+  const [profileStage, setProfileStage] = useState<0 | 1 | 2>(0);
   const [savingProfile, setSavingProfile] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [genStage, setGenStage] = useState<GenerationStage>('starting');
 
   const [formData, setFormData] = useState<WizardFormData>(() => getInitialFormData(child));
   const [categoryNotes, setCategoryNotes] = useState<CategoryNotesMap>({});
+  const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>(
+    () => getInitialSelectedDomainIds(child, formConfig),
+  );
   const [initialObservation, setInitialObservation] = useState(child.initialObservation || '');
 
   // Goal approval state
   const [goalBank, setGoalBank] = useState<Record<string, string[]>>({});
   const [loadingBank, setLoadingBank] = useState(false);
   const [approvedGoals, setApprovedGoals] = useState<string[]>([]);
-  const validApprovedGoals = approvedGoals.filter(goal => goal.trim().length > 0);
-  const hasApprovedGoals = validApprovedGoals.length > 0;
   const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
   const [recommendedGoals, setRecommendedGoals] = useState<GoalRecommendation[]>([]);
+  const [selectedRecommendedGoalIds, setSelectedRecommendedGoalIds] = useState<string[]>([]);
+  const [recommendedGoalEdits, setRecommendedGoalEdits] = useState<Record<string, string>>({});
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [recommendationError, setRecommendationError] = useState<string | null>(null);
   const [recommendationsAttempted, setRecommendationsAttempted] = useState(false);
+  const selectedRecommendedGoals = recommendedGoals
+    .filter((goal) => selectedRecommendedGoalIds.includes(goal.id))
+    .map((goal) => recommendedGoalEdits[goal.id] ?? goal.description);
+  const validApprovedGoals = [...approvedGoals, ...selectedRecommendedGoals]
+    .filter((goal) => goal.trim().length > 0);
+  const hasApprovedGoals = validApprovedGoals.length > 0;
 
   // Advanced generation options (optional — never required):
   // free-text instructions, collapsed by default. The professional MD
@@ -271,9 +319,13 @@ const OnboardingWizard = ({
 
   const currentDraftPayload: IepWizardDraftPayload = {
     currentStep: step,
+    profileStage,
     formData,
     categoryNotes,
+    selectedDomainIds,
     approvedGoals,
+    selectedRecommendedGoalIds,
+    recommendedGoalEdits,
     prefilledFromPrior,
     advancedOpen,
     instructions,
@@ -345,12 +397,36 @@ const OnboardingWizard = ({
     );
 
     setStep(restoredStep);
+    setProfileStage(
+      draft?.profileStage === 1 || draft?.profileStage === 2
+        ? draft.profileStage
+        : 0,
+    );
     setResult(draft?.result ?? null);
     // A restored generate step never auto-starts a second request. An existing
     // in-flight job is resumed by the dedicated effect below.
     setAutoStartArmed(false);
     setReplaceNeeded(renewal);
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
+    setSelectedDomainIds(
+      Array.isArray(draft?.selectedDomainIds)
+        ? draft.selectedDomainIds.filter((id): id is string =>
+            typeof id === "string" && formConfig.domains.some((domain) => domain.id === id),
+          )
+        : getInitialSelectedDomainIds(child, formConfig),
+    );
+    setSelectedRecommendedGoalIds(
+      Array.isArray(draft?.selectedRecommendedGoalIds)
+        ? draft.selectedRecommendedGoalIds.filter((id): id is string => typeof id === "string")
+        : [],
+    );
+    setRecommendedGoalEdits(
+      draft?.recommendedGoalEdits && typeof draft.recommendedGoalEdits === "object"
+        ? Object.fromEntries(Object.entries(draft.recommendedGoalEdits).filter(
+            (entry): entry is [string, string] => typeof entry[1] === "string",
+          ))
+        : {},
+    );
     setPrefilledFromPrior(draft?.prefilledFromPrior ?? usePrior);
     setRecommendedGoals([]);
     setRecommendationError(null);
@@ -391,9 +467,13 @@ const OnboardingWizard = ({
     draftKey,
     generating,
     step,
+    profileStage,
     formData,
     categoryNotes,
+    selectedDomainIds,
     approvedGoals,
+    selectedRecommendedGoalIds,
+    recommendedGoalEdits,
     prefilledFromPrior,
     advancedOpen,
     instructions,
@@ -455,11 +535,20 @@ const OnboardingWizard = ({
     };
   }, [open, step, profession]);
 
+  const invalidateGoalRecommendations = () => {
+    if (!recommendationsAttempted) return;
+    setRecommendedGoals([]);
+    setSelectedRecommendedGoalIds([]);
+    setRecommendationError("הפרופיל השתנה. שמרו אותו שוב כדי לקבל הצעות מעודכנות.");
+    setRecommendationsAttempted(false);
+  };
+
   const toggleOption = (
     field: QuestionnaireStatusFormKey,
     question: FormQuestion,
     option: string,
   ) => {
+    invalidateGoalRecommendations();
     setFormData((current) => ({
       ...current,
       [field]: toggleQuestionOption(current[field], question, option),
@@ -484,6 +573,36 @@ const OnboardingWizard = ({
     setApprovedGoals(prev => [...prev, '']);
   };
 
+  const selectedDomains = formConfig.domains.filter((domain) =>
+    selectedDomainIds.includes(domain.id),
+  );
+  const getDomainNoteForCompletion = (domain: (typeof formConfig.domains)[number], index: number) => {
+    const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+    const primary = isPrimaryNotesCategory(formConfig.domains, index);
+    const generalNote = categoryNotes[domain.id]
+      ?? getCategoryNote(formData[notesKey], formConfig.professionKey, domain.id, primary);
+    const questionNotes = domain.questions.map((question) =>
+      getCategoryQuestionNote(
+        formData[notesKey],
+        formConfig.professionKey,
+        domain.id,
+        primary,
+        question.id,
+      ),
+    ).filter(Boolean);
+    return [generalNote, ...questionNotes].join("\n");
+  };
+  const isProfileDomainComplete = (domain: (typeof formConfig.domains)[number], index: number) =>
+    hasDomainClinicalEvidence(
+      domain,
+      formData[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+      getDomainNoteForCompletion(domain, index),
+    );
+  const allSelectedDomainsComplete = selectedDomains.length > 0
+    && selectedDomains.every((domain) =>
+      isProfileDomainComplete(domain, formConfig.domains.indexOf(domain)),
+    );
+
   const buildFormDataForSave = (): WizardFormData => {
     const persisted = { ...formData };
     formConfig.domains.forEach((domain, index) => {
@@ -498,6 +617,9 @@ const OnboardingWizard = ({
         ),
       );
     });
+    persisted.sensoryNotes = trimCategoryNotesForSave(
+      setSelectedDomainIdsInNotes(persisted.sensoryNotes, selectedDomainIds),
+    );
     return persisted;
   };
 
@@ -548,12 +670,10 @@ const OnboardingWizard = ({
       });
       if (!isCurrentRequest()) return;
       setRecommendedGoals(response.recommendations);
+      setSelectedRecommendedGoalIds((current) =>
+        current.filter((id) => response.recommendations.some((goal) => goal.id === id)),
+      );
       if (response.recommendations.length > 0) {
-        setApprovedGoals((current) =>
-          current.filter(Boolean).length > 0
-            ? current
-            : response.recommendations.map((goal) => goal.description),
-        );
         setRecommendationError(
           response.reason && response.reason !== "ok"
             ? response.message ||
@@ -582,14 +702,31 @@ const OnboardingWizard = ({
     }
   };
 
-  // ── Step 1: save profile, advance to goals ──
-  const handleSaveProfile = async () => {
+  useEffect(() => {
+    if (
+      !open
+      || !draftReady
+      || step !== "goals"
+      || recommendationsAttempted
+      || !allSelectedDomainsComplete
+    ) return;
+    void loadGoalRecommendations();
+  }, [open, draftReady, step, recommendationsAttempted, allSelectedDomainsComplete]);
+
+  const saveProfileData = async (): Promise<boolean> => {
     setSavingProfile(true);
     try {
+      const age = Number(formData.age);
+      if (!Number.isInteger(age) || age < 0 || age > 120) {
+        showError("יש להזין גיל תקין לפני שמירת הפרופיל.");
+        return false;
+      }
       const persistedFormData = buildFormDataForSave();
       const { error } = await supabase
         .from('children')
         .update({
+          age,
+          gender: persistedFormData.gender,
           diagnosis: persistedFormData.diagnosis,
           background: persistedFormData.background,
           sensory_status: serializeStoredStatus(persistedFormData.sensory), sensory_notes: persistedFormData.sensoryNotes,
@@ -603,17 +740,71 @@ const OnboardingWizard = ({
         .eq('id', child.id);
       if (error) throw error;
       setFormData(persistedFormData);
-      showSuccess('הפרופיל נשמר');
-      setStep('goals');
-      // Recommendations are helpful but never part of the profile-save
-      // transaction. A failed/slow AI request must not undo the save.
-      void loadGoalRecommendations();
+      return true;
     } catch (err: any) {
       showError(userFacingGenerationMessage(err.message, 'שגיאה בשמירת הפרופיל'));
+      return false;
     } finally {
       setSavingProfile(false);
     }
   };
+
+  // Recommendations are requested only after every selected domain is complete and saved.
+  const handleSaveProfile = async () => {
+    if (!selectedDomains.length) {
+      showError("יש לבחור לפחות תחום תפקודי אחד.");
+      setProfileStage(1);
+      return;
+    }
+    if (!allSelectedDomainsComplete) {
+      showError("יש להשלים בכל תחום שנבחר לפחות מענה אחד או הערה.");
+      setProfileStage(2);
+      return;
+    }
+    const saved = await saveProfileData();
+    if (!saved) return;
+      showSuccess('הפרופיל נשמר');
+      setStep('goals');
+      void loadGoalRecommendations();
+  };
+
+  const handleProfileStageNext = () => {
+    if (profileStage === 0) {
+      const age = Number(formData.age);
+      if (!Number.isInteger(age) || age < 0 || age > 120) {
+        showError("יש להזין גיל תקין לפני המעבר לבחירת תחומים.");
+        return;
+      }
+      setProfileStage(1);
+      return;
+    }
+    if (profileStage === 1) {
+      if (!selectedDomains.length) {
+        showError("יש לבחור לפחות תחום תפקודי אחד.");
+        return;
+      }
+      setProfileStage(2);
+    }
+  };
+
+  const toggleSelectedDomain = (domainId: string) => {
+    invalidateGoalRecommendations();
+    setSelectedDomainIds((current) =>
+      current.includes(domainId)
+        ? current.filter((id) => id !== domainId)
+        : [...current, domainId],
+    );
+  };
+
+  const selectedDiagnosisStatus = parseStructuredDiagnosis(formData.diagnosis).status;
+  const suggestedFocusDomainIds = isConfirmedAutismDiagnosis(
+    formData.diagnosis,
+    selectedDiagnosisStatus,
+  )
+    ? formConfig.domains
+        .filter((domain) => /social|communication|חבר|תקשור/i.test(`${domain.id} ${domain.label}`))
+        .map((domain) => domain.id)
+    : [];
 
   // ── Generate from approved goals (goals step + one-click generate step) ──
   const handleGenerate = async () => {
@@ -633,6 +824,8 @@ const OnboardingWizard = ({
       const { error: saveError } = await supabase
         .from('children')
         .update({
+          age: Number(persistedFormData.age),
+          gender: persistedFormData.gender,
           diagnosis: persistedFormData.diagnosis,
           background: persistedFormData.background,
           sensory_status: serializeStoredStatus(persistedFormData.sensory), sensory_notes: persistedFormData.sensoryNotes,
@@ -739,15 +932,15 @@ const OnboardingWizard = ({
   }, [autoCountdown, autoStartArmed]);
 
   const stepIndex =
-      step === 'profile'
-        ? 0
-        : step === 'goals'
-          ? 1
-          : step === 'generate'
-            ? 2
-            : 3;
+    step === 'profile' ? profileStage
+      : step === 'goals' ? 3
+        : step === 'generate' ? 3
+          : 3;
   const totalSteps = startStep === 'profile' ? 4 : 3;
-  const displayIndex = startStep === 'profile' ? stepIndex : Math.max(stepIndex - 1, 0);
+  const displayIndex = startStep === 'profile'
+    ? stepIndex
+    : step === 'profile' ? 0
+      : Math.max(stepIndex - 1, 0);
 
   // תל"א period selector — shared by the goals + generate steps. Required
   // labeling: up to 3 plans per school year, one per period (מועד).
@@ -832,8 +1025,10 @@ const OnboardingWizard = ({
               {startStep === 'profile' ? `אשף הקמת תל"א — ${child.name}` : `תל"א חדש לשנת ${schoolYear}`}
             </DialogTitle>
             <DialogDescription className="text-right text-xs md:text-sm">
-              {step === 'profile' && 'שלב 1: מילוי פרופיל תפקודי מדויק עבור בניית התל"א.'}
-              {step === 'goals' && 'אישור מטרות מתוך בנק המטרות. המערכת תנסח את התל"א רק על בסיס המטרות שתאשר/י.'}
+              {step === 'profile' && profileStage === 0 && 'שלב 1 מתוך 4: פרטים אישיים, אבחנה והקשר.'}
+              {step === 'profile' && profileStage === 1 && 'שלב 2 מתוך 4: בחירת תחומי התפקוד שתרצו למלא.'}
+              {step === 'profile' && profileStage === 2 && 'שלב 3 מתוך 4: מילוי התחומים שנבחרו בלבד.'}
+              {step === 'goals' && 'שלב 4 מתוך 4: בחירת מטרות. ההמלצות אינן מסומנות מראש ואינן נשמרות ללא אישור.'}
               {step === 'generate' && (replaceNeeded || renewal
                 ? 'כבר קיימת תל"א פעילה. אם ברצונך להחליף אותה — אשרי את ההחלפה ושלחי.'
                 : 'זהו השלב האחרון לפני בניית התל"א. התצפיות שכבר תועדו במפגשים ייכללו בניתוח יחד עם הפרופיל והמטרות.')}
@@ -910,135 +1105,242 @@ const OnboardingWizard = ({
             </div>
           )}
 
-          {/* ── STEP: PROFILE ── */}
+          {/* ── STEPS 1–3: PROFILE INTAKE ── */}
           {step === 'profile' && (
             <div className="space-y-5" data-testid="wizard-profile-step">
-              <div className="space-y-2">
-                <Label className="text-xs md:text-sm">אבחנה פורמלית</Label>
-                <Input value={formData.diagnosis} onChange={(e) => setFormData({ ...formData, diagnosis: e.target.value })} className="h-10 rounded-xl bg-slate-50 text-sm" />
-              </div>
-              <div className="space-y-2">
-                <Label className="text-xs md:text-sm">רקע כללי</Label>
-                <Textarea value={formData.background} onChange={(e) => setFormData({ ...formData, background: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
-              </div>
-
-              <div className="space-y-4 border-t pt-4">
-                <h3 className="font-bold text-slate-900 flex items-center gap-2 text-sm md:text-base">
-                  <Activity className="w-4 h-4 md:w-5 md:h-5 text-primary" />
-                  ניתוח תחומי תפקוד — {formConfig.professionLabel}
-                </h3>
-                <div className="space-y-5">
-                  {formConfig.domains.map((domain, index) => {
-                    const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
-                    const primaryNotesCategory = isPrimaryNotesCategory(formConfig.domains, index);
-                    const historicalNotes = primaryNotesCategory
-                      ? getUnclassifiedHistoricalNotes(formData[notesKey])
-                      : [];
-                    return (
-                      <div
-                        key={domain.id}
-                        className="grid grid-cols-1 lg:grid-cols-2 gap-4 bg-slate-50/50 p-3 md:p-4 rounded-2xl border border-slate-100"
-                        data-testid={`questionnaire-category-${domain.id}`}
-                      >
-                        <div className="space-y-3">
-                          <Label className="text-sm font-bold text-primary">{displayDomainLabel(domain.label || domain.id)}</Label>
-                          <div className="space-y-3">
-                            {domain.questions.map((question) => {
-                              const stateKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
-                              return (
-                                <div key={question.id} className="space-y-1.5">
-                          <p className="text-[10px] md:text-xs font-semibold text-slate-500">{displayClinicalText(question.text)}</p>
-                                  <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-2 bg-white/60 p-3 rounded-xl border border-slate-100/80">
-                                    {question.options.map((option) => (
-                                      <div key={option} className="flex min-w-0 items-start gap-2 group">
-                                        <Checkbox
-                                          id={`wiz-${question.id}-${option}`}
-                                          checked={isQuestionOptionSelected(formData[stateKey], question, option)}
-                                          onCheckedChange={() => toggleOption(stateKey, question, option)}
-                                          className="mt-0.5"
-                                          data-testid={`question-option-${question.id}-${question.options.indexOf(option)}`}
-                                        />
-                                        <label htmlFor={`wiz-${question.id}-${option}`} className="min-w-0 flex-1 break-words text-[10px] md:text-xs leading-tight text-slate-600 group-hover:text-primary cursor-pointer">
-                                          {displayClinicalText(option)}
-                                        </label>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                        <div className="space-y-2">
-                          <Label className="text-[10px] md:text-xs font-bold text-slate-500 flex items-center gap-1">
-                            <MessageSquare className="w-3 h-3" />פירוט נוסף, הצלחות ותמיכות עוזרות
-                          </Label>
-                          <Textarea
-                            value={categoryNotes[domain.id] || ''}
-                            onChange={(e) =>
-                              setCategoryNotes((current) => ({
-                                ...current,
-                                [domain.id]: e.target.value,
-                              }))
-                            }
-                            className="min-h-[90px] bg-white border-slate-200 rounded-xl text-xs"
-                            placeholder="פרט/י כאן על הקשיים, אך גם: במה הילד/ה כבר מצליח/ה בתחום זה? איזו תמיכה או סביבה עוזרת לו/לה כיום?"
-                            data-testid={`questionnaire-notes-${domain.id}`}
-                          />
-                          {historicalNotes.length > 0 && (
-                            <div
-                              className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[10px] text-amber-950"
-                              data-testid={`historical-notes-${domain.notesStorageKey}`}
-                            >
-                              <p className="font-bold mb-1">
-                                הערות היסטוריות ללא שיוך מקצועי
-                              </p>
-                              <p className="mb-2 text-amber-800">
-                                ההערות נשמרו בפורמט ישן. הן מוצגות לשחזור, אך אינן משויכות אוטומטית לשאלון הנוכחי.
-                              </p>
-                              {historicalNotes.map((historical) => (
-                                <p
-                                  key={historical.categoryId}
-                                  className="whitespace-pre-wrap"
-                                >
-                                  {historical.note}
-                                </p>
-                              ))}
-                            </div>
-                          )}
-                        </div>
+              {profileStage === 0 && (
+                <div className="space-y-5" data-testid="wizard-diagnosis-step">
+                  <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
+                    <p className="text-sm font-bold text-slate-800">{child.name}</p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <div className="space-y-2">
+                        <Label htmlFor="wizard-child-age">גיל</Label>
+                        <Input
+                          id="wizard-child-age"
+                          type="number"
+                          min="0"
+                          max="120"
+                          value={formData.age}
+                          onChange={(event) => {
+                            invalidateGoalRecommendations();
+                            setFormData((current) => ({ ...current, age: event.target.value }));
+                          }}
+                          className="h-11"
+                          data-testid="wizard-child-age"
+                        />
                       </div>
-                    );
-                  })}
+                      <div className="space-y-2">
+                        <Label htmlFor="wizard-child-gender">מגדר</Label>
+                        <Select
+                          value={formData.gender}
+                          onValueChange={(gender) => {
+                            invalidateGoalRecommendations();
+                            setFormData((current) => ({ ...current, gender }));
+                          }}
+                        >
+                          <SelectTrigger id="wizard-child-gender" className="h-11" data-testid="wizard-child-gender">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="זכר">זכר</SelectItem>
+                            <SelectItem value="נקבה">נקבה</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    </div>
+                  </div>
+                  <DiagnosisEditor
+                    idPrefix="wizard"
+                    value={formData.diagnosis}
+                    persistStatusInValue
+                    onChange={(diagnosis) => {
+                      invalidateGoalRecommendations();
+                      setFormData((current) => ({ ...current, diagnosis }));
+                    }}
+                  />
+                  <div className="space-y-2">
+                    <Label htmlFor="wizard-background">סיבת הפניה והקשר כללי</Label>
+                    <Textarea
+                      id="wizard-background"
+                      value={formData.background}
+                      onChange={(event) => {
+                        invalidateGoalRecommendations();
+                        setFormData((current) => ({ ...current, background: event.target.value }));
+                      }}
+                      className="min-h-24"
+                      data-testid="wizard-background"
+                    />
+                  </div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="wizard-strengths">חוזקות, תחומי עניין ומה שעובד היטב</Label>
+                      <Textarea
+                        id="wizard-strengths"
+                        value={formData.strengths}
+                        onChange={(event) => {
+                          invalidateGoalRecommendations();
+                          setFormData((current) => ({ ...current, strengths: event.target.value }));
+                        }}
+                        className="min-h-24"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="wizard-adaptations">התאמות סביבתיות ותמיכות</Label>
+                      <Textarea
+                        id="wizard-adaptations"
+                        value={formData.adaptations}
+                        onChange={(event) => {
+                          invalidateGoalRecommendations();
+                          setFormData((current) => ({ ...current, adaptations: event.target.value }));
+                        }}
+                        className="min-h-24"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+                    <Button type="button" variant="outline" onClick={handleSaveAndClose} className="min-h-11">
+                      שמירה וסגירה
+                    </Button>
+                    <Button type="button" onClick={handleProfileStageNext} className="min-h-11 gap-2" data-testid="wizard-next-domains">
+                      בחירת תחומים
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4">
-                <div className="space-y-2">
-                  <Label className="text-xs md:text-sm">חוזקות, תחומי עניין ומה שעובד היטב</Label>
-                  <Textarea value={formData.strengths} onChange={(e) => setFormData({ ...formData, strengths: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" placeholder="באילו פעילויות הילד/ה משתתף/ת בהצלחה? מה מעורר בו/בה יוזמה? מה עוזר לו/לה להצליח?" />
+              {profileStage === 1 && (
+                <div className="space-y-4" data-testid="wizard-domain-selection">
+                  <div className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm leading-6 text-sky-950">
+                    בחרו תחום אחד או יותר למילוי. לא סומנו תחומים מראש. בחירה זו רק ממקדת את השאלון ואינה המלצה למטרה.
+                    {suggestedFocusDomainIds.length > 0 && (
+                      <p className="mt-1 font-medium">
+                        לפי האבחנה שאושרה, אפשר לשקול להתמקד גם ב{suggestedFocusDomainIds
+                          .map((id) => formConfig.domains.find((domain) => domain.id === id))
+                          .filter(Boolean)
+                          .map((domain) => displayDomainLabel(domain!.label || domain!.id))
+                          .join(", ")}. הבחירה נשארת שלך.
+                      </p>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-600" aria-live="polite">
+                    נבחרו {selectedDomainIds.length} מתוך {formConfig.domains.length} תחומים
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {formConfig.domains.map((domain) => {
+                      const checked = selectedDomainIds.includes(domain.id);
+                      return (
+                        <label
+                          key={domain.id}
+                          className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
+                            checked ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
+                          }`}
+                        >
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={() => toggleSelectedDomain(domain.id)}
+                            data-testid={`wizard-domain-toggle-${domain.id}`}
+                          />
+                          <span className="font-medium">{displayDomainLabel(domain.label || domain.id)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+                    <Button type="button" variant="outline" onClick={() => setProfileStage(0)} className="min-h-11 gap-2">
+                      <ArrowRight className="h-4 w-4" />
+                      חזרה לפרטים
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={handleProfileStageNext}
+                      disabled={!selectedDomains.length}
+                      className="min-h-11 gap-2"
+                      data-testid="wizard-next-questionnaire"
+                    >
+                      מילוי התחומים שנבחרו
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label className="text-xs md:text-sm">התאמות סביבתיות</Label>
-                  <Textarea value={formData.adaptations} onChange={(e) => setFormData({ ...formData, adaptations: e.target.value })} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
-                </div>
-              </div>
+              )}
 
-              <div className="flex flex-col gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1 sm:flex-row sm:items-center sm:justify-between">
-                <Button variant="outline" onClick={handleSaveAndClose} className="w-full h-11 rounded-2xl text-sm sm:w-auto">
-                  שמירה וסגירה
-                </Button>
-                <Button
-                  onClick={handleSaveProfile}
-                  disabled={savingProfile}
-                  className="w-full h-11 rounded-2xl gap-2 text-sm shadow-lg shadow-primary/20 sm:w-auto"
-                  data-testid="wizard-save-profile"
-                >
-                  {savingProfile ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                  שמירה והמשך לאישור מטרות
-                  <ArrowLeft className="w-4 h-4" />
-                </Button>
-              </div>
+              {profileStage === 2 && (
+                <div className="space-y-4" data-testid="wizard-questionnaire-step">
+                  {selectedDomains.length ? (
+                    <GuidedQuestionnaire
+                      key={selectedDomainIds.join("|")}
+                      domains={selectedDomains}
+                      professionLabel={formConfig.professionLabel}
+                      isOptionSelected={(question, option) =>
+                        isQuestionOptionSelected(
+                          formData[STATUS_FORM_KEY_BY_STORAGE[question.storageKey]],
+                          question,
+                          option,
+                        )
+                      }
+                      isQuestionAnswered={(question) =>
+                        question.options.some((option) =>
+                          isQuestionOptionSelected(
+                            formData[STATUS_FORM_KEY_BY_STORAGE[question.storageKey]],
+                            question,
+                            option,
+                          ),
+                        )
+                      }
+                      isDomainComplete={(domain) =>
+                        isProfileDomainComplete(domain, formConfig.domains.indexOf(domain))
+                      }
+                      onToggleOption={(question, option) =>
+                        toggleOption(STATUS_FORM_KEY_BY_STORAGE[question.storageKey], question, option)
+                      }
+                      getNote={(domain, index) =>
+                        categoryNotes[domain.id]
+                          ?? getCategoryNote(
+                            formData[NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+                            formConfig.professionKey,
+                            domain.id,
+                            isPrimaryNotesCategory(formConfig.domains, formConfig.domains.indexOf(domain)),
+                          )
+                      }
+                      onNoteChange={(domain, _index, value) => {
+                        invalidateGoalRecommendations();
+                        setCategoryNotes((current) => ({ ...current, [domain.id]: value }));
+                      }}
+                      onBeforeNavigate={saveProfileData}
+                    />
+                  ) : (
+                    <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
+                      בחרו לפחות תחום אחד לפני מילוי השאלון.
+                    </p>
+                  )}
+                  {!allSelectedDomainsComplete && selectedDomains.length > 0 && (
+                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                      עדיין חסר מענה או הערה ב: {selectedDomains
+                        .filter((domain) => !isProfileDomainComplete(domain, formConfig.domains.indexOf(domain)))
+                        .map((domain) => displayDomainLabel(domain.label || domain.id))
+                        .join(", ")}.
+                    </p>
+                  )}
+                  <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+                    <Button type="button" variant="outline" onClick={() => setProfileStage(1)} className="min-h-11 gap-2">
+                      <ArrowRight className="h-4 w-4" />
+                      שינוי בחירת התחומים
+                    </Button>
+                    <Button
+                      type="button"
+                      onClick={() => void handleSaveProfile()}
+                      disabled={savingProfile || !allSelectedDomainsComplete}
+                      className="min-h-11 gap-2"
+                      data-testid="wizard-save-profile"
+                    >
+                      {savingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                      שמירת הפרופיל וקבלת הצעות
+                      <ArrowLeft className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -1061,49 +1363,82 @@ const OnboardingWizard = ({
                         ? <Loader2 className="w-4 h-4 animate-spin text-violet-600" />
                         : <Sparkles className="w-4 h-4 text-violet-600" />}
                       <h3 className="text-sm font-bold text-violet-950">
-                        המלצות מותאמות לפרופיל
+                        הצעות למטרות לפי הפרופיל
                       </h3>
                       {!loadingRecommendations && recommendedGoals.length > 0 && (
                         <span className="text-[10px] text-violet-700 mr-auto">
-                          {recommendedGoals.length} המלצות מבנק המטרות
+                          {recommendedGoals.length} הצעות מבנק המטרות
                         </span>
                       )}
                     </div>
                     {loadingRecommendations && (
                       <p className="text-xs text-violet-800">
-                        מנתח/ת את הפרופיל ובוחר/ת עד שלוש מטרות מתוך הבנק המאושר...
+                        בודק/ת התאמה ובוחר/ת 3–6 מטרות מתוך הבנק המאושר...
                       </p>
                     )}
                     {!loadingRecommendations && recommendedGoals.length > 0 && (
                       <div className="space-y-2">
                         <p className="text-[11px] text-violet-800">
-                          המטרות כבר נוספו לרשימת האישור. ניתן לסמן או להסיר אותן, ולערוך את הנוסח לפי שיקול דעתך.
+                          שום מטרה לא סומנה מראש. בחרו רק את ההצעות המתאימות, ערכו את הנוסח בכרטיס או בחרו מטרות אחרות מהבנק.
                         </p>
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setSelectedRecommendedGoalIds(recommendedGoals.map((goal) => goal.id))}
+                            className="h-9"
+                          >
+                            בחירת כל ההצעות
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setSelectedRecommendedGoalIds([])}
+                            className="h-9"
+                          >
+                            ניקוי הבחירה
+                          </Button>
+                        </div>
                         {recommendedGoals.map((goal) => (
                           <div
                             key={goal.id}
                             className="flex items-start gap-2 rounded-xl border border-violet-100 bg-white p-2"
+                            data-testid={`recommended-goal-card-${goal.id}`}
                           >
                             <Checkbox
                               id={`recommended-${goal.id}`}
-                              checked={approvedGoals.includes(goal.description)}
-                              onCheckedChange={() => toggleApproved(goal.description)}
+                              checked={selectedRecommendedGoalIds.includes(goal.id)}
+                              onCheckedChange={() => setSelectedRecommendedGoalIds((current) =>
+                                current.includes(goal.id)
+                                  ? current.filter((id) => id !== goal.id)
+                                  : [...current, goal.id],
+                              )}
                               className="mt-0.5"
                             />
-                            <label
-                              htmlFor={`recommended-${goal.id}`}
-                              className="flex-1 cursor-pointer text-[11px] leading-relaxed text-slate-700"
-                            >
+                            <div className="min-w-0 flex-1 space-y-2">
+                              <label htmlFor={`recommended-${goal.id}`} className="cursor-pointer text-[11px] leading-relaxed text-slate-700">
                               <span className="mb-0.5 block text-[10px] font-bold text-violet-700">
                                 {displayGoalCategory(goal.category)}
                               </span>
-                              {displayGoalText(goal.description)}
+                              </label>
+                              <Textarea
+                                value={recommendedGoalEdits[goal.id] ?? goal.description}
+                                onChange={(event) => setRecommendedGoalEdits((current) => ({
+                                  ...current,
+                                  [goal.id]: event.target.value,
+                                }))}
+                                className="min-h-16 text-xs leading-5"
+                                aria-label={`עריכת ההצעה: ${displayGoalCategory(goal.category)}`}
+                                data-testid={`recommended-goal-edit-${goal.id}`}
+                              />
                               <span className="mt-1 block text-[10px] leading-relaxed text-violet-800">
                                 <strong>למה הוצעה?</strong>{" "}
                                 {goal.fitReason?.trim()
                                   || `נבדקה התאמה למקצוע, לגיל ולנתוני הפרופיל, בתחום ${displayGoalCategory(goal.category)}.`}
                               </span>
-                            </label>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1222,7 +1557,12 @@ const OnboardingWizard = ({
               <div className="flex flex-col gap-3 pt-2 border-t sticky bottom-0 bg-white pb-1 sm:flex-row sm:items-center sm:justify-between">
                 {startStep === 'profile' ? (
                   <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-                    <Button variant="outline" onClick={() => setStep('profile')} disabled={generating} className="w-full h-11 rounded-2xl gap-2 text-sm sm:w-auto">
+                    <Button
+                      variant="outline"
+                      onClick={() => { setStep('profile'); setProfileStage(2); }}
+                      disabled={generating}
+                      className="w-full h-11 rounded-2xl gap-2 text-sm sm:w-auto"
+                    >
                       <ArrowRight className="w-4 h-4" />חזרה לפרופיל
                     </Button>
                     <Button variant="ghost" onClick={handleSaveAndClose} disabled={generating} className="w-full h-11 rounded-2xl text-sm sm:w-auto">

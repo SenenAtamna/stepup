@@ -636,7 +636,7 @@ export function normalizeGoalRecommendationsWithDiagnostics(
       continue;
     }
     selectedIndexes.push(index);
-    if (selectedIndexes.length === 3) break;
+    if (selectedIndexes.length === Math.min(6, goalBank.length)) break;
   }
 
   let selected = selectedIndexes.map((index) => {
@@ -1835,7 +1835,7 @@ export function salvageJsonResponse(text: string, expectedType: string): any | n
       : Array.isArray(parsed.goals)
         ? parsed.goals
         : [];
-    return { recommendations: recommendations.slice(0, 3), _salvaged: true };
+    return { recommendations: recommendations.slice(0, 6), _salvaged: true };
   }
 
   // health_check and unknown types: no salvage

@@ -1666,7 +1666,7 @@ router.post("/adaptive-session-cycles/:cycleId/steps/:stepId/docx", async (req, 
     let worksheet: StandaloneWorksheetDocxData | undefined;
     let worksheetNotice: string | undefined;
     let worksheetProfileComplete = context.scope === "private"
-      ? hasCompleteWorksheetProfile(context.child)
+      ? hasCompleteWorksheetProfile(context.child, context.profession)
       : false;
     if (context.scope === "organization") {
       const { data: childProfile, error: profileError } = await context.db

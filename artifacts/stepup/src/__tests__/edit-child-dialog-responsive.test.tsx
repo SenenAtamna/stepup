@@ -80,10 +80,6 @@ describe("edit-patient dialog responsive contract", () => {
       const title = within(dialog).getByRole("heading", {
         name: "בניית פרופיל חכם להפקת תל\"א",
       });
-      const goalsHeading = within(dialog).getByRole("heading", {
-        name: "מטרות שנתיות (תל\"א)",
-      });
-      const goalsActions = goalsHeading.parentElement;
       const nameInput = within(dialog).getByLabelText("שם המטופל");
       const genderSelect = within(dialog).getByLabelText("מגדר");
       const ageInput = within(dialog).getByLabelText("גיל");
@@ -92,8 +88,7 @@ describe("edit-patient dialog responsive contract", () => {
       expect(dialog.className).toMatch(/overflow-y-auto/);
       expect(title.className).toMatch(/min-w-0/);
       expect(title.className).toMatch(/break-words/);
-      expect(goalsActions?.className).toMatch(/flex-col/);
-      expect(goalsActions?.className).toMatch(/sm:flex-row/);
+      expect(within(dialog).getByTestId("edit-child-next-domains")).toBeTruthy();
       expect((nameInput as HTMLInputElement).readOnly).toBe(true);
       expect(nameInput.getAttribute("aria-readonly")).toBe("true");
       expect(genderSelect.getAttribute("aria-disabled")).toBe("true");

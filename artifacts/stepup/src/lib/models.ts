@@ -6,6 +6,7 @@ import { DEFAULT_FREE_CHILD_LIMIT } from "./admin-catalog";
 import { getProfessionFormConfig } from "@/utils/profession-form-config";
 import {
   getCategoryNote,
+  getCategoryQuestionNote,
   getSelectedDomainIdsFromNotes,
   hasDomainClinicalEvidence,
   isPrimaryNotesCategory,
@@ -489,15 +490,28 @@ export class Child {
           adl: this.adlNotes,
         }[domain.notesStorageKey];
         const index = config.domains.indexOf(domain);
-        return hasDomainClinicalEvidence(
-          domain,
-          parseStoredStatus(statusValue),
+        const primary = isPrimaryNotesCategory(config.domains, index);
+        const domainNotes = [
           getCategoryNote(
             notesValue,
             config.professionKey,
             domain.id,
-            isPrimaryNotesCategory(config.domains, index),
+            primary,
           ),
+          ...domain.questions.map((question) =>
+            getCategoryQuestionNote(
+              notesValue,
+              config.professionKey,
+              domain.id,
+              primary,
+              question.id,
+            ),
+          ),
+        ].join("\n");
+        return hasDomainClinicalEvidence(
+          domain,
+          parseStoredStatus(statusValue),
+          domainNotes,
         );
       });
     }

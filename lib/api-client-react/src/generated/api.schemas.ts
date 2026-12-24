@@ -1017,6 +1017,15 @@ export interface OrganizationIepDraftInput {
   period: OrganizationIepDraftInputPeriod;
 }
 
+export type OrganizationClinicalProfileContentDiagnosisStatus = typeof OrganizationClinicalProfileContentDiagnosisStatus[keyof typeof OrganizationClinicalProfileContentDiagnosisStatus];
+
+
+export const OrganizationClinicalProfileContentDiagnosisStatus = {
+  confirmed: 'confirmed',
+  in_evaluation: 'in_evaluation',
+  none: 'none',
+} as const;
+
 export type OrganizationClinicalProfileContentAnswers = {[key: string]: string[]};
 
 export type OrganizationClinicalProfileContentNotes = {[key: string]: string};
@@ -1024,6 +1033,12 @@ export type OrganizationClinicalProfileContentNotes = {[key: string]: string};
 export interface OrganizationClinicalProfileContent {
   /** @maxLength 4000 */
   diagnosis: string;
+  diagnosisStatus?: OrganizationClinicalProfileContentDiagnosisStatus;
+  /**
+     * @maxItems 30
+     * @items.pattern ^[a-z][a-z0-9_]*$
+     */
+  selectedDomainIds?: string[];
   /** @maxLength 4000 */
   background: string;
   answers: OrganizationClinicalProfileContentAnswers;
@@ -1692,6 +1707,8 @@ export const OrganizationIepDraftJobInputPeriod = {
   end: 'end',
 } as const;
 
+export type OrganizationIepDraftJobInputSuggestedGoalEdits = {[key: string]: string};
+
 export interface OrganizationIepDraftJobInput {
   profileId: string;
   /**
@@ -1703,11 +1720,14 @@ export interface OrganizationIepDraftJobInput {
   /** @maxItems 15 */
   goalIds?: string[];
   /**
-     * @maxItems 3
+     * @maxItems 6
      * @items.minLength 1
      * @items.maxLength 500
      */
   suggestedGoals?: string[];
+  /** @maxItems 6 */
+  suggestedGoalIds?: string[];
+  suggestedGoalEdits?: OrganizationIepDraftJobInputSuggestedGoalEdits;
 }
 
 export interface OrganizationIepGoalRecommendationsInput {

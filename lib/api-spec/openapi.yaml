@@ -2672,6 +2672,16 @@ components:
       type: object
       properties:
         diagnosis: { type: string, maxLength: 4000 }
+        diagnosisStatus:
+          type: string
+          enum: [confirmed, in_evaluation, none]
+        selectedDomainIds:
+          type: array
+          maxItems: 30
+          uniqueItems: true
+          items:
+            type: string
+            pattern: "^[a-z][a-z0-9_]*$"
         background: { type: string, maxLength: 4000 }
         answers:
           type: object
@@ -3095,8 +3105,19 @@ components:
           items: { type: string }
         suggestedGoals:
           type: array
-          maxItems: 3
+          maxItems: 6
           items: { type: string, minLength: 1, maxLength: 500 }
+        suggestedGoalIds:
+          type: array
+          maxItems: 6
+          items: { type: string, format: uuid }
+        suggestedGoalEdits:
+          type: object
+          maxProperties: 6
+          additionalProperties:
+            type: string
+            minLength: 1
+            maxLength: 500
       required: [profileId, schoolYear, period]
     OrganizationIepGoalRecommendationsInput:
       type: object

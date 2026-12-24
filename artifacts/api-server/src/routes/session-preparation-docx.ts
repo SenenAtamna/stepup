@@ -170,10 +170,6 @@ async function buildPreparationDocx(
     .maybeSingle();
   if (childError) throw new Error("לא ניתן לבדוק כרגע את הגישה לתיק");
   if (!child) throw new Error("התיק אינו זמין בהרשאות הנוכחיות");
-  if (!hasCompleteWorksheetProfile(child)) {
-    throw new Error("כדי להפיק את המסמך יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.");
-  }
-
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select("profession")
@@ -184,6 +180,9 @@ async function buildPreparationDocx(
   const professionKey = resolveWorksheetProfession(profession);
   if (profileError || !professionModule || !professionKey || professionModule.implementation !== "implemented") {
     throw new Error("המקצוע בתיק אינו זמין ליצירת המסמך");
+  }
+  if (!hasCompleteWorksheetProfile(child, profession)) {
+    throw new Error("כדי להפיק את המסמך יש להשלים גיל ולענות או להוסיף הערה בכל תחום שנבחר בפרופיל.");
   }
 
   const resolvedAge = resolveClinicalAgeFromProfile(child).age;

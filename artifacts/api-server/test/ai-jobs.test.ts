@@ -707,6 +707,7 @@ describe("shared background AI jobs", () => {
     const organizationId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
     const childId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
     const profileId = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    const suggestedGoalId = "abababab-abab-4bab-8bab-abababababab";
     const app = express();
     app.use(express.json());
     app.use(aiJobsRouter);
@@ -738,15 +739,24 @@ describe("shared background AI jobs", () => {
       .send({
         operation: "organization_iep_draft",
         childId,
-        input: { profileId, schoolYear: "תשפ״ו", period: "תחילת שנה", goalIds: [], suggestedGoalIds: [] },
+        input: {
+          profileId,
+          schoolYear: "תשפ״ו",
+          period: "תחילת שנה",
+          goalIds: [],
+          suggestedGoalIds: [suggestedGoalId],
+          suggestedGoalEdits: { [suggestedGoalId]: "נוסח שהמטפלת ערכה" },
+        },
       });
     expect(started.status).toBe(202);
     await vi.waitFor(() => expect(tables.ai_generation_jobs[0]?.status).toBe("done"));
-    const fetchMock = globalThis.fetch as unknown as { mock: { calls: Array<[unknown, { headers: Record<string, string> }]> } };
+    const fetchMock = globalThis.fetch as unknown as { mock: { calls: Array<[unknown, { headers: Record<string, string>; body?: string }]> } };
     const [calledUrl, init] = fetchMock.mock.calls[0];
     expect(String(calledUrl)).toContain(`/school-clinic/children/${childId}/ieps/draft`);
     expect(init.headers["x-stepup-background-job-id"]).toBe(started.body.jobId);
     expect(init.headers["x-organization-id"]).toBe(organizationId);
+    expect(JSON.parse(init.body || "{}").suggestedGoalEdits)
+      .toEqual({ [suggestedGoalId]: "נוסח שהמטפלת ערכה" });
   });
 
   it("marks non-retryable 422 failures as retryable: false and blocks /retry", async () => {

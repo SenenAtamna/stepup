@@ -51,6 +51,7 @@ const child = new Child({
 function childWithFirstDomainAnswered() {
   const config = getProfessionFormConfig("ריפוי בעיסוק");
   const firstDomain = config.domains[0];
+  const secondDomain = config.domains[1];
   const storageFields: Record<string, string> = {
     sensory: "sensory_status",
     motor_gross: "motor_gross_status",
@@ -72,8 +73,38 @@ function childWithFirstDomainAnswered() {
     created_at: "2026-01-01T00:00:00.000Z",
     yearly_goals: [],
     schedule: [],
+    sensory_notes: `[stepup:selected-domains:v1] ${firstDomain.id},${secondDomain.id}`,
     [storageFields[firstDomain.questions[0].storageKey]]: serializedAnswers,
   });
+}
+
+function openPrivateQuestionnaire(
+  domainCount = 1,
+  profession = "ריפוי בעיסוק",
+) {
+  const domains = getProfessionFormConfig(profession).domains;
+  fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+  fireEvent.click(screen.getByTestId("edit-child-next-domains"));
+  for (const domain of domains.slice(0, domainCount)) {
+    const checkbox = screen.getByTestId(`edit-child-domain-toggle-${domain.id}`);
+    if (checkbox.getAttribute("data-state") !== "checked") fireEvent.click(checkbox);
+  }
+  fireEvent.click(screen.getByTestId("edit-child-next-questionnaire"));
+  return domains.slice(0, domainCount);
+}
+
+function openOrganizationQuestionnaire(
+  domainCount = 1,
+  profession = "ריפוי בעיסוק",
+) {
+  const domains = getOrganizationProfessionFormConfig(profession).domains;
+  fireEvent.click(screen.getByTestId("organization-profile-next-domains"));
+  for (const domain of domains.slice(0, domainCount)) {
+    const checkbox = screen.getByTestId(`organization-profile-domain-${domain.id}`);
+    if (checkbox.getAttribute("data-state") !== "checked") fireEvent.click(checkbox);
+  }
+  fireEvent.click(screen.getByTestId("organization-profile-next-questionnaire"));
+  return domains.slice(0, domainCount);
 }
 
 beforeEach(() => {
@@ -101,12 +132,11 @@ describe("guided questionnaire draft saving", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
-
+    openPrivateQuestionnaire(2);
     await waitFor(() => {
       expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
     });
-    expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+    expect(screen.getByText("תחום 2 מתוך 2")).toBeTruthy();
   });
 
   it("reopens an organization profile at the first unfinished domain", async () => {
@@ -129,6 +159,7 @@ describe("guided questionnaire draft saving", () => {
           content: {
             diagnosis: "",
             background: "",
+            selectedDomainIds: [domains[0].id, domains[1].id],
             answers: firstDomainAnswers,
             notes: {},
             strengths: "",
@@ -141,16 +172,17 @@ describe("guided questionnaire draft saving", () => {
       />,
     );
 
+    openOrganizationQuestionnaire(2);
     await waitFor(() => {
       expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
     });
-    expect(screen.getByText(`תחום 2 מתוך ${domains.length}`)).toBeTruthy();
+    expect(screen.getByText("תחום 2 מתוך 2")).toBeTruthy();
   });
 
   it("saves a private child profile before moving to the next domain", async () => {
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    openPrivateQuestionnaire(2);
     fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
 
     await waitFor(() => expect(mocks.eq).toHaveBeenCalledWith("id", child.id));
@@ -161,14 +193,14 @@ describe("guided questionnaire draft saving", () => {
       strengths: "",
       adaptations: "",
     }));
-    expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
+    expect(screen.getByText("תחום 2 מתוך 2")).toBeTruthy();
+    expect(screen.getByTestId("guided-questionnaire-announcement").textContent)
+      .toContain("ההתקדמות נשמרה");
   });
 
   it("autosaves private profile answers without waiting for domain navigation", async () => {
-    const domain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    const [domain] = openPrivateQuestionnaire();
     fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
 
     await waitFor(
@@ -180,10 +212,9 @@ describe("guided questionnaire draft saving", () => {
 
   it("announces when saving a private child profile fails", async () => {
     mocks.eq.mockRejectedValueOnce(new Error("save failed"));
-    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    const domains = openPrivateQuestionnaire(2);
     fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
 
     await waitFor(() => {
@@ -195,19 +226,21 @@ describe("guided questionnaire draft saving", () => {
 
   it("announces standalone private profile save success even when no goal suggestions are returned", async () => {
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
-    fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
+    const [domain] = openPrivateQuestionnaire();
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
+    fireEvent.click(screen.getByTestId("edit-child-save-profile-goals"));
 
     await waitFor(() => expect(mocks.fetchGoalRecommendations).toHaveBeenCalledOnce());
-    expect(mocks.showSuccess).toHaveBeenCalledExactlyOnceWith("הפרופיל נשמר בהצלחה.");
+    expect(mocks.showSuccess).toHaveBeenCalledExactlyOnceWith("הפרופיל נשמר. כעת אפשר לבחור מטרות.");
     expect(mocks.showError).not.toHaveBeenCalled();
   });
 
   it("announces standalone private profile save failure", async () => {
     mocks.eq.mockRejectedValueOnce(new Error("save failed"));
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
-    fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
+    const [domain] = openPrivateQuestionnaire();
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
+    fireEvent.click(screen.getByTestId("edit-child-save-profile-goals"));
 
     await waitFor(() => expect(mocks.showError).toHaveBeenCalledOnce());
     expect(mocks.showSuccess).not.toHaveBeenCalled();
@@ -218,7 +251,7 @@ describe("guided questionnaire draft saving", () => {
     const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
     render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    openPrivateQuestionnaire(2);
     fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
     await waitFor(() =>
       expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy(),
@@ -238,7 +271,7 @@ describe("guided questionnaire draft saving", () => {
       social_status: "",
       cognitive_status: "",
       adl_status: "",
-      sensory_notes: "",
+      sensory_notes: expect.stringContaining("[stepup:selected-domains:v1]"),
       motor_gross_notes: "",
       motor_fine_notes: "",
       social_notes: "",
@@ -261,22 +294,28 @@ describe("guided questionnaire draft saving", () => {
       />,
     );
 
-    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
+    fireEvent.click(screen.getByTestId("organization-profile-diagnosis-status-in_evaluation"));
+    fireEvent.change(screen.getByTestId("organization-profile-diagnosis-details"), {
       target: { value: "אבחנה לבדיקה" },
     });
+    openOrganizationQuestionnaire(2);
     fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
 
     await waitFor(() => expect(mocks.invokeApi).toHaveBeenCalledTimes(1));
     expect(mocks.invokeApi).toHaveBeenCalledWith(
       "school-clinic/children/org-guided-save-child/professional-profile",
       expect.objectContaining({
-        content: expect.objectContaining({ diagnosis: "אבחנה לבדיקה" }),
+        content: expect.objectContaining({
+          diagnosis: "אבחנה לבדיקה",
+          diagnosisStatus: "in_evaluation",
+        }),
       }),
       { method: "PUT", organizationId: "org-guided-save" },
     );
     expect(onSaved).not.toHaveBeenCalled();
-    expect(screen.getByText("תחום 2 מתוך 10")).toBeTruthy();
-    expect(screen.getByRole("status").textContent).toContain("ההתקדמות נשמרה");
+    expect(screen.getByText("תחום 2 מתוך 2")).toBeTruthy();
+    expect(screen.getByTestId("guided-questionnaire-announcement").textContent)
+      .toContain("ההתקדמות נשמרה");
   });
 
   it("announces standalone organization profile save success", async () => {
@@ -292,9 +331,11 @@ describe("guided questionnaire draft saving", () => {
         onSaved={onSaved}
       />,
     );
-    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
-      target: { value: "אבחנה לבדיקה" },
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "רקע תפקודי לבדיקה" },
     });
+    const [domain] = openOrganizationQuestionnaire();
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
 
     await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledOnce());
@@ -337,6 +378,8 @@ describe("guided questionnaire draft saving", () => {
       .toContain("הפרופיל נשמר בעבר תחת מקצוע אחר");
     expect(screen.getByTestId("organization-profile-profession-mismatch-guidance").textContent)
       .toContain("לחיצה על שמירת הפרופיל תעדכן אותו למקצוע הנוכחי שלך");
+    const [domain] = openOrganizationQuestionnaire(1, "קלינאות תקשורת");
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -364,14 +407,15 @@ describe("guided questionnaire draft saving", () => {
       />,
     );
 
-    expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
-    expect(screen.queryByTestId("input-organization-profile-diagnosis")).toBeNull();
-    expect(screen.getByText(/נוסף לשאלון התצפית האקולוגי/)).toBeTruthy();
-    const question = getOrganizationProfessionFormConfig("גננת").domains[0].questions[0];
-    fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
     fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
       target: { value: "משתתפת בשגרות הגן עם הכנה מראש" },
     });
+    openOrganizationQuestionnaire(1, "גננת");
+    expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
+    expect(screen.queryByTestId("organization-profile-diagnosis-editor")).toBeNull();
+    expect(screen.getByText(/נוסף לשאלון התצפית האקולוגי/)).toBeTruthy();
+    const question = getOrganizationProfessionFormConfig("גננת").domains[0].questions[0];
+    fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
 
     await waitFor(() => expect(mocks.showSuccess).toHaveBeenCalledWith("הפרופיל המקצועי נשמר בתיק הארגוני"));
@@ -412,9 +456,15 @@ describe("guided questionnaire draft saving", () => {
         onSaved={onSaved}
       />,
     );
-    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
+    fireEvent.click(screen.getByTestId("organization-profile-diagnosis-status-in_evaluation"));
+    fireEvent.change(screen.getByTestId("organization-profile-diagnosis-details"), {
       target: { value: "אבחנה לבדיקה" },
     });
+    fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
+      target: { value: "רקע תפקודי" },
+    });
+    const [domain] = openOrganizationQuestionnaire();
+    fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
 
     await waitFor(() => expect(mocks.showError).toHaveBeenCalledOnce());
@@ -437,9 +487,11 @@ describe("guided questionnaire draft saving", () => {
       />,
     );
 
-    fireEvent.change(screen.getByTestId("input-organization-profile-diagnosis"), {
+    fireEvent.click(screen.getByTestId("organization-profile-diagnosis-status-in_evaluation"));
+    fireEvent.change(screen.getByTestId("organization-profile-diagnosis-details"), {
       target: { value: "אבחנה לבדיקה" },
     });
+    openOrganizationQuestionnaire(2);
     fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
 
     await waitFor(() => {
@@ -450,7 +502,6 @@ describe("guided questionnaire draft saving", () => {
   });
 
   it("autosaves organization profile answers without refreshing the workspace", async () => {
-    const domain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
     const onSaved = vi.fn();
     render(
       <OrganizationClinicalProfileEditor
@@ -463,6 +514,7 @@ describe("guided questionnaire draft saving", () => {
         onSaved={onSaved}
       />,
     );
+    const [domain] = openOrganizationQuestionnaire();
     fireEvent.click(screen.getByTestId(`guided-question-option-${domain.questions[0].id}-0`));
 
     await waitFor(
@@ -495,6 +547,7 @@ describe("guided questionnaire draft saving", () => {
     fireEvent.change(screen.getByTestId("textarea-organization-profile-background"), {
       target: { value: "הקשר שנמסר על ידי הצוות" },
     });
+    openOrganizationQuestionnaire(2);
     fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
     await waitFor(() =>
       expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy(),

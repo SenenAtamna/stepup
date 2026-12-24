@@ -157,6 +157,11 @@ export function getQuestionNotesText(storedText: string): string {
   return parseQuestionNotes(storedText).text;
 }
 
+export function hasQuestionnaireNoteContent(storedText: string): boolean {
+  const parsed = parseQuestionNotes(storedText);
+  return Boolean(parsed.text.trim()) || [...parsed.notes.values()].some((entry) => entry.note.trim());
+}
+
 /** Replace the general note while retaining independently saved question notes. */
 export function setQuestionNotesText(storedText: string, value: string): string {
   const parsed = parseQuestionNotes(storedText);

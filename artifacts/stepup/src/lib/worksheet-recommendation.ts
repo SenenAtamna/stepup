@@ -61,8 +61,11 @@ function worksheetChildAge(child: Child): number | null {
   return age >= 0 && age <= 120 ? age : null;
 }
 
-export function isWorksheetProfileComplete(child: Child): boolean {
+export function isWorksheetProfileComplete(child: Child, profession?: string): boolean {
   const hasAge = worksheetChildAge(child) !== null;
+  if (Array.isArray(child.selectedDomainIds)) {
+    return hasAge && child.isProfileComplete(profession);
+  }
   const statusFields = [
     child.sensoryStatus,
     child.motorGrossStatus,

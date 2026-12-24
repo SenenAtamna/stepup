@@ -18,11 +18,12 @@ import {
 
 import { isEmptyReturningError } from "../../lib/generation-jobs";
 import { normalizeAutismWording, normalizeDiagnosisForDisplay } from "../../lib/diagnosis";
+import { stripPrivateQuestionnaireMetadata } from "../../lib/clinical-domain-selection";
 
 const DOCX_MIME =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const BUCKET = "child-documents";
-const IEP_DOCX_FORMAT_VERSION = 8;
+const IEP_DOCX_FORMAT_VERSION = 9;
 
 async function insertChildFileRow(
   supabaseClient: any,
@@ -575,7 +576,9 @@ const DOSSIER_STATUS_LABELS: Record<string, string> = {
 };
 
 function dossierText(value: unknown): string {
-  if (typeof value === "string") return normalizeAutismWording(value).trim();
+  if (typeof value === "string") {
+    return normalizeAutismWording(stripPrivateQuestionnaireMetadata(value)).trim();
+  }
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   return "";
 }

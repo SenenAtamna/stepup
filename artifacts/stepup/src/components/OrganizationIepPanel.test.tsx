@@ -124,8 +124,9 @@ describe("organization IEP AI draft editor", () => {
     fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
     fireEvent.click(screen.getByTestId("button-open-organization-iep-ai"));
     const recommendedGoal = await screen.findByTestId("checkbox-organization-iep-suggested-goal-bank-1") as HTMLInputElement;
-    expect(recommendedGoal.checked).toBe(true);
+    expect(recommendedGoal.checked).toBe(false);
     expect(screen.getByText(/עיבוד חושי/)).toBeTruthy();
+    fireEvent.click(recommendedGoal);
     fireEvent.click(screen.getByTestId("button-generate-organization-iep-ai"));
 
     await waitFor(() => expect(mocks.startAIGenerationJob).toHaveBeenCalledTimes(1));
@@ -139,6 +140,7 @@ describe("organization IEP AI draft editor", () => {
         period: "beginning",
         goalIds: [],
         suggestedGoalIds: ["bank-1"],
+          suggestedGoalEdits: {},
       },
     });
     expect(mocks.showSuccess).toHaveBeenCalledWith(

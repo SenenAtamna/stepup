@@ -12,6 +12,7 @@ type GuidedQuestionnaireProps = {
   professionLabel: string;
   isOptionSelected: (question: FormQuestion, option: string) => boolean;
   isQuestionAnswered: (question: FormQuestion) => boolean;
+  isDomainComplete?: (domain: DomainSection, index: number) => boolean;
   onToggleOption: (question: FormQuestion, option: string) => void;
   getNote: (domain: DomainSection, index: number) => string;
   onNoteChange: (domain: DomainSection, index: number, value: string) => void;
@@ -33,6 +34,7 @@ export default function GuidedQuestionnaire({
   professionLabel,
   isOptionSelected,
   isQuestionAnswered,
+  isDomainComplete,
   onToggleOption,
   getNote,
   onNoteChange,
@@ -65,8 +67,11 @@ export default function GuidedQuestionnaire({
   const finishedHeadingRef = useRef<HTMLHeadingElement>(null);
   const idPrefix = useId();
   const domain = domains[activeIndex];
-  const firstUnfinishedIndex = domains.findIndex((item) =>
-    item.questions.some((question) => !isQuestionAnswered(question)),
+  const domainComplete = (item: DomainSection, index: number) =>
+    isDomainComplete?.(item, index)
+      ?? item.questions.every((question) => isQuestionAnswered(question));
+  const firstUnfinishedIndex = domains.findIndex((item, index) =>
+    !domainComplete(item, index),
   );
 
   autoSaveCallback.current = onAutoSave;
@@ -76,7 +81,8 @@ export default function GuidedQuestionnaire({
   }, []);
 
   useEffect(() => {
-    if (hasInteracted.current || domains.length === 0) return;
+    if (domains.length === 0) return;
+    if (hasInteracted.current) return;
     if (firstUnfinishedIndex < 0) {
       setFinished(true);
       return;
@@ -108,7 +114,8 @@ export default function GuidedQuestionnaire({
   );
   const currentAnswered = domain.questions.filter(isQuestionAnswered).length;
   const progress = finished ? 100 : ((activeIndex + 1) / domains.length) * 100;
-  const isFullyAnswered = answeredQuestions === totalQuestions;
+  const completedDomains = domains.filter((item, index) => domainComplete(item, index)).length;
+  const isFullyAnswered = completedDomains === domains.length;
 
   const describeDomain = (index: number) => {
     const target = domains[index];
@@ -288,7 +295,7 @@ export default function GuidedQuestionnaire({
           aria-valuenow={finished ? domains.length : activeIndex + 1}
           aria-valuetext={
             finished
-                ? `הגעת לסיכום, נענו ${answeredQuestions} מתוך ${totalQuestions} שאלות`
+                ? `הגעת לסיכום, הושלמו ${completedDomains} מתוך ${domains.length} תחומים`
               : describeDomain(activeIndex)
           }
         >
@@ -298,10 +305,10 @@ export default function GuidedQuestionnaire({
           />
         </div>
         <p className="text-xs leading-5 text-slate-500">
-          עונים לפי מה שנצפה בפועל. אפשר לדלג על תחום שעדיין לא נבדק; התשובות נשמרות במעבר בין התחומים.
+          עונים לפי מה שנצפה בפועל. בכל תחום שנבחר נדרש לפחות מענה אחד או הערה. ההתקדמות נשמרת במעבר בין התחומים.
         </p>
         <p className="text-xs font-medium text-slate-600" data-testid="guided-questionnaire-answer-progress">
-          {answeredQuestions} מתוך {totalQuestions} שאלות נענו
+          {answeredQuestions} מתוך {totalQuestions} שאלות נענו · {completedDomains} מתוך {domains.length} תחומים הושלמו
         </p>
       </div>
       {!finished && (
@@ -312,7 +319,7 @@ export default function GuidedQuestionnaire({
         >
           {domains.map((item, index) => {
             const domainAnswered = item.questions.filter(isQuestionAnswered).length;
-            const isComplete = domainAnswered === item.questions.length;
+            const isComplete = domainComplete(item, index);
             const isActive = index === activeIndex;
             return (
               <button
@@ -366,14 +373,16 @@ export default function GuidedQuestionnaire({
                 tabIndex={-1}
                 className={`font-bold ${isFullyAnswered ? "text-emerald-950" : "text-amber-950"}`}
               >
-                {isFullyAnswered
-                  ? "השלמת את כל השאלות"
+                  {isFullyAnswered
+                   ? isDomainComplete ? "הושלמו כל התחומים שנבחרו" : "השלמת את כל השאלות"
                   : "סיכום הפרופיל"}
               </h4>
               <p className={`text-sm leading-6 ${isFullyAnswered ? "text-emerald-900" : "text-amber-900"}`}>
-                נענו {answeredQuestions} מתוך {totalQuestions} שאלות.
-                {!isFullyAnswered
-                  ? " אפשר לחזור לתחומים שבהם חסרות תשובות ולהשלים אותן, או לשמור ולהמשיך בהמשך."
+                {isDomainComplete
+                  ? `הושלמו ${completedDomains} מתוך ${domains.length} תחומים שנבחרו.`
+                  : `נענו ${answeredQuestions} מתוך ${totalQuestions} שאלות.`}
+                 {!isFullyAnswered
+                   ? ` אפשר לחזור לתחומים שבהם חסר ${isDomainComplete ? "מענה או הערה" : "מענה"} ולהשלים אותם, או לשמור ולהמשיך בהמשך.`
                   : " אפשר לחזור ולערוך כל תחום לפני שמירת הפרופיל."}
               </p>
               {saved && (
@@ -381,8 +390,8 @@ export default function GuidedQuestionnaire({
               )}
               <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="סיכום והשלמת תחומי הפרופיל">
                 {domains.map((item, index) => {
-                  const domainAnswered = item.questions.filter(isQuestionAnswered).length;
-                  const isComplete = domainAnswered === item.questions.length;
+          const domainAnswered = item.questions.filter(isQuestionAnswered).length;
+          const isComplete = domainComplete(item, index);
                   return (
                     <li key={item.id}>
                     <Button
@@ -405,7 +414,7 @@ export default function GuidedQuestionnaire({
                         setAnnouncement(describeDomain(index));
                       }}
                       data-testid={`guided-questionnaire-review-domain-${item.id}`}
-                      aria-label={`${displayDomainLabel(item.label || item.id)}: ${domainAnswered} מתוך ${item.questions.length} שאלות נענו. ${isComplete ? "התחום הושלם" : "אפשר להשלים את התחום"}`}
+                      aria-label={`${displayDomainLabel(item.label || item.id)}: ${domainAnswered} מתוך ${item.questions.length} שאלות נענו. ${isComplete ? "התחום הושלם" : isDomainComplete ? "חסר מענה או הערה" : "אפשר להשלים את התחום"}`}
                     >
                       <span className="min-w-0 truncate font-medium">
                         {displayDomainLabel(item.label || item.id)}

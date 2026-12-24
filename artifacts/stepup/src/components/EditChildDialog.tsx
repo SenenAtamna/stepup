@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { 
   UserCog, 
@@ -25,6 +26,7 @@ import { StudentDataPrivacyNotice } from '@/components/StudentDataPrivacyNotice'
 import GoalBankDialog from './GoalBankDialog';
 import GuidedQuestionnaire from './GuidedQuestionnaire';
 import ProfileGoalSuggestions from './ProfileGoalSuggestions';
+import DiagnosisEditor from './DiagnosisEditor';
 import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
 import { displayClinicalText } from '@/utils/goal-bank';
 import { fetchGoalRecommendations, type GoalRecommendation } from '@/lib/smartContent';
@@ -36,6 +38,8 @@ import {
   STATUS_FORM_KEY_BY_STORAGE,
   getCategoryQuestionNote,
   getCategoryNote,
+  hasDomainClinicalEvidence,
+  inferSelectedDomainIds,
   getUnclassifiedHistoricalNotes,
   isPrimaryNotesCategory,
   isQuestionOptionSelected,
@@ -43,6 +47,7 @@ import {
   serializeStoredStatus,
   setCategoryNote,
   setCategoryQuestionNote,
+  setSelectedDomainIdsInNotes,
   trimCategoryNotesForSave,
   toggleQuestionOption,
   type QuestionnaireStatusFormKey,
@@ -101,9 +106,13 @@ const EditChildDialog = ({
   const [educationalSettingType, setEducationalSettingType] = useState("");
   const [settingLoadMessage, setSettingLoadMessage] = useState<string | null>(null);
   const [settingDirty, setSettingDirty] = useState(false);
+  const [activeStage, setActiveStage] = useState<0 | 1 | 2 | 3>(0);
+  const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>([]);
+  const [selectedRecommendedGoalIds, setSelectedRecommendedGoalIds] = useState<string[]>([]);
+  const [recommendedGoalEdits, setRecommendedGoalEdits] = useState<Record<string, string>>({});
 
   // Get profession-specific form configuration
-  const formConfig = getProfessionFormConfig(therapistProfession);
+  const formConfig = useMemo(() => getProfessionFormConfig(therapistProfession), [therapistProfession]);
 
   useEffect(() => {
     if (open) {
@@ -118,6 +127,42 @@ const EditChildDialog = ({
         strengths: child.strengths || '', adaptations: child.adaptations || '',
       });
       setYearlyGoals(child.yearlyGoals || []);
+      setActiveStage(0);
+      setSelectedDomainIds(
+        child.selectedDomainIds ?? inferSelectedDomainIds(
+          formConfig.domains,
+          (domain) => {
+            const status = {
+              sensory: child.sensoryStatus,
+              motor_gross: child.motorGrossStatus,
+              motor_fine: child.motorFineStatus,
+              social: child.socialStatus,
+              cognitive: child.cognitiveStatus,
+              adl: child.adlStatus,
+            }[domain.notesStorageKey] ?? "";
+            return parseStoredStatus(status);
+          },
+          (domain, index) => {
+            const notes = {
+              sensory: child.sensoryNotes,
+              motor_gross: child.motorGrossNotes,
+              motor_fine: child.motorFineNotes,
+              social: child.socialNotes,
+              cognitive: child.cognitiveNotes,
+              adl: child.adlNotes,
+            }[domain.notesStorageKey] ?? "";
+            const primary = isPrimaryNotesCategory(formConfig.domains, index);
+            return [
+              getCategoryNote(notes, formConfig.professionKey, domain.id, primary),
+              ...domain.questions.map((question) =>
+                getCategoryQuestionNote(notes, formConfig.professionKey, domain.id, primary, question.id),
+              ),
+            ].join("\n");
+          },
+        ),
+      );
+      setSelectedRecommendedGoalIds([]);
+      setRecommendedGoalEdits({});
       setSchedule(child.schedule || []);
       setGoalRecommendations([]);
       setRecommendationLoading(false);
@@ -142,10 +187,86 @@ const EditChildDialog = ({
         setEducationalSettingType(isEducationalSettingType(current?.setting_type) ? current.setting_type : "");
       });
     }
-  }, [open, child]);
+  }, [open, child, formConfig]);
 
   const invalidateGoalRecommendations = () => {
-    if (recommendationAttempted) setRecommendationsStale(true);
+    if (recommendationAttempted) {
+      setRecommendationsStale(true);
+      setSelectedRecommendedGoalIds([]);
+    }
+  };
+
+  const selectedDomains = formConfig.domains.filter((domain) => selectedDomainIds.includes(domain.id));
+  const isSelectedDomainComplete = (domain: (typeof formConfig.domains)[number]) => {
+    const index = formConfig.domains.indexOf(domain);
+    const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+    const primary = isPrimaryNotesCategory(formConfig.domains, index);
+    const notes = formData[notesKey];
+    const evidence = [
+      getCategoryNote(notes, formConfig.professionKey, domain.id, primary),
+      ...domain.questions.map((question) =>
+        getCategoryQuestionNote(notes, formConfig.professionKey, domain.id, primary, question.id),
+      ),
+    ].join("\n");
+    return hasDomainClinicalEvidence(
+      domain,
+      formData[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+      evidence,
+    );
+  };
+  const allSelectedDomainsComplete = selectedDomains.length > 0
+    && selectedDomains.every(isSelectedDomainComplete);
+
+  const toggleSelectedDomain = (domainId: string) => {
+    invalidateGoalRecommendations();
+    setSelectedDomainIds((current) =>
+      current.includes(domainId)
+        ? current.filter((id) => id !== domainId)
+        : [...current, domainId],
+    );
+  };
+
+  const toggleRecommendedGoal = (goal: GoalRecommendation) => {
+    const currentlySelected = selectedRecommendedGoalIds.includes(goal.id);
+    const yearlyGoalId = `recommended-${goal.id}`;
+    if (currentlySelected) {
+      setSelectedRecommendedGoalIds((current) => current.filter((id) => id !== goal.id));
+      setYearlyGoals((current) => current.filter((item) => item.id !== yearlyGoalId));
+      return;
+    }
+    const description = recommendedGoalEdits[goal.id] ?? goal.description;
+    setSelectedRecommendedGoalIds((current) => [...current, goal.id]);
+    setYearlyGoals((current) => [
+      ...current.filter((item) => item.id !== yearlyGoalId),
+      { id: yearlyGoalId, description, status: "not_started", category: goal.category || "כללי" },
+    ]);
+  };
+
+  const updateRecommendedGoal = (goal: GoalRecommendation, description: string) => {
+    setRecommendedGoalEdits((current) => ({ ...current, [goal.id]: description }));
+    if (selectedRecommendedGoalIds.includes(goal.id)) {
+      setYearlyGoals((current) => current.map((item) =>
+        item.id === `recommended-${goal.id}` ? { ...item, description } : item,
+      ));
+    }
+  };
+
+  const selectAllRecommendations = () => {
+    setSelectedRecommendedGoalIds(goalRecommendations.map((goal) => goal.id));
+    setYearlyGoals((current) => [
+      ...current.filter((item) => !item.id.startsWith("recommended-")),
+      ...goalRecommendations.map((goal) => ({
+        id: `recommended-${goal.id}`,
+        description: recommendedGoalEdits[goal.id] ?? goal.description,
+        status: "not_started" as const,
+        category: goal.category || "כללי",
+      })),
+    ]);
+  };
+
+  const clearRecommendationSelection = () => {
+    setSelectedRecommendedGoalIds([]);
+    setYearlyGoals((current) => current.filter((item) => !item.id.startsWith("recommended-")));
   };
 
   const toggleOption = (
@@ -186,17 +307,6 @@ const EditChildDialog = ({
     }]);
   };
 
-  const addRecommendedGoal = (goal: GoalRecommendation) => {
-    setYearlyGoals((current) => current.some((item) => item.description.trim() === goal.description.trim())
-      ? current
-      : [...current, {
-          id: crypto.randomUUID(),
-          description: goal.description,
-          status: 'not_started',
-          category: goal.category || 'כללי',
-        }]);
-  };
-
   const updateGoal = (id: string, text: string) => {
     setYearlyGoals(yearlyGoals.map(g => g.id === id ? { ...g, description: text } : g));
   };
@@ -208,11 +318,14 @@ const EditChildDialog = ({
   const persistProfile = async () => {
     setLoading(true);
     try {
+      const persistedSensoryNotes = trimCategoryNotesForSave(
+        setSelectedDomainIdsInNotes(formData.sensoryNotes, selectedDomainIds),
+      );
       const { error } = await supabase
         .from('children')
         .update({ 
           diagnosis: formData.diagnosis, background: formData.background,
-          sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: trimCategoryNotesForSave(formData.sensoryNotes),
+           sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: persistedSensoryNotes,
           motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: trimCategoryNotesForSave(formData.motorGrossNotes),
           motor_fine_status: serializeStoredStatus(formData.motorFine), motor_fine_notes: trimCategoryNotesForSave(formData.motorFineNotes),
           social_status: serializeStoredStatus(formData.social), social_notes: trimCategoryNotesForSave(formData.socialNotes),
@@ -249,34 +362,59 @@ const EditChildDialog = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!(await persistProfile())) return;
-    showSuccess("הפרופיל נשמר בהצלחה.");
-    if (!recommendationAttempted || recommendationsStale) {
-      setRecommendationAttempted(true);
-      setRecommendationsStale(false);
-      setGoalRecommendations([]);
-      setRecommendationMessage(null);
-      setRecommendationLoading(true);
-      try {
-        const result = await fetchGoalRecommendations({
-          childId: child.id,
-          profession: therapistProfession,
-        });
-        setGoalRecommendations(result.recommendations.slice(0, 3));
-        setRecommendationMessage(result.message || null);
-      } catch (error) {
-        setRecommendationMessage(
-          error instanceof Error
-            ? error.message
-            : "לא ניתן להציע מטרות כרגע. אפשר לבחור מטרות ידנית.",
-        );
-      } finally {
-        setRecommendationLoading(false);
-      }
-      return;
-    }
     showSuccess("הפרופיל עודכן בהצלחה!");
     setOpen(false);
     onSuccess();
+  };
+
+  const prepareGoalStep = async () => {
+    if (!allSelectedDomainsComplete) {
+      showError(selectedDomains.length
+        ? "יש להשלים בכל תחום שנבחר לפחות מענה אחד או הערה."
+        : "יש לבחור לפחות תחום תפקודי אחד.");
+      setActiveStage(selectedDomains.length ? 2 : 1);
+      return;
+    }
+    if (!(await persistProfile())) return;
+    showSuccess("הפרופיל נשמר. כעת אפשר לבחור מטרות.");
+    setRecommendationAttempted(true);
+    setRecommendationsStale(false);
+    setGoalRecommendations([]);
+    setSelectedRecommendedGoalIds([]);
+    setRecommendedGoalEdits({});
+    setRecommendationMessage(null);
+    setRecommendationLoading(true);
+    setActiveStage(3);
+    try {
+      const result = await fetchGoalRecommendations({
+        childId: child.id,
+        profession: therapistProfession,
+      });
+      setGoalRecommendations(result.recommendations.slice(0, 6));
+      setRecommendationMessage(result.message || null);
+    } catch (error) {
+      setRecommendationMessage(
+        error instanceof Error
+          ? error.message
+          : "לא ניתן להציע מטרות כרגע. אפשר לבחור מטרות ידנית.",
+      );
+    } finally {
+      setRecommendationLoading(false);
+    }
+  };
+
+  const goNextStage = () => {
+    if (activeStage === 0) {
+      setActiveStage(1);
+      return;
+    }
+    if (activeStage === 1) {
+      if (!selectedDomains.length) {
+        showError("יש לבחור לפחות תחום תפקודי אחד.");
+        return;
+      }
+      setActiveStage(2);
+    }
   };
 
   return (
@@ -303,6 +441,8 @@ const EditChildDialog = ({
 
           <form onSubmit={handleSubmit} className="guided-profile-form w-full min-w-0 space-y-6 md:space-y-8">
             <StudentDataPrivacyNotice />
+            {activeStage === 0 && (
+              <>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-3 md:gap-4">
                <div className="space-y-2 md:col-span-2">
                  <Label htmlFor="edit-child-name" className="flex items-center gap-1 text-xs md:text-sm">
@@ -380,11 +520,70 @@ const EditChildDialog = ({
                 <p className="text-xs text-slate-500">מסגרת לא מוגדרת לא תפעיל תוכנית. לשנים אחרות אפשר להגדיר מסגרת באזור התוכניות המשותפות.</p>
               </div>}
             
-             <div className="space-y-2"><Label className="text-xs md:text-sm">אבחנה פורמלית</Label><Input value={formData.diagnosis} onChange={(e) => { invalidateGoalRecommendations(); setFormData({...formData, diagnosis: e.target.value}); }} className="h-10 md:h-11 rounded-xl bg-slate-50 text-sm" /></div>
+             <DiagnosisEditor
+               idPrefix="edit-child"
+               value={formData.diagnosis}
+               persistStatusInValue
+               onChange={(diagnosis) => {
+                 invalidateGoalRecommendations();
+                 setFormData((current) => ({ ...current, diagnosis }));
+               }}
+             />
+             <div className="space-y-2">
+               <Label htmlFor="edit-child-background" className="text-xs md:text-sm">סיבת הפניה והקשר כללי</Label>
+               <Textarea
+                 id="edit-child-background"
+                 value={formData.background}
+                 onChange={(event) => {
+                   invalidateGoalRecommendations();
+                   setFormData((current) => ({ ...current, background: event.target.value }));
+                 }}
+                 className="min-h-24 rounded-xl bg-slate-50 text-sm"
+               />
+             </div>
+             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4 md:pt-6">
+              <div className="space-y-2">
+                <Label htmlFor="edit-child-strengths" className="text-xs md:text-sm">חוזקות, תחומי עניין ומה שעובד היטב</Label>
+                <Textarea id="edit-child-strengths" value={formData.strengths} onChange={(e) => { invalidateGoalRecommendations(); setFormData({ ...formData, strengths: e.target.value }); }} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" placeholder="באילו פעילויות הילד/ה משתתף/ת בהצלחה? מה מעורר בו/בה יוזמה? מה עוזר לו/לה להצליח?" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-child-adaptations" className="text-xs md:text-sm">התאמות סביבתיות</Label>
+                <Textarea id="edit-child-adaptations" value={formData.adaptations} onChange={(e) => { invalidateGoalRecommendations(); setFormData({ ...formData, adaptations: e.target.value }); }} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
+              </div>
+            </div>
+              </>
+            )}
 
-            <GuidedQuestionnaire
-              key={formConfig.professionKey}
-              domains={formConfig.domains}
+            {activeStage === 1 && (
+              <section className="space-y-4" data-testid="edit-child-domain-selection">
+                <div className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm leading-6 text-sky-950">
+                  בחרו תחום אחד או יותר למילוי. לא נבחר תחום אוטומטית. הבחירה ממקדת את השאלון בלבד.
+                </div>
+                <p className="text-xs text-slate-600" aria-live="polite">
+                  נבחרו {selectedDomainIds.length} מתוך {formConfig.domains.length} תחומים
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {formConfig.domains.map((domain) => (
+                    <label key={domain.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
+                      selectedDomainIds.includes(domain.id) ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
+                    }`}>
+                      <Checkbox
+                        checked={selectedDomainIds.includes(domain.id)}
+                        onCheckedChange={() => toggleSelectedDomain(domain.id)}
+                        data-testid={`edit-child-domain-toggle-${domain.id}`}
+                      />
+                      <span className="font-medium">{displayClinicalText(domain.label || domain.id)}</span>
+                    </label>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {activeStage === 2 && (
+              <div className="space-y-4" data-testid="edit-child-questionnaire-step">
+              {selectedDomains.length ? <GuidedQuestionnaire
+              key={`${formConfig.professionKey}:${selectedDomainIds.join("|")}`}
+              domains={selectedDomains}
               professionLabel={formConfig.professionLabel}
               isOptionSelected={(question, option) => {
                 const statusKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
@@ -396,6 +595,7 @@ const EditChildDialog = ({
                   isQuestionOptionSelected(formData[statusKey], question, option),
                 );
               }}
+              isDomainComplete={(domain) => isSelectedDomainComplete(domain)}
               onToggleOption={(question, option) => {
                 const statusKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
                 toggleOption(statusKey, question, option);
@@ -478,19 +678,17 @@ const EditChildDialog = ({
               onBeforeNavigate={persistProfile}
               onAutoSave={persistProfile}
               navigationDisabled={loading || recommendationLoading}
-            />
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4 md:pt-6">
-              <div className="space-y-2">
-                <Label className="text-xs md:text-sm">חוזקות, תחומי עניין ומה שעובד היטב</Label>
-                <Textarea value={formData.strengths} onChange={(e) => { invalidateGoalRecommendations(); setFormData({ ...formData, strengths: e.target.value }); }} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" placeholder="באילו פעילויות הילד/ה משתתף/ת בהצלחה? מה מעורר בו/בה יוזמה? מה עוזר לו/לה להצליח?" />
+            /> : <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">בחרו לפחות תחום אחד כדי להמשיך.</p>}
+              {!allSelectedDomainsComplete && selectedDomains.length > 0 && (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                  עדיין חסר מענה או הערה ב: {selectedDomains.filter((domain) => !isSelectedDomainComplete(domain)).map((domain) => displayClinicalText(domain.label || domain.id)).join(", ")}.
+                </p>
+              )}
               </div>
-              <div className="space-y-2">
-                <Label className="text-xs md:text-sm">התאמות סביבתיות</Label>
-                <Textarea value={formData.adaptations} onChange={(e) => { invalidateGoalRecommendations(); setFormData({ ...formData, adaptations: e.target.value }); }} className="min-h-[70px] rounded-xl bg-slate-50 text-sm" />
-              </div>
-            </div>
+            )}
 
+            {activeStage === 3 && (
+              <>
             {(recommendationAttempted || recommendationLoading) && (
               <ProfileGoalSuggestions
                 suggestions={recommendationsStale ? [] : goalRecommendations}
@@ -498,8 +696,12 @@ const EditChildDialog = ({
                 message={recommendationsStale
                   ? "הפרופיל השתנה מאז יצירת ההצעות. שמרו שוב כדי לקבל הצעות מעודכנות."
                   : recommendationMessage}
-                onAdd={recommendationsStale || recommendationLoading ? undefined : addRecommendedGoal}
-                addedDescriptions={yearlyGoals.map((goal) => goal.description.trim())}
+                selectedIds={selectedRecommendedGoalIds}
+                editedDescriptions={recommendedGoalEdits}
+                onToggle={recommendationsStale || recommendationLoading ? undefined : toggleRecommendedGoal}
+                onEdit={recommendationsStale || recommendationLoading ? undefined : updateRecommendedGoal}
+                onSelectAll={recommendationsStale || recommendationLoading ? undefined : selectAllRecommendations}
+                onClearSelection={recommendationsStale || recommendationLoading ? undefined : clearRecommendationSelection}
                 testId="private-profile-goal-suggestions"
               />
             )}
@@ -552,10 +754,39 @@ const EditChildDialog = ({
                 ))}
               </div>
             </div>
+              </>
+            )}
 
             <div className="flex flex-col sm:flex-row gap-3 pt-4 md:pt-6 sticky bottom-0 bg-white pb-2">
-              <Button type="submit" className="flex-1 h-11 md:h-12 text-base md:text-lg shadow-lg shadow-primary/20 rounded-2xl order-1 sm:order-2" disabled={loading || recommendationLoading}><Save className="w-4 h-4 md:w-5 md:h-5 ml-2" />{loading ? "שומר..." : recommendationLoading ? "מכין הצעות..." : recommendationAttempted && !recommendationsStale ? "שמור פרופיל וסיום" : "שמור וקבל הצעות למטרות"}</Button>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 md:h-12 rounded-2xl text-sm md:text-base order-2 sm:order-1">ביטול</Button>
+              {activeStage === 0 && (
+                <>
+                  <Button type="button" onClick={goNextStage} className="flex-1 h-11 rounded-2xl" data-testid="edit-child-next-domains">בחירת תחומים</Button>
+                  <Button type="button" variant="outline" onClick={() => setOpen(false)} className="h-11 rounded-2xl">ביטול</Button>
+                </>
+              )}
+              {activeStage === 1 && (
+                <>
+                  <Button type="button" variant="outline" onClick={() => setActiveStage(0)} className="h-11 rounded-2xl">חזרה לפרטים</Button>
+                  <Button type="button" onClick={goNextStage} disabled={!selectedDomains.length} className="flex-1 h-11 rounded-2xl" data-testid="edit-child-next-questionnaire">מילוי התחומים שנבחרו</Button>
+                </>
+              )}
+              {activeStage === 2 && (
+                <>
+                  <Button type="button" variant="outline" onClick={() => setActiveStage(1)} className="h-11 rounded-2xl">שינוי בחירת התחומים</Button>
+                  <Button type="button" onClick={() => void prepareGoalStep()} disabled={loading || recommendationLoading || !allSelectedDomainsComplete} className="flex-1 h-11 rounded-2xl" data-testid="edit-child-save-profile-goals">
+                    {loading || recommendationLoading ? "שומר ומכין הצעות..." : "שמירת הפרופיל וקבלת הצעות"}
+                  </Button>
+                </>
+              )}
+              {activeStage === 3 && (
+                <>
+                  <Button type="submit" className="flex-1 h-11 md:h-12 text-base shadow-lg shadow-primary/20 rounded-2xl" disabled={loading || recommendationLoading}>
+                    <Save className="w-4 h-4 ml-2" />{loading ? "שומר..." : "שמירת מטרות וסיום"}
+                  </Button>
+                  <Button type="button" variant="outline" onClick={() => setActiveStage(2)} disabled={loading || recommendationLoading} className="h-11 rounded-2xl">חזרה לפרופיל</Button>
+                  <Button type="button" variant="ghost" onClick={() => setOpen(false)} className="h-11 rounded-2xl">ביטול</Button>
+                </>
+              )}
             </div>
           </form>
         </div>

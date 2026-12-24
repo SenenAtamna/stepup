@@ -1,6 +1,8 @@
 import React from "react";
 import { Check, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Textarea } from "@/components/ui/textarea";
 import { displayGoalCategory, displayGoalText } from "@/utils/goal-bank";
 import type { GoalRecommendation } from "@/lib/smartContent";
 
@@ -10,6 +12,12 @@ type Props = {
   message?: string | null;
   onAdd?: (goal: GoalRecommendation) => void;
   addedDescriptions?: string[];
+  selectedIds?: string[];
+  editedDescriptions?: Record<string, string>;
+  onToggle?: (goal: GoalRecommendation) => void;
+  onEdit?: (goal: GoalRecommendation, description: string) => void;
+  onSelectAll?: () => void;
+  onClearSelection?: () => void;
   testId?: string;
 };
 
@@ -19,6 +27,12 @@ export default function ProfileGoalSuggestions({
   message,
   onAdd,
   addedDescriptions = [],
+  selectedIds = [],
+  editedDescriptions = {},
+  onToggle,
+  onEdit,
+  onSelectAll,
+  onClearSelection,
   testId = "profile-goal-suggestions",
 }: Props) {
   return (
@@ -30,7 +44,7 @@ export default function ProfileGoalSuggestions({
     >
       <div className="flex items-center gap-2">
         <Sparkles className="h-4 w-4 shrink-0 text-violet-700" aria-hidden="true" />
-        <h3 className="text-sm font-bold text-violet-950">עד 3 הצעות למטרות לפי הפרופיל</h3>
+        <h3 className="text-sm font-bold text-violet-950">3–6 הצעות למטרות לפי הפרופיל</h3>
       </div>
 
       <p className="text-xs leading-5 text-violet-900">
@@ -46,18 +60,37 @@ export default function ProfileGoalSuggestions({
 
       {!loading && suggestions.length > 0 && (
         <div className="space-y-2">
-          {suggestions.slice(0, 3).map((goal) => {
+          {suggestions.slice(0, 6).map((goal) => {
             const added = addedDescriptions.includes(goal.description);
+            const selected = selectedIds.includes(goal.id);
+            const description = editedDescriptions[goal.id] ?? goal.description;
             return (
               <div
                 key={goal.id}
-                className="flex items-start justify-between gap-3 rounded-xl border border-violet-100 bg-white p-3"
+                className="flex items-start gap-3 rounded-xl border border-violet-100 bg-white p-3"
                 data-testid={`${testId}-item-${goal.id}`}
               >
+                {onToggle && (
+                  <Checkbox
+                    checked={selected}
+                    onCheckedChange={() => onToggle(goal)}
+                    aria-label={`${selected ? "ביטול בחירת" : "בחירת"} הצעה: ${displayGoalText(description)}`}
+                    className="mt-1"
+                    data-testid={`${testId}-toggle-${goal.id}`}
+                  />
+                )}
                 <div className="min-w-0 space-y-1">
-                  <p className="break-words text-sm leading-6 text-slate-800">
-                    {displayGoalText(goal.description)}
-                  </p>
+                  {onEdit ? (
+                    <Textarea
+                      value={description}
+                      onChange={(event) => onEdit(goal, event.target.value)}
+                      className="min-h-16 text-sm leading-6"
+                      aria-label={`עריכת הצעה: ${displayGoalText(goal.description)}`}
+                      data-testid={`${testId}-edit-${goal.id}`}
+                    />
+                  ) : (
+                    <p className="break-words text-sm leading-6 text-slate-800">{displayGoalText(goal.description)}</p>
+                  )}
                   {goal.category && (
                     <p className="text-xs font-medium text-slate-500">
                       {displayGoalCategory(goal.category)}
@@ -89,6 +122,21 @@ export default function ProfileGoalSuggestions({
         </div>
       )}
 
+      {onToggle && suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {onSelectAll && (
+            <Button type="button" size="sm" variant="outline" className="min-h-9" onClick={onSelectAll}>
+              בחירת כל ההצעות
+            </Button>
+          )}
+          {onClearSelection && (
+            <Button type="button" size="sm" variant="ghost" className="min-h-9" onClick={onClearSelection}>
+              ניקוי הבחירה
+            </Button>
+          )}
+        </div>
+      )}
+
       {!loading && !suggestions.length && message && (
         <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-900">
           {message}
@@ -99,9 +147,9 @@ export default function ProfileGoalSuggestions({
         <p role="status" className="text-xs leading-5 text-amber-800">{message}</p>
       )}
 
-      {onAdd && suggestions.length > 0 && (
+      {(onAdd || onToggle) && suggestions.length > 0 && (
         <p className="text-xs leading-5 text-slate-500">
-          אפשר להוסיף ואז לערוך את הנוסח, או להתעלם ולבחור מטרה אחרת. ההצעות לא נשמרות עד שמירת הפרופיל.
+          אפשר לבחור הצעה, לערוך את הנוסח או להתעלם ממנה. הבחירה לא נשמרת עד שמירת הפרופיל.
         </p>
       )}
 

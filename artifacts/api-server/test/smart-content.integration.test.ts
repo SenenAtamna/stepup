@@ -525,7 +525,7 @@ describeIf("AI smart-content endpoint (live integration)", () => {
       expect(res.status).toBe(200);
       expect(Array.isArray(json.recommendations)).toBe(true);
       expect(json.recommendations.length).toBeGreaterThan(0);
-      expect(json.recommendations.length).toBeLessThanOrEqual(3);
+      expect(json.recommendations.length).toBeLessThanOrEqual(6);
 
       const bankRes = await fetch(
         `${SUPABASE_URL}/rest/v1/goal_bank?profession=eq.%D7%A8%D7%99%D7%A4%D7%95%D7%99%20%D7%91%D7%A2%D7%99%D7%A1%D7%95%D7%A7&select=base_goal,category,age_min,age_max`,

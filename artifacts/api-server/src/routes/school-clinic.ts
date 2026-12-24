@@ -79,6 +79,7 @@ import { recordSystemAlert } from "../lib/system-alerts";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { getLibraryProfessionQuestionnaire } from "./smart-content/library";
+import { hasQuestionnaireNoteContent } from "../lib/clinical-domain-selection";
 import { buildIepDocxBuffer } from "./smart-content/iep-docx";
 import { buildChildDossierDocx } from "./smart-content/iep-docx";
 import {
@@ -476,7 +477,7 @@ function hasOrganizationProfileDetails(content: unknown): boolean {
     || profile.strengths
     || profile.adaptations
     || Object.values(profile.answers).some((options) => options.length > 0)
-    || Object.values(profile.notes).some(Boolean),
+    || Object.values(profile.notes).some((note) => hasQuestionnaireNoteContent(note)),
   );
 }
 
@@ -492,7 +493,7 @@ export function inferOrganizationSelectedDomainIds(
     const hasAnswer = domain.questions.some((question) =>
       (profile.answers[question.id] || []).some((answer) => answer.trim()),
     );
-    return hasAnswer || Boolean(profile.notes[domain.id]?.trim()) ? [domain.id] : [];
+    return hasAnswer || hasQuestionnaireNoteContent(profile.notes[domain.id]) ? [domain.id] : [];
   });
 }
 
@@ -523,7 +524,7 @@ export function isOrganizationProfileComplete(content: unknown, profession?: str
   if (!profile) return false;
   const hasFunctionalDetail = Object.values(profile.answers)
     .some((options) => options.some((option) => option.trim()))
-    || Object.values(profile.notes).some((note) => note.trim());
+    || Object.values(profile.notes).some((note) => hasQuestionnaireNoteContent(note));
   const hasContext = Boolean(profile.background || profile.strengths || profile.adaptations);
   if (!hasContext) return false;
   if (profile.selectedDomainIds === undefined) return hasFunctionalDetail;
@@ -536,7 +537,7 @@ export function isOrganizationProfileComplete(content: unknown, profession?: str
   return selected.every((domain) =>
     domain.questions.some((question) =>
       (profile.answers[question.id] || []).some((answer) => answer.trim()),
-    ) || Boolean(profile.notes[domain.id]?.trim()),
+    ) || hasQuestionnaireNoteContent(profile.notes[domain.id]),
   );
 }
 
@@ -699,12 +700,13 @@ async function createOrganizationIepDraft(input: {
   goalIds: string[];
   suggestedGoals: string[];
   suggestedGoalIds?: string[];
+  suggestedGoalEdits?: Record<string, string>;
   persistedAiJobId?: string;
   jobId: string;
 }) {
   const {
     auth, childId, profileId, schoolYear, period, goalIds, suggestedGoals,
-    suggestedGoalIds = [], persistedAiJobId, jobId,
+    suggestedGoalIds = [], suggestedGoalEdits = {}, persistedAiJobId, jobId,
   } = input;
   try {
     if (!await hasCurrentOrganizationChildAccess(auth, childId)) {
@@ -802,7 +804,7 @@ async function createOrganizationIepDraft(input: {
     const approvedGoals = [
       ...selectedChildGoals,
       ...selectedSuggestedGoals.map((goal: any) => ({
-        title: goal.base_goal,
+        title: suggestedGoalEdits[goal.id]?.trim() || goal.base_goal,
         category: goal.category,
       })),
     ];
@@ -3936,22 +3938,43 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
     const rawSuggestedGoalIds = Array.isArray(req.body?.suggestedGoalIds)
       ? req.body.suggestedGoalIds
       : [];
+    const rawSuggestedGoalEdits = req.body?.suggestedGoalEdits;
     if (
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(profileId)
       || !iepPeriods.has(period)
       || rawGoalIds.length > 15
-      || rawSuggestedGoalIds.length > 3
+      || rawSuggestedGoalIds.length > 6
       || rawGoalIds.some((goalId: unknown) =>
         typeof goalId !== "string"
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goalId))
       || rawSuggestedGoalIds.some((goalId: unknown) =>
         typeof goalId !== "string"
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(goalId))
+      || (
+        rawSuggestedGoalEdits !== undefined
+        && (
+          !rawSuggestedGoalEdits
+          || typeof rawSuggestedGoalEdits !== "object"
+          || Array.isArray(rawSuggestedGoalEdits)
+          || Object.keys(rawSuggestedGoalEdits).length > 6
+          || Object.entries(rawSuggestedGoalEdits).some(([id, description]) =>
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)
+            || !rawSuggestedGoalIds.includes(id)
+            || typeof description !== "string"
+            || description.trim().length === 0
+            || description.length > 500
+          )
+        )
+      )
     ) {
       return res.status(400).json({ error: "פרטי הכנת טיוטת התל״א אינם תקינים" });
     }
     const goalIds = [...new Set(rawGoalIds as string[])];
     const suggestedGoalIds = [...new Set(rawSuggestedGoalIds as string[])];
+    const suggestedGoalEdits = rawSuggestedGoalEdits && typeof rawSuggestedGoalEdits === "object"
+      ? Object.fromEntries(Object.entries(rawSuggestedGoalEdits as Record<string, string>)
+          .filter(([id]) => suggestedGoalIds.includes(id)))
+      : {};
     const backgroundJobId = req.header("x-stepup-background-job-id");
     if (backgroundJobId) {
       if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backgroundJobId)) {
@@ -3992,6 +4015,7 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
         goalIds,
         suggestedGoals: [...new Set(rawSuggestedGoals as string[])],
         suggestedGoalIds,
+        suggestedGoalEdits,
         persistedAiJobId: backgroundJobId,
         jobId: job.id,
       });
@@ -4025,6 +4049,7 @@ router.post("/school-clinic/children/:childId/ieps/draft", async (req, res) => {
         goalIds,
         suggestedGoals: [...new Set(rawSuggestedGoals as string[])],
         suggestedGoalIds,
+        suggestedGoalEdits,
         jobId: job.id,
       });
     }
@@ -4077,6 +4102,10 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     }
     if (!canManageOrganization(auth) && selectedProfile.therapist_id !== auth.user.id) {
       res.status(403).json({ error: "אפשר להציע מטרות רק לפי הפרופיל המקצועי שלך" }); return;
+    }
+    if (profession === "גננת") {
+      res.status(200).json({ recommendations: [], difficultyEnvironments: [] });
+      return;
     }
     const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
     const [bankResult, observationsResult, sessionsResult] = await Promise.all([

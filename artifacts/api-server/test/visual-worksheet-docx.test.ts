@@ -26,6 +26,7 @@ const fixtures = vi.hoisted(() => ({
     name: "שם חסוי שלא מיוצא",
     age: 5,
     sensory_status: "תקין",
+    sensory_notes: "[stepup:selected-domains:v1] sensory_processing\nמידע תפקודי מספק",
     motor_gross_status: "תקין",
     motor_fine_status: "נדרש תרגול",
     social_status: "",
@@ -151,6 +152,7 @@ describe("standalone printable worksheet DOCX", () => {
     fixtures.nextQuotaReservation = 0;
     fixtures.child.age = 5;
     fixtures.child.sensory_status = "תקין";
+    fixtures.child.sensory_notes = "[stepup:selected-domains:v1] sensory_processing\nמידע תפקודי מספק";
     fixtures.child.motor_gross_status = "תקין";
     fixtures.child.motor_fine_status = "נדרש תרגול";
     fixtures.child.social_status = "";
@@ -709,7 +711,7 @@ describe("standalone printable worksheet DOCX", () => {
     expect(svg).not.toContain("שם חסוי שלא מיוצא");
     expect(svg).not.toContain("תרגול מוטוריקה עדינה");
     expect(fixtures.selections).toContain(
-      "children:id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status",
+      "children:id, age, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes",
     );
     expect(fixtures.selections).toContain("profiles:profession");
     expect(fixtures.selections).not.toContain("children:name");
@@ -774,6 +776,7 @@ describe("standalone printable worksheet DOCX", () => {
   it("requires only the complete profile, not a TALA, goal, session, or notes", async () => {
     fixtures.child.yearly_goals = [];
     fixtures.child.sensory_status = "";
+    fixtures.child.sensory_notes = "[stepup:selected-domains:v1] sensory_processing";
     fixtures.child.motor_gross_status = "";
     fixtures.child.motor_fine_status = "";
     fixtures.child.social_status = "";
@@ -790,7 +793,7 @@ describe("standalone printable worksheet DOCX", () => {
     });
     expect(incomplete.status).toBe(422);
     expect(await incomplete.json()).toMatchObject({
-      error: expect.stringContaining("לפחות 3 מתוך 6"),
+      error: expect.stringContaining("מענה או הערה בכל תחום שנבחר"),
     });
     expect(fixtures.quotaCounts.get(fixtures.child.id) || 0).toBe(0);
     const incompleteEmail = await fetch(`${baseUrl}/visual-worksheets/email`, {
@@ -806,6 +809,7 @@ describe("standalone printable worksheet DOCX", () => {
     expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
 
     fixtures.child.sensory_status = "תקין";
+    fixtures.child.sensory_notes = "[stepup:selected-domains:v1] sensory_processing\nמידע תפקודי מספק";
     fixtures.child.motor_gross_status = "תקין";
     fixtures.child.motor_fine_status = "נדרש תרגול";
     const completeWithoutTala = await fetch(`${baseUrl}/visual-worksheets/docx`, {
@@ -877,7 +881,7 @@ describe("standalone printable worksheet DOCX", () => {
     expect(emailMocks.sendEmailViaProvider).not.toHaveBeenCalled();
     expect(fixtures.writes).toBe(0);
     expect(fixtures.selections).toContain(
-      "children:id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status",
+      "children:id, age, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes",
     );
     expect(fixtures.selections).not.toContain("children:id, name");
   });

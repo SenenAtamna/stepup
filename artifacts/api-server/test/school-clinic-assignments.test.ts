@@ -2,6 +2,7 @@ import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
 import { AiGenerationError } from "../src/lib/ai-failure-alerts";
+import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
 
 vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
@@ -1593,6 +1594,8 @@ describe("school/clinic care-team regression coverage", () => {
       await withServer(async (baseUrl) => {
         const childId = "child-iep-recommendations";
         const profileId = "00000000-0000-4000-8000-000000000099";
+        const selectedDomain = getLibraryProfessionQuestionnaire(therapistProfession).categories[0];
+        const selectedQuestion = selectedDomain.questions[0];
         children.push({
           id: childId,
           organization_id: organizationId,
@@ -1617,9 +1620,11 @@ describe("school/clinic care-team regression coverage", () => {
           profession: therapistProfession,
           content: {
             diagnosis: "אבחנה מתוך הפרופיל הארגוני",
+            diagnosisStatus: "in_evaluation",
             background: "רקע ייחודי מתוך הפרופיל הארגוני",
-            answers: { selected_domain: ["תשובה תפקודית שנבחרה"] },
-            notes: { selected_domain: "הערה קלינית מתוך הפרופיל הארגוני" },
+            selectedDomainIds: [selectedDomain.id],
+            answers: { [selectedQuestion.id]: [selectedQuestion.options[0]] },
+            notes: {},
             strengths: "חוזקה מתוך הפרופיל הארגוני",
             adaptations: "התאמה מתוך הפרופיל הארגוני",
           },
@@ -1721,6 +1726,8 @@ describe("school/clinic care-team regression coverage", () => {
     await withServer(async (baseUrl) => {
       const childId = "child-iep-unknown-age";
       const profileId = "00000000-0000-4000-8000-000000000097";
+      const selectedDomain = getLibraryProfessionQuestionnaire("ריפוי בעיסוק").categories[0];
+      const selectedQuestion = selectedDomain.questions[0];
       children.push({
         id: childId,
         organization_id: organizationId,
@@ -1745,8 +1752,10 @@ describe("school/clinic care-team regression coverage", () => {
         profession: "ריפוי בעיסוק",
         content: {
           diagnosis: "",
+          diagnosisStatus: "none",
           background: "תפקוד במעברים",
-          answers: { selected_domain: ["תשובה תפקודית"] },
+          selectedDomainIds: [selectedDomain.id],
+          answers: { [selectedQuestion.id]: [selectedQuestion.options[0]] },
           notes: {},
           strengths: "",
           adaptations: "",

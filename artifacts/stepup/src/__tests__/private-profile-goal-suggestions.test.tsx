@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 describe("private profile goal suggestions", () => {
-  it("suggests goals after saving, lets the therapist add one, and persists only on final save", async () => {
+  it("keeps suggestions unselected, supports inline edits, and persists only after approval", async () => {
     fetchGoalRecommendations.mockResolvedValue({
       recommendations: [{
         id: "goal-1",
@@ -68,14 +68,18 @@ describe("private profile goal suggestions", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
-    const question = getProfessionFormConfig("ריפוי בעיסוק").domains[0].questions[0];
+    const domain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    const question = domain.questions[0];
+    fireEvent.click(screen.getByTestId("edit-child-next-domains"));
+    fireEvent.click(screen.getByTestId(`edit-child-domain-toggle-${domain.id}`));
+    fireEvent.click(screen.getByTestId("edit-child-next-questionnaire"));
     fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
     fireEvent.change(screen.getByTestId(`guided-question-note-${question.id}`), {
       target: { value: "פרט מהתצפית הפרטנית" },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "שמור וקבל הצעות למטרות" }));
-    expect(await screen.findByText("ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("edit-child-save-profile-goals"));
+    expect(await screen.findByDisplayValue("ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית")).toBeTruthy();
     expect(screen.getByText("בפרופיל נשמר מידע בתחום המוטוריקה העדינה.")).toBeTruthy();
     expect(fetchGoalRecommendations).toHaveBeenCalledWith({
       childId: child.id,
@@ -83,16 +87,19 @@ describe("private profile goal suggestions", () => {
     });
     expect(onSuccess).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", {
-      name: "הוסף מטרה: ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית",
-    }));
-    fireEvent.click(screen.getByRole("button", { name: "שמור פרופיל וסיום" }));
+    const toggle = screen.getByTestId("private-profile-goal-suggestions-toggle-goal-1");
+    expect(toggle.getAttribute("data-state")).toBe("unchecked");
+    fireEvent.change(screen.getByTestId("private-profile-goal-suggestions-edit-goal-1"), {
+      target: { value: "נוסח מותאם אחרי בדיקה" },
+    });
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "שמירת מטרות וסיום" }));
 
     await waitFor(() => expect(onSuccess).toHaveBeenCalledOnce());
     expect(update).toHaveBeenLastCalledWith(expect.objectContaining({
       yearly_goals: expect.arrayContaining([
         expect.objectContaining({
-          description: "ישפר/תשפר תכנון מוטורי במהלך פעילות יומיומית",
+          description: "נוסח מותאם אחרי בדיקה",
           category: "מוטוריקה עדינה",
         }),
       ]),

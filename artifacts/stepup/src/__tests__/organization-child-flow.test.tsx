@@ -61,7 +61,7 @@ vi.mock("@/lib/smartContent", () => ({ startAIGenerationJob }));
 import Organizations from "@/pages/Organizations";
 import OrganizationChildProfile from "@/pages/OrganizationChildProfile";
 import { OrganizationReportsPanel } from "@/components/OrganizationReportsPanel";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { getOrganizationProfessionFormConfig, getProfessionFormConfig } from "@/utils/profession-form-config";
 
 const organization = {
   id: "organization-1",
@@ -955,6 +955,13 @@ describe("assigned organization patient browser flow", () => {
       target: { value: "רקע מקצועי מעודכן" },
     });
     const question = getProfessionFormConfig("ריפוי בעיסוק").domains[0].questions[0];
+    fireEvent.click(screen.getByTestId("organization-profile-next-domains"));
+    const domain = getProfessionFormConfig("ריפוי בעיסוק").domains.find((item) =>
+      item.questions.some((candidate) => candidate.id === question.id),
+    )!;
+    const domainToggle = screen.getByTestId(`organization-profile-domain-${domain.id}`);
+    if (domainToggle.getAttribute("data-state") !== "checked") fireEvent.click(domainToggle);
+    fireEvent.click(screen.getByTestId("organization-profile-next-questionnaire"));
     fireEvent.click(screen.getByTestId(`guided-question-note-toggle-${question.id}`));
     fireEvent.change(screen.getByTestId(`guided-question-note-${question.id}`), {
       target: { value: "תצפית קונקרטית מהמפגש" },
@@ -1022,11 +1029,15 @@ describe("assigned organization patient browser flow", () => {
     if (originalScrollDescriptor) Object.defineProperty(HTMLElement.prototype, "scrollIntoView", originalScrollDescriptor);
     else Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
     expect(await screen.findByTestId("organization-clinical-profile")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("organization-profile-next-domains"));
+    const kindergartenDomain = getOrganizationProfessionFormConfig("גננת").domains[0];
+    fireEvent.click(screen.getByTestId(`organization-profile-domain-${kindergartenDomain.id}`));
+    fireEvent.click(screen.getByTestId("organization-profile-next-questionnaire"));
     expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
     expect(screen.queryByTestId("organization-teacher-profile-redirect")).toBeNull();
 
-    const question = getProfessionFormConfig("גננת");
-    expect(question.professionKey).toBe("generic");
+    const question = kindergartenDomain.questions[0];
+    fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));
 
     await waitFor(() => {
@@ -1151,13 +1162,28 @@ describe("assigned organization patient browser flow", () => {
         expect(options).toEqual({ method: "GET", organizationId: organization.id });
         return { data: { drafts: [] }, error: null };
       }
+      if (name === `school-clinic/children/${patient.id}/ieps/recommend-goals`) {
+        return {
+          data: {
+            recommendations: [{
+              id: "abababab-abab-4bab-8bab-abababababab",
+              description: "מטרה מאושרת מהבנק",
+              category: "חברתי",
+            }],
+          },
+          error: null,
+        };
+      }
       if (name === `school-clinic/children/${patient.id}/ieps/draft`) {
         expect(body).toEqual({
           profileId: "00000000-0000-4000-8000-000000000099",
           schoolYear: "2026–2027",
           period: "beginning",
           goalIds: ["organization-goal-1"],
-          suggestedGoals: [],
+          suggestedGoalIds: ["abababab-abab-4bab-8bab-abababababab"],
+          suggestedGoalEdits: {
+            "abababab-abab-4bab-8bab-abababababab": "נוסח ערוך למטרה",
+          },
         });
         expect(options).toEqual({ organizationId: organization.id });
         return { data: { jobId: "organization-iep-job-1", stage: "collecting" }, error: null };
@@ -1236,6 +1262,13 @@ describe("assigned organization patient browser flow", () => {
     fireEvent.click(screen.getByTestId("button-edit-organization-iep"));
     fireEvent.click(screen.getByTestId("button-open-organization-iep-ai"));
     fireEvent.click(screen.getByTestId("checkbox-organization-iep-approved-goal-organization-goal-1"));
+    const suggestedGoalId = "abababab-abab-4bab-8bab-abababababab";
+    const suggestionCheckbox = await screen.findByTestId(`checkbox-organization-iep-suggested-goal-${suggestedGoalId}`);
+    expect(suggestionCheckbox).toHaveProperty("checked", false);
+    fireEvent.click(suggestionCheckbox);
+    fireEvent.change(screen.getByTestId(`organization-iep-suggested-goal-edit-${suggestedGoalId}`), {
+      target: { value: "נוסח ערוך למטרה" },
+    });
     fireEvent.click(screen.getByTestId("button-generate-organization-iep-ai"));
     await waitFor(() => {
       expect(startAIGenerationJob).toHaveBeenCalledWith({
@@ -1247,7 +1280,10 @@ describe("assigned organization patient browser flow", () => {
           schoolYear: expect.any(String),
           period: "beginning",
           goalIds: ["organization-goal-1"],
-          suggestedGoalIds: [],
+          suggestedGoalIds: ["abababab-abab-4bab-8bab-abababababab"],
+          suggestedGoalEdits: {
+            "abababab-abab-4bab-8bab-abababababab": "נוסח ערוך למטרה",
+          },
         },
       });
     });

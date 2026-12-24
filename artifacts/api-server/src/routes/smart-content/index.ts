@@ -1564,7 +1564,7 @@ export async function executeSmartContent(
             },
           };
         }
-        if (!hasCompleteWorksheetProfile(childData)) {
+        if (!hasCompleteWorksheetProfile(childData, therapistProfession)) {
           return {
             status: 422,
             payload: {
@@ -2977,7 +2977,8 @@ router.post("/goal-recommendations", async (req, res) => {
               goalBank,
               selectedChild,
             );
-            return normalized.recommendations.length >= Math.min(3, goalBank.length)
+            return normalized.diagnostics.validCount >= Math.min(3, goalBank.length)
+              && normalized.recommendations.length >= Math.min(3, goalBank.length)
               ? { valid: true }
               : {
                   valid: false,

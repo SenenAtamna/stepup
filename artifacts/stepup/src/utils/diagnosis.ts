@@ -66,7 +66,7 @@ export function isConfirmedAutismDiagnosis(
 ): boolean {
   const parsed = parseStructuredDiagnosis(diagnosis, statusOverride);
   if (parsed.status !== "confirmed" || !parsed.details) return false;
-  if (/\b(?:חשד|נשלל|שלילה|ללא|אין|לא אובחן|לא מאובחן|בבירור|בהערכה|ייתכן|יתכן|אפשרות|נשללה)\b/i.test(parsed.details)) {
+  if (/(?:חשד|נשלל|שלילה|ללא|אין|לא\s+אובחן|לא\s+מאובחן|בבירור|בהערכה|ייתכן|יתכן|אפשרות|נשללה)/i.test(parsed.details)) {
     return false;
   }
   return /(?:\bASD\b|autism(?:\s+spectrum\s+disorder)?|אוטיז|אוטיסט|רצף.{0,12}אוטיסט|ספקטרום.{0,12}אוטיסט)/i.test(parsed.details);

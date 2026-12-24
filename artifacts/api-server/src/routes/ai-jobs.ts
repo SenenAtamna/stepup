@@ -296,6 +296,29 @@ function cleanId(value: unknown): string | null {
   return /^[0-9a-f-]{16,64}$/i.test(trimmed) ? trimmed : null;
 }
 
+function normalizeSuggestedGoalEdits(
+  value: unknown,
+  selectedIds: string[],
+): Record<string, string> | null {
+  if (value === undefined) return {};
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const entries = Object.entries(value as Record<string, unknown>);
+  if (entries.length > 6) return null;
+  const edits: Record<string, string> = {};
+  for (const [rawId, rawDescription] of entries) {
+    const id = cleanId(rawId);
+    if (
+      !id
+      || !selectedIds.includes(id)
+      || typeof rawDescription !== "string"
+      || !rawDescription.trim()
+      || rawDescription.length > 500
+    ) return null;
+    edits[id] = rawDescription.trim();
+  }
+  return edits;
+}
+
 async function withDedupeLock<T>(key: string, work: () => Promise<T>): Promise<T> {
   const previous = dedupeLocks.get(key) ?? Promise.resolve();
   let release!: () => void;
@@ -362,6 +385,16 @@ function safeMetadata(input: StartInput, organizationId: string | null) {
         .filter((id): id is string => Boolean(id))
         .slice(0, 15);
     }
+  }
+  const suggestedGoalIds = Array.isArray(input.input.suggestedGoalIds)
+    ? input.input.suggestedGoalIds.map(cleanId).filter((id): id is string => Boolean(id)).slice(0, 6)
+    : [];
+  const suggestedGoalEdits = normalizeSuggestedGoalEdits(
+    input.input.suggestedGoalEdits,
+    suggestedGoalIds,
+  );
+  if (suggestedGoalEdits && Object.keys(suggestedGoalEdits).length) {
+    common.suggestedGoalEdits = suggestedGoalEdits;
   }
   if (organizationId) common.organizationId = organizationId;
   return common;
@@ -436,6 +469,11 @@ function resolveOperation(
   if (operation === "organization_iep_draft" && organizationId) {
     const profileId = cleanId(input.profileId);
     if (!profileId || typeof input.schoolYear !== "string" || typeof input.period !== "string") return null;
+    const suggestedGoalIds = Array.isArray(input.suggestedGoalIds)
+      ? input.suggestedGoalIds.map(cleanId).filter((id): id is string => Boolean(id)).slice(0, 6)
+      : [];
+    const suggestedGoalEdits = normalizeSuggestedGoalEdits(input.suggestedGoalEdits, suggestedGoalIds);
+    if (!suggestedGoalEdits) return null;
     return {
       taskType: "organization_iep_draft",
       scope: "organization",
@@ -447,8 +485,9 @@ function resolveOperation(
         period: input.period,
         goalIds: Array.isArray(input.goalIds) ? input.goalIds.map(cleanId).filter(Boolean).slice(0, 15) : [],
         suggestedGoalIds: Array.isArray(input.suggestedGoalIds)
-          ? input.suggestedGoalIds.map(cleanId).filter(Boolean).slice(0, 3)
+          ? input.suggestedGoalIds.map(cleanId).filter(Boolean).slice(0, 6)
           : [],
+        suggestedGoalEdits,
       },
     };
   }

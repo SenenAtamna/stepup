@@ -619,13 +619,13 @@ const ChildProfile = () => {
     quickActionHandledRef.current = true;
     setActiveTab('documents');
     launchWizard(
-      !child.isProfileComplete()
+      !child.isProfileComplete(therapist?.profession)
         ? 'profile'
         : priorGoals.length > 0
           ? 'generate'
           : 'goals',
     );
-  }, [child, quickAction, reports, reportsLoading]);
+  }, [child, quickAction, reports, reportsLoading, therapist?.profession]);
 
   const handleCopySession = (session: Session) => {
     navigator.clipboard.writeText(formatSessionSummaryForDisplay(session.observations));
@@ -663,7 +663,7 @@ const ChildProfile = () => {
     formatAppDate(s.date).includes(searchTerm)
   );
 
-  const isProfileComplete = child.isProfileComplete();
+  const isProfileComplete = child.isProfileComplete(therapist?.profession);
   const yearlyGoals = Array.isArray(child.yearlyGoals) ? child.yearlyGoals : [];
   const storedGoalStatuses = Object.fromEntries(
     normalizeApprovedGoals(yearlyGoals).map((goal) => [goal.id, goal.status]),
@@ -950,7 +950,7 @@ const ChildProfile = () => {
               approvedGoalsLoading={reportsLoading}
               onNoApprovedGoals={() => launchWizard(isProfileComplete ? "goals" : "profile")}
               worksheetAge={typeof child.age === "number" ? child.age : undefined}
-              worksheetProfileComplete={isWorksheetProfileComplete(child)}
+              worksheetProfileComplete={isWorksheetProfileComplete(child, therapist?.profession)}
             />}
             <div className="space-y-4 md:space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 md:gap-4">

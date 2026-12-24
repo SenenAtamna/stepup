@@ -12,6 +12,12 @@ import { checkSubscriptionAccess } from "../lib/subscription";
 import { enforceAiUsageCap } from "../lib/ai-usage-caps";
 import { resolveClinicalAgeFromProfile } from "../lib/clinical-age";
 import { hasCompleteWorksheetProfile } from "../lib/worksheet-profile";
+import {
+  filterChildProfileToSelectedDomains,
+  resolveSelectedDomainIdsFromProfile,
+  parsePrivateDiagnosis,
+  stripPrivateQuestionnaireMetadata,
+} from "../lib/clinical-domain-selection";
 import { loadSessionPreparationGoals } from "../lib/session-preparation-goals";
 import { VISUAL_WORKSHEET_CATALOG } from "../lib/visual-worksheets";
 import { canUseOrganizationGoalForProfession } from "../lib/adaptive-session-rules";
@@ -110,7 +116,7 @@ function ageBand(age: number): string {
 }
 
 function stripRedundantSupportLabel(value: unknown, label: string, childName: string, identifiers: string[]) {
-  let text = sanitizeAnnualPlanText(value, childName, identifiers, 400);
+  let text = sanitizeAnnualPlanText(stripPrivateQuestionnaireMetadata(value), childName, identifiers, 400);
   const prefixes = [
     "התאמות ותמיכות",
     "תמיכות והתאמות",
@@ -148,17 +154,36 @@ function supportEntry(
   return details.length ? `${label}: ${details.join(" — ")}` : "";
 }
 
-function profileSupports(child: Record<string, any>, childName: string, identifiers: string[]) {
+function profileSupports(
+  child: Record<string, any>,
+  profession: string,
+  childName: string,
+  identifiers: string[],
+) {
+  const selectedDomainIds = resolveSelectedDomainIdsFromProfile(child, profession);
+  const scopedChild = filterChildProfileToSelectedDomains(child, profession, selectedDomainIds);
+  const diagnosis = parsePrivateDiagnosis(child.diagnosis);
   const general = stripRedundantSupportLabel(child.adaptations, "כללי", childName, identifiers);
   const strengths = stripRedundantSupportLabel(child.strengths, "חוזקות", childName, identifiers);
   return [
+    diagnosis.details
+      ? sanitizeAnnualPlanText(
+          `מידע אבחוני (${diagnosis.status}): ${diagnosis.details}`,
+          childName,
+          identifiers,
+          500,
+        )
+      : "",
+    child.background
+      ? `רקע: ${sanitizeAnnualPlanText(child.background, childName, identifiers, 500)}`
+      : "",
     general ? `התאמה כללית: ${general}` : "",
-    supportEntry("חושי", child.sensory_status, child.sensory_notes, childName, identifiers),
-    supportEntry("מוטוריקה גסה", child.motor_gross_status, child.motor_gross_notes, childName, identifiers),
-    supportEntry("מוטוריקה עדינה", child.motor_fine_status, child.motor_fine_notes, childName, identifiers),
-    supportEntry("חברתי", child.social_status, child.social_notes, childName, identifiers),
-    supportEntry("קוגניטיבי", child.cognitive_status, child.cognitive_notes, childName, identifiers),
-    supportEntry("תפקודי יום־יום", child.adl_status, child.adl_notes, childName, identifiers),
+    supportEntry("חושי", scopedChild.sensory_status, scopedChild.sensory_notes, childName, identifiers),
+    supportEntry("מוטוריקה גסה", scopedChild.motor_gross_status, scopedChild.motor_gross_notes, childName, identifiers),
+    supportEntry("מוטוריקה עדינה", scopedChild.motor_fine_status, scopedChild.motor_fine_notes, childName, identifiers),
+    supportEntry("חברתי", scopedChild.social_status, scopedChild.social_notes, childName, identifiers),
+    supportEntry("קוגניטיבי", scopedChild.cognitive_status, scopedChild.cognitive_notes, childName, identifiers),
+    supportEntry("תפקודי יום־יום", scopedChild.adl_status, scopedChild.adl_notes, childName, identifiers),
     strengths ? `חוזקות: ${strengths}` : "",
   ].filter(Boolean).slice(0, 10);
 }
@@ -1547,7 +1572,7 @@ router.post("/annual-work-plans/generate", async (req, res): Promise<void> => {
     const childName = typeof child.name === "string" ? child.name : "";
     const supports = organizationProfile
       ? organizationProfileSupports(organizationProfile, therapist.profession, childName, identifiers)
-      : profileSupports(child, childName, identifiers);
+      : profileSupports(child, therapist.profession, childName, identifiers);
     const approved = approvedGoals.map((goal, index) => ({
       id: `goal-${index + 1}`,
       description: sanitizeAnnualPlanText(goal.description, childName, identifiers, 500),

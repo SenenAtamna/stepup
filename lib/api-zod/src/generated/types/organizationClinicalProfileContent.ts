@@ -6,11 +6,18 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { OrganizationClinicalProfileContentAnswers } from './organizationClinicalProfileContentAnswers';
+import type { OrganizationClinicalProfileContentDiagnosisStatus } from './organizationClinicalProfileContentDiagnosisStatus';
 import type { OrganizationClinicalProfileContentNotes } from './organizationClinicalProfileContentNotes';
 
 export interface OrganizationClinicalProfileContent {
   /** @maxLength 4000 */
   diagnosis: string;
+  diagnosisStatus?: OrganizationClinicalProfileContentDiagnosisStatus;
+  /**
+     * @maxItems 30
+     * @items.pattern ^[a-z][a-z0-9_]*$
+     */
+  selectedDomainIds?: string[];
   /** @maxLength 4000 */
   background: string;
   answers: OrganizationClinicalProfileContentAnswers;

@@ -166,7 +166,7 @@ describe("safe goal recommendations", () => {
         name: "ילד שלא נשלח",
         gender: "זכר",
         age: 7,
-        diagnosis: "ASD",
+      diagnosis: "ASD",
         strengths: "אוהב פאזלים",
       },
       "מנתחת התנהגות",
@@ -175,7 +175,7 @@ describe("safe goal recommendations", () => {
 
     expect(prompt).toContain('"bank_index":1');
     expect(prompt).toContain("exactly a 1-based integer from 1 to 4");
-    expect(prompt).toContain("at most three");
+    expect(prompt).toContain("Return no more than 4 distinct indexes");
     expect(prompt).toContain("Do not infer a diagnosis");
     expect(prompt).toContain("אוהב פאזלים");
     expect(prompt).not.toContain("ילד שלא נשלח");
@@ -190,7 +190,8 @@ describe("safe goal recommendations", () => {
         schema: {
           properties: {
             recommendations: {
-              maxItems: 3,
+              minItems: 3,
+              maxItems: 4,
               items: {
                 properties: {
                   bank_index: { type: "integer", minimum: 1, maximum: goalBank.length },
@@ -227,6 +228,11 @@ describe("safe goal recommendations", () => {
         id: "bank-2",
         description: goalBank[1].base_goal,
         category: goalBank[1].category,
+      },
+      {
+        id: "bank-3",
+        description: goalBank[2].base_goal,
+        category: goalBank[2].category,
       },
     ]);
   });
@@ -267,13 +273,16 @@ describe("safe goal recommendations", () => {
     { value: { recommendations: [] }, reason: "empty_model_array" },
     { value: { recommendations: [{ bank_index: 0 }, { bank_index: "99" }] }, reason: "out_of_range_indices" },
     { value: { recommendations: [{ unexpected: true }] }, reason: "unparseable_items" },
-  ] as const)("classifies an empty normalized result as $reason", ({ value, reason }) => {
+  ] as const)("fills to the minimum approved count and classifies $reason", ({ value, reason }) => {
     const result = normalizeGoalRecommendationsWithDiagnostics(
       value,
       goalBank,
       { diagnosis: "" },
     );
-    expect(result.recommendations).toEqual([]);
+    expect(result.recommendations).toHaveLength(3);
+    expect(result.recommendations.every((goal) =>
+      goalBank.some((bankGoal) => bankGoal.base_goal === goal.description),
+    )).toBe(true);
     expect(result.diagnostics).toMatchObject({
       bankSize: goalBank.length,
       validCount: 0,
@@ -296,16 +305,27 @@ describe("safe goal recommendations", () => {
     });
   });
 
-  it("adds a communication/social bank goal for ASD without exceeding three", () => {
+  it("adds a communication/social bank goal only for formally confirmed ASD", () => {
     const result = normalizeGoalRecommendations(
       { recommendations: [{ bank_index: 1 }, { bank_index: 4 }] },
       goalBank,
-      { diagnosis: "אוטיזם" },
+      { diagnosis: "אבחנה רשמית: אוטיזם" },
     );
 
     expect(result).toHaveLength(3);
     expect(result.some((goal) => /תקשור|חבר/.test(goal.category))).toBe(true);
     expect(result.every((goal) => goalBank.some((bankGoal) => bankGoal.base_goal === goal.description))).toBe(true);
+  });
+
+  it("does not apply the ASD goal rule to evaluation or legacy text", () => {
+    for (const diagnosis of ["בבירור אבחוני: ASD", "ASD"]) {
+      const result = normalizeGoalRecommendations(
+        { recommendations: [{ bank_index: 1 }, { bank_index: 4 }, { bank_index: 2 }] },
+        goalBank,
+        { diagnosis },
+      );
+      expect(result.map((goal) => goal.id)).toEqual(["bank-1", "bank-4", "bank-2"]);
+    }
   });
 
   it("salvages a malformed recommendation envelope without trusting text", () => {
@@ -317,7 +337,7 @@ describe("safe goal recommendations", () => {
     expect(salvaged?.recommendations).toEqual([{ bank_index: 2 }]);
   });
 
-  it("returns up to three exact bank goals when AI has no usable answer", () => {
+  it("returns up to six exact bank goals when AI has no usable answer", () => {
     const result = fallbackGoalRecommendations(goalBank, {
       diagnosis: "",
       background: "קושי בתקשורת",
@@ -337,7 +357,7 @@ describe("safe goal recommendations", () => {
       adl_notes: "",
     });
 
-    expect(result).toHaveLength(3);
+    expect(result).toHaveLength(4);
     expect(result.every((goal) =>
       goalBank.some((bankGoal) => bankGoal.base_goal === goal.description),
     )).toBe(true);

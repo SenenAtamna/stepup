@@ -70,6 +70,41 @@ function typeWithSpaceKeydowns(
 }
 
 describe("guided child-profile questionnaire", () => {
+  it("accepts a saved note as completion evidence for a selected domain", async () => {
+    const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
+
+    function NoteCompletionHarness() {
+      const [note, setNote] = React.useState("");
+      return (
+        <GuidedQuestionnaire
+          domains={[domain]}
+          professionLabel="קלינאות תקשורת"
+          isOptionSelected={() => false}
+          isQuestionAnswered={() => false}
+          isDomainComplete={() => Boolean(note.trim())}
+          onToggleOption={vi.fn()}
+          getNote={() => note}
+          onNoteChange={(_domain, _index, value) => setNote(value)}
+        />
+      );
+    }
+
+    render(<NoteCompletionHarness />);
+    fireEvent.change(screen.getByTestId(`guided-domain-note-${domain.id}`), {
+      target: { value: "תצפית קצרה בתחום" },
+    });
+
+    expect(screen.getByTestId("guided-questionnaire-domain-step-" + domain.id).textContent)
+      .toContain("✓");
+    fireEvent.click(screen.getByTestId("guided-questionnaire-next"));
+    expect(await screen.findByRole("heading", { name: "הושלמו כל התחומים שנבחרו" }))
+      .toBeTruthy();
+    expect(screen.getByTestId("guided-questionnaire-answer-progress").textContent)
+      .toContain("0");
+    expect(screen.getByTestId("guided-questionnaire-finished").textContent)
+      .toContain("הושלמו 1 מתוך 1 תחומים שנבחרו");
+  });
+
   it.each(["private", "organization"] as const)(
     "retains typed spaces in %s domain and question notes",
     (profileType) => {
@@ -401,7 +436,8 @@ describe("guided child-profile questionnaire", () => {
       expect(screen.getByTestId("guided-questionnaire-finished")).toBeTruthy();
     });
     expect(screen.getByText(/נענו .* מתוך .* שאלות/)).toBeTruthy();
-    expect(screen.getByText(`${answered.size} מתוך ${answered.size} שאלות נענו`)).toBeTruthy();
+    expect(screen.getByTestId("guided-questionnaire-answer-progress").textContent)
+      .toContain(String(answered.size));
     for (const domain of domains) {
       expect(
         screen.getByTestId(`guided-questionnaire-review-domain-${domain.id}`).textContent,

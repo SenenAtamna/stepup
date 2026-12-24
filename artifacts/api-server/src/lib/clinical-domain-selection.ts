@@ -56,11 +56,33 @@ export function readSelectedDomainIdsFromProfile(
 
 export function stripPrivateQuestionnaireMetadata(value: unknown): string {
   if (typeof value !== "string") return "";
-  return value
-    .split(/\r?\n/)
-    .filter((line) => !SELECTED_DOMAINS_MARKER.test(line.trim()))
-    .join("\n")
-    .trim();
+  const withoutQuestionNotes = value.replace(
+    /\[question-note:[^\]\r\n]+\]\s*\n([\s\S]*?)\n\[\/question-note\]/g,
+    (_block, body: string) => body.split(/\r?\n/).slice(1).join("\n"),
+  );
+  return withoutQuestionNotes.split(/\r?\n/).flatMap((line) => {
+    const trimmed = line.trim();
+    if (SELECTED_DOMAINS_MARKER.test(trimmed)) return [];
+    if (/^\[\/?category(?::[^\]]+)?\]$/.test(trimmed)) return [];
+    if (/^\[\/?question-note(?::[^\]]+)?\]$/.test(trimmed)) return [];
+    const answer = trimmed.match(/^\[question:[a-z][a-z0-9_]*\]\s+(.+)$/);
+    return [answer ? answer[1] : line];
+  }).join("\n").trim();
+}
+
+export function hasQuestionnaireNoteContent(value: unknown): boolean {
+  if (typeof value !== "string" || !value.trim()) return false;
+  const questionNotes: string[] = [];
+  const withoutQuestionNotes = value.replace(
+    /\[question-note:[^\]\r\n]+\]\s*\n([\s\S]*?)\n\[\/question-note\]/g,
+    (_block, body: string) => {
+      const [, ...noteLines] = body.split(/\r?\n/);
+      const note = noteLines.join("\n").trim();
+      if (note) questionNotes.push(note);
+      return "";
+    },
+  );
+  return Boolean(withoutQuestionNotes.trim() || questionNotes.length);
 }
 
 function parseNotes(value: string): { prefix: string; sections: Map<string, string> } {
@@ -134,7 +156,10 @@ function domainEvidence(
 
   return {
     validDomain: true,
-    hasEvidence: selectedAnswers.length > 0 || Boolean(categoryNote.trim()) || hasLegacyStatus,
+    hasEvidence:
+      selectedAnswers.length > 0 ||
+      hasQuestionnaireNoteContent(categoryNote) ||
+      hasLegacyStatus,
   };
 }
 

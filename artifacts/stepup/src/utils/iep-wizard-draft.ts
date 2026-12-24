@@ -65,8 +65,14 @@ export interface IepWizardDraftPayload {
   formData?: Record<string, any>;
   /** Per-domain category notes as stored in the questionnaire. */
   categoryNotes?: CategoryNotesMap;
+  /** Selected questionnaire domains and the active profile substep. */
+  selectedDomainIds?: string[];
+  profileStage?: number;
   /** Goal IDs that the therapist approved in the goals step. */
   approvedGoals?: string[];
+  /** Explicitly checked profile suggestions and therapist-edited wording. */
+  selectedRecommendedGoalIds?: string[];
+  recommendedGoalEdits?: Record<string, string>;
   /**
    * Whether any displayed goals were pre-filled from a prior year's plan
    * (used to show a UI badge).

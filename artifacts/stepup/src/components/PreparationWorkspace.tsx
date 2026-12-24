@@ -186,7 +186,7 @@ export default function PreparationWorkspace({
   }, [approvedGoals, child.yearlyGoals, profession]);
   const eligibleGoals = goalGroups.all;
   const worksheetAge = resolveChildWorksheetAge(child);
-  const profileComplete = isWorksheetProfileComplete(child);
+  const profileComplete = isWorksheetProfileComplete(child, profession);
   const preparationTemplates = useMemo(() => {
     const professionModule = getWorksheetProfessionModule(profession);
     const allowedTemplates = new Set(professionModule?.templateIds || []);

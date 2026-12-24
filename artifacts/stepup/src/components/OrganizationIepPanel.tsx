@@ -201,6 +201,7 @@ export function OrganizationIepPanel({
   const [selectedGoalIds, setSelectedGoalIds] = useState<string[]>([]);
   const [goalSuggestions, setGoalSuggestions] = useState<GoalSuggestion[]>([]);
   const [selectedSuggestedGoals, setSelectedSuggestedGoals] = useState<string[]>([]);
+  const [suggestedGoalEdits, setSuggestedGoalEdits] = useState<Record<string, string>>({});
   const [loadingGoalSuggestions, setLoadingGoalSuggestions] = useState(false);
   const [goalSuggestionError, setGoalSuggestionError] = useState<string | null>(null);
   const [generatingAi, setGeneratingAi] = useState(false);
@@ -409,6 +410,7 @@ export function OrganizationIepPanel({
     setGoalSuggestionError(null);
     setGoalSuggestions([]);
     setSelectedSuggestedGoals([]);
+    setSuggestedGoalEdits({});
     void invokeApi(
       `school-clinic/children/${childId}/ieps/recommend-goals`,
       { profileId: selectedProfileId },
@@ -422,10 +424,9 @@ export function OrganizationIepPanel({
       const suggestions = Array.isArray(result.data?.recommendations)
         ? result.data.recommendations.filter((item: any) =>
             typeof item?.description === "string" && item.description.trim(),
-          ) as GoalSuggestion[]
+          ).slice(0, 6) as GoalSuggestion[]
         : [];
       setGoalSuggestions(suggestions);
-      setSelectedSuggestedGoals(suggestions.map((item) => item.description));
       if (!suggestions.length) {
         setGoalSuggestionError(result.data?.message || "לא נמצאו מטרות מתאימות. אפשר לבחור מטרות שכבר שמורות בתיק.");
       }
@@ -519,7 +520,7 @@ export function OrganizationIepPanel({
     setAiStage("שולח את הבקשה לעבודה ברקע");
     try {
       const suggestedGoalIds = goalSuggestions
-        .filter((goal) => selectedSuggestedGoals.includes(goal.description))
+        .filter((goal) => selectedSuggestedGoals.includes(goal.id))
         .map((goal) => goal.id);
       const started = await startAIGenerationJob({
         operation: "organization_iep_draft",
@@ -531,6 +532,12 @@ export function OrganizationIepPanel({
           period: periodValues[period as keyof typeof periodValues] || "beginning",
           goalIds: selectedGoalIds,
           suggestedGoalIds,
+          suggestedGoalEdits: Object.fromEntries(
+            Object.entries(suggestedGoalEdits)
+              .filter(([id]) => suggestedGoalIds.includes(id))
+              .map(([id, description]) => [id, description.trim()])
+              .filter(([, description]) => Boolean(description)),
+          ),
         },
       });
       if (!started.ok || !started.jobId) {
@@ -655,25 +662,59 @@ export function OrganizationIepPanel({
                          <p role="status" className="flex items-center gap-2 rounded-lg border border-violet-100 bg-white p-3 text-sm text-slate-600" data-testid="organization-iep-goal-suggestions-loading"><Loader2 className="h-4 w-4 animate-spin" />מחפש מטרות מתאימות לפרופיל...</p>
                        ) : goalSuggestions.length ? (
                          <div className="space-y-2 rounded-lg border border-slate-200 bg-white p-3">
+                           <div className="flex flex-wrap gap-2">
+                             <Button
+                               type="button"
+                               size="sm"
+                               variant="outline"
+                               disabled={generatingAi}
+                               onClick={() => setSelectedSuggestedGoals(goalSuggestions.map((goal) => goal.id))}
+                             >
+                               בחירת כל ההצעות
+                             </Button>
+                             <Button
+                               type="button"
+                               size="sm"
+                               variant="ghost"
+                               disabled={generatingAi}
+                               onClick={() => setSelectedSuggestedGoals([])}
+                             >
+                               ניקוי הבחירה
+                             </Button>
+                           </div>
                            {goalSuggestions.map((goal) => (
-                             <label key={goal.id} className="flex cursor-pointer items-start gap-2 text-sm leading-5 text-slate-700">
+                             <div key={goal.id} className="flex items-start gap-2 rounded-lg border border-slate-100 p-2 text-sm leading-5 text-slate-700">
                                <input
                                  type="checkbox"
                                  className="mt-1"
-                                 checked={selectedSuggestedGoals.includes(goal.description)}
+                                 checked={selectedSuggestedGoals.includes(goal.id)}
                                  disabled={generatingAi}
                                  onChange={(event) => setSelectedSuggestedGoals((current) => event.target.checked
-                                   ? [...current, goal.description]
-                                   : current.filter((description) => description !== goal.description))}
+                                   ? [...current, goal.id]
+                                   : current.filter((id) => id !== goal.id))}
+                                 aria-label={`בחירת הצעה: ${goal.description}`}
                                  data-testid={`checkbox-organization-iep-suggested-goal-${goal.id}`}
                                />
-                                <span>{goal.description}{goal.category ? <span className="mr-2 text-xs text-slate-500">· {displayGoalCategory(goal.category)}</span> : null}</span>
-                             </label>
+                               <div className="min-w-0 flex-1 space-y-2">
+                                 {goal.category && <span className="block text-xs text-slate-500">· {displayGoalCategory(goal.category)}</span>}
+                                 <Textarea
+                                   value={suggestedGoalEdits[goal.id] ?? goal.description}
+                                   disabled={generatingAi}
+                                   onChange={(event) => setSuggestedGoalEdits((current) => ({
+                                     ...current,
+                                     [goal.id]: event.target.value,
+                                   }))}
+                                   aria-label={`עריכת הצעה: ${goal.description}`}
+                                   data-testid={`organization-iep-suggested-goal-edit-${goal.id}`}
+                                   className="min-h-16 text-sm leading-6"
+                                 />
+                               </div>
+                             </div>
                            ))}
                          </div>
                        ) : null}
                        {goalSuggestionError && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-iep-goal-suggestion-message">{goalSuggestionError}</p>}
-                       <p className="text-xs leading-5 text-slate-500">אפשר להסיר מטרות שלא מתאימות. רק מטרות שתאשר/י ייכללו בטיוטה.</p>
+                       <p className="text-xs leading-5 text-slate-500">לא נבחרו מטרות מראש. אפשר לבחור ולערוך הצעות; רק מטרות שתאשר/י ייכללו בטיוטה.</p>
                        {goalOptions.length > 0 && (
                          <details className="rounded-lg border border-slate-200 bg-white p-3">
                            <summary className="cursor-pointer text-sm font-medium text-slate-700">בחירה ממטרות שכבר שמורות בתיק</summary>

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, Loader2, Save } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -14,13 +15,18 @@ import {
   getProfessionFormConfig,
 } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
-import { normalizeDiagnosisForDisplay } from "@/utils/diagnosis";
+import {
+  parseStructuredDiagnosis,
+  type DiagnosisStatus,
+} from "@/utils/diagnosis";
+import DiagnosisEditor from "@/components/DiagnosisEditor";
 import {
   getQuestionNote,
   getQuestionNotesText,
   setQuestionNote,
   setQuestionNotesText,
   trimQuestionNotesForSave,
+  hasQuestionnaireNoteContent,
 } from "@/utils/questionnaire-storage";
 import {
   emptyOrganizationClinicalProfile,
@@ -45,7 +51,7 @@ type Props = {
   onSaved: () => Promise<void> | void;
 };
 
-function normalizeContent(value: unknown): OrganizationClinicalProfileContent {
+function normalizeContent(value: unknown, domains?: ReturnType<typeof getProfessionFormConfig>["domains"]): OrganizationClinicalProfileContent {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     return emptyOrganizationClinicalProfile();
   }
@@ -62,7 +68,30 @@ function normalizeContent(value: unknown): OrganizationClinicalProfileContent {
     ? Object.fromEntries(Object.entries(source.notes as Record<string, unknown>)
         .filter((entry): entry is [string, string] => typeof entry[1] === "string"))
     : {};
-  return { diagnosis: text("diagnosis"), background: text("background"), answers, notes, strengths: text("strengths"), adaptations: text("adaptations") };
+  const diagnosis = text("diagnosis");
+  const parsedDiagnosis = parseStructuredDiagnosis(diagnosis);
+  const rawStatus = source.diagnosisStatus;
+  const diagnosisStatus: DiagnosisStatus = rawStatus === "confirmed" || rawStatus === "in_evaluation" || rawStatus === "none"
+    ? rawStatus
+    : parsedDiagnosis.status;
+  const selectedDomainIds = Array.isArray(source.selectedDomainIds)
+    ? source.selectedDomainIds.filter((id): id is string =>
+        typeof id === "string" && (!domains || domains.some((domain) => domain.id === id)),
+      )
+    : domains?.filter((domain) =>
+        domain.questions.some((question) => (answers[question.id] || []).some((answer) => answer.trim()))
+        || hasQuestionnaireNoteContent(notes[domain.id] || ""),
+      ).map((domain) => domain.id) || undefined;
+  return {
+    diagnosis,
+    diagnosisStatus,
+    selectedDomainIds,
+    background: text("background"),
+    answers,
+    notes,
+    strengths: text("strengths"),
+    adaptations: text("adaptations"),
+  };
 }
 
 export function OrganizationClinicalProfileEditor({
@@ -97,13 +126,24 @@ export function OrganizationClinicalProfileEditor({
   const [loadingGoalSuggestions, setLoadingGoalSuggestions] = useState(false);
   const [goalSuggestionsAttempted, setGoalSuggestionsAttempted] = useState(false);
   const [goalSuggestionMessage, setGoalSuggestionMessage] = useState<string | null>(null);
+  const [activeStage, setActiveStage] = useState<0 | 1 | 2 | 3>(0);
   const savedProfileIdRef = useRef(myProfile?.id || "");
-  const isReadyForIepDraft = isOrganizationClinicalProfileComplete(content);
+  const loadedProfileIdRef = useRef("");
+  const isReadyForIepDraft = isOrganizationClinicalProfileComplete(content, formConfig.domains);
 
   useEffect(() => {
-    setContent(normalizeContent(myProfile?.content));
-    if (myProfile?.id) savedProfileIdRef.current = myProfile.id;
-  }, [myProfile?.id, myProfile?.updatedAt]);
+    if (
+      myProfile?.id
+      && loadedProfileIdRef.current === myProfile.id
+      && savedProfileIdRef.current === myProfile.id
+    ) return;
+    setActiveStage(0);
+    setContent(normalizeContent(myProfile?.content, formConfig.domains));
+    if (myProfile?.id) {
+      savedProfileIdRef.current = myProfile.id;
+      loadedProfileIdRef.current = myProfile.id;
+    }
+  }, [myProfile?.id, myProfile?.updatedAt, formConfig.domains]);
 
   const invalidateGoalSuggestions = () => {
     if (!goalSuggestionsAttempted) return;
@@ -145,6 +185,29 @@ export function OrganizationClinicalProfileEditor({
     });
   };
 
+  const selectedDomains = formConfig.domains.filter((domain) =>
+    content.selectedDomainIds?.includes(domain.id),
+  );
+  const isDomainComplete = (domain: (typeof formConfig.domains)[number]) =>
+    domain.questions.some((question) =>
+      (content.answers[question.id] || []).some((answer) => answer.trim()),
+    ) || hasQuestionnaireNoteContent(content.notes[domain.id] || "");
+  const allSelectedDomainsComplete = selectedDomains.length > 0
+    && selectedDomains.every(isDomainComplete);
+
+  const toggleSelectedDomain = (domainId: string) => {
+    invalidateGoalSuggestions();
+    setContent((current) => {
+      const selected = current.selectedDomainIds || [];
+      return {
+        ...current,
+        selectedDomainIds: selected.includes(domainId)
+          ? selected.filter((id) => id !== domainId)
+          : [...selected, domainId],
+      };
+    });
+  };
+
   const persistProfile = async (showConfirmation = false, refreshWorkspace = true) => {
     if (!canEdit || !supportedProfession || saving) return false;
     if (!hasOrganizationClinicalProfileDetails(content)) return "skipped" as const;
@@ -171,6 +234,7 @@ export function OrganizationClinicalProfileEditor({
       }
       if (typeof result.data?.profile?.id === "string") {
         savedProfileIdRef.current = result.data.profile.id;
+        loadedProfileIdRef.current = result.data.profile.id;
       }
       if (refreshWorkspace) await onSaved();
       if (showConfirmation) showSuccess("הפרופיל המקצועי נשמר בתיק הארגוני");
@@ -185,8 +249,14 @@ export function OrganizationClinicalProfileEditor({
 
   const save = async () => {
     if (!canEdit || !supportedProfession || saving || !hasOrganizationClinicalProfileDetails(content)) return;
+    if (!isKindergartenTeacher && !isReadyForIepDraft) {
+      showError("יש להשלים בכל תחום שנבחר מענה או הערה, וכן רקע, חוזקה או התאמה.");
+      setActiveStage(content.selectedDomainIds?.length ? 2 : 1);
+      return;
+    }
     const saved = await persistProfile(true);
-    if (!saved) return;
+    if (saved !== true) return;
+    setActiveStage(3);
     if (isKindergartenTeacher) {
       setGoalSuggestionsAttempted(false);
       setGoalSuggestions([]);
@@ -196,10 +266,6 @@ export function OrganizationClinicalProfileEditor({
     setGoalSuggestionsAttempted(true);
     setGoalSuggestions([]);
     setGoalSuggestionMessage(null);
-    if (!isReadyForIepDraft) {
-      setGoalSuggestionMessage("כדי לקבל הצעות למטרות, יש להשלים פרופיל עם מידע תפקודי וגם רקע, חוזקה או התאמה.");
-      return;
-    }
     const profileId = savedProfileIdRef.current || myProfile?.id;
     if (!profileId) {
       setGoalSuggestionMessage("הפרופיל נשמר, אך לא ניתן לזהות אותו לצורך הצעת מטרות. נסו לשמור שוב.");
@@ -278,32 +344,90 @@ export function OrganizationClinicalProfileEditor({
                   </span>
                 )}
               </div>
-              <div className={`grid gap-4 ${isKindergartenTeacher ? "" : "sm:grid-cols-2"}`}>
-                {!isKindergartenTeacher && <div className="space-y-2">
-                    <Label htmlFor="organization-profile-diagnosis">אבחנה פורמלית (אם ידועה)</Label>
-                    <Input
-                      id="organization-profile-diagnosis"
-                      value={normalizeDiagnosisForDisplay(content.diagnosis)}
-                      onChange={(event) => updateText("diagnosis", event.target.value)}
+              {(activeStage === 0 || !canEdit) && (
+                <div className="space-y-4" data-testid="organization-profile-context-step">
+                  {!isKindergartenTeacher && (
+                    <DiagnosisEditor
+                      idPrefix="organization-profile"
+                      value={content.diagnosis}
+                      status={content.diagnosisStatus}
+                      persistStatusInValue={false}
                       disabled={!canEdit}
-                      data-testid="input-organization-profile-diagnosis"
+                      onChange={(diagnosis, diagnosisStatus) => {
+                        invalidateGoalSuggestions();
+                        setContent((current) => ({ ...current, diagnosis, diagnosisStatus }));
+                      }}
                     />
-                  </div>}
-                <div className="space-y-2">
-                  <Label htmlFor="organization-profile-background">{isKindergartenTeacher ? "הקשר חינוכי" : "רקע כללי"}</Label>
-                  <Textarea
-                    id="organization-profile-background"
-                    value={content.background}
-                    onChange={(event) => updateText("background", event.target.value)}
-                    disabled={!canEdit}
-                    className="min-h-20"
-                    data-testid="textarea-organization-profile-background"
-                  />
+                  )}
+                  <div className="space-y-4 sm:grid sm:grid-cols-2 sm:gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="organization-profile-background">{isKindergartenTeacher ? "הקשר חינוכי" : "רקע כללי"}</Label>
+                      <Textarea
+                        id="organization-profile-background"
+                        value={content.background}
+                        onChange={(event) => updateText("background", event.target.value)}
+                        disabled={!canEdit}
+                        className="min-h-20"
+                        data-testid="textarea-organization-profile-background"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="organization-profile-strengths">חוזקות, תחומי עניין ומה שעובד היטב</Label>
+                      <Textarea
+                        id="organization-profile-strengths"
+                        value={content.strengths}
+                        onChange={(event) => updateText("strengths", event.target.value)}
+                        disabled={!canEdit}
+                        className="min-h-20"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="organization-profile-adaptations">התאמות סביבתיות ותמיכות</Label>
+                      <Textarea
+                        id="organization-profile-adaptations"
+                        value={content.adaptations}
+                        onChange={(event) => updateText("adaptations", event.target.value)}
+                        disabled={!canEdit}
+                        className="min-h-20"
+                      />
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {canEdit && activeStage === 1 && (
+                <section className="space-y-4" data-testid="organization-profile-domain-selection">
+                  <div className="rounded-xl border border-sky-100 bg-sky-50 p-3 text-sm leading-6 text-sky-950">
+                    בחרו תחום אחד או יותר למילוי. לא סומנו תחומים מראש; הבחירה ממקדת את השאלון בלבד.
+                  </div>
+                  <p className="text-xs text-slate-600" aria-live="polite">
+                    נבחרו {content.selectedDomainIds?.length || 0} מתוך {formConfig.domains.length} תחומים
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {formConfig.domains.map((domain) => {
+                      const selected = content.selectedDomainIds?.includes(domain.id) || false;
+                      return (
+                        <label key={domain.id} className={`flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border p-3 text-sm ${
+                          selected ? "border-primary bg-primary/5" : "border-slate-200 bg-white"
+                        }`}>
+                          <Checkbox
+                            checked={selected}
+                            onCheckedChange={() => toggleSelectedDomain(domain.id)}
+                            disabled={!canEdit}
+                            data-testid={`organization-profile-domain-${domain.id}`}
+                          />
+                          <span className="font-medium">{displayClinicalText(domain.label || domain.id)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {((canEdit && activeStage === 2) || !canEdit) && (
               <GuidedQuestionnaire
-                key={formConfig.professionKey}
-                domains={formConfig.domains}
+                key={`${formConfig.professionKey}:${canEdit ? selectedDomains.map((domain) => domain.id).join("|") : "all"}`}
+                domains={canEdit ? selectedDomains : formConfig.domains}
                 professionLabel={formConfig.professionLabel}
                 isOptionSelected={(question, option) =>
                   (content.answers[question.id] || []).includes(option)
@@ -311,6 +435,7 @@ export function OrganizationClinicalProfileEditor({
                 isQuestionAnswered={(question) =>
                   (content.answers[question.id] || []).length > 0
                 }
+                isDomainComplete={canEdit ? (domain) => isDomainComplete(domain) : undefined}
                 onToggleOption={(question, option) =>
                   toggleAnswer(question.id, option, question.answerType)
                 }
@@ -355,62 +480,96 @@ export function OrganizationClinicalProfileEditor({
                 inputsDisabled={!canEdit}
                 navigationDisabled={saving}
               />
-              <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="organization-profile-strengths">חוזקות, תחומי עניין ומה שעובד היטב</Label>
-                  <Textarea
-                    id="organization-profile-strengths"
-                    value={content.strengths}
-                    onChange={(event) => updateText("strengths", event.target.value)}
-                    disabled={!canEdit}
-                    className="min-h-20"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="organization-profile-adaptations">התאמות סביבתיות ותמיכות</Label>
-                  <Textarea
-                    id="organization-profile-adaptations"
-                    value={content.adaptations}
-                    onChange={(event) => updateText("adaptations", event.target.value)}
-                    disabled={!canEdit}
-                    className="min-h-20"
-                  />
-                </div>
-              </div>
+              )}
+              {canEdit && activeStage === 2 && !allSelectedDomainsComplete && (
+                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                  {selectedDomains.length
+                    ? `עדיין חסר מענה או הערה ב: ${selectedDomains.filter((domain) => !isDomainComplete(domain)).map((domain) => displayClinicalText(domain.label || domain.id)).join(", ")}.`
+                    : "יש לבחור לפחות תחום תפקודי אחד."}
+                </p>
+              )}
               {!canEdit && (
                 <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900" data-testid="organization-profile-read-only">
                   אפשר לצפות בפרופיל שלך כאן. עריכת פרופיל זמינה למטפל/ת עם שיוך פעיל לילד/ה.
                 </p>
               )}
-      {canEdit && (
-                <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs leading-5 text-slate-500">
-                      {isKindergartenTeacher
-                        ? "אפשר לשמור את הפרופיל בנפרד. שאלון הגננת האקולוגי נשאר בטופס הייעודי."
-                        : isReadyForIepDraft
-                          ? "הפרופיל כולל מידע תפקודי והקשר. לאחר השמירה ניתן יהיה לבחור אותו לתל״א."
-                          : "אפשר לשמור טיוטה חלקית. לבחירת הפרופיל לתל״א נדרש לפחות מענה בתחום תפקודי וגם רקע, חוזקה או התאמה."}
-                  </p>
-                  <Button
-                    type="button"
-                    onClick={() => void save()}
-                    disabled={saving || (!isKindergartenTeacher && loadingGoalSuggestions) || !hasOrganizationClinicalProfileDetails(content)}
-                    className="gap-2"
-                    data-testid="button-save-organization-clinical-profile"
-                  >
-                    {saving || (!isKindergartenTeacher && loadingGoalSuggestions) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                    {saving ? "שומר/ת..." : !isKindergartenTeacher && loadingGoalSuggestions ? "מציע/ה מטרות..." : isKindergartenTeacher ? "שמירת הפרופיל" : goalSuggestionsAttempted ? "שמירה והצעות מעודכנות" : "שמירה והצעת מטרות"}
-                  </Button>
-                </div>
-              )}
-              {!isKindergartenTeacher && goalSuggestionsAttempted && (
+      {canEdit && activeStage === 0 && (
+        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+          <p className="text-xs leading-5 text-slate-500">
+            {isKindergartenTeacher
+              ? "הפרופיל נשאר נפרד משאלון הגננת האקולוגי."
+              : "בשלב הבא בוחרים רק את התחומים הרלוונטיים לילד/ה."}
+          </p>
+          <Button type="button" onClick={() => setActiveStage(1)} className="gap-2" data-testid="organization-profile-next-domains">
+            בחירת תחומים
+          </Button>
+        </div>
+      )}
+      {canEdit && activeStage === 1 && (
+        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+          <Button type="button" variant="outline" onClick={() => setActiveStage(0)}>חזרה לפרטים</Button>
+          <Button
+            type="button"
+            onClick={() => {
+              if (!selectedDomains.length) {
+                showError("יש לבחור לפחות תחום תפקודי אחד.");
+                return;
+              }
+              setActiveStage(2);
+            }}
+            disabled={!selectedDomains.length}
+            data-testid="organization-profile-next-questionnaire"
+          >
+            מילוי התחומים שנבחרו
+          </Button>
+        </div>
+      )}
+      {canEdit && activeStage === 2 && (
+        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <Button type="button" variant="outline" onClick={() => setActiveStage(1)}>שינוי בחירת התחומים</Button>
+          <div className="space-y-2 text-left">
+            {!isKindergartenTeacher && !isReadyForIepDraft && (
+              <p className="text-xs text-amber-800">
+                יש להשלים תחומים שנבחרו ולמלא לפחות רקע, חוזקה או התאמה.
+              </p>
+            )}
+            <Button
+              type="button"
+              onClick={() => void save()}
+              disabled={
+                saving
+                || (!isKindergartenTeacher && loadingGoalSuggestions)
+                || !hasOrganizationClinicalProfileDetails(content)
+                || (!isKindergartenTeacher && !isReadyForIepDraft)
+                || (isKindergartenTeacher && selectedDomains.length > 0 && !allSelectedDomainsComplete)
+              }
+              className="gap-2"
+              data-testid="button-save-organization-clinical-profile"
+            >
+              {saving || (!isKindergartenTeacher && loadingGoalSuggestions) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? "שומר/ת..." : !isKindergartenTeacher && loadingGoalSuggestions ? "מציע/ה מטרות..." : isKindergartenTeacher ? "שמירת הפרופיל" : "שמירת הפרופיל וקבלת הצעות"}
+            </Button>
+          </div>
+        </div>
+      )}
+      {canEdit && activeStage === 3 && (
+        <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
+          <p className="text-xs leading-5 text-slate-500">
+            {isKindergartenTeacher
+              ? "הפרופיל נשמר; שאלון הגננת האקולוגי נשאר נפרד."
+              : "ההצעות מבוססות על התחומים שנבחרו ונשמרו. אפשר לחזור ולעדכן את הפרופיל."}
+          </p>
+          <Button type="button" variant="outline" onClick={() => setActiveStage(0)}>עריכת הפרופיל</Button>
+        </div>
+      )}
+      {!isKindergartenTeacher && canEdit && activeStage === 3 && goalSuggestionsAttempted && (
                 <ProfileGoalSuggestions
                   suggestions={goalSuggestions}
                   loading={loadingGoalSuggestions}
                   message={goalSuggestionMessage}
                   testId="organization-profile-goal-suggestions"
                 />
-              )}
+      )}
             </>
           )}
         </CardContent>

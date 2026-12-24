@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import {
+  filterChildProfileToSelectedDomains,
+  hasCompleteSelectedDomains,
+  hasLegacyFunctionalProfile,
+  readSelectedDomainIdsFromProfile,
+  resolveSelectedDomainIdsFromProfile,
+  stripPrivateQuestionnaireMetadata,
+} from "../src/lib/clinical-domain-selection";
+import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
+import { hasCompleteWorksheetProfile } from "../src/lib/worksheet-profile";
+
+const profession = "ריפוי בעיסוק";
+const questionnaire = getLibraryProfessionQuestionnaire(profession);
+const selected = questionnaire.categories[0];
+const unselected = questionnaire.categories[1];
+const selectedQuestion = selected.questions[0];
+const statusField = {
+  sensory: "sensory_status",
+  motor_gross: "motor_gross_status",
+  motor_fine: "motor_fine_status",
+  social: "social_status",
+  cognitive: "cognitive_status",
+  adl: "adl_status",
+} as const;
+const notesField = {
+  sensory: "sensory_notes",
+  motor_gross: "motor_gross_notes",
+  motor_fine: "motor_fine_notes",
+  social: "social_notes",
+  cognitive: "cognitive_notes",
+  adl: "adl_notes",
+} as const;
+const profile = (overrides: Record<string, unknown> = {}) => ({
+  id: "synthetic-child",
+  age: 7,
+  sensory_status: "",
+  sensory_notes: "",
+  motor_gross_status: "",
+  motor_gross_notes: "",
+  motor_fine_status: "",
+  motor_fine_notes: "",
+  social_status: "",
+  social_notes: "",
+  cognitive_status: "",
+  cognitive_notes: "",
+  adl_status: "",
+  adl_notes: "",
+  ...overrides,
+});
+
+describe("private profile domain selection", () => {
+  it("requires evidence for each explicit domain and filters all unselected fields", () => {
+    const selectedStorage = selected.notesStorageKey;
+    const unselectedStorage = unselected.notesStorageKey;
+    const notesByStorage: Record<string, string[]> = {};
+    notesByStorage[selectedStorage] = [
+      `[category:${questionnaire.key}:${selected.id}]`,
+      "הערה בתחום שנבחר",
+      "[/category]",
+    ];
+    notesByStorage[unselectedStorage] = [
+      ...(notesByStorage[unselectedStorage] || []),
+      `[category:${questionnaire.key}:${unselected.id}]`,
+      "מידע בתחום שלא נבחר",
+      "[/category]",
+    ];
+    const child = profile({
+      ...Object.fromEntries(Object.entries(notesByStorage).map(([storage, lines]) => [
+        notesField[storage as keyof typeof notesField],
+        lines.join("\n"),
+      ])),
+      sensory_notes: [
+        `[stepup:selected-domains:v1] ${selected.id}`,
+        ...(notesByStorage.sensory || []),
+      ].join("\n"),
+      [statusField[selectedStorage]]: `[question:${selectedQuestion.id}] ${selectedQuestion.options[0]}`,
+    });
+
+    expect(readSelectedDomainIdsFromProfile(child)).toEqual([selected.id]);
+    expect(resolveSelectedDomainIdsFromProfile(child, profession)).toEqual([selected.id]);
+    expect(hasCompleteSelectedDomains(child, profession, [selected.id])).toBe(true);
+
+    const scoped = filterChildProfileToSelectedDomains(child, profession, [selected.id]);
+    expect(scoped[statusField[selectedStorage]]).toContain(selectedQuestion.options[0]);
+    expect(scoped[statusField[unselectedStorage]]).toBeNull();
+    expect(scoped[notesField[selectedStorage]]).toContain("הערה בתחום שנבחר");
+    expect(scoped[notesField[selectedStorage]]).not.toContain("מידע בתחום שלא נבחר");
+    expect(stripPrivateQuestionnaireMetadata(scoped[notesField[selectedStorage]]))
+      .not.toContain("stepup:selected-domains");
+  });
+
+  it("blocks incomplete explicit selection while preserving the legacy three-status fallback", () => {
+    const incomplete = profile({
+      sensory_notes: `[stepup:selected-domains:v1] ${selected.id},${unselected.id}`,
+      sensory_status: `[question:${selectedQuestion.id}] ${selectedQuestion.options[0]}`,
+    });
+    expect(hasCompleteSelectedDomains(incomplete, profession, [selected.id, unselected.id])).toBe(false);
+    expect(hasCompleteWorksheetProfile(incomplete, profession)).toBe(false);
+
+    const legacy = profile({
+      sensory_status: "תועד",
+      motor_gross_status: "תועד",
+      motor_fine_status: "תועד",
+    });
+    expect(readSelectedDomainIdsFromProfile(legacy)).toBeNull();
+    expect(hasLegacyFunctionalProfile(legacy)).toBe(true);
+    expect(hasCompleteWorksheetProfile(legacy, profession)).toBe(true);
+  });
+
+  it("does not count selection metadata alone as functional evidence", () => {
+    const child = profile({
+      sensory_notes: `[stepup:selected-domains:v1] ${selected.id}`,
+    });
+    expect(hasCompleteSelectedDomains(child, profession, [selected.id])).toBe(false);
+    expect(hasCompleteWorksheetProfile(child, profession)).toBe(false);
+  });
+});

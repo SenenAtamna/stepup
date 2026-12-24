@@ -62,6 +62,7 @@ import smartContentRouter from "../src/routes/smart-content/index";
 describe("self-healing AI engine and automatic quality escalation", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.createCompletion.mockReset();
     vi.stubEnv("VITE_SUPABASE_URL", "https://supabase.invalid");
     vi.stubEnv("VITE_SUPABASE_ANON_KEY", "anon-test");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-test");
@@ -174,6 +175,7 @@ describe("self-healing AI engine and automatic quality escalation", () => {
                 gender: "זכר",
                 diagnosis: "",
                 strengths: "אוהב לצייר",
+                sensory_notes: "[stepup:selected-domains:v1] sensory_processing\nתיאור תפקודי",
               },
               error: null,
             };
@@ -267,7 +269,13 @@ describe("self-healing AI engine and automatic quality escalation", () => {
           }
           if (table === "children") {
             return {
-              data: { id: childId, name: "ילד בדיקה", age: 6, gender: "זכר" },
+              data: {
+                id: childId,
+                name: "ילד בדיקה",
+                age: 6,
+                gender: "זכר",
+                sensory_notes: "[stepup:selected-domains:v1] sensory_processing\nתיאור תפקודי",
+              },
               error: null,
             };
           }

@@ -46,8 +46,10 @@ const fixtures = vi.hoisted(() => ({
     profession: "ריפוי בעיסוק",
     content: {
       diagnosis: "",
+      diagnosisStatus: "none",
       background: "מתנסה במשחק מובנה בסביבה מוכרת.",
-      answers: { motor_fine: ["מתמיד/ה בפעילות קצרה עם תיווך"] },
+      selectedDomainIds: ["sensory_processing"],
+      answers: { ot_sens_01: ["מגע עמוק (חיבוקים, לחץ על ידיים)"] },
       notes: {},
       strengths: "מתעניין/ת במשחקי בנייה.",
       adaptations: "זמן תגובה נוסף.",
@@ -295,6 +297,7 @@ vi.mock("../src/routes/school-clinic", () => {
       content?.background
       && Object.values(content?.answers || {}).some((options: any) => options.some((item: string) => item.trim())),
     ),
+    filterOrganizationProfileToSelectedDomains: (content: any) => content,
     normalizeOrganizationProfileContent: (content: any) =>
       content && typeof content === "object" ? content : null,
   };
@@ -880,7 +883,7 @@ describe("annual work plan API", () => {
       .set("x-organization-id", fixtures.organizationId)
       .send({ childId: fixtures.organizationChild.id });
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(fixtures.organizationTables).toEqual(expect.arrayContaining([
       "school_clinic_children",
       "school_clinic_child_profiles",
@@ -977,7 +980,7 @@ describe("annual work plan API", () => {
       .set("x-organization-id", fixtures.organizationId)
       .send({ childId: fixtures.organizationChild.id, replaceBasicDraft: true });
 
-    expect(response.status).toBe(200);
+    expect(response.status, JSON.stringify(response.body)).toBe(200);
     expect(fixtures.updatedPlan).toMatchObject({
       therapist_id: "therapist-synthetic",
       plan_json: { overview: generatedResponse().overview },

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Child } from "../lib/models";
+import { getProfessionFormConfig } from "@/utils/profession-form-config";
 
 describe("Child model tests", () => {
   const baseData = {
@@ -79,5 +80,46 @@ describe("Child model tests", () => {
       adl_status: "תקין"
     });
     expect(child.isProfileComplete()).toBe(true);
+  });
+
+  it("requires only explicitly selected domains and the profession for a new profile", () => {
+    const config = getProfessionFormConfig("ריפוי בעיסוק");
+    const selectedDomain = config.domains[0];
+    const question = selectedDomain.questions[0];
+    const statusFields = {
+      sensory: "sensory_status",
+      motor_gross: "motor_gross_status",
+      motor_fine: "motor_fine_status",
+      social: "social_status",
+      cognitive: "cognitive_status",
+      adl: "adl_status",
+    };
+    const statusField = statusFields[selectedDomain.notesStorageKey];
+    const child = new Child({
+      ...baseData,
+      sensory_notes: `[stepup:selected-domains:v1] ${selectedDomain.id}`,
+      ...Object.fromEntries(
+        Object.entries(statusFields).map(([storageKey, field]) => [
+          field,
+          storageKey === selectedDomain.notesStorageKey
+            ? `[question:${question.id}] ${question.options[0]}`
+            : "",
+        ]),
+      ),
+    });
+
+    expect(child.selectedDomainIds).toEqual([selectedDomain.id]);
+    expect(child.isProfileComplete()).toBe(false);
+    expect(child.isProfileComplete("ריפוי בעיסוק")).toBe(true);
+    expect(child.toDb().sensory_notes).toContain(`[stepup:selected-domains:v1] ${selectedDomain.id}`);
+  });
+
+  it("does not let selection alone satisfy the profile completion gate", () => {
+    const selectedDomain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    const child = new Child({
+      ...baseData,
+      sensory_notes: `[stepup:selected-domains:v1] ${selectedDomain.id}`,
+    });
+    expect(child.isProfileComplete("ריפוי בעיסוק")).toBe(false);
   });
 });

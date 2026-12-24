@@ -209,7 +209,7 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
       // child's name or profile/clinical narrative for artwork generation.
       const { data: privateChild, error: childError } = await privateDb
         .from("children")
-        .select("id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
+        .select("id, age, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes")
         .eq("id", parsed.data.childId)
         .maybeSingle();
       if (childError) {
@@ -221,12 +221,6 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
         res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
         return;
       }
-      if (!hasCompleteWorksheetProfile(privateChild as Record<string, unknown>)) {
-        res.status(422).json({
-          error: "כדי ליצור דף עבודה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
-        });
-        return;
-      }
       const { data: privateProfile } = await privateDb
         .from("profiles")
         .select("profession")
@@ -234,6 +228,15 @@ router.post("/visual-worksheets/docx", async (req, res): Promise<void> => {
         .maybeSingle();
       child = privateChild;
       profession = privateProfile?.profession ?? null;
+      if (!hasCompleteWorksheetProfile(
+        privateChild as Record<string, unknown>,
+        typeof profession === "string" ? profession : undefined,
+      )) {
+        res.status(422).json({
+          error: "כדי ליצור דף עבודה יש להשלים גיל ומענה או הערה בכל תחום שנבחר בפרופיל.",
+        });
+        return;
+      }
     }
 
     const professionModule = getWorksheetProfessionModule(profession);
@@ -358,7 +361,7 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
     // This lookup is RLS-scoped and selects no name or clinical narrative.
     const { data: child, error: childError } = await supabase
       .from("children")
-      .select("id, age, sensory_status, motor_gross_status, motor_fine_status, social_status, cognitive_status, adl_status")
+    .select("id, age, sensory_status, sensory_notes, motor_gross_status, motor_gross_notes, motor_fine_status, motor_fine_notes, social_status, social_notes, cognitive_status, cognitive_notes, adl_status, adl_notes")
       .eq("id", parsed.data.childId)
       .maybeSingle();
     if (childError) {
@@ -370,13 +373,6 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       res.status(404).json({ error: "התיק אינו זמין בהרשאות הנוכחיות" });
       return;
     }
-    if (!hasCompleteWorksheetProfile(child as Record<string, unknown>)) {
-      res.status(422).json({
-        error: "כדי ליצור דף עבודה יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
-      });
-      return;
-    }
-
     if (isEmailDeliveryDisabled() || !process.env.MAIL_FROM) {
       res.status(503).json({ error: "שליחת מייל אינה זמינה כרגע. אפשר להוריד את קובץ ה-Word." });
       return;
@@ -389,6 +385,15 @@ router.post("/visual-worksheets/email", async (req, res): Promise<void> => {
       .maybeSingle();
     const professionModule = getWorksheetProfessionModule(profile?.profession);
     const professionKey = resolveWorksheetProfession(profile?.profession);
+    if (!hasCompleteWorksheetProfile(
+      child as Record<string, unknown>,
+      typeof profile?.profession === "string" ? profile.profession : undefined,
+    )) {
+      res.status(422).json({
+        error: "כדי ליצור דף עבודה יש להשלים גיל ומענה או הערה בכל תחום שנבחר בפרופיל.",
+      });
+      return;
+    }
     if (!professionModule || !professionKey || professionModule.implementation !== "implemented") {
       res.status(422).json({ error: "דפי עבודה מותאמים למקצוע זה עדיין אינם זמינים." });
       return;

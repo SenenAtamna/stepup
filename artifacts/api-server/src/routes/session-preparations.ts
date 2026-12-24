@@ -134,7 +134,7 @@ router.post("/session-preparations/template-fallback", async (req, res): Promise
       res.status(404).json({ error: "לא נמצא תיק ילד/ה נגיש" });
       return;
     }
-    if (!hasCompleteWorksheetProfile(child)) {
+    if (!hasCompleteWorksheetProfile(child, profile.profession)) {
       res.status(422).json({
         error: "כדי להכין מפגש יש להשלים פרופיל ילד/ה: גיל ולפחות 3 מתוך 6 תחומי התפקוד.",
       });

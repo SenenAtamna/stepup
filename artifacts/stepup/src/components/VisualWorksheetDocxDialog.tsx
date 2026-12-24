@@ -57,7 +57,7 @@ export function VisualWorksheetDocxPanel({
   onCompleteProfile,
 }: VisualWorksheetDocxPanelProps) {
   const professionModule = getWorksheetProfessionModule(profession);
-  const profileComplete = isWorksheetProfileComplete(child);
+  const profileComplete = isWorksheetProfileComplete(child, profession);
   const getTemplateTitle = (template: (typeof VISUAL_WORKSHEET_TEMPLATES)[number] | undefined) =>
     template
       ? professionModule?.templateTitles?.[template.templateId] || template.title
