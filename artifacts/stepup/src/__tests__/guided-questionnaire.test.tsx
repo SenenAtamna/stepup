@@ -93,6 +93,46 @@ describe("guided child-profile questionnaire", () => {
     expect(onToggle).not.toHaveBeenCalled();
   });
 
+  it("shows only three diagnosis-focus questions until the extra-questions button is used", () => {
+    const baseDomain = getProfessionFormConfig("ריפוי בעיסוק").domains[0];
+    const questions = Array.from({ length: 4 }, (_, index) => ({
+      id: `ot_test_dx_${index + 1}`,
+      text: `שאלת מיקוד אבחנה ${index + 1}`,
+      answerType: "multiple" as const,
+      storageKey: baseDomain.notesStorageKey,
+      options: ["עצמאי/ת", "עם תמיכה", "לא נצפה"],
+      diagnosisClusters: ["adhd_executive"] as const,
+    }));
+    const domain = { ...baseDomain, id: "test_diagnosis_focus", questions };
+
+    render(
+      <GuidedQuestionnaire
+        domains={[domain]}
+        professionLabel="ריפוי בעיסוק"
+        ageYears={9}
+        diagnosis="אבחנה רשמית: ADHD"
+        diagnosisStatus="confirmed"
+        profession="occupational_therapist"
+        isOptionSelected={() => false}
+        isQuestionAnswered={() => false}
+        onToggleOption={vi.fn()}
+        getNote={() => ""}
+        onNoteChange={vi.fn()}
+        getQuestionNote={() => ""}
+        onQuestionNoteChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("שאלת מיקוד אבחנה 1")).toBeTruthy();
+    expect(screen.getByText("שאלת מיקוד אבחנה 3")).toBeTruthy();
+    expect(screen.queryByText("שאלת מיקוד אבחנה 4")).toBeNull();
+    const showMore = screen.getByRole("button", {
+      name: "הצג שאלות מיקוד נוספות (1)",
+    });
+    fireEvent.click(showMore);
+    expect(screen.getByText("שאלת מיקוד אבחנה 4")).toBeTruthy();
+  });
+
   it("offers concrete clinical prompts for both domain and question expansions", () => {
     const domain = getProfessionFormConfig("קלינאות תקשורת").domains[0];
     const onNoteChange = vi.fn();

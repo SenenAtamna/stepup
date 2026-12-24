@@ -871,6 +871,7 @@ function OrganizationChildRecord() {
                   currentUserId={workspace?.currentUserId}
                   currentUserProfession={currentProfession}
                   organizationProfession={isKindergartenTeacher ? currentProfession : undefined}
+                  childAge={child?.age}
                   canEdit={Boolean(actions.canEditOwnProfile)}
                   schemaSetupRequired={workspace?.clinicalProfileSetupRequired}
                   profiles={clinicalProfiles}

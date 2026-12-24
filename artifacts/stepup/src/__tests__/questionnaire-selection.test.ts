@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { resolveMatchingAgeBands } from "@/utils/diagnosis";
+import {
+  getProfessionFormConfig,
+  isDomainRecommendedForDiagnosis,
+  resolveVisibleDomainQuestions,
+} from "@/utils/profession-form-config";
 import {
   getCategoryQuestionNote,
   getSelectedDomainIdsFromNotes,
@@ -41,5 +46,85 @@ describe("selected questionnaire domains", () => {
       .toBe("דוגמה קצרה שנצפתה בתחום");
     expect(hasDomainClinicalEvidence(domain, [], notes)).toBe(true);
     expect(hasDomainClinicalEvidence(domain, [], "")).toBe(false);
+  });
+
+  it("filters age-layer questions and uses both bands at the age-six transition", () => {
+    const config = getProfessionFormConfig("ריפוי בעיסוק");
+    const dailyLiving = config.domains.find((item) => item.id === "adaptive_daily_living")!;
+    const early = resolveVisibleDomainQuestions(dailyLiving, { ageYears: 4 });
+    expect(early.questions.map(({ question }) => question.id)).toContain("ot_age_ec_toileting_01");
+    expect(early.questions.map(({ question }) => question.id)).not.toContain("ot_age_adol_independence_01");
+
+    expect(resolveMatchingAgeBands(6)).toEqual(["early_childhood", "school_age"]);
+
+    const noAge = resolveVisibleDomainQuestions(dailyLiving);
+    expect(noAge.questions.some(({ question }) => question.ageBands?.length)).toBe(false);
+  });
+
+  it("caps diagnosis questions at three while keeping a saved out-of-match answer visible", () => {
+    const cognitive = getProfessionFormConfig("ריפוי בעיסוק").domains.find(
+      (item) => item.id === "cognitive_executive",
+    )!;
+    const filtered = resolveVisibleDomainQuestions(cognitive, {
+      ageYears: 9,
+      diagnosis: "אבחנה רשמית: ADHD + DCD",
+      diagnosisStatus: "confirmed",
+      profession: "occupational_therapist",
+    });
+    expect(filtered.questions.filter(({ layer }) => layer === "diagnosis")).toHaveLength(3);
+    expect(filtered.hiddenDiagnosisQuestionsCount).toBe(1);
+
+    const changedDiagnosis = resolveVisibleDomainQuestions(cognitive, {
+      ageYears: 9,
+      diagnosis: "אבחנה רשמית: ASD",
+      diagnosisStatus: "confirmed",
+      profession: "occupational_therapist",
+      isQuestionAnswered: (question) => question.id === "ot_dx_adhd_timer_01",
+    });
+    expect(changedDiagnosis.questions.map(({ question }) => question.id))
+      .toContain("ot_dx_adhd_timer_01");
+    expect(changedDiagnosis.questions.find(
+      ({ question }) => question.id === "ot_dx_adhd_timer_01",
+    )?.displayTag).toBe("מענה קיים");
+  });
+
+  it("routes the apraxia typo to occupational-motor and speech-motor questions by profession", () => {
+    const occupational = getProfessionFormConfig("ריפוי בעיסוק");
+    const otCognitive = occupational.domains.find((item) => item.id === "cognitive_executive")!;
+    const otResult = resolveVisibleDomainQuestions(otCognitive, {
+      ageYears: 9,
+      diagnosis: "אבחנה רשמית: אפרקציה",
+      diagnosisStatus: "confirmed",
+      profession: "occupational_therapist",
+    });
+    expect(otResult.questions.map(({ question }) => question.id)).toContain("ot_dx_dcd_plan_01");
+
+    const speech = getProfessionFormConfig("קלינאות תקשורת");
+    const speechCommunication = speech.domains.find((item) => item.id === "communication_language")!;
+    const speechResult = resolveVisibleDomainQuestions(speechCommunication, {
+      ageYears: 9,
+      diagnosis: "אבחנה רשמית: אפרקציה",
+      diagnosisStatus: "confirmed",
+      profession: "speech_language_pathologist",
+    });
+    expect(speechResult.questions.map(({ question }) => question.id))
+      .toContain("slp_dx_cas_sequence_01");
+  });
+
+  it("adds a custom diagnosis-impact question and recommends matching domains", () => {
+    const config = getProfessionFormConfig("ריפוי בעיסוק");
+    const communication = config.domains.find((item) => item.id === "communication_language")!;
+    const custom = resolveVisibleDomainQuestions(communication, {
+      ageYears: 7,
+      diagnosis: "אבחנה רשמית: תיאור אבחנה שאינה ברשימה",
+      diagnosisStatus: "confirmed",
+      profession: "occupational_therapist",
+    });
+    expect(custom.questions.map(({ question }) => question.id))
+      .toContain("communication_language_custom_dx_impact");
+    expect(isDomainRecommendedForDiagnosis(
+      config.domains.find((item) => item.id === "motor_function")!,
+      ["dcd_apraxia"],
+    )).toBe(true);
   });
 });

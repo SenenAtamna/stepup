@@ -1,6 +1,14 @@
 import { PROFESSION_QUESTIONNAIRES } from "@/generated/profession-questionnaires";
 import kindergartenTeacherProfile from "@/professions/kindergarten_teacher/organization-profile.json";
 import {
+  detectDiagnosisClusters,
+  hasUnmappedCustomDiagnosis,
+  resolveMatchingAgeBands,
+  type AgeBand,
+  type DiagnosisCluster,
+  type DiagnosisStatus,
+} from "@/utils/diagnosis";
+import {
   PROFESSION_SESSION_FORMS,
   getSessionFormFields,
 } from "@/utils/profession-session-form-schema";
@@ -21,6 +29,8 @@ export interface FormQuestion {
   readonly answerType: QuestionnaireAnswerType;
   readonly storageKey: QuestionnaireStorageKey;
   readonly options: readonly string[];
+  readonly ageBands?: readonly AgeBand[];
+  readonly diagnosisClusters?: readonly DiagnosisCluster[];
 }
 
 export interface DomainSection {
@@ -29,6 +39,154 @@ export interface DomainSection {
   readonly labelEn: string;
   readonly notesStorageKey: QuestionnaireStorageKey;
   readonly questions: readonly FormQuestion[];
+  readonly recommendedForClusters?: readonly DiagnosisCluster[];
+}
+
+export type QuestionnaireQuestionLayer = "core" | "age" | "diagnosis" | "custom" | "saved";
+
+export type VisibleQuestionEntry = {
+  readonly question: FormQuestion;
+  readonly layer: QuestionnaireQuestionLayer;
+  readonly displayTag?: string;
+};
+
+export type ResolveVisibleDomainQuestionsOptions = {
+  readonly ageYears?: number | null;
+  readonly diagnosis?: unknown;
+  readonly diagnosisStatus?: DiagnosisStatus;
+  readonly profession?: string;
+  readonly suppressDiagnosisFocus?: boolean;
+  readonly isQuestionAnswered?: (question: FormQuestion) => boolean;
+  readonly hasSavedQuestionNote?: (question: FormQuestion) => boolean;
+  readonly showAllDiagnosisQuestions?: boolean;
+};
+
+export type ResolvedVisibleDomainQuestions = {
+  readonly questions: readonly VisibleQuestionEntry[];
+  readonly hiddenDiagnosisQuestionsCount: number;
+  readonly diagnosisClusters: readonly DiagnosisCluster[];
+};
+
+const CUSTOM_DIAGNOSIS_IMPACT_OPTIONS = [
+  "התיאור אינו משפיע באופן ניכר על ההשתתפות בתחום",
+  "ניכרת השפעה נקודתית, והילד/ה מתפקד/ת עם התאמה פשוטה",
+  "נדרשים תיווך או התאמות קבועות כדי להשתתף",
+  "נדרשת תמיכה צמודה או התאמה משמעותית בשגרה",
+  "יש שיקול בטיחות או נגישות שדורש תכנון מקצועי",
+  "לא נצפה / לא רלוונטי",
+] as const;
+
+export function resolveVisibleDomainQuestions(
+  domain: DomainSection,
+  options: ResolveVisibleDomainQuestionsOptions = {},
+): ResolvedVisibleDomainQuestions {
+  const {
+    ageYears,
+    diagnosis,
+    diagnosisStatus,
+    profession,
+    suppressDiagnosisFocus = false,
+    isQuestionAnswered = () => false,
+    hasSavedQuestionNote = () => false,
+    showAllDiagnosisQuestions = false,
+  } = options;
+  const ageBands = ageYears == null ? [] : resolveMatchingAgeBands(ageYears);
+  const diagnosisClusters = suppressDiagnosisFocus
+    ? []
+    : detectDiagnosisClusters(diagnosis, diagnosisStatus, profession);
+  const matchesAge = (question: FormQuestion) =>
+    !question.ageBands?.length || question.ageBands.some((band) => ageBands.includes(band));
+  const matchesDiagnosis = (question: FormQuestion) =>
+    question.diagnosisClusters?.some((cluster) => diagnosisClusters.includes(cluster)) === true;
+  const isSaved = (question: FormQuestion) =>
+    isQuestionAnswered(question) || hasSavedQuestionNote(question);
+  const entries: VisibleQuestionEntry[] = [];
+  const diagnosisCandidates: FormQuestion[] = [];
+  const answeredDiagnosisQuestions: FormQuestion[] = [];
+
+  for (const question of domain.questions) {
+    const saved = isSaved(question);
+    const isDiagnosisQuestion = Boolean(question.diagnosisClusters?.length);
+    if (isDiagnosisQuestion) {
+      if (matchesDiagnosis(question) && matchesAge(question)) {
+        diagnosisCandidates.push(question);
+        if (saved) answeredDiagnosisQuestions.push(question);
+      } else if (saved) {
+        entries.push({ question, layer: "saved", displayTag: "מענה קיים" });
+      }
+      continue;
+    }
+
+    if (question.ageBands?.length) {
+      if (ageBands.length && matchesAge(question)) {
+        entries.push({ question, layer: "age", displayTag: "מותאם לגיל" });
+      } else if (saved) {
+        entries.push({ question, layer: "saved", displayTag: "מענה קיים" });
+      }
+      continue;
+    }
+    entries.push({ question, layer: "core" });
+  }
+
+  const visibleDiagnosisIds = new Set(
+    showAllDiagnosisQuestions
+      ? diagnosisCandidates.map((question) => question.id)
+      : [
+          ...answeredDiagnosisQuestions.map((question) => question.id),
+          ...diagnosisCandidates
+            .filter((question) => !isSaved(question))
+            .slice(0, Math.max(0, 3 - answeredDiagnosisQuestions.length))
+            .map((question) => question.id),
+        ],
+  );
+  const diagnosisTag =
+    diagnosisStatus === "confirmed"
+      ? "מיקוד אבחנה"
+      : diagnosisStatus === "in_evaluation"
+        ? "מיקוד תצפיתי לבירור"
+        : "מיקוד אבחנה";
+  for (const question of diagnosisCandidates) {
+    if (visibleDiagnosisIds.has(question.id)) {
+      entries.push({ question, layer: "diagnosis", displayTag: diagnosisTag });
+    }
+  }
+
+  const customQuestion: FormQuestion = {
+    id: `${domain.id}_custom_dx_impact`,
+    text: "כיצד תיאור האבחנה החופשית מתבטא בתחום זה, ואילו התאמות או שיקולי בטיחות מסייעים להשתתפות?",
+    answerType: "multiple",
+    storageKey: domain.notesStorageKey,
+    options: CUSTOM_DIAGNOSIS_IMPACT_OPTIONS,
+  };
+  const isCustomDiagnosis =
+    !suppressDiagnosisFocus &&
+    diagnosisStatus !== "none" &&
+    hasUnmappedCustomDiagnosis(diagnosis, diagnosisStatus, profession);
+  if (isCustomDiagnosis || isSaved(customQuestion)) {
+    entries.push({
+      question: customQuestion,
+      layer: isCustomDiagnosis ? "custom" : "saved",
+      displayTag: isCustomDiagnosis ? "מיקוד תצפיתי לבירור" : "מענה קיים",
+    });
+  }
+
+  const uniqueEntries = [...new Map(entries.map((entry) => [entry.question.id, entry])).values()];
+  return {
+    questions: uniqueEntries,
+    hiddenDiagnosisQuestionsCount: showAllDiagnosisQuestions
+      ? 0
+      : diagnosisCandidates.filter((question) => !visibleDiagnosisIds.has(question.id)).length,
+    diagnosisClusters,
+  };
+}
+
+export function isDomainRecommendedForDiagnosis(
+  domain: DomainSection,
+  diagnosisClusters: readonly DiagnosisCluster[],
+): boolean {
+  const recommendedClusters = domain.recommendedForClusters ??
+    [...new Set(domain.questions.flatMap((question) => question.diagnosisClusters ?? []))];
+  return recommendedClusters.some((cluster) => diagnosisClusters.includes(cluster));
 }
 
 export interface ProfessionFormConfig {
@@ -219,11 +377,19 @@ const configs = PROFESSION_QUESTIONNAIRES as unknown as Record<
 
 function toFormConfig(key: string): ProfessionFormConfig {
   const source = configs[key] || configs.generic;
+  const domains = source.categories.map((domain) => {
+    const recommendedForClusters = [...new Set(
+      domain.questions.flatMap((question) => question.diagnosisClusters ?? []),
+    )];
+    return recommendedForClusters.length
+      ? { ...domain, recommendedForClusters }
+      : domain;
+  });
   return {
     professionKey: source.key,
     professionLabel: source.professionLabel,
     aliases: source.aliases,
-    domains: source.categories,
+    domains,
   };
 }
 

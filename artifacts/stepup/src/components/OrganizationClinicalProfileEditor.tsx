@@ -16,9 +16,13 @@ import type { GoalRecommendation } from "@/lib/smartContent";
 import {
   getOrganizationProfessionFormConfig,
   getProfessionFormConfig,
+  isDomainRecommendedForDiagnosis,
+  resolveVisibleDomainQuestions,
+  type FormQuestion,
 } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
 import {
+  detectDiagnosisClusters,
   getDiagnosisRelatedDomainIds,
   parseStructuredDiagnosis,
   type DiagnosisStatus,
@@ -49,6 +53,7 @@ type Props = {
   currentUserId?: string;
   currentUserProfession?: string;
   organizationProfession?: string;
+  childAge?: number;
   canEdit: boolean;
   schemaSetupRequired?: boolean;
   profiles: OrganizationClinicalProfile[];
@@ -104,6 +109,7 @@ export function OrganizationClinicalProfileEditor({
   currentUserId,
   currentUserProfession,
   organizationProfession,
+  childAge,
   canEdit,
   schemaSetupRequired = false,
   profiles,
@@ -195,11 +201,45 @@ export function OrganizationClinicalProfileEditor({
   const selectedDomains = formConfig.domains.filter((domain) =>
     content.selectedDomainIds?.includes(domain.id),
   );
-  const suggestedDomainIds = getDiagnosisRelatedDomainIds(
-    content.diagnosis,
-    content.diagnosisStatus,
-    formConfig.domains,
-  );
+  const isGroupAQuestionnaire = [
+    "occupational_therapist",
+    "speech_language_pathologist",
+    "physical_therapist",
+  ].includes(formConfig.professionKey);
+  const diagnosisClusters = !isKindergartenTeacher && isGroupAQuestionnaire
+    ? detectDiagnosisClusters(
+        content.diagnosis,
+        content.diagnosisStatus,
+        formConfig.professionKey,
+      )
+    : [];
+  const suggestedDomainIds = isKindergartenTeacher
+    ? []
+    : isGroupAQuestionnaire
+      ? formConfig.domains
+          .filter((domain) => isDomainRecommendedForDiagnosis(domain, diagnosisClusters))
+          .map((domain) => domain.id)
+      : getDiagnosisRelatedDomainIds(
+          content.diagnosis,
+          content.diagnosisStatus,
+          formConfig.domains,
+        );
+  const isProfileQuestionAnswered = (question: FormQuestion) =>
+    (content.answers[question.id] || []).some((answer) => answer.trim());
+  const getProfileQuestionNote = (
+    domain: (typeof formConfig.domains)[number],
+    question: FormQuestion,
+  ) => getQuestionNote(content.notes[domain.id] || "", question.id);
+  const resolveDomainQuestionPreview = (domain: (typeof formConfig.domains)[number]) =>
+    resolveVisibleDomainQuestions(domain, {
+      ageYears: childAge,
+      diagnosis: content.diagnosis,
+      diagnosisStatus: content.diagnosisStatus,
+      profession: formConfig.professionKey,
+      suppressDiagnosisFocus: isKindergartenTeacher,
+      isQuestionAnswered: isProfileQuestionAnswered,
+      hasSavedQuestionNote: (question) => Boolean(getProfileQuestionNote(domain, question).trim()),
+    });
   const isDomainComplete = (domain: (typeof formConfig.domains)[number]) =>
     domain.questions.some((question) =>
       (content.answers[question.id] || []).some((answer) => answer.trim()),
@@ -431,6 +471,10 @@ export function OrganizationClinicalProfileEditor({
                           domain={domain}
                           checked={selected}
                           suggested={suggestedDomainIds.includes(domain.id)}
+                          previewQuestions={resolveDomainQuestionPreview(domain).questions}
+                          hiddenDiagnosisQuestionsCount={
+                            resolveDomainQuestionPreview(domain).hiddenDiagnosisQuestionsCount
+                          }
                           onToggle={() => toggleSelectedDomain(domain.id)}
                           disabled={!canEdit}
                           testId={`organization-profile-domain-${domain.id}`}
@@ -446,12 +490,15 @@ export function OrganizationClinicalProfileEditor({
                 key={`${formConfig.professionKey}:${canEdit ? selectedDomains.map((domain) => domain.id).join("|") : "all"}`}
                 domains={canEdit ? selectedDomains : formConfig.domains}
                 professionLabel={formConfig.professionLabel}
+                ageYears={childAge}
+                diagnosis={content.diagnosis}
+                diagnosisStatus={content.diagnosisStatus}
+                profession={formConfig.professionKey}
+                suppressDiagnosisFocus={isKindergartenTeacher}
                 isOptionSelected={(question, option) =>
                   (content.answers[question.id] || []).includes(option)
                 }
-                isQuestionAnswered={(question) =>
-                  (content.answers[question.id] || []).length > 0
-                }
+                isQuestionAnswered={isProfileQuestionAnswered}
                 isDomainComplete={canEdit ? (domain) => isDomainComplete(domain) : undefined}
                 onToggleOption={(question, option) =>
                   toggleAnswer(question.id, option, question.answerType)

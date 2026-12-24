@@ -151,6 +151,18 @@ const STORAGE_KEYS = new Set([
   "cognitive",
   "adl",
 ]);
+const QUESTIONNAIRE_AGE_BANDS = new Set(["early_childhood", "school_age", "adolescent"]);
+const QUESTIONNAIRE_DIAGNOSIS_CLUSTERS = new Set([
+  "asd_communication",
+  "adhd_executive",
+  "dcd_apraxia",
+  "speech_apraxia_cas",
+  "language_developmental_delay",
+  "sensory_modulation",
+  "cp_neuromotor",
+  "learning_disability",
+  "emotional_behavioral",
+]);
 
 /** Strips the conversion boilerplate: the blockquote header lines
  *  ("> **Original Source File:** ...") and the first "---" separator. */
@@ -235,10 +247,26 @@ function parseQuestionnaire(markdown, source) {
         throw new Error(`${source.src}: question appears before a category`);
       }
       const parts = line.slice(4).split("|").map((part) => part.trim());
-      if (parts.length !== 4 || parts.some((part) => !part)) {
+      if (parts.length < 4 || parts.slice(0, 4).some((part) => !part)) {
         throw new Error(`${source.src}: malformed question heading: ${line}`);
       }
-      const [id, answerType, storageKey, text] = parts;
+      const [id, answerType, storageKey, text] = parts.slice(0, 4);
+      const questionMetadata = Object.fromEntries(
+        parts.slice(4).map((part) => {
+          const [key, value] = part.split("=", 2).map((item) => item.trim());
+          if (!["ageBands", "diagnosisClusters"].includes(key) || !value) {
+            throw new Error(`${source.src}: malformed question metadata for ${id}: ${part}`);
+          }
+          const values = value.split(",").map((item) => item.trim()).filter(Boolean);
+          const allowedValues = key === "ageBands"
+            ? QUESTIONNAIRE_AGE_BANDS
+            : QUESTIONNAIRE_DIAGNOSIS_CLUSTERS;
+          if (values.some((item) => !allowedValues.has(item))) {
+            throw new Error(`${source.src}: invalid ${key} metadata for ${id}: ${value}`);
+          }
+          return [key, [...new Set(values)]];
+        }),
+      );
       if (!/^[a-z][a-z0-9_]+$/.test(id)) {
         throw new Error(`${source.src}: invalid question id ${id}`);
       }
@@ -250,7 +278,7 @@ function parseQuestionnaire(markdown, source) {
       if (!STORAGE_KEYS.has(storageKey)) {
         throw new Error(`${source.src}: invalid question storage key ${storageKey} for ${id}`);
       }
-      currentQuestion = { id, text, answerType, storageKey, options: [] };
+      currentQuestion = { id, text, answerType, storageKey, options: [], ...questionMetadata };
       currentCategory.questions.push(currentQuestion);
       continue;
     }

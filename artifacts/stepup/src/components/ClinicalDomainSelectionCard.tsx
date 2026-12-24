@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { DomainSection } from "@/utils/profession-form-config";
+import type { DomainSection, VisibleQuestionEntry } from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
 
 type Props = {
@@ -9,6 +9,8 @@ type Props = {
   checked: boolean;
   onToggle: () => void;
   suggested?: boolean;
+  previewQuestions?: readonly VisibleQuestionEntry[];
+  hiddenDiagnosisQuestionsCount?: number;
   disabled?: boolean;
   testId: string;
 };
@@ -18,11 +20,15 @@ export default function ClinicalDomainSelectionCard({
   checked,
   onToggle,
   suggested = false,
+  previewQuestions,
+  hiddenDiagnosisQuestionsCount = 0,
   disabled = false,
   testId,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
   const detailsId = `${testId}-subtopics`;
+  const previewEntries: readonly VisibleQuestionEntry[] = previewQuestions ??
+    domain.questions.map((question) => ({ question, layer: "core" as const }));
 
   return (
     <div
@@ -44,7 +50,7 @@ export default function ClinicalDomainSelectionCard({
           </span>
           {suggested && (
             <span className="shrink-0 rounded-full bg-sky-100 px-2 py-1 text-[11px] font-medium text-sky-900">
-              משיק לאבחנה שצוינה
+              מומלץ לבדיקה לפי האבחנה
             </span>
           )}
         </label>
@@ -69,13 +75,23 @@ export default function ClinicalDomainSelectionCard({
           data-testid={`${testId}-subtopics`}
         >
           <p className="mb-1 font-semibold text-slate-800">תתי־הנושאים בשאלון</p>
-          {domain.questions.length ? (
+          {previewEntries.length ? (
             <ul className="list-inside list-disc space-y-1">
-              {domain.questions.map((question) => (
+              {previewEntries.map(({ question, displayTag }) => (
                 <li key={question.id} className="break-words">
                   {displayClinicalText(question.text)}
+                  {displayTag && (
+                    <span className="mr-2 inline-flex rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                      {displayTag}
+                    </span>
+                  )}
                 </li>
               ))}
+              {hiddenDiagnosisQuestionsCount > 0 && (
+                <li className="list-none text-xs font-medium text-slate-500">
+                  {hiddenDiagnosisQuestionsCount} שאלות מיקוד נוספות זמינות בשלב המילוי
+                </li>
+              )}
             </ul>
           ) : (
             <p>אין שאלות נוספות בתחום הזה.</p>

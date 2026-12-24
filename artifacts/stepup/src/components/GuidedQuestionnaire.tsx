@@ -5,8 +5,13 @@ import { appendClinicalNoteHeading } from "@/utils/questionnaire-storage";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { DomainSection, FormQuestion } from "@/utils/profession-form-config";
+import {
+  resolveVisibleDomainQuestions,
+  type DomainSection,
+  type FormQuestion,
+} from "@/utils/profession-form-config";
 import { displayClinicalText, displayDomainLabel } from "@/utils/goal-bank";
+import type { DiagnosisStatus } from "@/utils/diagnosis";
 
 type GuidedQuestionnaireProps = {
   domains: readonly DomainSection[];
@@ -18,6 +23,11 @@ type GuidedQuestionnaireProps = {
   getNote: (domain: DomainSection, index: number) => string;
   onNoteChange: (domain: DomainSection, index: number, value: string) => void;
   getQuestionNote?: (domain: DomainSection, question: FormQuestion) => string;
+  ageYears?: number | null;
+  diagnosis?: unknown;
+  diagnosisStatus?: DiagnosisStatus;
+  profession?: string;
+  suppressDiagnosisFocus?: boolean;
   onQuestionNoteChange?: (
     domain: DomainSection,
     question: FormQuestion,
@@ -41,6 +51,11 @@ export default function GuidedQuestionnaire({
   onNoteChange,
   getQuestionNote,
   onQuestionNoteChange,
+  ageYears,
+  diagnosis,
+  diagnosisStatus,
+  profession,
+  suppressDiagnosisFocus = false,
   renderDomainNotice,
   onBeforeNavigate,
   onAutoSave,
@@ -55,6 +70,8 @@ export default function GuidedQuestionnaire({
   const [announcement, setAnnouncement] = useState("");
   const [saveFailed, setSaveFailed] = useState(false);
   const [expandedQuestionNotes, setExpandedQuestionNotes] = useState<Record<string, boolean>>({});
+  const [showAllDiagnosisQuestionsByDomain, setShowAllDiagnosisQuestionsByDomain] =
+    useState<Record<string, boolean>>({});
   const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const hasInteracted = useRef(false);
   const autoSaveCallback = useRef(onAutoSave);
@@ -66,11 +83,33 @@ export default function GuidedQuestionnaire({
   const domainHeadingRef = useRef<HTMLHeadingElement>(null);
   const finishedHeadingRef = useRef<HTMLHeadingElement>(null);
   const idPrefix = useId();
-  const domain = domains[activeIndex];
+  const resolvedDomains = domains.map((sourceDomain) => {
+    const resolved = resolveVisibleDomainQuestions(sourceDomain, {
+      ageYears,
+      diagnosis,
+      diagnosisStatus,
+      profession,
+      suppressDiagnosisFocus,
+      isQuestionAnswered,
+      hasSavedQuestionNote: (question) =>
+        Boolean(getQuestionNote?.(sourceDomain, question)?.trim()),
+      showAllDiagnosisQuestions: showAllDiagnosisQuestionsByDomain[sourceDomain.id] === true,
+    });
+    return {
+      domain: {
+        ...sourceDomain,
+        questions: resolved.questions.map((entry) => entry.question),
+      },
+      resolved,
+    };
+  });
+  const visibleDomains = resolvedDomains.map(({ domain: visibleDomain }) => visibleDomain);
+  const activeDomainResolution = resolvedDomains[activeIndex];
+  const domain = activeDomainResolution?.domain;
   const domainComplete = (item: DomainSection, index: number) =>
     isDomainComplete?.(item, index)
       ?? item.questions.every((question) => isQuestionAnswered(question));
-  const firstUnfinishedIndex = domains.findIndex((item, index) =>
+  const firstUnfinishedIndex = visibleDomains.findIndex((item, index) =>
     !domainComplete(item, index),
   );
 
@@ -81,7 +120,7 @@ export default function GuidedQuestionnaire({
   }, []);
 
   useEffect(() => {
-    if (domains.length === 0) return;
+    if (visibleDomains.length === 0) return;
     if (hasInteracted.current) return;
     if (firstUnfinishedIndex < 0) {
       setFinished(true);
@@ -89,7 +128,7 @@ export default function GuidedQuestionnaire({
     }
     setFinished(false);
     setActiveIndex(firstUnfinishedIndex);
-  }, [domains, firstUnfinishedIndex]);
+  }, [visibleDomains, firstUnfinishedIndex]);
 
   useEffect(() => {
     if (focusDomainHeading.current) {
@@ -105,22 +144,24 @@ export default function GuidedQuestionnaire({
     }
   }, [finished]);
 
-  if (!domain || domains.length === 0) return null;
+  if (!domain || visibleDomains.length === 0) return null;
 
-  const totalQuestions = domains.reduce((total, item) => total + item.questions.length, 0);
-  const answeredQuestions = domains.reduce(
+  const totalQuestions = visibleDomains.reduce((total, item) => total + item.questions.length, 0);
+  const answeredQuestions = visibleDomains.reduce(
     (total, item) => total + item.questions.filter(isQuestionAnswered).length,
     0,
   );
   const currentAnswered = domain.questions.filter(isQuestionAnswered).length;
-  const progress = finished ? 100 : ((activeIndex + 1) / domains.length) * 100;
-  const completedDomains = domains.filter((item, index) => domainComplete(item, index)).length;
-  const isFullyAnswered = completedDomains === domains.length;
+  const progress = finished ? 100 : ((activeIndex + 1) / visibleDomains.length) * 100;
+  const completedDomains = visibleDomains.filter((item, index) => domainComplete(item, index)).length;
+  const isFullyAnswered = completedDomains === visibleDomains.length;
+  const hiddenDiagnosisQuestionsCount =
+    activeDomainResolution?.resolved.hiddenDiagnosisQuestionsCount ?? 0;
 
   const describeDomain = (index: number) => {
-    const target = domains[index];
+    const target = visibleDomains[index];
     if (!target) return "השאלון הסתיים.";
-    return `תחום ${index + 1} מתוך ${domains.length}: ${displayDomainLabel(target.label || target.id)}.`;
+    return `תחום ${index + 1} מתוך ${visibleDomains.length}: ${displayDomainLabel(target.label || target.id)}.`;
   };
   const announceSaveFailure = () => {
     setSaved(false);
@@ -195,7 +236,7 @@ export default function GuidedQuestionnaire({
         setSaved(false);
         setAutoSaveState("idle");
       }
-      if (nextIndex >= domains.length) {
+      if (nextIndex >= visibleDomains.length) {
         focusFinishedHeading.current = true;
         setFinished(true);
         setReturnToReview(false);
@@ -282,7 +323,7 @@ export default function GuidedQuestionnaire({
           </h3>
           {!finished && (
             <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-              תחום {activeIndex + 1} מתוך {domains.length}
+              תחום {activeIndex + 1} מתוך {visibleDomains.length}
             </span>
           )}
         </div>
@@ -291,11 +332,11 @@ export default function GuidedQuestionnaire({
           role="progressbar"
           aria-label="התקדמות בשאלון"
           aria-valuemin={0}
-          aria-valuemax={domains.length}
-          aria-valuenow={finished ? domains.length : activeIndex + 1}
+          aria-valuemax={visibleDomains.length}
+          aria-valuenow={finished ? visibleDomains.length : activeIndex + 1}
           aria-valuetext={
             finished
-                ? `הגעת לסיכום, הושלמו ${completedDomains} מתוך ${domains.length} תחומים`
+                ? `הגעת לסיכום, הושלמו ${completedDomains} מתוך ${visibleDomains.length} תחומים`
               : describeDomain(activeIndex)
           }
         >
@@ -308,7 +349,7 @@ export default function GuidedQuestionnaire({
           עונים לפי מה שנצפה בפועל. בכל תחום שנבחר נדרש לפחות מענה אחד או הערה. ההתקדמות נשמרת במעבר בין התחומים.
         </p>
         <p className="text-xs font-medium text-slate-600" data-testid="guided-questionnaire-answer-progress">
-          {answeredQuestions} מתוך {totalQuestions} שאלות נענו · {completedDomains} מתוך {domains.length} תחומים הושלמו
+          {answeredQuestions} מתוך {totalQuestions} שאלות נענו · {completedDomains} מתוך {visibleDomains.length} תחומים הושלמו
         </p>
       </div>
       {!finished && (
@@ -317,7 +358,7 @@ export default function GuidedQuestionnaire({
           className="sticky top-0 z-20 flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain border-y border-slate-100 bg-white/95 px-1 py-2 backdrop-blur md:static md:flex-wrap md:overflow-visible md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-0"
           data-testid="guided-questionnaire-domain-stepper"
         >
-          {domains.map((item, index) => {
+          {visibleDomains.map((item, index) => {
             const domainAnswered = item.questions.filter(isQuestionAnswered).length;
             const isComplete = domainComplete(item, index);
             const isActive = index === activeIndex;
@@ -379,7 +420,7 @@ export default function GuidedQuestionnaire({
               </h4>
               <p className={`text-sm leading-6 ${isFullyAnswered ? "text-emerald-900" : "text-amber-900"}`}>
                 {isDomainComplete
-                  ? `הושלמו ${completedDomains} מתוך ${domains.length} תחומים שנבחרו.`
+                  ? `הושלמו ${completedDomains} מתוך ${visibleDomains.length} תחומים שנבחרו.`
                   : `נענו ${answeredQuestions} מתוך ${totalQuestions} שאלות.`}
                  {!isFullyAnswered
                    ? ` אפשר לחזור לתחומים שבהם חסר ${isDomainComplete ? "מענה או הערה" : "מענה"} ולהשלים אותם, או לשמור ולהמשיך בהמשך.`
@@ -389,7 +430,7 @@ export default function GuidedQuestionnaire({
                 <p className="text-xs font-medium text-emerald-800">ההתקדמות נשמרה.</p>
               )}
               <ul className="mt-3 grid gap-2 sm:grid-cols-2" aria-label="סיכום והשלמת תחומי הפרופיל">
-                {domains.map((item, index) => {
+                {visibleDomains.map((item, index) => {
           const domainAnswered = item.questions.filter(isQuestionAnswered).length;
           const isComplete = domainComplete(item, index);
                   return (
@@ -489,6 +530,15 @@ export default function GuidedQuestionnaire({
                         {displayClinicalText(question.text)}
                       </span>
                     </span>
+                    {activeDomainResolution?.resolved.questions.find(
+                      (entry) => entry.question.id === question.id,
+                    )?.displayTag && (
+                      <span className="mr-8 mt-1 inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {activeDomainResolution.resolved.questions.find(
+                          (entry) => entry.question.id === question.id,
+                        )?.displayTag}
+                      </span>
+                    )}
                   </legend>
                   <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2">
                     {question.options.map((option, optionIndex) => {
@@ -581,6 +631,25 @@ export default function GuidedQuestionnaire({
                 </fieldset>
               ))}
             </div>
+
+            {hiddenDiagnosisQuestionsCount > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="min-h-10"
+                onClick={() => {
+                  hasInteracted.current = true;
+                  setShowAllDiagnosisQuestionsByDomain((current) => ({
+                    ...current,
+                    [domain.id]: true,
+                  }));
+                }}
+                data-testid={`guided-questionnaire-show-more-diagnosis-${domain.id}`}
+              >
+                הצג שאלות מיקוד נוספות ({hiddenDiagnosisQuestionsCount})
+              </Button>
+            )}
 
             {renderDomainNotice?.(domain, activeIndex)}
 
@@ -692,7 +761,7 @@ export default function GuidedQuestionnaire({
                 data-testid="guided-questionnaire-skip"
               >
                 <SkipForward className="h-4 w-4" />
-                {activeIndex === domains.length - 1 ? "דלג/י וסיום" : "דלג/י על התחום"}
+                {activeIndex === visibleDomains.length - 1 ? "דלג/י וסיום" : "דלג/י על התחום"}
               </Button>
               <Button
                 type="button"
@@ -701,7 +770,7 @@ export default function GuidedQuestionnaire({
                 className="min-h-12 w-full justify-center gap-2 sm:w-auto"
                 data-testid="guided-questionnaire-next"
               >
-                {isSaving ? "שומר/ת..." : activeIndex === domains.length - 1 ? "סיום השאלון" : "המשך"}
+                {isSaving ? "שומר/ת..." : activeIndex === visibleDomains.length - 1 ? "סיום השאלון" : "המשך"}
                 {!isSaving && <ArrowLeft className="h-4 w-4" />}
               </Button>
             </div>

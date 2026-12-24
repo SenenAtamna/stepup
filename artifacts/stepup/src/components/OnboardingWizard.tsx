@@ -47,7 +47,12 @@ import ClinicalProfileSummaryFields, {
   type ClinicalProfileSummaryField,
 } from "@/components/ClinicalProfileSummaryFields";
 import DiagnosisEditor from '@/components/DiagnosisEditor';
-import { getProfessionFormConfig, type FormQuestion } from '@/utils/profession-form-config';
+import {
+  getProfessionFormConfig,
+  isDomainRecommendedForDiagnosis,
+  resolveVisibleDomainQuestions,
+  type FormQuestion,
+} from '@/utils/profession-form-config';
 import {
   userFacingGenerationMessage,
   isReplaceIepCode,
@@ -81,6 +86,7 @@ import {
   fetchGoalBankFromDB,
 } from '@/utils/goal-bank';
 import {
+  detectDiagnosisClusters,
   getDiagnosisRelatedDomainIds,
   parseStructuredDiagnosis,
 } from '@/utils/diagnosis';
@@ -594,9 +600,64 @@ const OnboardingWizard = ({
   const selectedDomains = formConfig.domains.filter((domain) =>
     selectedDomainIds.includes(domain.id),
   );
+  const selectedDiagnosisStatus = parseStructuredDiagnosis(formData.diagnosis).status;
+  const isGroupAQuestionnaire = [
+    "occupational_therapist",
+    "speech_language_pathologist",
+    "physical_therapist",
+  ].includes(formConfig.professionKey);
+  const questionnaireAgeYears = formData.age.trim() ? Number(formData.age) : null;
+  const diagnosisClusters = isGroupAQuestionnaire
+    ? detectDiagnosisClusters(
+        formData.diagnosis,
+        selectedDiagnosisStatus,
+        formConfig.professionKey,
+      )
+    : [];
+  const suggestedFocusDomainIds = isGroupAQuestionnaire
+    ? formConfig.domains
+        .filter((domain) => isDomainRecommendedForDiagnosis(domain, diagnosisClusters))
+        .map((domain) => domain.id)
+    : getDiagnosisRelatedDomainIds(
+        formData.diagnosis,
+        selectedDiagnosisStatus,
+        formConfig.domains,
+      );
+  const isProfileQuestionAnswered = (question: FormQuestion) =>
+    question.options.some((option) =>
+      isQuestionOptionSelected(
+        formData[STATUS_FORM_KEY_BY_STORAGE[question.storageKey]],
+        question,
+        option,
+      ),
+    );
+  const getProfileQuestionNote = (
+    domain: (typeof formConfig.domains)[number],
+    question: FormQuestion,
+  ) => {
+    const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
+    const domainIndex = formConfig.domains.findIndex((item) => item.id === domain.id);
+    return getCategoryQuestionNote(
+      formData[notesKey],
+      formConfig.professionKey,
+      domain.id,
+      isPrimaryNotesCategory(formConfig.domains, domainIndex),
+      question.id,
+    );
+  };
+  const resolveDomainQuestionPreview = (domain: (typeof formConfig.domains)[number]) =>
+    resolveVisibleDomainQuestions(domain, {
+      ageYears: questionnaireAgeYears,
+      diagnosis: formData.diagnosis,
+      diagnosisStatus: selectedDiagnosisStatus,
+      profession: formConfig.professionKey,
+      isQuestionAnswered: isProfileQuestionAnswered,
+      hasSavedQuestionNote: (question) => Boolean(getProfileQuestionNote(domain, question).trim()),
+    });
   const getDomainNoteForCompletion = (domain: (typeof formConfig.domains)[number], index: number) => {
     const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
-    const primary = isPrimaryNotesCategory(formConfig.domains, index);
+    const domainIndex = formConfig.domains.findIndex((item) => item.id === domain.id);
+    const primary = isPrimaryNotesCategory(formConfig.domains, domainIndex);
     const generalNote = categoryNotes[domain.id]
       ?? getCategoryNote(formData[notesKey], formConfig.professionKey, domain.id, primary);
     const questionNotes = domain.questions.map((question) =>
@@ -806,13 +867,6 @@ const OnboardingWizard = ({
         : [...current, domainId],
     );
   };
-
-  const selectedDiagnosisStatus = parseStructuredDiagnosis(formData.diagnosis).status;
-  const suggestedFocusDomainIds = getDiagnosisRelatedDomainIds(
-    formData.diagnosis,
-    selectedDiagnosisStatus,
-    formConfig.domains,
-  );
 
   // ── Generate from approved goals (goals step + one-click generate step) ──
   const handleGenerate = async () => {
@@ -1243,6 +1297,10 @@ const OnboardingWizard = ({
                           domain={domain}
                           checked={checked}
                           suggested={suggestedFocusDomainIds.includes(domain.id)}
+                          previewQuestions={resolveDomainQuestionPreview(domain).questions}
+                          hiddenDiagnosisQuestionsCount={
+                            resolveDomainQuestionPreview(domain).hiddenDiagnosisQuestionsCount
+                          }
                           onToggle={() => toggleSelectedDomain(domain.id)}
                           testId={`wizard-domain-toggle-${domain.id}`}
                           />
@@ -1275,6 +1333,10 @@ const OnboardingWizard = ({
                       key={selectedDomainIds.join("|")}
                       domains={selectedDomains}
                       professionLabel={formConfig.professionLabel}
+                      ageYears={questionnaireAgeYears}
+                      diagnosis={formData.diagnosis}
+                      diagnosisStatus={selectedDiagnosisStatus}
+                      profession={formConfig.professionKey}
                       isOptionSelected={(question, option) =>
                         isQuestionOptionSelected(
                           formData[STATUS_FORM_KEY_BY_STORAGE[question.storageKey]],
@@ -1282,17 +1344,12 @@ const OnboardingWizard = ({
                           option,
                         )
                       }
-                      isQuestionAnswered={(question) =>
-                        question.options.some((option) =>
-                          isQuestionOptionSelected(
-                            formData[STATUS_FORM_KEY_BY_STORAGE[question.storageKey]],
-                            question,
-                            option,
-                          ),
-                        )
-                      }
+                      isQuestionAnswered={isProfileQuestionAnswered}
                       isDomainComplete={(domain) =>
-                        isProfileDomainComplete(domain, formConfig.domains.indexOf(domain))
+                        isProfileDomainComplete(
+                          domain,
+                          formConfig.domains.findIndex((item) => item.id === domain.id),
+                        )
                       }
                       onToggleOption={(question, option) =>
                         toggleOption(STATUS_FORM_KEY_BY_STORAGE[question.storageKey], question, option)
@@ -1303,23 +1360,18 @@ const OnboardingWizard = ({
                             formData[NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
                             formConfig.professionKey,
                             domain.id,
-                            isPrimaryNotesCategory(formConfig.domains, formConfig.domains.indexOf(domain)),
+                            isPrimaryNotesCategory(
+                              formConfig.domains,
+                              formConfig.domains.findIndex((item) => item.id === domain.id),
+                            ),
                           )
                       }
                       getQuestionNote={(domain, question) => {
-                        const domainIndex = formConfig.domains.indexOf(domain);
-                        const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
-                        return getCategoryQuestionNote(
-                          formData[notesKey],
-                          formConfig.professionKey,
-                          domain.id,
-                          isPrimaryNotesCategory(formConfig.domains, domainIndex),
-                          question.id,
-                        );
+                        return getProfileQuestionNote(domain, question);
                       }}
                       onQuestionNoteChange={(domain, question, value) => {
                         invalidateGoalRecommendations();
-                        const domainIndex = formConfig.domains.indexOf(domain);
+                        const domainIndex = formConfig.domains.findIndex((item) => item.id === domain.id);
                         const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
                         setFormData((current) => ({
                           ...current,
