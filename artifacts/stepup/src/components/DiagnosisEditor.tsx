@@ -4,7 +4,11 @@ import { Label } from "@/components/ui/label";
 import {
   COMMON_DIAGNOSIS_TAGS,
   DIAGNOSIS_STATUS_LABELS,
+  FUNCTIONAL_DIAGNOSIS_FOCUSES,
+  hasUnmappedCustomDiagnosis,
+  parseFunctionalDiagnosisFocuses,
   parseStructuredDiagnosis,
+  serializeDiagnosisWithFunctionalFocuses,
   serializeStructuredDiagnosis,
   type DiagnosisStatus,
 } from "@/utils/diagnosis";
@@ -21,7 +25,7 @@ type DiagnosisEditorProps = {
 const STATUS_OPTIONS: DiagnosisStatus[] = ["confirmed", "in_evaluation", "none"];
 
 function diagnosisDetailsForTags(value: string) {
-  return value
+  return parseFunctionalDiagnosisFocuses(value).diagnosis
     .split(/[,;\n]+/)
     .map((part) => part.trim())
     .filter(Boolean);
@@ -52,12 +56,29 @@ export default function DiagnosisEditor({
   };
 
   const detailParts = diagnosisDetailsForTags(details);
+  const { diagnosis: diagnosisWithoutFocus, focuses: selectedFocuses } =
+    parseFunctionalDiagnosisFocuses(details);
+  const showFunctionalFocuses = hasUnmappedCustomDiagnosis(details, parsed.status);
   const toggleTag = (tag: string) => {
     const existing = detailParts.some((part) => part.toLocaleLowerCase() === tag.toLocaleLowerCase());
     const nextParts = existing
       ? detailParts.filter((part) => part.toLocaleLowerCase() !== tag.toLocaleLowerCase())
       : [...detailParts, tag];
-    const nextDetails = nextParts.join(", ");
+    const nextDetails = serializeDiagnosisWithFunctionalFocuses(
+      nextParts.join(", "),
+      selectedFocuses,
+    );
+    setDetails(nextDetails);
+    update(parsed.status, nextDetails);
+  };
+  const toggleFunctionalFocus = (focus: (typeof FUNCTIONAL_DIAGNOSIS_FOCUSES)[number]["label"]) => {
+    const nextFocuses = selectedFocuses.includes(focus)
+      ? selectedFocuses.filter((item) => item !== focus)
+      : [...selectedFocuses, focus];
+    const nextDetails = serializeDiagnosisWithFunctionalFocuses(
+      diagnosisWithoutFocus,
+      nextFocuses,
+    );
     setDetails(nextDetails);
     update(parsed.status, nextDetails);
   };
@@ -115,7 +136,7 @@ export default function DiagnosisEditor({
           </div>
           <div className="space-y-2">
             <Label htmlFor={`${idPrefix}-diagnosis-details`} className="text-sm">
-              פרטים נוספים
+              פרטים נוספים או אבחנה חופשית
             </Label>
             <Input
               id={`${idPrefix}-diagnosis-details`}
@@ -130,6 +151,34 @@ export default function DiagnosisEditor({
               data-testid={`${idPrefix}-diagnosis-details`}
             />
           </div>
+          {showFunctionalFocuses && (
+            <div className="space-y-2 rounded-xl bg-slate-50 p-3">
+              <p className="text-xs font-medium leading-5 text-slate-700">
+                מוקדי השפעה תפקודיים למיקוד השאלון (אופציונלי):
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {FUNCTIONAL_DIAGNOSIS_FOCUSES.map(({ label }) => {
+                  const selected = selectedFocuses.includes(label);
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={disabled}
+                      aria-pressed={selected}
+                      onClick={() => toggleFunctionalFocus(label)}
+                      className={`min-h-9 rounded-full border px-3 py-1 text-xs font-medium transition-colors disabled:opacity-60 ${
+                        selected
+                          ? "border-primary bg-primary text-white"
+                          : "border-slate-200 bg-white text-slate-700"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           {parsed.isLegacy && (
             <p className="text-xs leading-5 text-slate-500" role="note">
               נשמר בעבר תיאור חופשי. הוא נשאר ללא שינוי עד שתעדכנו את השדה.
