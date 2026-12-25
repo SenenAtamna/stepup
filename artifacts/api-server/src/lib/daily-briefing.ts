@@ -61,6 +61,13 @@ export function getDailyBriefingSendHour(): number {
   return hour;
 }
 
+export function isSaturdayInIsrael(now: Date = new Date()): boolean {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: DAILY_BRIEFING_TIME_ZONE,
+    weekday: "short",
+  }).format(now) === "Sat";
+}
+
 function israelDateParts(now: Date): {
   date: string;
   weekday: string;
@@ -93,6 +100,7 @@ export function isDailyBriefingDue(
   now: Date,
   configuredHour?: string,
 ): boolean {
+  if (isSaturdayInIsrael(now)) return false;
   const hour = configuredHour === undefined
     ? getDailyBriefingSendHour()
     : Number(configuredHour);
@@ -636,7 +644,13 @@ async function processDelivery(
 export async function runDailyTherapistBriefings(
   admin: SupabaseClient,
   now = new Date(),
-): Promise<{ considered: number; processed: number }> {
+): Promise<
+  | { considered: number; processed: number }
+  | { considered: 0; processed: 0; skipped: true; reason: "saturday_disabled" }
+> {
+  if (isSaturdayInIsrael(now)) {
+    return { considered: 0, processed: 0, skipped: true, reason: "saturday_disabled" };
+  }
   if (!isDailyBriefingDue(now)) return { considered: 0, processed: 0 };
   const localDate = getDailyBriefingLocalDate(now);
   const eligible: TherapistProfile[] = [];

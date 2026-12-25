@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { runDailyTherapistBriefings } from "../lib/daily-briefing";
+import { isSaturdayInIsrael, runDailyTherapistBriefings } from "../lib/daily-briefing";
 import { runDueAdminEmailCampaigns } from "./admin-email-messages";
 
 const SCHEDULER_PATH = "/internal/run-scheduled-jobs";
@@ -10,13 +10,19 @@ const UNAVAILABLE_MESSAGE = "שירות התזמון אינו זמין כרגע.
 const RUN_FAILED_MESSAGE = "חלק מהמשימות לא הושלמו. אפשר לנסות שוב.";
 
 type Environment = Record<string, string | undefined>;
-type DailyBriefingResult = { considered: number; processed: number };
+type DailyBriefingResult = {
+  considered: number;
+  processed: number;
+  skipped?: true;
+  reason?: "saturday_disabled";
+};
 
 type ScheduledJobDependencies = {
   env?: Environment;
   createAdminClient?: (env: Environment) => SupabaseClient | null;
   runDailyBriefings?: (admin: SupabaseClient) => Promise<DailyBriefingResult>;
   runEmailCampaigns?: (admin: SupabaseClient) => Promise<number>;
+  now?: () => Date;
 };
 
 function matchesSchedulerSecret(expected: string, supplied: string): boolean {
@@ -47,10 +53,11 @@ export function createInternalScheduledJobsRouter(
   const router: IRouter = Router();
   const env = dependencies.env ?? process.env;
   const adminClientFactory = dependencies.createAdminClient ?? createServiceClient;
-  const runDailyBriefings =
+  const runDailyBriefings: (admin: SupabaseClient) => Promise<DailyBriefingResult> =
     dependencies.runDailyBriefings ?? runDailyTherapistBriefings;
   const runEmailCampaigns =
     dependencies.runEmailCampaigns ?? runDueAdminEmailCampaigns;
+  const now = dependencies.now ?? (() => new Date());
 
   router.post(SCHEDULER_PATH, async (req, res): Promise<void> => {
     const configuredSecret = env.SCHEDULER_CRON_SECRET;
@@ -79,14 +86,29 @@ export function createInternalScheduledJobsRouter(
       return;
     }
 
+    const dailyBriefingRun = isSaturdayInIsrael(now())
+      ? Promise.resolve({
+          considered: 0,
+          processed: 0,
+          skipped: true as const,
+          reason: "saturday_disabled" as const,
+        })
+      : runDailyBriefings(admin);
     const [dailyBriefing, emailCampaigns] = await Promise.allSettled([
-      runDailyBriefings(admin),
+      dailyBriefingRun,
       runEmailCampaigns(admin),
     ]);
 
     const jobs = {
       daily_briefing: dailyBriefing.status === "fulfilled"
-        ? {
+        ? dailyBriefing.value.skipped
+          ? {
+              status: "skipped",
+              reason: dailyBriefing.value.reason,
+              considered: safeCount(dailyBriefing.value.considered),
+              processed: safeCount(dailyBriefing.value.processed),
+            }
+          : {
             status: "completed",
             considered: safeCount(dailyBriefing.value.considered),
             processed: safeCount(dailyBriefing.value.processed),

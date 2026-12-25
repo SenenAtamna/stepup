@@ -17,7 +17,7 @@ import { resumeDocumentDeliveries } from "./lib/document-deliveries";
 import { resumeOrganizationDocumentDeliveries } from "./lib/organization-document-deliveries";
 import { resumeOrganizationEcologicalDeliveries } from "./lib/organization-ecological-deliveries";
 import { enforcePermanentFreePolicy, runStartupLegacyTrialMigration } from "./lib/invite-user";
-import { runDailyTherapistBriefings } from "./lib/daily-briefing";
+import { isSaturdayInIsrael, runDailyTherapistBriefings } from "./lib/daily-briefing";
 import { runDueAdminEmailCampaigns } from "./routes/admin-email-messages";
 import { deferStartupBackgroundJobs } from "./lib/startup-background-jobs";
 
@@ -67,6 +67,7 @@ app.listen(port, (err) => {
       });
     if (process.env.NODE_ENV === "production") {
       const runDailyBriefingTick = () => {
+        if (isSaturdayInIsrael()) return;
         runDailyTherapistBriefings(admin)
           .then((result) => {
             if (result.processed > 0) {

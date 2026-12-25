@@ -1,5 +1,6 @@
 import express from "express";
 import request from "supertest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -10,7 +11,11 @@ vi.mock("../src/lib/email-delivery", () => ({
   isEmailDeliveryDisabled: () => false,
   sendEmailViaProvider: mocks.sendEmailViaProvider,
 }));
-import { runDailyTherapistBriefings } from "../src/lib/daily-briefing";
+import {
+  isDailyBriefingDue,
+  isSaturdayInIsrael,
+  runDailyTherapistBriefings,
+} from "../src/lib/daily-briefing";
 import { createInternalScheduledJobsRouter } from "../src/routes/internal-scheduled-jobs";
 import { runDueAdminEmailCampaigns } from "../src/routes/admin-email-messages";
 
@@ -246,6 +251,102 @@ afterEach(() => {
 });
 
 describe("daily briefing scheduler", () => {
+  it("sends normally on Friday morning in Israel", async () => {
+    const database = makeDatabase();
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
+
+    const result = await runDailyTherapistBriefings(
+      database.admin,
+      new Date("2026-12-25T06:00:00.000Z"),
+    );
+
+    expect(result).toEqual({ considered: 1, processed: 1 });
+    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(1);
+    expect([...database.deliveries.values()][0]).toMatchObject({
+      local_date: "2026-12-25",
+      status: "sent",
+    });
+  });
+
+  it("skips Saturday morning before querying recipients or sending email", async () => {
+    const from = vi.fn(() => {
+      throw new Error("Saturday skip must happen before database access");
+    });
+    const admin = { from } as unknown as SupabaseClient;
+
+    const result = await runDailyTherapistBriefings(
+      admin,
+      new Date("2026-12-26T06:00:00.000Z"),
+    );
+
+    expect(result).toEqual({
+      considered: 0,
+      processed: 0,
+      skipped: true,
+      reason: "saturday_disabled",
+    });
+    expect(from).not.toHaveBeenCalled();
+    expect(mocks.sendEmailViaProvider).not.toHaveBeenCalled();
+  });
+
+  it("uses the Israel calendar date at both UTC Saturday boundaries", () => {
+    const IsraeliSaturdayAfterMidnight = new Date("2026-12-25T22:30:00.000Z");
+    const IsraeliSundayAfterMidnight = new Date("2026-12-26T22:30:00.000Z");
+
+    expect(isSaturdayInIsrael(IsraeliSaturdayAfterMidnight)).toBe(true);
+    expect(isSaturdayInIsrael(IsraeliSundayAfterMidnight)).toBe(false);
+    expect(isDailyBriefingDue(IsraeliSaturdayAfterMidnight)).toBe(false);
+    expect(isDailyBriefingDue(IsraeliSundayAfterMidnight)).toBe(false);
+  });
+
+  it("returns a clean HTTP 200 skip on Saturday without running the briefing job", async () => {
+    const database = makeDatabase();
+    const runDailyBriefings = vi.fn(async () => ({ considered: 1, processed: 1 }));
+    const app = express();
+    app.use("/api", createInternalScheduledJobsRouter({
+      env: {
+        SCHEDULER_CRON_SECRET:
+          "test-only-scheduler-secret-that-is-not-a-credential",
+      },
+      createAdminClient: () => database.admin,
+      runDailyBriefings,
+      runEmailCampaigns: async () => 0,
+      now: () => new Date("2026-12-26T06:00:00.000Z"),
+    }));
+
+    const response = await request(app)
+      .post("/api/internal/run-scheduled-jobs")
+      .set(
+        "x-scheduler-secret",
+        "test-only-scheduler-secret-that-is-not-a-credential",
+      );
+
+    expect(response.status).toBe(200);
+    expect(response.body.jobs.daily_briefing).toEqual({
+      status: "skipped",
+      reason: "saturday_disabled",
+      considered: 0,
+      processed: 0,
+    });
+    expect(runDailyBriefings).not.toHaveBeenCalled();
+    expect(mocks.sendEmailViaProvider).not.toHaveBeenCalled();
+  });
+
+  it("resumes the normal Sunday send without creating a Saturday backfill", async () => {
+    const database = makeDatabase();
+    mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
+
+    const result = await runDailyTherapistBriefings(
+      database.admin,
+      new Date("2026-12-27T06:00:00.000Z"),
+    );
+
+    expect(result).toEqual({ considered: 1, processed: 1 });
+    expect(mocks.sendEmailViaProvider).toHaveBeenCalledTimes(1);
+    expect([...database.deliveries.values()].map((delivery) => delivery.local_date))
+      .toEqual(["2026-12-27"]);
+  });
+
   it("sends once for a local date and skips the already-sent delivery", async () => {
     const database = makeDatabase();
     mocks.sendEmailViaProvider.mockResolvedValue({ ok: true, status: 200 });
