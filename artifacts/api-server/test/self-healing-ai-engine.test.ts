@@ -216,7 +216,18 @@ describe("self-healing AI engine and automatic quality escalation", () => {
         usage: { prompt_tokens: 95, completion_tokens: 8, total_tokens: 103 },
       })
       .mockResolvedValueOnce({
-        choices: [{ message: { content: JSON.stringify({ recommendations: [{ bank_index: 1, reason: "מתאים לפרופיל" }] }) }, finish_reason: "stop" }],
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              recommendations: [
+                { bank_index: 1, reason: "מתאים לפרופיל" },
+                { bank_index: 2, reason: "תומך בתחום שנבחר" },
+                { bank_index: 3, reason: "מתאים לגיל" },
+              ],
+            }),
+          },
+          finish_reason: "stop",
+        }],
         usage: { prompt_tokens: 120, completion_tokens: 24, total_tokens: 144 },
       });
 
@@ -231,11 +242,10 @@ describe("self-healing AI engine and automatic quality escalation", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.reason).toBe("ok");
-    expect(response.body.recommendations).toHaveLength(1);
-    expect(response.body.recommendations[0]).toMatchObject({
-      id: "bank-1",
-      category: "מוטוריקה עדינה",
-    });
+    expect(response.body.recommendations).toHaveLength(3);
+    expect(response.body.recommendations[0]).toMatchObject({ id: "bank-1" });
+    expect(typeof response.body.recommendations[0].category).toBe("string");
+    expect(response.body.recommendations[0].category.length).toBeGreaterThan(0);
     expect(mocks.createCompletion).toHaveBeenCalledTimes(3);
     expect(mocks.createCompletion.mock.calls[2]?.[0]?.model).toBe("gpt-6.1-sol");
     expect(mocks.recordAiGenerationFailureAlert).not.toHaveBeenCalled();

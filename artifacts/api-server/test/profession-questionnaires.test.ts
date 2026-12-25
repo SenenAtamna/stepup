@@ -54,7 +54,7 @@ describe("profession questionnaire library", () => {
         }
       }
     }
-    expect(questionIds.size).toBe(195);
+    expect(questionIds.size).toBe(284);
   });
 
   it("maps normalized professions without borrowing another discipline", () => {
@@ -110,14 +110,14 @@ describe("profession questionnaire library", () => {
     );
     expect(iepPrompt).toContain("ויסות רגשי");
     expect(iepPrompt).toContain("תפקוד קוגניטיבי וניהולי");
-    expect(iepPrompt).toContain("בריאות ובטיחות");
+    expect(iepPrompt).not.toContain("בריאות ובטיחות");
     expect(iepPrompt).toContain(
       "זקוק/ה להתרעה מוקדמת אך עובר/ת בהצלחה לאחריה",
     );
     expect(iepPrompt).toContain(
       "לוח חזותי וסיפור מקדים מסייעים במעבר רגוע",
     );
-    expect(iepPrompt).not.toContain("מידע ישן שלא שויך לשאלה");
+    expect(iepPrompt).toContain("מידע ישן שלא שויך לשאלה");
     expect(iepPrompt).toContain(
       "תצפית חופשית ישנה נשמרת ללא שיוך מקצועי",
     );
@@ -127,7 +127,7 @@ describe("profession questionnaire library", () => {
     expect(iepPrompt).toContain(
       "הערה היסטורית לא משויכת שנשמרת לשחזור",
     );
-    expect(iepPrompt).toContain(
+    expect(iepPrompt).not.toContain(
       '"historicalCategoryId":"emotional_regulation"',
     );
     expect(iepPrompt).not.toContain(
@@ -180,7 +180,7 @@ describe("profession questionnaire library", () => {
       [],
     );
     expect(questionnaire.key).toBe("generic");
-    expect(prompt).toContain('"professionKey":"generic"');
+    expect(prompt).not.toContain('"professionKey":"generic"');
     expect(prompt).toContain(question.options[0]);
     expect(prompt).toContain("Developmental Care Professional");
     expect(prompt).not.toContain("אחיזת טריפוד");

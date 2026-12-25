@@ -339,7 +339,7 @@ describe("session preparation generation route", () => {
       },
     );
 
-    expect(result.status).toBe(200);
+    expect(result.status, JSON.stringify(result.payload)).toBe(200);
     const usage = fixtures.usageEvents.at(-1);
     expect(usage).toMatchObject({
       therapistId: "therapist-1",
@@ -563,15 +563,31 @@ describe("session preparation generation route", () => {
     },
   );
 
-  it("keeps private IEP generation available without treatment sessions", async () => {
+  it("keeps private IEP generation available for a complete legacy profile without selected domains", async () => {
+    const approvedGoal = "ישפר אחיזת מספריים";
+    fixtures.profile = { profession: "ריפוי בעיסוק" };
     fixtures.aiContent = JSON.stringify({
       title: "תל״א סינתטית",
       summary: "תוכנית על סמך פרופיל ומטרות מאושרות",
-      goals: [{ description: "ישפר אחיזת מספריים", category: "מוטוריקה עדינה" }],
+      present_level: "נדרש תרגול אחיזת מספריים בתמיכה מותאמת.",
+      strengths_and_successes: [],
+      goals: [{
+        id: "approved-goal-1",
+        description: approvedGoal,
+        category: "מוטוריקה עדינה",
+        indicators: [
+          "התלמיד ישתמש במספריים במטלת יצירה.",
+          "התלמיד יתאים את אחיזת המספריים לחומר.",
+        ],
+        strategies: [
+          "נציע הדגמה קצרה לפני הפעילות.",
+          "נאפשר בחירה בין חומרי יצירה.",
+        ],
+        timeline: "שנת לימודים",
+      }],
       recommendations: [],
       parent_recommendations: [],
     });
-    const approvedGoal = "ישפר אחיזת מספריים";
     const result = await executeSmartContent(
       makeSupabaseFixture(),
       { id: "therapist-1" },
@@ -658,7 +674,7 @@ describe("session preparation generation route", () => {
               recommendations: {
                 items: {
                   properties: {
-                    bank_index: { minimum: 1, maximum: 1 },
+                    bank_index: { minimum: 1, maximum: 17 },
                   },
                 },
               },

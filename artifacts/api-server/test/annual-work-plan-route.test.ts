@@ -10,6 +10,36 @@ vi.mock("../src/lib/ai-usage-caps", () => ({
   enforceAiUsageCap: async () => true,
 }));
 
+type MockPromptCall = [
+  systemPrompt: string,
+  userPrompt: string,
+  config: {
+    model: string;
+    temperature: number;
+    maxTokens: number;
+    timeoutMs?: number;
+    responseFormat?: unknown;
+    reasoningEffort?: "low";
+  },
+  expectedType: string,
+  redaction: Record<string, unknown>,
+  retry: {
+    maxAttempts?: number;
+    overallTimeoutMs?: number;
+    fallbackModel?: string;
+    disableQualityEscalation?: boolean;
+    logCallDiagnostics?: boolean;
+    usageContext?: Record<string, unknown>;
+    suppressClinicalContentLogs?: boolean;
+    route?: string;
+  },
+];
+type QuestionnaireEvidenceCall = {
+  selectedDomainIds: string[];
+  includeInternalIdentifiers: boolean;
+  child: unknown;
+};
+
 const fixtures = vi.hoisted(() => ({
   child: {
     id: "4a448e27-5e77-4dd3-a94a-1b2f28f0b111",
@@ -83,8 +113,8 @@ const fixtures = vi.hoisted(() => ({
   activePlanLookupErrorCode: "",
   insertErrorCode: "",
   loadedProfession: "",
-  prompts: [] as any[],
-  questionnaireEvidenceCalls: [] as any[],
+  prompts: [] as MockPromptCall[],
+  questionnaireEvidenceCalls: [] as QuestionnaireEvidenceCall[],
   aiResponse: null as any,
   aiResponseQueue: [] as any[],
   activityResponseQueue: [] as any[],
@@ -296,42 +326,76 @@ vi.mock("../src/routes/school-clinic", () => {
       profile: { profession: "ריפוי בעיסוק" },
     }),
     hasDocumentingChildAssignment: async () => fixtures.organizationAssignmentAllowed,
-    isOrganizationProfileComplete: (content: any) => {
+    isOrganizationProfileComplete: (content: unknown) => {
+      const profile = content && typeof content === "object" && !Array.isArray(content)
+        ? content as Record<string, unknown>
+        : {};
+      const answers = profile.answers && typeof profile.answers === "object" && !Array.isArray(profile.answers)
+        ? profile.answers as Record<string, unknown>
+        : {};
+      const notes = profile.notes && typeof profile.notes === "object" && !Array.isArray(profile.notes)
+        ? profile.notes as Record<string, unknown>
+        : {};
       const evidenceCount =
-        Object.values(content?.answers || {}).filter((options: any) =>
-          options.some((item: string) => item.trim()),
+        Object.values(answers).filter((options) =>
+          Array.isArray(options) && options.some((item) =>
+            typeof item === "string" && item.trim(),
+          ),
         ).length
-        + Object.values(content?.notes || {}).filter((note: any) =>
+        + Object.values(notes).filter((note) =>
           typeof note === "string" && note.trim(),
         ).length;
       return Boolean(
-        content?.background
-        && (Array.isArray(content?.selectedDomainIds)
-          ? content.selectedDomainIds.length > 0
-            && evidenceCount >= content.selectedDomainIds.length
+        profile.background
+        && (Array.isArray(profile.selectedDomainIds)
+          ? profile.selectedDomainIds.length > 0
+            && evidenceCount >= profile.selectedDomainIds.length
           : evidenceCount > 0),
       );
     },
-    filterOrganizationProfileToSelectedDomains: (content: any) => content,
-    normalizeOrganizationProfileContent: (content: any) =>
-      content && typeof content === "object" ? content : null,
-    buildOrganizationProfileAiContext: (content: any) => ({
-      diagnosis: content?.diagnosisStatus === "none"
-        ? { status: "none", details: null, clusters: [], functionalFocuses: [] }
-        : { status: content?.diagnosisStatus || "in_evaluation", details: content?.diagnosis || null, clusters: [], functionalFocuses: [] },
-      background: content?.background || null,
-      strengths: content?.strengths || null,
-      adaptations: content?.adaptations || null,
-      selectedDomains: Object.values(content?.answers || {}).map((answers: any) => ({
-        domain: "תחום שנבחר",
-        answers: answers.map((answer: string) => ({
-          question: "שאלה מקצועית",
-          selectedAnswers: [answer],
-        })),
-        clinicianAuthoredDomainExpansion: null,
-        questionSpecificClinicianNotes: [],
-      })),
-    }),
+    filterOrganizationProfileToSelectedDomains: (content: unknown) => content,
+    normalizeOrganizationProfileContent: (content: unknown) =>
+      content && typeof content === "object" && !Array.isArray(content)
+        ? content as Record<string, unknown>
+        : null,
+    buildOrganizationProfileAiContext: (content: unknown) => {
+      const profile = content && typeof content === "object" && !Array.isArray(content)
+        ? content as Record<string, unknown>
+        : {};
+      const answers = profile.answers && typeof profile.answers === "object" && !Array.isArray(profile.answers)
+        ? profile.answers as Record<string, unknown>
+        : {};
+      return {
+        diagnosis: profile.diagnosisStatus === "none"
+          ? { status: "none", details: null, clusters: [], functionalFocuses: [] }
+          : {
+              status: typeof profile.diagnosisStatus === "string"
+                ? profile.diagnosisStatus
+                : "in_evaluation",
+              details: typeof profile.diagnosis === "string" ? profile.diagnosis : null,
+              clusters: [],
+              functionalFocuses: [],
+            },
+        background: typeof profile.background === "string" ? profile.background : null,
+        strengths: typeof profile.strengths === "string" ? profile.strengths : null,
+        adaptations: typeof profile.adaptations === "string" ? profile.adaptations : null,
+        selectedDomains: Object.values(answers).flatMap((answersForDomain) =>
+          Array.isArray(answersForDomain)
+            ? [{
+                domain: "תחום שנבחר",
+                answers: answersForDomain
+                  .filter((answer): answer is string => typeof answer === "string")
+                  .map((answer) => ({
+                    question: "שאלה מקצועית",
+                    selectedAnswers: [answer],
+                  })),
+                clinicianAuthoredDomainExpansion: null,
+                questionSpecificClinicianNotes: [],
+              }]
+            : [],
+        ),
+      };
+    },
   };
 });
 
@@ -374,7 +438,7 @@ vi.mock("../src/routes/smart-content/engine", () => ({
     });
     return "תשובות והערות מתוך התחומים שנבחרו בלבד";
   },
-  callOpenAIWithRetry: async (...args: any[]) => {
+  callOpenAIWithRetry: async (...args: MockPromptCall) => {
     fixtures.prompts.push(args);
     if (args[3] === "annual_work_plan_activities") {
       return fixtures.activityResponseQueue.shift() || fixtures.makeDefaultActivityResponse(args[1]);
