@@ -616,7 +616,9 @@ const OnboardingWizard = ({
     : [];
   const suggestedFocusDomainIds = isGroupAQuestionnaire
     ? formConfig.domains
-        .filter((domain) => isDomainRecommendedForDiagnosis(domain, diagnosisClusters))
+        .filter((domain) =>
+          isDomainRecommendedForDiagnosis(domain, diagnosisClusters, questionnaireAgeYears),
+        )
         .map((domain) => domain.id)
     : getDiagnosisRelatedDomainIds(
         formData.diagnosis,

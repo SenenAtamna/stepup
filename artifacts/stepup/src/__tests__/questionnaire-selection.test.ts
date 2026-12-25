@@ -59,6 +59,52 @@ describe("selected questionnaire domains", () => {
 
     const noAge = resolveVisibleDomainQuestions(dailyLiving);
     expect(noAge.questions.some(({ question }) => question.ageBands?.length)).toBe(false);
+
+    const savedAgeQuestion = resolveVisibleDomainQuestions(dailyLiving, {
+      ageYears: 15,
+      isQuestionAnswered: (question) => question.id === "ot_age_ec_toileting_01",
+    });
+    expect(savedAgeQuestion.questions.map(({ question }) => question.id))
+      .toContain("ot_age_ec_toileting_01");
+    expect(savedAgeQuestion.questions.find(
+      ({ question }) => question.id === "ot_age_ec_toileting_01",
+    )?.layer).toBe("saved");
+  });
+
+  it("shows the matching age layer for each Group A profession", () => {
+    const professionCases = [
+      {
+        profession: "ריפוי בעיסוק",
+        early: "ot_age_ec_tool_use_01",
+        school: "ot_age_school_writing_01",
+        adolescent: "ot_age_adol_independence_01",
+      },
+      {
+        profession: "קלינאות תקשורת",
+        early: "slp_age_ec_preverbal_01",
+        school: "slp_age_school_phonology_01",
+        adolescent: "slp_age_adol_advocacy_01",
+      },
+      {
+        profession: "פיזיותרפיה",
+        early: "pt_age_ec_group_posture_01",
+        school: "pt_age_school_endurance_01",
+        adolescent: "pt_age_adol_activity_01",
+      },
+    ] as const;
+    const visibleIds = (profession: string, ageYears: number) =>
+      getProfessionFormConfig(profession).domains.flatMap((item) =>
+        resolveVisibleDomainQuestions(item, { ageYears }).questions.map(({ question }) => question.id),
+      );
+
+    for (const item of professionCases) {
+      expect(visibleIds(item.profession, 4)).toContain(item.early);
+      expect(visibleIds(item.profession, 4)).not.toContain(item.school);
+      expect(visibleIds(item.profession, 9)).toContain(item.school);
+      expect(visibleIds(item.profession, 9)).not.toContain(item.adolescent);
+      expect(visibleIds(item.profession, 15)).toContain(item.adolescent);
+      expect(visibleIds(item.profession, 15)).not.toContain(item.early);
+    }
   });
 
   it("caps diagnosis questions at three while keeping a saved out-of-match answer visible", () => {
@@ -72,7 +118,7 @@ describe("selected questionnaire domains", () => {
       profession: "occupational_therapist",
     });
     expect(filtered.questions.filter(({ layer }) => layer === "diagnosis")).toHaveLength(3);
-    expect(filtered.hiddenDiagnosisQuestionsCount).toBe(1);
+    expect(filtered.hiddenDiagnosisQuestionsCount).toBe(2);
 
     const changedDiagnosis = resolveVisibleDomainQuestions(cognitive, {
       ageYears: 9,
@@ -125,6 +171,30 @@ describe("selected questionnaire domains", () => {
     expect(isDomainRecommendedForDiagnosis(
       config.domains.find((item) => item.id === "motor_function")!,
       ["dcd_apraxia"],
+    )).toBe(true);
+  });
+
+  it("does not recommend a diagnosis domain when its matched question targets another age", () => {
+    const ageBoundDiagnosisDomain = {
+      ...domain,
+      id: "age_bound_diagnosis",
+      recommendedForClusters: ["adhd_executive"] as const,
+      questions: [{
+        ...question,
+        id: "age_bound_diagnosis_question",
+        ageBands: ["adolescent"] as const,
+        diagnosisClusters: ["adhd_executive"] as const,
+      }],
+    };
+    expect(isDomainRecommendedForDiagnosis(
+      ageBoundDiagnosisDomain,
+      ["adhd_executive"],
+      9,
+    )).toBe(false);
+    expect(isDomainRecommendedForDiagnosis(
+      ageBoundDiagnosisDomain,
+      ["adhd_executive"],
+      15,
     )).toBe(true);
   });
 });

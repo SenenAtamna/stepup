@@ -22,6 +22,7 @@ import { PROFESSION_QUESTIONNAIRES } from "./generated/profession-questionnaires
 import { PROFESSION_SESSION_NOTE_TEMPLATES } from "./generated/profession-session-note-templates";
 import { PROFESSION_CLINICAL_DECISION_ENGINE } from "./generated/profession-clinical-decision-engine";
 import { KINDERGARTEN_TEACHER_GOAL_BANK } from "./generated/kindergarten-teacher-goal-bank";
+import type { AgeBand, DiagnosisCluster } from "../../../lib/diagnosis";
 
 export {
   GOAL_DRAFTING_GUIDELINES,
@@ -126,6 +127,8 @@ export interface LibraryQuestionnaireQuestion {
     | "cognitive"
     | "adl";
   readonly options: readonly string[];
+  readonly ageBands?: readonly AgeBand[];
+  readonly diagnosisClusters?: readonly DiagnosisCluster[];
 }
 
 export interface LibraryQuestionnaireCategory {

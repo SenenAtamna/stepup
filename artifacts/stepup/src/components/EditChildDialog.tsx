@@ -282,7 +282,9 @@ const EditChildDialog = ({
     && selectedDomains.every(isSelectedDomainComplete);
   const suggestedDomainIds = isGroupAQuestionnaire
     ? formConfig.domains
-        .filter((domain) => isDomainRecommendedForDiagnosis(domain, diagnosisClusters))
+        .filter((domain) =>
+          isDomainRecommendedForDiagnosis(domain, diagnosisClusters, questionnaireAgeYears),
+        )
         .map((domain) => domain.id)
     : getDiagnosisRelatedDomainIds(
         formData.diagnosis,

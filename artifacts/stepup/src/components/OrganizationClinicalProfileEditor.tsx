@@ -217,7 +217,9 @@ export function OrganizationClinicalProfileEditor({
     ? []
     : isGroupAQuestionnaire
       ? formConfig.domains
-          .filter((domain) => isDomainRecommendedForDiagnosis(domain, diagnosisClusters))
+          .filter((domain) =>
+            isDomainRecommendedForDiagnosis(domain, diagnosisClusters, childAge),
+          )
           .map((domain) => domain.id)
       : getDiagnosisRelatedDomainIds(
           content.diagnosis,

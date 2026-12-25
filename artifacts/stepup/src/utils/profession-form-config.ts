@@ -183,10 +183,21 @@ export function resolveVisibleDomainQuestions(
 export function isDomainRecommendedForDiagnosis(
   domain: DomainSection,
   diagnosisClusters: readonly DiagnosisCluster[],
+  ageYears?: number | null,
 ): boolean {
+  const ageBands = ageYears == null ? [] : resolveMatchingAgeBands(ageYears);
   const recommendedClusters = domain.recommendedForClusters ??
     [...new Set(domain.questions.flatMap((question) => question.diagnosisClusters ?? []))];
-  return recommendedClusters.some((cluster) => diagnosisClusters.includes(cluster));
+  if (!recommendedClusters.some((cluster) => diagnosisClusters.includes(cluster))) return false;
+  return domain.questions.some((question) => {
+    const matchesAge = !question.ageBands?.length
+      ? true
+      : ageBands.length > 0 && question.ageBands.some((band) => ageBands.includes(band));
+    return matchesAge
+      && question.diagnosisClusters?.some((cluster) =>
+        diagnosisClusters.includes(cluster) && recommendedClusters.includes(cluster),
+      ) === true;
+  });
 }
 
 export interface ProfessionFormConfig {
