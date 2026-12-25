@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveMatchingAgeBands } from "@/utils/diagnosis";
 import {
   getProfessionFormConfig,
+  getOrganizationProfessionFormConfig,
   isDomainRecommendedForDiagnosis,
   resolveVisibleDomainQuestions,
 } from "@/utils/profession-form-config";
@@ -105,6 +106,126 @@ describe("selected questionnaire domains", () => {
       expect(visibleIds(item.profession, 15)).toContain(item.adolescent);
       expect(visibleIds(item.profession, 15)).not.toContain(item.early);
     }
+  });
+
+  it("shows matching age-layer questions in all Group B and general questionnaires", () => {
+    const cases = [
+      {
+        profession: "טיפול רגשי",
+        early: "et_age_ec_separation_01",
+        school: "et_age_school_peer_rejection_01",
+        adolescent: "et_age_adol_autonomy_01",
+      },
+      {
+        profession: "ניתוח התנהגות",
+        early: "ba_age_ec_routine_wait_01",
+        school: "ba_age_school_independent_task_01",
+        adolescent: "ba_age_adol_self_monitoring_01",
+      },
+      {
+        profession: "חינוך מיוחד",
+        early: "ct_age_ec_school_readiness_01",
+        school: "ct_age_school_literacy_math_01",
+        adolescent: "ct_age_adol_study_advocacy_01",
+      },
+      {
+        profession: "כללי",
+        early: "gen_age_ec_daily_routine_01",
+        school: "gen_age_school_learning_01",
+        adolescent: "gen_age_adolescent_study_01",
+      },
+    ] as const;
+    const visibleIds = (profession: string, ageYears: number) =>
+      getProfessionFormConfig(profession).domains.flatMap((item) =>
+        resolveVisibleDomainQuestions(item, { ageYears }).questions.map(({ question }) => question.id),
+      );
+
+    for (const item of cases) {
+      expect(visibleIds(item.profession, 4)).toContain(item.early);
+      expect(visibleIds(item.profession, 4)).not.toContain(item.school);
+      expect(visibleIds(item.profession, 9)).toContain(item.school);
+      expect(visibleIds(item.profession, 9)).not.toContain(item.adolescent);
+      expect(visibleIds(item.profession, 15)).toContain(item.adolescent);
+      expect(visibleIds(item.profession, 15)).not.toContain(item.early);
+    }
+  });
+
+  it("shows diagnosis-focus questions in Group B and the general questionnaire", () => {
+    const cases = [
+      {
+        profession: "טיפול רגשי",
+        diagnosis: "אבחנה רשמית: חרדה",
+        questionId: "et_dx_emotional_frustration_01",
+      },
+      {
+        profession: "ניתוח התנהגות",
+        diagnosis: "אבחנה רשמית: ASD",
+        questionId: "ba_dx_asd_functional_request_01",
+      },
+      {
+        profession: "חינוך מיוחד",
+        diagnosis: "אבחנה רשמית: לקות למידה",
+        questionId: "ct_dx_learning_profile_01",
+      },
+      {
+        profession: "כללי",
+        diagnosis: "אבחנה רשמית: ADHD",
+        questionId: "gen_dx_adhd_task_management_01",
+      },
+    ] as const;
+
+    for (const item of cases) {
+      const config = getProfessionFormConfig(item.profession);
+      const visible = config.domains.flatMap((itemDomain) =>
+        resolveVisibleDomainQuestions(itemDomain, {
+          ageYears: 9,
+          diagnosis: item.diagnosis,
+          diagnosisStatus: "confirmed",
+          profession: config.professionKey,
+        }).questions,
+      );
+      expect(visible.find(({ question }) => question.id === item.questionId)?.layer)
+        .toBe("diagnosis");
+    }
+  });
+
+  it("expands all four kindergarten domains without diagnosis metadata or medical-focus tags", () => {
+    const config = getOrganizationProfessionFormConfig("גננת");
+    expect(config.domains).toHaveLength(4);
+    expect(config.domains.every((item) => item.questions.length === 4)).toBe(true);
+    const existingQuestionIds = new Set([
+      "kt_routine_participation",
+      "kt_group_activity",
+      "kt_express_needs",
+      "kt_understand_routine",
+      "kt_play_choices",
+      "kt_peer_interaction",
+      "kt_transition_response",
+      "kt_helpful_support",
+    ]);
+    const addedQuestions = config.domains.flatMap((item) =>
+      item.questions.filter((question) => !existingQuestionIds.has(question.id)),
+    );
+    expect(addedQuestions).toHaveLength(8);
+    expect(addedQuestions.every((question) =>
+      question.options.length >= 4 && question.options.length <= 5
+      && !question.diagnosisClusters?.length,
+    )).toBe(true);
+    expect(config.domains.flatMap((item) => item.questions)
+      .every((question) => !question.diagnosisClusters?.length)).toBe(true);
+
+    const visible = config.domains.flatMap((item) =>
+      resolveVisibleDomainQuestions(item, {
+        ageYears: 6,
+        diagnosis: "אבחנה רשמית: ASD",
+        diagnosisStatus: "confirmed",
+        profession: "kindergarten_teacher",
+        suppressDiagnosisFocus: true,
+      }).questions,
+    );
+    expect(visible.map(({ question }) => question.id)).toContain("kt_first_grade_readiness");
+    expect(visible.some(({ displayTag }) => displayTag?.includes("אבחנה"))).toBe(false);
+    expect(visible.some(({ layer }) => layer === "custom" || layer === "diagnosis")).toBe(false);
   });
 
   it("caps diagnosis questions at three while keeping a saved out-of-match answer visible", () => {
