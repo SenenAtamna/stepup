@@ -56,7 +56,7 @@ describe("PWA navigation and API cache boundaries", () => {
   });
 
   it("activates the newest worker and removes stale StepUp caches", () => {
-    expect(serviceWorker).toContain("const CACHE_NAME = 'stepup-v16'");
+    expect(serviceWorker).toContain("const CACHE_NAME = 'stepup-v17'");
     expect(serviceWorker).toContain("self.skipWaiting()");
     expect(serviceWorker).toContain("self.clients.claim()");
     expect(serviceWorker).toContain("caches.delete(cacheName)");

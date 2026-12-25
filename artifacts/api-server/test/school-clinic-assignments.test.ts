@@ -1,6 +1,10 @@
 import express from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getOpenAIQualityModel } from "@workspace/integrations-openai-ai-server";
+import {
+  getApprovedClinicalGoals,
+  normalizeApprovedGoalText,
+} from "@workspace/stepup-catalog/approved-clinical-goal-catalog";
 import { AiGenerationError } from "../src/lib/ai-failure-alerts";
 import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
 
@@ -24,7 +28,9 @@ vi.mock("../src/routes/smart-content/engine", async (importOriginal) => {
   return { ...actual, callOpenAIWithRetry: mocks.callOpenAIWithRetry };
 });
 
-import schoolClinicRouter from "../src/routes/school-clinic";
+import schoolClinicRouter, {
+  isOrganizationProfileComplete,
+} from "../src/routes/school-clinic";
 import {
   migrateLegacyChildAssignments,
   migrateLegacyLocalStorageSnapshot,
@@ -740,7 +746,7 @@ describe("school/clinic care-team regression coverage", () => {
     });
   });
 
-  it("saves a kindergarten teacher's organization child profile using her primary profession", async () => {
+  it("recommends approved kindergarten goals without sending diagnosis data to AI", async () => {
     actorProfession = "גננת";
     await withServer(async (baseUrl) => {
       const created = await request(baseUrl, "/school-clinic/children", {
@@ -748,15 +754,20 @@ describe("school/clinic care-team regression coverage", () => {
         body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
       });
       const childId = (await created.json()).child.id;
+      children[0].age = 5;
 
       const response = await request(baseUrl, `/school-clinic/children/${childId}/professional-profile`, {
         method: "PUT",
         body: JSON.stringify({
           content: {
-            diagnosis: "",
+            diagnosis: "DIAGNOSIS_LEAK_SENTINEL",
+            diagnosisStatus: "confirmed",
+            selectedDomainIds: ["kindergarten_routines"],
             background: "משתתפת בשגרות הגן עם הכנה מראש",
             answers: { kt_routine_participation: ["עם תזכורת או הכנה"] },
-            notes: {},
+            notes: {
+              kindergarten_routines: "תזכורת חזותית מסייעת להשלמת שגרת הבוקר.",
+            },
             strengths: "יוזמת משחק חופשי",
             adaptations: "",
           },
@@ -770,6 +781,12 @@ describe("school/clinic care-team regression coverage", () => {
         therapistId: "tm-1",
         profession: "גננת",
         isComplete: true,
+      });
+      expect(body.profile.content).not.toHaveProperty("diagnosis");
+      expect(body.profile.content).not.toHaveProperty("diagnosisStatus");
+      expect(childProfiles[0].content).toMatchObject({
+        diagnosis: "",
+        diagnosisStatus: "none",
       });
       expect(childProfiles).toHaveLength(1);
       expect(childProfiles[0]).toMatchObject({
@@ -787,9 +804,80 @@ describe("school/clinic care-team regression coverage", () => {
         method: "POST",
         body: JSON.stringify({ profileId }),
       });
+      const recommendationBody = await recommendations.json();
+
       expect(recommendations.status).toBe(200);
-      expect((await recommendations.json()).recommendations).toEqual([]);
-      expect(mocks.callOpenAIWithRetry).not.toHaveBeenCalled();
+      expect(recommendationBody.recommendations.length).toBeGreaterThanOrEqual(3);
+      expect(recommendationBody.recommendations.length).toBeLessThanOrEqual(6);
+      expect(recommendationBody.recommendations.every((goal: Row) =>
+        typeof goal.id === "string" && typeof goal.description === "string",
+      )).toBe(true);
+      expect(JSON.stringify(recommendationBody)).not.toContain("DIAGNOSIS_LEAK_SENTINEL");
+      expect(mocks.callOpenAIWithRetry).toHaveBeenCalledOnce();
+      const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
+      expect(prompt).toContain("kindergarten_routines");
+      expect(prompt).toContain("kt_routine_participation");
+      expect(prompt).toContain("תזכורת חזותית מסייעת להשלמת שגרת הבוקר.");
+      expect(prompt).not.toContain("DIAGNOSIS_LEAK_SENTINEL");
+      expect(prompt).not.toMatch(/diagnosis/iu);
+      expect(prompt).not.toMatch(/"diagnosis(?:Status|_status)?"\s*:/u);
+    });
+  });
+
+  it.each([
+    "טיפול רגשי",
+    "מנתח/ת התנהגות",
+    "חינוך (חינוך מיוחד)",
+  ])("returns age-appropriate approved recommendations for %s", async (profession) => {
+    actorProfession = profession;
+    const questionnaire = getLibraryProfessionQuestionnaire(profession);
+    const domain = questionnaire.categories[0];
+    const question = domain.questions[0];
+    await withServer(async (baseUrl) => {
+      const created = await request(baseUrl, "/school-clinic/children", {
+        method: "POST",
+        body: JSON.stringify({ ...childBody(), assignments: teamAssignments }),
+      });
+      const childId = (await created.json()).child.id;
+      children[0].age = 9;
+
+      const profileResponse = await request(baseUrl, `/school-clinic/children/${childId}/professional-profile`, {
+        method: "PUT",
+        body: JSON.stringify({
+          content: {
+            diagnosis: "",
+            diagnosisStatus: "none",
+            selectedDomainIds: [domain.id],
+            background: "השתתפות בלמידה ובפעילות היומיומית",
+            answers: { [question.id]: [question.options[0]] },
+            notes: {},
+            strengths: "משתף/ת פעולה עם תמיכה מותאמת",
+            adaptations: "הוראות קצרות וברורות",
+          },
+        }),
+      });
+      const profileBody = await profileResponse.json();
+      expect(profileResponse.status, JSON.stringify(profileBody)).toBe(200);
+
+      const profileId = "00000000-0000-4000-8000-000000000001";
+      childProfiles[0].id = profileId;
+      const response = await request(baseUrl, `/school-clinic/children/${childId}/ieps/recommend-goals`, {
+        method: "POST",
+        body: JSON.stringify({ profileId }),
+      });
+      const body = await response.json();
+      const approvedText = new Set(getApprovedClinicalGoals(profession, 9)
+        .map((goal) => normalizeApprovedGoalText(goal.base_goal)));
+
+      expect(response.status).toBe(200);
+      expect(body.recommendations.length).toBeGreaterThanOrEqual(3);
+      expect(body.recommendations.length).toBeLessThanOrEqual(6);
+      expect(
+        body.recommendations.every((goal: Row) =>
+          approvedText.has(normalizeApprovedGoalText(goal.description)),
+        ),
+        JSON.stringify(body.recommendations),
+      ).toBe(true);
     });
   });
 
@@ -1718,9 +1806,19 @@ describe("school/clinic care-team regression coverage", () => {
         const body = await response.json();
 
         expect(response.status).toBe(200);
-        expect(body.recommendations).toEqual([
-          { id: "bank-1", description: ownGoal, category: "תחום מתאים" },
-        ]);
+        expect(body.recommendations).toHaveLength(3);
+        const allowedDescriptions = new Set([
+          ownGoal,
+          ...getApprovedClinicalGoals(therapistProfession, 8).map((goal) => goal.base_goal),
+        ].map(normalizeApprovedGoalText));
+        expect(
+          body.recommendations.every((goal: Row) =>
+            allowedDescriptions.has(normalizeApprovedGoalText(goal.description)),
+          ),
+          JSON.stringify(body.recommendations),
+        ).toBe(true);
+        expect(body.recommendations.map((goal: Row) => goal.id))
+          .not.toEqual(expect.arrayContaining(["bank-2", "bank-3", "bank-other"]));
         expect(body.difficultyEnvironments).toEqual(["transitions"]);
         expect(mocks.callOpenAIWithRetry).toHaveBeenCalledOnce();
         const prompt = mocks.callOpenAIWithRetry.mock.calls[0]?.[1] as string;
@@ -1842,6 +1940,8 @@ describe("school/clinic care-team regression coverage", () => {
       });
       const childId = children[0].id;
       const profileId = "00000000-0000-4000-8000-000000000099";
+      const selectedDomain = getLibraryProfessionQuestionnaire("ריפוי בעיסוק").categories[0];
+      const selectedQuestion = selectedDomain.questions[0];
       childProfiles.push({
         id: profileId,
         organization_id: organizationId,
@@ -1851,7 +1951,8 @@ describe("school/clinic care-team regression coverage", () => {
         content: {
           diagnosis: "",
           background: "תפקוד במעברים",
-          answers: {},
+          selectedDomainIds: [selectedDomain.id],
+          answers: { [selectedQuestion.id]: [selectedQuestion.options[0]] },
           notes: {},
           strengths: "",
           adaptations: "",
@@ -1880,8 +1981,9 @@ describe("school/clinic care-team regression coverage", () => {
           }),
         },
       );
-      expect(started.status).toBe(202);
-      const { jobId } = await started.json() as { jobId: string };
+      const startedBody = await started.json();
+      expect(started.status, JSON.stringify(startedBody)).toBe(202);
+      const { jobId } = startedBody as { jobId: string };
 
       let job: Record<string, any> = {};
       for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -1917,22 +2019,28 @@ describe("school/clinic care-team regression coverage", () => {
       });
       const childId = children[0].id;
       const profileId = "00000000-0000-4000-8000-000000000099";
+      const selectedDomain = getLibraryProfessionQuestionnaire("ריפוי בעיסוק").categories[0];
+      const selectedQuestion = selectedDomain.questions[0];
       const goalId = "00000000-0000-4000-8000-000000000001";
       childProfiles.push({
         id: profileId,
         organization_id: organizationId,
         child_id: childId,
-        therapist_id: "tm-1",
+        therapist_id: "tm-2",
         profession: "ריפוי בעיסוק",
         content: {
           diagnosis: "",
           background: "תפקוד במעברים",
-          answers: { ot_transitions: ["מתקשה במעבר בין פעילויות"] },
+          selectedDomainIds: [selectedDomain.id],
+          answers: { [selectedQuestion.id]: [selectedQuestion.options[0]] },
           notes: {},
           strengths: "",
           adaptations: "",
         },
       });
+      expect(isOrganizationProfileComplete(childProfiles[0].content, "ריפוי בעיסוק"))
+        .toBe(true);
+      expect(children[0].age).toBe(8);
       goals.push({
         id: goalId,
         organization_id: organizationId,
@@ -2023,7 +2131,9 @@ describe("school/clinic care-team regression coverage", () => {
           }),
         },
       );
-      const { jobId } = await started.json() as { jobId: string };
+      const startedBody = await started.json();
+      expect(started.status, JSON.stringify(startedBody)).toBe(202);
+      const { jobId } = startedBody as { jobId: string };
       let job: Record<string, any> = {};
       for (let attempt = 0; attempt < 30; attempt += 1) {
         const response = await request(
@@ -2036,7 +2146,6 @@ describe("school/clinic care-team regression coverage", () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
 
-      expect(started.status).toBe(202);
       expect(job.stage).toBe("done");
       const [, , modelConfig, , , retry] = mocks.callOpenAIWithRetry.mock.calls[0];
       expect(modelConfig.model).toBe(getOpenAIQualityModel());

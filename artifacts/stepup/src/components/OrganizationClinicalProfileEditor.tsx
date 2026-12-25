@@ -149,12 +149,15 @@ export function OrganizationClinicalProfileEditor({
       && savedProfileIdRef.current === myProfile.id
     ) return;
     setActiveStage(0);
-    setContent(normalizeContent(myProfile?.content, formConfig.domains));
+    const normalizedContent = normalizeContent(myProfile?.content, formConfig.domains);
+    setContent(isKindergartenTeacher
+      ? { ...normalizedContent, diagnosis: "", diagnosisStatus: "none" }
+      : normalizedContent);
     if (myProfile?.id) {
       savedProfileIdRef.current = myProfile.id;
       loadedProfileIdRef.current = myProfile.id;
     }
-  }, [myProfile?.id, myProfile?.updatedAt, formConfig.domains]);
+  }, [myProfile?.id, myProfile?.updatedAt, formConfig.domains, isKindergartenTeacher]);
 
   const invalidateGoalSuggestions = () => {
     if (!goalSuggestionsAttempted) return;

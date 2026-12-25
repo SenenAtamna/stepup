@@ -299,23 +299,25 @@ export function mergeApprovedGoalBankWithCatalog(
       diagnosisClusters: [],
     }];
   });
+  const catalogGoals: RuntimeApprovedGoal[] = getApprovedClinicalGoals(canonical, age)
+    .map((goal) => ({
+      id: goal.id,
+      profession: goal.profession,
+      category: goal.category,
+      base_goal: goal.base_goal,
+      indicators: [...goal.indicators],
+      strategies: [...goal.strategies],
+      age_min: goal.minAge,
+      age_max: goal.maxAge,
+      domainIds: [...goal.domainIds],
+      diagnosisClusters: isKindergartenTeacher
+        ? []
+        : [...(goal.diagnosisClusters as DiagnosisCluster[] | undefined ?? [])],
+    }));
   const runtimeGoals: RuntimeApprovedGoal[] = [
-    ...getApprovedClinicalGoals(canonical, age),
+    ...catalogGoals,
     ...(isKindergartenTeacher ? getExistingKindergartenGoals(age) : []),
-  ].map((goal) => ({
-    id: goal.id,
-    profession: goal.profession,
-    category: goal.category,
-    base_goal: goal.base_goal,
-    indicators: [...goal.indicators],
-    strategies: [...goal.strategies],
-    age_min: goal.minAge,
-    age_max: goal.maxAge,
-    domainIds: [...goal.domainIds],
-     diagnosisClusters: isKindergartenTeacher
-       ? []
-       : [...(goal.diagnosisClusters as DiagnosisCluster[] | undefined ?? [])],
-  }));
+  ];
 
   const byText = new Map<string, RuntimeApprovedGoal>();
   for (const goal of [...databaseGoals, ...runtimeGoals]) {

@@ -387,6 +387,9 @@ export async function fetchGoalBankFromDB(
   profession: string,
   age?: number | null,
 ) {
+  if (typeof age !== "number" || !Number.isFinite(age) || age < 3 || age > 18) {
+    return {};
+  }
   const normalizedProfession = profession.trim().toLocaleLowerCase("he-IL");
   const isKindergartenTeacher =
     normalizedProfession.includes("גננ")
@@ -409,10 +412,13 @@ export async function fetchGoalBankFromDB(
     }
     return grouped;
   };
-  const mergeRowsAndCatalog = (rows: any[]) => {
+  const mergeRowsAndCatalog = (rows: unknown[]) => {
     const grouped: Record<string, string[]> = {};
     const seen = new Set<string>();
-    for (const row of rows) {
+    for (const item of rows) {
+      const row = item && typeof item === "object" && !Array.isArray(item)
+        ? item as Record<string, unknown>
+        : {};
       if (
         typeof row.base_goal !== "string"
         || !row.base_goal.trim()
@@ -444,16 +450,19 @@ export async function fetchGoalBankFromDB(
   try {
     const canonicalProfession =
       normalizeApprovedCatalogProfession(profession) || profession;
+    const professionLookupValues = canonicalProfession === "חינוך (חינוך מיוחד)"
+      ? [canonicalProfession, "חינוך מיוחד", "הוראה מותאמת", "מחנך", "מחנכת"]
+      : [canonicalProfession];
     const { data, error } = await supabase
       .from('goal_bank')
       .select('*')
-      .eq('profession', canonicalProfession);
+      .in('profession', professionLookupValues);
     if (error || !data || data.length === 0) {
       if (Object.keys(catalogBank).length > 0) return catalogBank;
       // Return only profession-relevant goals instead of entire bank
       return getGoalBankForProfession(profession);
     }
-    return mergeRowsAndCatalog(data as any[]);
+    return mergeRowsAndCatalog(data as unknown[]);
   } catch (e) {
     console.error('Error fetching goal bank from DB:', e);
     if (Object.keys(catalogBank).length > 0) return catalogBank;

@@ -355,8 +355,17 @@ function normalizeOrganizationIepProfession(profession: unknown): string | null 
   if (normalized.includes("קלינ") || normalized.includes("שפה ותקשורת")) return "קלינאות תקשורת";
   if (normalized.includes("ריפוי בעיסוק") || normalized.includes("מרפא")) return "ריפוי בעיסוק";
   if (normalized.includes("פיזיותרפ")) return "פיזיותרפיה";
-  if (normalized.includes("חינוך מיוחד") || normalized.includes("הוראה מותאמת")) return "חינוך מיוחד";
-  if (normalized.includes("ניתוח התנהגות") || normalized.includes("aba")) return "ניתוח התנהגות";
+  if (
+    normalized === "class_teacher"
+    || normalized.includes("מחנכת כיתה")
+    || normalized.includes("מורה לחינוך מיוחד")
+  ) return "חינוך (חינוך מיוחד)";
+  if (normalized.includes("חינוך מיוחד") || normalized.includes("הוראה מותאמת")) {
+    return "חינוך (חינוך מיוחד)";
+  }
+  if (normalized.includes("מנתח") || normalized.includes("ניתוח התנהגות") || normalized.includes("aba")) {
+    return "מנתח/ת התנהגות";
+  }
   if (normalized.includes("טיפול רגשי") || normalized.includes("מטפל רגשי") || normalized.includes("מטפלת רגשית")) {
     return "טיפול רגשי";
   }
@@ -372,7 +381,7 @@ function normalizeOrganizationProfileProfession(profession: unknown): string | n
       || normalized.includes("מחנכת כיתה")
       || normalized.includes("מורה לחינוך מיוחד")
     ) {
-      return "חינוך מיוחד";
+      return "חינוך (חינוך מיוחד)";
     }
   }
   return normalizeOrganizationIepProfession(profession);
@@ -387,7 +396,9 @@ function organizationPlanDisciplineKey(profession: unknown): string | null {
     "ריפוי בעיסוק": "occupational_therapy",
     "פיזיותרפיה": "physiotherapy",
     "חינוך מיוחד": "special_education",
+    "חינוך (חינוך מיוחד)": "special_education",
     "ניתוח התנהגות": "behavior_analysis",
+    "מנתח/ת התנהגות": "behavior_analysis",
     "טיפול רגשי": "emotional_therapy",
     "פסיכולוגיה": "psychology",
     "טיפול באמצעות אומנויות": "arts_therapy",
@@ -412,6 +423,7 @@ function organizationPlanDisciplineLabel(profession: unknown): string | null {
   if (normalized.includes("קלינ") || normalized.includes("שפה ותקשורת")) return "קלינאי/ת תקשורת";
   if (normalized.includes("ריפוי בעיסוק") || normalized.includes("מרפא")) return "מרפא/ה בעיסוק";
   if (normalized.includes("פיזיותרפ")) return "פיזיותרפיסט/ית";
+  if (normalized.includes("מנתח") || normalized.includes("ניתוח התנהגות")) return "מנתח/ת התנהגות";
   if (normalized.includes("אמנות") || normalized.includes("אומנות") || normalized.includes("arts")) return "מטפל/ת באמצעות אומנויות";
   if (normalized.includes("פסיכולוג")) return "פסיכולוג/ית";
   if (normalized.includes("חינוך מיוחד") || normalized.includes("הוראה מותאמת")) return "גננת / מחנכת חנ״מ";
@@ -543,7 +555,7 @@ function kindergartenSelectedDomainEvidence(
       const selectedAnswers = (profile.answers[questionId] || [])
         .filter((answer) => answer.trim());
       return selectedAnswers.length
-        ? [{ questionId, questionIdOnly: true, selectedAnswers }]
+        ? [{ questionId, selectedAnswers }]
         : [];
     });
     const parsedNotes = parseQuestionnaireNoteBlocks(profile.notes[domainId] || "");
@@ -679,9 +691,11 @@ export function buildOrganizationProfileAiContext(
     emotional_behavioral: "תפקוד רגשי והתנהגותי",
   };
 
-  const selectedDomains = questionnaire.categories
-    .filter((domain) => selectedDomainIds.has(domain.id))
-    .map((domain) => {
+  const selectedDomains = isKindergartenTeacher
+    ? kindergartenSelectedDomainEvidence(profile, [...selectedDomainIds])
+    : questionnaire.categories
+      .filter((domain) => selectedDomainIds.has(domain.id))
+      .map((domain) => {
       const answers = domain.questions.flatMap((question) => {
         const selectedAnswers = (profile.answers[question.id] || [])
           .filter((answer) => question.options.includes(answer));
@@ -705,14 +719,14 @@ export function buildOrganizationProfileAiContext(
           clinicianNote: cleanNote(item.clinicianNote),
         })),
       };
-    });
+      });
   const knownSelectedQuestionIds = new Set(
     questionnaire.categories
       .filter((domain) => selectedDomainIds.has(domain.id))
       .flatMap((domain) => domain.questions.map((question) => question.id)),
   );
   const legacyUnclassifiedEvidence =
-    normalizedProfile.selectedDomainIds === undefined
+    !isKindergartenTeacher && normalizedProfile.selectedDomainIds === undefined
       ? [
           ...Object.entries(normalizedProfile.answers).flatMap(([questionId, answers]) =>
             knownSelectedQuestionIds.has(questionId)
@@ -759,7 +773,13 @@ export function buildOrganizationProfileAiContext(
 }
 
 export function isOrganizationProfileComplete(content: unknown, profession?: string): boolean {
-  const profile = normalizeOrganizationProfileContent(content);
+  const normalizedProfession = profession
+    ? normalizeOrganizationIepProfession(profession) || profession
+    : "";
+  const isKindergartenTeacher = isKindergartenProfileProfession(normalizedProfession);
+  const profile = normalizeOrganizationProfileContent(content, {
+    omitDiagnosis: isKindergartenTeacher,
+  });
   if (!profile) return false;
   const hasFunctionalDetail = Object.values(profile.answers)
     .some((options) => options.some((option) => option.trim()))
@@ -768,7 +788,18 @@ export function isOrganizationProfileComplete(content: unknown, profession?: str
   if (!hasContext) return false;
   if (profile.selectedDomainIds === undefined) return hasFunctionalDetail;
   if (!profession || profile.selectedDomainIds.length === 0) return false;
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
+  if (isKindergartenTeacher) {
+    const selectedDomains = profile.selectedDomainIds;
+    if (selectedDomains.some((domainId) =>
+      !(domainId in KINDERGARTEN_PROFILE_DOMAIN_QUESTION_IDS),
+    )) return false;
+    return selectedDomains.every((domainId) =>
+      (KINDERGARTEN_PROFILE_DOMAIN_QUESTION_IDS[domainId] || []).some((questionId) =>
+        (profile.answers[questionId] || []).some((answer) => answer.trim()),
+      ) || hasQuestionnaireNoteContent(profile.notes[domainId]),
+    );
+  }
+  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
   const selected = questionnaire.categories.filter((domain) =>
     profile.selectedDomainIds?.includes(domain.id),
   );
@@ -3022,11 +3053,15 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
     }
 
     const profession = typeof auth.profile.profession === "string" ? auth.profile.profession.trim() : "";
-    if (!normalizeOrganizationProfileProfession(profession)) {
+    const normalizedProfession = normalizeOrganizationProfileProfession(profession);
+    if (!normalizedProfession) {
       res.status(400).json({ error: "יש לעדכן בפרופיל המשתמש מקצוע נתמך לפני מילוי השאלון" });
       return;
     }
-    const content = normalizeOrganizationProfileContent(req.body?.content);
+    const isKindergartenTeacher = normalizedProfession === "גננת";
+    const content = normalizeOrganizationProfileContent(req.body?.content, {
+      omitDiagnosis: isKindergartenTeacher,
+    });
     if (!content) {
       res.status(400).json({ error: "פרטי הפרופיל חורגים מהמגבלות או אינם תקינים" });
       return;
@@ -3048,6 +3083,12 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
       .select("*")
       .single();
     if (error) throw error;
+    const responseContent = isKindergartenTeacher
+      ? Object.fromEntries(
+          Object.entries(asPlainRecord(data.content))
+            .filter(([key]) => key !== "diagnosis" && key !== "diagnosisStatus"),
+        )
+      : data.content;
     return res.json({
       profile: {
         id: data.id,
@@ -3055,7 +3096,7 @@ router.put("/school-clinic/children/:childId/professional-profile", async (req, 
         therapistId: data.therapist_id,
         therapistName: auth.profile.full_name ?? auth.profile.email ?? "חבר/ת צוות",
         profession: data.profession,
-        content: data.content,
+        content: responseContent,
         updatedAt: data.updated_at,
         isComplete: isOrganizationProfileComplete(data.content, data.profession),
       },
@@ -4531,7 +4572,9 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     }
 
     const questionnaire = getLibraryProfessionQuestionnaire(profession);
-    const selectedDomainEvidence = scopedContent.selectedDomainIds.flatMap((domainId) => {
+    const selectedDomainEvidence = isKindergartenTeacher
+      ? kindergartenSelectedDomainEvidence(scopedContent, scopedContent.selectedDomainIds)
+      : scopedContent.selectedDomainIds.flatMap((domainId) => {
       const category = questionnaire.categories.find((item) => item.id === domainId);
       if (!category) return [];
       const parsedNotes = parseQuestionnaireNoteBlocks(scopedContent.notes[domainId] || "");
@@ -4562,7 +4605,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
         clinicianAuthoredDomainExpansion: parsedNotes.domainNote || null,
         questionSpecificClinicianNotes: questionNotes,
       }];
-    });
+      });
     const diagnosisPrefix = scopedContent.diagnosisStatus === "confirmed"
       ? "אבחנה רשמית: "
       : scopedContent.diagnosisStatus === "in_evaluation"

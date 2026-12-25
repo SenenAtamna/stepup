@@ -552,7 +552,7 @@ describe("guided questionnaire draft saving", () => {
     openOrganizationQuestionnaire(1, "גננת");
     expect(screen.getByText("שאלון תפקוד — גננת")).toBeTruthy();
     expect(screen.queryByTestId("organization-profile-diagnosis-editor")).toBeNull();
-    expect(screen.getByText(/נוסף לשאלון התצפית האקולוגי/)).toBeTruthy();
+    expect(screen.getByText(/ההמלצות מבוססות על תחומי הגן והתפקוד/)).toBeTruthy();
     const question = getOrganizationProfessionFormConfig("גננת").domains[0].questions[0];
     fireEvent.click(screen.getByTestId(`guided-question-option-${question.id}-0`));
     fireEvent.click(screen.getByTestId("button-save-organization-clinical-profile"));

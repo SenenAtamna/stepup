@@ -18,6 +18,7 @@ import {
   mapGoalBankItemToProfileDomains,
   mergeApprovedGoalBankWithCatalog,
 } from "../src/lib/approved-clinical-goal-catalog";
+import { KINDERGARTEN_TEACHER_GOAL_BANK } from "../src/routes/smart-content/library/generated/kindergarten-teacher-goal-bank";
 import {
   APPROVED_CLINICAL_GOAL_CATALOG,
   APPROVED_GROUP_A_GOAL_CATALOG,
@@ -262,6 +263,40 @@ describe("safe goal recommendations", () => {
     expect(recommendations.every((item) =>
       goals.find((goal) => goal.base_goal === item.description)?.domainIds.includes("kindergarten_routines"),
     )).toBe(true);
+  });
+
+  it("merges the existing kindergarten source goals without duplicate text", () => {
+    const existing = KINDERGARTEN_TEACHER_GOAL_BANK.goals.find((goal) =>
+      goal.min_age <= 5 && goal.max_age >= 5,
+    );
+    expect(existing).toBeDefined();
+    const databaseGoal = {
+      id: "00000000-0000-4000-8000-000000000777",
+      profession: "גננת",
+      category: existing!.domain,
+      base_goal: existing!.goal,
+      age_min: existing!.min_age,
+      age_max: existing!.max_age,
+    };
+    const merged = mergeApprovedGoalBankWithCatalog(
+      [databaseGoal],
+      "גננת",
+      5,
+      {
+        diagnosis: "DIAGNOSIS_LEAK_SENTINEL",
+        diagnosisStatus: "confirmed",
+        selectedDomainIds: ["kindergarten_routines"],
+      },
+    );
+
+    expect(merged).toHaveLength(26);
+    expect(merged.filter((goal) =>
+      normalizeApprovedGoalText(goal.base_goal) === normalizeApprovedGoalText(existing!.goal),
+    )).toHaveLength(1);
+    expect(merged.find((goal) => goal.base_goal === existing!.goal)?.id)
+      .toBe(databaseGoal.id);
+    expect(getApprovedGoalDiagnosisClusters("גננת", "DIAGNOSIS_LEAK_SENTINEL", "confirmed"))
+      .toEqual([]);
   });
 
   it("merges database and runtime goals by normalized text while retaining the database identity", () => {

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   displayClinicalText,
   displayDomainLabel,
@@ -8,6 +9,8 @@ import {
   getGoalBankForProfession,
   searchGoalBank,
 } from "@/utils/goal-bank";
+
+const fakeSupabase = (from: unknown) => ({ from } as unknown as SupabaseClient);
 
 describe("therapist-facing goal labels", () => {
   it("removes English abbreviations from goal descriptions", () => {
@@ -71,10 +74,52 @@ describe("therapist-facing goal labels", () => {
     expect(getGoalBankForProfession("גננת", 7)).toEqual({});
   });
 
-  it("does not query database rows for the kindergarten teacher", async () => {
+  it("combines the existing kindergarten bank with the approved profile goals", async () => {
     const from = vi.fn();
-    const goals = await fetchGoalBankFromDB({ from } as any, "גננת", 5);
-    expect(Object.values(goals).flat()).toHaveLength(10);
+    const goals = await fetchGoalBankFromDB(fakeSupabase(from), "גננת", 5);
+    expect(Object.values(goals).flat()).toHaveLength(26);
+    expect(from).toHaveBeenCalledOnce();
+  });
+
+  it("does not duplicate an existing kindergarten database goal when merging catalogs", async () => {
+    const existing = getGoalBankForProfession("גננת", 5);
+    const firstEntry = Object.entries(existing)[0];
+    if (!firstEntry) throw new Error("Expected the existing kindergarten goal bank.");
+    const [category, categoryGoals] = firstEntry;
+    const base_goal = categoryGoals[0];
+    if (!base_goal) throw new Error("Expected an age-eligible kindergarten goal.");
+    type MockGoalBankQueryBuilder = {
+      select: () => MockGoalBankQueryBuilder;
+      in: () => MockGoalBankQueryBuilder;
+      then: (resolve: (value: unknown) => unknown) => Promise<unknown>;
+    };
+    let builder: MockGoalBankQueryBuilder;
+    builder = {
+      select: () => builder,
+      in: () => builder,
+      then: (resolve: (value: unknown) => unknown) => Promise.resolve({
+        data: [{
+          profession: "גננת",
+          category,
+          base_goal,
+          age_min: 3,
+          age_max: 6,
+        }],
+        error: null,
+      }).then(resolve),
+    };
+    const from = vi.fn(() => builder);
+    const goals = await fetchGoalBankFromDB(fakeSupabase(from), "גננת", 5);
+    const flattened = Object.values(goals).flat();
+
+    expect(from).toHaveBeenCalledOnce();
+    expect(flattened).toHaveLength(26);
+    expect(flattened.filter((goal) => goal === base_goal)).toHaveLength(1);
+  });
+
+  it("requires age before querying an age-banded approved bank", async () => {
+    const from = vi.fn();
+    expect(await fetchGoalBankFromDB(fakeSupabase(from), "טיפול רגשי")).toEqual({});
     expect(from).not.toHaveBeenCalled();
   });
 });

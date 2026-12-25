@@ -1048,11 +1048,11 @@ describe("assigned organization patient browser flow", () => {
       expect.objectContaining({ content: expect.objectContaining({ background: "רקע מקצועי מעודכן" }) }),
       { method: "PUT", organizationId: organization.id },
     );
-    expect(invokeApi).not.toHaveBeenCalledWith(
+    await waitFor(() => expect(invokeApi).toHaveBeenCalledWith(
       `school-clinic/children/${patient.id}/ieps/recommend-goals`,
-      expect.anything(),
-      expect.anything(),
-    );
+      { profileId: "organization-profile-1" },
+      { organizationId: organization.id },
+    ));
   });
 
   it("scrolls directly to organization IEP content from the profile menu", async () => {
