@@ -1,7 +1,8 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { KINDERGARTEN_TEACHER_GOAL_BANK } from '@/generated/kindergarten-teacher-goal-bank';
 import {
-  getApprovedGroupAGoals,
+  getApprovedClinicalGoals,
+  normalizeApprovedCatalogProfession,
   normalizeApprovedGoalText,
 } from '@workspace/stepup-catalog/approved-clinical-goal-catalog';
 
@@ -387,13 +388,22 @@ export async function fetchGoalBankFromDB(
   age?: number | null,
 ) {
   const normalizedProfession = profession.trim().toLocaleLowerCase("he-IL");
-  if (normalizedProfession.includes("גננ") || normalizedProfession.includes("kindergarten_teacher")) {
-    return getKindergartenTeacherGoalBank(age);
-  }
-  const catalogGoals = getApprovedGroupAGoals(profession, age);
+  const isKindergartenTeacher =
+    normalizedProfession.includes("גננ")
+    || normalizedProfession.includes("kindergarten_teacher");
+  const catalogGoals = getApprovedClinicalGoals(profession, age);
+  const existingKindergartenGoals = isKindergartenTeacher
+    ? Object.entries(getKindergartenTeacherGoalBank(age)).flatMap(([category, goals]) =>
+        goals.map((base_goal) => ({ category, base_goal })),
+      )
+    : [];
   const fromCatalog = () => {
     const grouped: Record<string, string[]> = {};
-    for (const goal of catalogGoals) {
+    const seen = new Set<string>();
+    for (const goal of [...existingKindergartenGoals, ...catalogGoals]) {
+      const key = normalizeApprovedGoalText(goal.base_goal);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
       if (!grouped[goal.category]) grouped[goal.category] = [];
       grouped[goal.category].push(goal.base_goal);
     }
@@ -421,7 +431,7 @@ export async function fetchGoalBankFromDB(
       if (!grouped[category]) grouped[category] = [];
       grouped[category].push(text);
     }
-    for (const goal of catalogGoals) {
+    for (const goal of [...existingKindergartenGoals, ...catalogGoals]) {
       const key = normalizeApprovedGoalText(goal.base_goal);
       if (!key || seen.has(key)) continue;
       seen.add(key);
@@ -432,10 +442,12 @@ export async function fetchGoalBankFromDB(
   };
   const catalogBank = fromCatalog();
   try {
+    const canonicalProfession =
+      normalizeApprovedCatalogProfession(profession) || profession;
     const { data, error } = await supabase
       .from('goal_bank')
       .select('*')
-      .eq('profession', profession);
+      .eq('profession', canonicalProfession);
     if (error || !data || data.length === 0) {
       if (Object.keys(catalogBank).length > 0) return catalogBank;
       // Return only profession-relevant goals instead of entire bank

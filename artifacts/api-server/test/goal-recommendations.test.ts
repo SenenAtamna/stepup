@@ -19,9 +19,14 @@ import {
   mergeApprovedGoalBankWithCatalog,
 } from "../src/lib/approved-clinical-goal-catalog";
 import {
+  APPROVED_CLINICAL_GOAL_CATALOG,
   APPROVED_GROUP_A_GOAL_CATALOG,
+  APPROVED_GROUP_B_GOAL_CATALOG,
+  APPROVED_KINDERGARTEN_GOAL_CATALOG,
   PROFILE_GOAL_DOMAIN_IDS,
+  getApprovedClinicalGoals,
   getApprovedGroupAGoals,
+  normalizeApprovedCatalogProfession,
   normalizeApprovedGoalText,
 } from "@workspace/stepup-catalog/approved-clinical-goal-catalog";
 
@@ -198,6 +203,65 @@ describe("safe goal recommendations", () => {
     expect(new Set(APPROVED_GROUP_A_GOAL_CATALOG.map((goal) => goal.profession))).toEqual(
       new Set(["ריפוי בעיסוק", "קלינאות תקשורת", "פיזיותרפיה"]),
     );
+  });
+
+  it.each([
+    { profession: "טיפול רגשי", clusters: ["emotional_behavioral", "asd_communication", "adhd_executive"] },
+    { profession: "מנתח/ת התנהגות", clusters: ["asd_communication", "emotional_behavioral", "adhd_executive"] },
+    { profession: "חינוך מיוחד והוראה מותאמת", clusters: ["learning_disability", "adhd_executive", "language_developmental_delay"] },
+  ])("adds 48 age-banded goals covering every profile domain for $profession", ({ profession, clusters }) => {
+    const groupDomains = PROFILE_GOAL_DOMAIN_IDS.slice(0, 10);
+    const canonical = normalizeApprovedCatalogProfession(profession);
+    const goals = APPROVED_GROUP_B_GOAL_CATALOG.filter((goal) => goal.profession === canonical);
+    expect(goals).toHaveLength(48);
+    expect(new Set(goals.map((goal) => goal.id)).size).toBe(48);
+    expect(goals.every((goal) =>
+      goal.diagnosisClusters?.some((cluster) => clusters.includes(cluster)),
+    ))
+      .toBe(true);
+
+    for (const [age, band] of [[4, [3, 6]], [9, [6, 12]], [15, [13, 18]]] as const) {
+      const ageGoals = getApprovedClinicalGoals(profession, age);
+      expect(ageGoals).toHaveLength(16);
+      expect(ageGoals.every((goal) => goal.minAge === band[0] && goal.maxAge === band[1])).toBe(true);
+      const covered = new Set(ageGoals.flatMap((goal) => goal.domainIds));
+      expect(groupDomains.every((domainId) => covered.has(domainId))).toBe(true);
+    }
+  });
+
+  it("adds sixteen kindergarten goals across four domains and keeps them diagnosis-free", () => {
+    expect(APPROVED_KINDERGARTEN_GOAL_CATALOG).toHaveLength(16);
+    expect(new Set(APPROVED_KINDERGARTEN_GOAL_CATALOG.map((goal) => goal.id)).size).toBe(16);
+    for (const domainId of PROFILE_GOAL_DOMAIN_IDS.slice(10)) {
+      expect(APPROVED_KINDERGARTEN_GOAL_CATALOG.filter((goal) =>
+        goal.domainIds.includes(domainId),
+      )).toHaveLength(4);
+    }
+    expect(APPROVED_CLINICAL_GOAL_CATALOG.filter((goal) => goal.profession === "גננת"))
+      .toEqual(APPROVED_KINDERGARTEN_GOAL_CATALOG);
+
+    const goals = mergeApprovedGoalBankWithCatalog(
+      [],
+      "גננת",
+      5,
+      {
+        selectedDomainIds: ["kindergarten_routines"],
+        diagnosis: "אבחנה רשמית: diagnosis-leak-marker",
+        diagnosisStatus: "confirmed",
+      },
+    );
+    expect(goals.length).toBeGreaterThanOrEqual(26);
+    expect(goals.every((goal) => goal.diagnosisClusters.length === 0)).toBe(true);
+    const recommendations = fallbackGoalRecommendations(
+      goals,
+      { diagnosis: "diagnosis-leak-marker", background: "שגרות הגן" },
+      { selectedDomainIds: ["kindergarten_routines"], diagnosisClusters: [] },
+    );
+    expect(recommendations.length).toBeGreaterThanOrEqual(3);
+    expect(recommendations.length).toBeLessThanOrEqual(6);
+    expect(recommendations.every((item) =>
+      goals.find((goal) => goal.base_goal === item.description)?.domainIds.includes("kindergarten_routines"),
+    )).toBe(true);
   });
 
   it("merges database and runtime goals by normalized text while retaining the database identity", () => {

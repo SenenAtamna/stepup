@@ -228,6 +228,8 @@ export function OrganizationClinicalProfileEditor({
         );
   const isProfileQuestionAnswered = (question: FormQuestion) =>
     (content.answers[question.id] || []).some((answer) => answer.trim());
+  const questionnaireDiagnosis = isKindergartenTeacher ? "" : content.diagnosis;
+  const questionnaireDiagnosisStatus = isKindergartenTeacher ? "none" : content.diagnosisStatus;
   const getProfileQuestionNote = (
     domain: (typeof formConfig.domains)[number],
     question: FormQuestion,
@@ -235,8 +237,8 @@ export function OrganizationClinicalProfileEditor({
   const resolveDomainQuestionPreview = (domain: (typeof formConfig.domains)[number]) =>
     resolveVisibleDomainQuestions(domain, {
       ageYears: childAge,
-      diagnosis: content.diagnosis,
-      diagnosisStatus: content.diagnosisStatus,
+      diagnosis: questionnaireDiagnosis,
+      diagnosisStatus: questionnaireDiagnosisStatus,
       profession: formConfig.professionKey,
       suppressDiagnosisFocus: isKindergartenTeacher,
       isQuestionAnswered: isProfileQuestionAnswered,
@@ -303,20 +305,13 @@ export function OrganizationClinicalProfileEditor({
 
   const save = async () => {
     if (!canEdit || !supportedProfession || saving || !hasOrganizationClinicalProfileDetails(content)) return;
-    if (!isKindergartenTeacher && !isReadyForIepDraft) {
+    if (!isReadyForIepDraft) {
       showError("יש להשלים בכל תחום שנבחר מענה או הערה, וכן רקע, חוזקה או התאמה.");
       setActiveStage(content.selectedDomainIds?.length ? 2 : 1);
       return;
     }
     const saved = await persistProfile(true);
     if (saved !== true) return;
-    if (isKindergartenTeacher) {
-      setGoalSuggestionsAttempted(false);
-      setGoalSuggestions([]);
-      setGoalSuggestionMessage(null);
-      setActiveStage(3);
-      return;
-    }
     setGoalSuggestionsAttempted(true);
     setGoalSuggestions([]);
     setGoalSuggestionMessage(null);
@@ -371,7 +366,7 @@ export function OrganizationClinicalProfileEditor({
           </CardTitle>
           <p className="text-sm leading-6 text-slate-500">
             {isKindergartenTeacher
-              ? "זהו פרופיל מקצועי נפרד של הגננת בתיק הארגוני. הוא נוסף לשאלון התצפית האקולוגי, אינו מחליף אותו ואינו מייצר מטרות קליניות."
+              ? "זהו פרופיל מקצועי נפרד של הגננת בתיק הארגוני, לצד השאלון האקולוגי. ההמלצות מבוססות על תחומי הגן והתפקוד, ללא שימוש באבחנה רפואית."
               : "הפרופיל נשמר בנפרד לכל מטפל/ת ומשמש כבסיס מקצועי להכנת טיוטת התל״א."}
           </p>
         </CardHeader>
@@ -493,8 +488,8 @@ export function OrganizationClinicalProfileEditor({
                 domains={canEdit ? selectedDomains : formConfig.domains}
                 professionLabel={formConfig.professionLabel}
                 ageYears={childAge}
-                diagnosis={content.diagnosis}
-                diagnosisStatus={content.diagnosisStatus}
+                diagnosis={questionnaireDiagnosis}
+                diagnosisStatus={questionnaireDiagnosisStatus}
                 profession={formConfig.professionKey}
                 suppressDiagnosisFocus={isKindergartenTeacher}
                 isOptionSelected={(question, option) =>
@@ -618,7 +613,7 @@ export function OrganizationClinicalProfileEditor({
         <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
           <Button type="button" variant="outline" onClick={() => setActiveStage(1)}>שינוי בחירת התחומים</Button>
           <div className="space-y-2 text-left">
-            {!isKindergartenTeacher && !isReadyForIepDraft && (
+            {!isReadyForIepDraft && (
               <p className="text-xs text-amber-800">
                 יש להשלים תחומים שנבחרו ולמלא לפחות רקע, חוזקה או התאמה.
               </p>
@@ -628,24 +623,21 @@ export function OrganizationClinicalProfileEditor({
               onClick={() => void save()}
               disabled={
                 saving
-                || (!isKindergartenTeacher && loadingGoalSuggestions)
+                || loadingGoalSuggestions
                 || !hasOrganizationClinicalProfileDetails(content)
-                || (!isKindergartenTeacher && !isReadyForIepDraft)
-                || (isKindergartenTeacher && selectedDomains.length > 0 && !allSelectedDomainsComplete)
+                || !isReadyForIepDraft
               }
               className="gap-2"
               data-testid="button-save-organization-clinical-profile"
             >
-              {saving || (!isKindergartenTeacher && loadingGoalSuggestions) ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving || loadingGoalSuggestions ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
               {saving
                 ? "שומר/ת..."
-                : !isKindergartenTeacher && loadingGoalSuggestions
+                : loadingGoalSuggestions
                   ? "שולח/ת לניתוח AI..."
-                  : isKindergartenTeacher
-                    ? "שמירת הפרופיל"
-                    : goalSuggestionsAttempted
-                      ? "שמירת העדכון ושליחה מחדש ל-AI"
-                      : "שמירת הפרופיל ושליחה ל-AI"}
+                  : goalSuggestionsAttempted
+                    ? "שמירת העדכון ושליחה מחדש ל-AI"
+                    : "שמירת הפרופיל ושליחה ל-AI"}
             </Button>
           </div>
         </div>
@@ -654,13 +646,13 @@ export function OrganizationClinicalProfileEditor({
         <div className="flex flex-col gap-2 border-t pt-4 sm:flex-row sm:justify-between">
           <p className="text-xs leading-5 text-slate-500">
             {isKindergartenTeacher
-              ? "הפרופיל נשמר; שאלון הגננת האקולוגי נשאר נפרד."
+              ? "ההצעות מתבססות על תחומי הגן והתפקוד בלבד, ללא אבחנה רפואית."
               : "ההצעות מבוססות על התחומים שנבחרו ונשמרו. אפשר לחזור ולעדכן את הפרופיל."}
           </p>
           <Button type="button" variant="outline" onClick={() => setActiveStage(0)}>עריכת הפרופיל</Button>
         </div>
       )}
-      {!isKindergartenTeacher && canEdit && activeStage === 3 && goalSuggestionsAttempted && (
+      {canEdit && activeStage === 3 && goalSuggestionsAttempted && (
                 <ProfileGoalSuggestions
                   suggestions={goalSuggestions}
                   loading={loadingGoalSuggestions}

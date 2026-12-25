@@ -81,6 +81,7 @@ import { claimOrganizationDocumentWork } from "../lib/organization-document-work
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { getLibraryProfessionQuestionnaire } from "./smart-content/library";
 import {
+  PROFILE_GOAL_DOMAIN_LABELS,
   getApprovedGoalDiagnosisClusters,
   mergeApprovedGoalBankWithCatalog,
   type DatabaseGoalBankRow,
@@ -434,14 +435,17 @@ function normalizeOrganizationSessionProfession(profession: unknown): string | n
   return normalizeOrganizationIepProfession(profession);
 }
 
-export function normalizeOrganizationProfileContent(value: unknown) {
+export function normalizeOrganizationProfileContent(
+  value: unknown,
+  options: { omitDiagnosis?: boolean } = {},
+) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   if (JSON.stringify(value).length > 40_000) return null;
   const source = asPlainRecord(value);
   const boundedText = (input: unknown, limit: number) =>
     typeof input === "string" && input.length <= limit ? input.trim() : null;
-  const diagnosis = boundedText(source.diagnosis, 4000);
-  const diagnosisStatus = source.diagnosisStatus;
+  const diagnosis = options.omitDiagnosis ? "" : boundedText(source.diagnosis, 4000);
+  const diagnosisStatus = options.omitDiagnosis ? "none" : source.diagnosisStatus;
   const selectedDomainIds = source.selectedDomainIds;
   const background = boundedText(source.background, 4000);
   const strengths = boundedText(source.strengths, 4000);
@@ -498,13 +502,88 @@ function hasOrganizationProfileDetails(content: unknown): boolean {
   );
 }
 
+const KINDERGARTEN_PROFILE_DOMAIN_QUESTION_IDS: Readonly<Record<string, readonly string[]>> = {
+  kindergarten_routines: [
+    "kt_routine_participation",
+    "kt_group_activity",
+    "kt_routine_adl",
+    "kt_routine_materials",
+  ],
+  kindergarten_communication: [
+    "kt_express_needs",
+    "kt_understand_routine",
+    "kt_visual_choice",
+    "kt_communication_help",
+  ],
+  kindergarten_play_social: [
+    "kt_play_choices",
+    "kt_peer_interaction",
+    "kt_symbolic_play",
+    "kt_rules_play",
+  ],
+  kindergarten_transitions: [
+    "kt_transition_response",
+    "kt_helpful_support",
+    "kt_change_support",
+    "kt_first_grade_readiness",
+  ],
+};
+
+function isKindergartenProfileProfession(profession: string): boolean {
+  return /(?:kindergarten_teacher|גננ[תים])/iu.test(profession);
+}
+
+function kindergartenSelectedDomainEvidence(
+  profile: NonNullable<ReturnType<typeof normalizeOrganizationProfileContent>>,
+  selectedDomainIds: readonly string[],
+) {
+  return selectedDomainIds.flatMap((domainId) => {
+    const questionIds = KINDERGARTEN_PROFILE_DOMAIN_QUESTION_IDS[domainId] ?? [];
+    const answers = questionIds.flatMap((questionId) => {
+      const selectedAnswers = (profile.answers[questionId] || [])
+        .filter((answer) => answer.trim());
+      return selectedAnswers.length
+        ? [{ questionId, questionIdOnly: true, selectedAnswers }]
+        : [];
+    });
+    const parsedNotes = parseQuestionnaireNoteBlocks(profile.notes[domainId] || "");
+    const questionNotes = parsedNotes.questionNotes.map((note) => ({
+      questionId: note.questionId,
+      clinicianNote: note.note,
+    }));
+    return [{
+      domainId,
+      domainLabel: PROFILE_GOAL_DOMAIN_LABELS[domainId as keyof typeof PROFILE_GOAL_DOMAIN_LABELS]
+        || "תחום בגן",
+      selectedAnswers: answers,
+      clinicianAuthoredDomainExpansion: parsedNotes.domainNote || null,
+      questionSpecificClinicianNotes: questionNotes,
+    }];
+  });
+}
+
 export function inferOrganizationSelectedDomainIds(
   content: unknown,
   profession: string,
 ): string[] {
-  const profile = normalizeOrganizationProfileContent(content);
+  const isKindergartenTeacher = isKindergartenProfileProfession(
+    normalizeOrganizationIepProfession(profession) || profession,
+  );
+  const profile = normalizeOrganizationProfileContent(content, {
+    omitDiagnosis: isKindergartenTeacher,
+  });
   if (!profile) return [];
   if (profile.selectedDomainIds !== undefined) return profile.selectedDomainIds;
+  if (isKindergartenTeacher) {
+    return Object.entries(KINDERGARTEN_PROFILE_DOMAIN_QUESTION_IDS).flatMap(([domainId, questionIds]) => {
+      const hasAnswer = questionIds.some((questionId) =>
+        (profile.answers[questionId] || []).some((answer) => answer.trim()),
+      );
+      return hasAnswer || hasQuestionnaireNoteContent(profile.notes[domainId])
+        ? [domainId]
+        : [];
+    });
+  }
   const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
   return questionnaire.categories.flatMap((domain) => {
     const hasAnswer = domain.questions.some((question) =>
@@ -518,10 +597,34 @@ export function filterOrganizationProfileToSelectedDomains(
   content: unknown,
   profession: string,
 ) {
-  const profile = normalizeOrganizationProfileContent(content);
+  const normalizedProfession =
+    normalizeOrganizationIepProfession(profession) || profession;
+  const isKindergartenTeacher = isKindergartenProfileProfession(normalizedProfession);
+  const profile = normalizeOrganizationProfileContent(content, {
+    omitDiagnosis: isKindergartenTeacher,
+  });
   if (!profile) return null;
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
   const selectedDomainIds = inferOrganizationSelectedDomainIds(profile, profession);
+  if (isKindergartenTeacher) {
+    const selectedQuestionIds = new Set(
+      selectedDomainIds.flatMap((domainId) =>
+        KINDERGARTEN_PROFILE_DOMAIN_QUESTION_IDS[domainId] ?? [],
+      ),
+    );
+    return {
+      ...profile,
+      diagnosis: "",
+      diagnosisStatus: "none" as const,
+      selectedDomainIds,
+      answers: Object.fromEntries(Object.entries(profile.answers).filter(([questionId]) =>
+        selectedQuestionIds.has(questionId),
+      )),
+      notes: Object.fromEntries(Object.entries(profile.notes).filter(([domainId]) =>
+        selectedDomainIds.includes(domainId),
+      )),
+    };
+  }
+  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
   const selectedDomains = questionnaire.categories.filter((domain) => selectedDomainIds.includes(domain.id));
   const selectedQuestionIds = new Set(selectedDomains.flatMap((domain) => domain.questions.map((question) => question.id)));
   return {
@@ -540,19 +643,26 @@ export function buildOrganizationProfileAiContext(
   content: unknown,
   profession: string,
 ) {
-  const normalizedProfile = normalizeOrganizationProfileContent(content);
-  const profile = filterOrganizationProfileToSelectedDomains(content, profession);
-  if (!profile || !normalizedProfile) return null;
-
   const normalizedProfession =
     normalizeOrganizationIepProfession(profession) || profession;
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
-  const selectedDomainIds = new Set(profile.selectedDomainIds || []);
-  const diagnosisStatus =
-    profile.diagnosisStatus || (profile.diagnosis ? "in_evaluation" : "none");
   const isKindergartenTeacher =
     /(?:kindergarten_teacher|גננ[תים])/iu.test(normalizedProfession);
-  const diagnosis = parseFunctionalDiagnosisFocuses(profile.diagnosis || "");
+  const normalizedProfile = normalizeOrganizationProfileContent(content, {
+    omitDiagnosis: isKindergartenTeacher,
+  });
+  const profile = normalizedProfile
+    ? filterOrganizationProfileToSelectedDomains(normalizedProfile, profession)
+    : null;
+  if (!profile || !normalizedProfile) return null;
+
+  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
+  const selectedDomainIds = new Set(profile.selectedDomainIds || []);
+  const diagnosisStatus = isKindergartenTeacher
+    ? "none"
+    : profile.diagnosisStatus || (profile.diagnosis ? "in_evaluation" : "none");
+  const diagnosis = isKindergartenTeacher
+    ? { diagnosis: "", focuses: [] }
+    : parseFunctionalDiagnosisFocuses(profile.diagnosis || "");
   const cleanNote = (value: string) => value
     .replace(/^\[\/?category(?::[^\]]+)?\]$/gmu, "")
     .replace(/^\[\/?question-note(?::[^\]]+)?\]$/gmu, "")
@@ -4277,18 +4387,17 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     }
     const selectedProfile = profileResult.data;
     const profession = normalizeOrganizationProfileProfession(selectedProfile?.profession);
+    const isKindergartenTeacher = profession === "גננת";
     const assignedIds = new Set(asArray(assignmentResult.data).map((row: any) => row.therapist_id));
-    const content = normalizeOrganizationProfileContent(selectedProfile?.content);
+    const content = normalizeOrganizationProfileContent(selectedProfile?.content, {
+      omitDiagnosis: isKindergartenTeacher,
+    });
     if (!childResult.data || !selectedProfile || !profession || !assignedIds.has(selectedProfile.therapist_id)
       || !content || !isOrganizationProfileComplete(content, profession)) {
       res.status(400).json({ error: "יש לבחור פרופיל מקצועי מלא של מטפל/ת המשויך/ת לתיק" }); return;
     }
     if (!canManageOrganization(auth) && selectedProfile.therapist_id !== auth.user.id) {
       res.status(403).json({ error: "אפשר להציע מטרות רק לפי הפרופיל המקצועי שלך" }); return;
-    }
-    if (profession === "גננת") {
-      res.status(200).json({ recommendations: [], difficultyEnvironments: [] });
-      return;
     }
     const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
     const [bankResult, observationsResult, sessionsResult] = await Promise.all([
@@ -4317,19 +4426,23 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       res.status(400).json({ error: "יש לבחור לפחות תחום אחד ולהשלים בו מידע תפקודי." });
       return;
     }
-    const diagnosisClusters = getApprovedGoalDiagnosisClusters(
-      scopedContent.diagnosis,
-      scopedContent.diagnosisStatus,
-      profession,
-    );
+    const diagnosisClusters = isKindergartenTeacher
+      ? []
+      : getApprovedGoalDiagnosisClusters(
+          scopedContent.diagnosis,
+          scopedContent.diagnosisStatus,
+          profession,
+        );
     const mergedGoalBank = mergeApprovedGoalBankWithCatalog(
       asArray<DatabaseGoalBankRow>(bankResult.data),
       profession,
       age,
       {
         selectedDomainIds: scopedContent.selectedDomainIds,
-        diagnosis: scopedContent.diagnosis,
-        diagnosisStatus: scopedContent.diagnosisStatus,
+        ...(isKindergartenTeacher ? {} : {
+          diagnosis: scopedContent.diagnosis,
+          diagnosisStatus: scopedContent.diagnosisStatus,
+        }),
       },
     );
     if (bankResult.error && !mergedGoalBank.length) throw bankResult.error;
@@ -4381,8 +4494,8 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     }))].slice(0, 20);
     const supportFocuses = [
       ...scopedContent.selectedDomainIds,
-      ...diagnosisClusters,
-      ...(scopedContent.diagnosis
+      ...(isKindergartenTeacher ? [] : diagnosisClusters),
+      ...(!isKindergartenTeacher && scopedContent.diagnosis
         ? [`${scopedContent.diagnosisStatus || "לא צוין סטטוס אבחנה"}: ${scopedContent.diagnosis}`]
         : []),
       scopedContent.background,
@@ -4459,7 +4572,9 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       name: "",
       gender: "לא צוין",
       age: age ?? 0,
-      diagnosis: scopedContent.diagnosis && scopedContent.diagnosisStatus !== "none"
+      diagnosis: !isKindergartenTeacher
+        && scopedContent.diagnosis
+        && scopedContent.diagnosisStatus !== "none"
         ? `${diagnosisPrefix}${scopedContent.diagnosis}`
         : "",
       background: scopedContent.background,
@@ -4468,10 +4583,12 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     };
     const organizationProfileEvidence = {
       profileType: "school_clinic_professional_profile",
-      diagnosisStatus: scopedContent.diagnosisStatus,
-      diagnosis: scopedContent.diagnosis && scopedContent.diagnosisStatus !== "none"
-        ? scopedContent.diagnosis
-        : null,
+      ...(!isKindergartenTeacher ? {
+        diagnosisStatus: scopedContent.diagnosisStatus,
+        diagnosis: scopedContent.diagnosis && scopedContent.diagnosisStatus !== "none"
+          ? scopedContent.diagnosis
+          : null,
+      } : {}),
       background: scopedContent.background,
       strengths: scopedContent.strengths,
       adaptations: scopedContent.adaptations,

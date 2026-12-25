@@ -524,12 +524,19 @@ export function buildGoalRecommendationsPrompt(
   selectedDomainEvidence?: unknown,
 ): string {
   const prof = normalizeProfession(profession);
-  const diagnosis = parsePrivateDiagnosis(child.diagnosis);
+  const isKindergartenTeacher = prof === "גננת";
+  const diagnosis = isKindergartenTeacher
+    ? null
+    : parsePrivateDiagnosis(child.diagnosis);
   const profile = {
     gender: child.gender,
     age: child.age,
-    diagnosis_status: diagnosis.status,
-    diagnosis: normalizeDiagnosisForDisplay(diagnosis.details) || null,
+    ...(!isKindergartenTeacher && diagnosis
+      ? {
+          diagnosis_status: diagnosis.status,
+          diagnosis: normalizeDiagnosisForDisplay(diagnosis.details) || null,
+        }
+      : {}),
     background: child.background || null,
     selected_functional_domains: selectedDomainEvidence
       ?? buildQuestionnaireEvidenceContext(child, prof, selectedDomainIds),
@@ -540,6 +547,10 @@ export function buildGoalRecommendationsPrompt(
   const numberedBank = goalBank
     .map((goal, index) => `${index + 1}. [${goal.category}] ${goal.base_goal}`)
     .join("\n");
+  const diagnosisPromptRules = isKindergartenTeacher
+    ? "- Base recommendations only on the provided educational and functional profile and the approved goal bank; no medical diagnosis data is supplied."
+    : `- Give highest priority to bank entries mapped to selected profile domains, then to entries matching detected diagnosis clusters; the bank is ordered by those mappings.
+- Treat only a diagnosis marked "confirmed" as confirmed. If the confirmed diagnosis is ASD and a communication/social goal exists in the bank, include at least one such goal. Never apply this rule to an evaluation or legacy unconfirmed text.`;
 
   return `You are a ${prof} pediatric therapy assistant selecting annual goals in Hebrew.
 
@@ -551,8 +562,7 @@ SAFETY RULES:
 - Select only from the numbered APPROVED GOAL BANK below. Never write a new goal, rewrite a goal, or add clinical information.
 - Return ${Math.min(3, goalBank.length)} to ${Math.min(6, goalBank.length)} suitable distinct choices from the available bank.
 - Prefer goals that address explicit needs and match the therapist's profession and the child's age.
-- Give highest priority to bank entries mapped to selected profile domains, then to entries matching detected diagnosis clusters; the bank is ordered by those mappings.
-- Treat only a diagnosis marked "confirmed" as confirmed. If the confirmed diagnosis is ASD and a communication/social goal exists in the bank, include at least one such goal. Never apply this rule to an evaluation or legacy unconfirmed text.
+${diagnosisPromptRules}
 - Return ONLY the schema-constrained JSON object. "bank_index" is exactly a 1-based integer from 1 to ${goalBank.length}; never use zero-based indexes, strings, descriptions, or identifiers:
 {"recommendations":[{"bank_index":1},{"bank_index":4}]}
 - Return no more than ${Math.min(6, goalBank.length)} distinct indexes and no fewer than ${Math.min(3, goalBank.length)} when that many goals exist.

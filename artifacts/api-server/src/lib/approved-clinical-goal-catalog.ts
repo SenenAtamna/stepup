@@ -1,9 +1,11 @@
 import {
-  getApprovedGroupAGoals,
+  getApprovedClinicalGoals,
   normalizeApprovedGoalText,
-  normalizeGroupAProfession,
+  normalizeApprovedCatalogProfession,
+  stableApprovedGoalId,
   type ProfileGoalDomainId,
 } from "@workspace/stepup-catalog/approved-clinical-goal-catalog";
+import { KINDERGARTEN_TEACHER_GOAL_BANK } from "../routes/smart-content/library/generated/kindergarten-teacher-goal-bank";
 import {
   detectDiagnosisClusters,
   type DiagnosisCluster,
@@ -90,6 +92,23 @@ const LEGACY_GOAL_DOMAIN_RULES: ReadonlyArray<{
   },
 ];
 
+const KINDERGARTEN_GOAL_DOMAIN_RULES: ReadonlyArray<{
+  domainId: ProfileGoalDomainId;
+  pattern: RegExp;
+}> = [
+  { domainId: "kindergarten_routines", pattern: /שגרה|ארוחה|שירותים|שטיפת ידיים|חפצים|התארגנות/u },
+  { domainId: "kindergarten_communication", pattern: /תקשור|בקשת עזרה|בקשת הפסקה|בחירה|לוח תקשור|סמל/u },
+  { domainId: "kindergarten_play_social", pattern: /משחק|חבר|חצר|תור|קבוצה|השתתפות חברתית/u },
+  { domainId: "kindergarten_transitions", pattern: /מעבר|שינוי|סדר יום|מוכנות לכיתה|פעילות הבאה/u },
+];
+
+const KINDERGARTEN_GOAL_GROUP_DOMAINS: Readonly<Record<string, ProfileGoalDomainId>> = {
+  kindergarten_participation_play: "kindergarten_play_social",
+  kindergarten_daily_routines: "kindergarten_routines",
+  kindergarten_functional_communication: "kindergarten_communication",
+  kindergarten_change_regulation: "kindergarten_transitions",
+};
+
 export type RuntimeApprovedGoal = {
   id: string;
   profession: string;
@@ -114,6 +133,49 @@ export type DatabaseGoalBankRow = {
   age_max?: unknown;
 };
 
+type KindergartenApprovedSourceGoal = {
+  id: string;
+  domain: string;
+  goal_group_id: string;
+  min_age: number;
+  max_age: number;
+  goal: string;
+  objectives: string[];
+  objective_success_criteria?: string[];
+  indicators: string[];
+  strategies: string[];
+  accommodations: string[];
+};
+
+function getExistingKindergartenGoals(age: number): RuntimeApprovedGoal[] {
+  const source = KINDERGARTEN_TEACHER_GOAL_BANK as unknown as {
+    goals: KindergartenApprovedSourceGoal[];
+  };
+  return source.goals.flatMap((goal) => {
+    const domainId = KINDERGARTEN_GOAL_GROUP_DOMAINS[goal.goal_group_id];
+    if (!domainId || age < goal.min_age || age > goal.max_age) return [];
+    return [{
+      id: stableApprovedGoalId(`kindergarten-existing:${goal.id}`),
+      profession: "גננת",
+      category: goal.domain,
+      base_goal: goal.goal,
+      indicators: [
+        ...goal.objectives,
+        ...(goal.objective_success_criteria ?? []),
+        ...goal.indicators,
+      ],
+      strategies: [
+        ...goal.strategies,
+        ...goal.accommodations.map((item) => `התאמה: ${item}`),
+      ],
+      age_min: goal.min_age,
+      age_max: goal.max_age,
+      domainIds: [domainId],
+      diagnosisClusters: [],
+    }];
+  });
+}
+
 function asStrings(value: unknown): string[] {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
@@ -132,15 +194,20 @@ function numericBound(value: unknown): number | null {
 
 function canonicalProfession(value: unknown): string {
   if (typeof value !== "string") return "";
-  return normalizeGroupAProfession(value) ?? value.trim();
+  return normalizeApprovedCatalogProfession(value) ?? value.trim();
 }
 
 export function mapGoalBankItemToProfileDomains(
   item: Pick<DatabaseGoalBankRow, "category" | "base_goal">,
+  profession?: string,
 ): ProfileGoalDomainId[] {
   const searchText = `${typeof item.category === "string" ? item.category : ""} ${
     typeof item.base_goal === "string" ? item.base_goal : ""
   }`.toLocaleLowerCase("he-IL");
+  if (canonicalProfession(profession) === "גננת") {
+    return KINDERGARTEN_GOAL_DOMAIN_RULES.filter((rule) => rule.pattern.test(searchText))
+      .map((rule) => rule.domainId);
+  }
   return DOMAIN_ORDER.filter((domainId) =>
     LEGACY_GOAL_DOMAIN_RULES.some((rule) => rule.domainId === domainId && rule.pattern.test(searchText)),
   );
@@ -173,6 +240,7 @@ export function getApprovedGoalDiagnosisClusters(
   diagnosisStatus: DiagnosisStatus | undefined,
   profession: string,
 ): DiagnosisCluster[] {
+  if (canonicalProfession(profession) === "גננת") return [];
   return detectDiagnosisClusters(diagnosis, diagnosisStatus, profession);
 }
 
@@ -189,11 +257,14 @@ export function mergeApprovedGoalBankWithCatalog(
   const canonical = canonicalProfession(profession);
   if (!canonical || typeof age !== "number" || !Number.isFinite(age)) return [];
 
-  const detectedClusters = getApprovedGoalDiagnosisClusters(
-    options.diagnosis,
-    options.diagnosisStatus,
-    canonical,
-  );
+  const isKindergartenTeacher = canonical === "גננת";
+  const detectedClusters = isKindergartenTeacher
+    ? []
+    : getApprovedGoalDiagnosisClusters(
+        options.diagnosis,
+        options.diagnosisStatus,
+        canonical,
+      );
   const selectedDomainIds = new Set(options.selectedDomainIds ?? []);
   const diagnosed = new Set(detectedClusters);
   const databaseGoals: RuntimeApprovedGoal[] = databaseRows.flatMap((row) => {
@@ -221,11 +292,17 @@ export function mergeApprovedGoalBankWithCatalog(
       strategies: asStrings(row.strategies),
       age_min: ageMin,
       age_max: ageMax,
-      domainIds: mapGoalBankItemToProfileDomains({ category, base_goal: baseGoal }),
+       domainIds: mapGoalBankItemToProfileDomains(
+         { category, base_goal: baseGoal },
+         canonical,
+       ),
       diagnosisClusters: [],
     }];
   });
-  const runtimeGoals: RuntimeApprovedGoal[] = getApprovedGroupAGoals(canonical, age).map((goal) => ({
+  const runtimeGoals: RuntimeApprovedGoal[] = [
+    ...getApprovedClinicalGoals(canonical, age),
+    ...(isKindergartenTeacher ? getExistingKindergartenGoals(age) : []),
+  ].map((goal) => ({
     id: goal.id,
     profession: goal.profession,
     category: goal.category,
@@ -235,7 +312,9 @@ export function mergeApprovedGoalBankWithCatalog(
     age_min: goal.minAge,
     age_max: goal.maxAge,
     domainIds: [...goal.domainIds],
-    diagnosisClusters: [...(goal.diagnosisClusters as DiagnosisCluster[] | undefined ?? [])],
+     diagnosisClusters: isKindergartenTeacher
+       ? []
+       : [...(goal.diagnosisClusters as DiagnosisCluster[] | undefined ?? [])],
   }));
 
   const byText = new Map<string, RuntimeApprovedGoal>();

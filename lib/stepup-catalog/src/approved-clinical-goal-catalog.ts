@@ -32,7 +32,14 @@ export type CatalogDiagnosisCluster =
 
 export type ApprovedClinicalGoalCatalogItem = {
   id: string;
-  profession: "ריפוי בעיסוק" | "קלינאות תקשורת" | "פיזיותרפיה";
+  profession:
+    | "ריפוי בעיסוק"
+    | "קלינאות תקשורת"
+    | "פיזיותרפיה"
+    | "טיפול רגשי"
+    | "מנתח/ת התנהגות"
+    | "חינוך (חינוך מיוחד)"
+    | "גננת";
   category: string;
   base_goal: string;
   minAge: number;
@@ -388,6 +395,330 @@ const GOAL_FAMILIES: readonly GoalFamily[] = [
       ],
     },
   },
+  {
+    profession: "טיפול רגשי",
+    key: "emotional_regulation_flexibility",
+    category: "ויסות רגשי, גמישות והתמודדות עם תסכול",
+    domainIds: ["emotional_regulation", "cognitive_executive", "behavior_independence"],
+    diagnosisClusters: ["emotional_behavioral", "asd_communication", "adhd_executive"],
+    goals: {
+      "3_6": [
+        "ישיים רגש בסיסי ויבחר אמצעי הרגעה מוסכם בתוך שלוש דקות, בשלוש מתוך ארבע הזדמנויות משחק.",
+        "יזהה סימן גופני מוקדם של הצפה ויבקש הפסקה או קרבה ממבוגר בדרך מוסכמת.",
+        "יחזור לפעילות לאחר טעות או הפסד במשחק קצר בעזרת בחירה בין שתי אסטרטגיות הרגעה.",
+        "יתנסה בשינוי קטן בשגרת משחק לאחר הכנה חזותית ויבחר דרך השתתפות שנוחה לו.",
+      ],
+      "6_12": [
+        "יזהה מצב רגשי וסימן מקדים בגוף, ויישם אסטרטגיית ויסות שנבחרה מראש בארבע מתוך חמש הזדמנויות.",
+        "יתמודד עם טעות או הפסד בפעילות לימודית או משחקית בעזרת תוכנית הרגעה בת שלושה שלבים.",
+        "יתאר שתי אפשרויות תגובה למצב מתסכל ויבחר תגובה בטוחה לפני חזרה למשימה.",
+        "יעבור לשינוי מתוכנן או בלתי צפוי בסדר היום בעזרת הטרמה ויבקש תמיכה בעת הצורך.",
+      ],
+      "13_18": [
+        "יזהה עוצמת רגש וסימנים גופניים מוקדמים, ויבחר אסטרטגיית ויסות לפני שהעוררות מפריעה להשתתפות.",
+        "יחזור למשימת לימוד או פעילות חברתית בתוך עשר דקות לאחר כישלון או שינוי, בעזרת תוכנית אישית.",
+        "יבחן שתי תגובות אפשריות לקונפליקט ויבחר תגובה התואמת את מטרתו ואת גבולותיו.",
+        "יתעד פעם בשבוע מצב מאתגר, אסטרטגיה שנוסתה והתוצאה, ויעדכן את התוכנית עם הצוות.",
+      ],
+    },
+  },
+  {
+    profession: "טיפול רגשי",
+    key: "relationships_social_participation",
+    category: "קשר, משחק ותקשורת רגשית",
+    domainIds: ["social_participation_play", "communication_language", "emotional_regulation"],
+    diagnosisClusters: ["emotional_behavioral", "asd_communication"],
+    goals: {
+      "3_6": [
+        "ישתתף במשחק דמיוני משותף במשך שלושה תורות ויביע בחירה או רעיון במילה, מחווה או תמונה.",
+        "יצטרף למשחק של ילד נוסף לאחר הזמנה או תיווך קצר, וישמור על פעילות משותפת במשך ארבע דקות.",
+        "יביע אי־הסכמה או צורך בתור באמצעי תקשורת מוסכם במקום לעזוב את המשחק.",
+        "יזהה הבעה או רגש של דמות בסיפור ויציע פעולה אחת שעשויה לעזור לה.",
+      ],
+      "6_12": [
+        "יצטרף לעבודה בזוג לאחר פתיח מוסכם ויתרום לפחות שני רעיונות במהלך משימה משותפת.",
+        "יתאר את נקודת מבטו ואת נקודת מבטו של בן גיל לאחר אירוע חברתי בעזרת שאלות מנחות.",
+        "יבקש להצטרף לפעילות קבוצתית או יציע חלופה לאחר קבלת תשובה שלילית.",
+        "ישתמש במשפט מוסכם להצבת גבול או לבקשת עזרה בעת קונפליקט עם בן גיל.",
+      ],
+      "13_18": [
+        "יפתח שיחה עם בן גיל סביב עניין משותף ויקיים לפחות שלוש החלפות שיח מותאמות.",
+        "יביע העדפה, גבול או אי־הסכמה באופן ברור ומכבד בשלוש מתוך ארבע הזדמנויות.",
+        "יבחר אדם בטוח לפנייה ויבקש תמיכה כאשר קונפליקט חברתי אינו נפתר באופן עצמאי.",
+        "ישתתף בפעילות קבוצתית לפי תפקיד שסוכם מראש ויציע דרך לתיקון לאחר אי־הבנה.",
+      ],
+    },
+  },
+  {
+    profession: "טיפול רגשי",
+    key: "body_sensory_learning",
+    category: "ויסות גופני, עומס חושי ומסוגלות בלמידה",
+    domainIds: ["sensory_processing", "motor_function", "learning_academic_participation", "emotional_regulation"],
+    diagnosisClusters: ["sensory_modulation", "emotional_behavioral", "adhd_executive"],
+    goals: {
+      "3_6": [
+        "יבחר כלי הרגעה גופני מתוך שתי אפשרויות ויחזור לפעילות קצרה לאחר ויסות משותף.",
+        "יבקש הפחתת רעש, תנועה או הפסקה באמצעות סימן מוסכם בשלוש מתוך ארבע הזדמנויות.",
+        "יתנסה במשימת שולחן קצרה במשך חמש דקות לאחר הכנה, ויבקש עזרה במקום להימנע ממנה.",
+        "ישתמש בנשימה או בתנועה שנבחרה מראש לפני מעבר מפעילות מעוררת לשגרה שקטה.",
+      ],
+      "6_12": [
+        "יזהה גורם עומס חושי בכיתה ויבחר התאמה מאושרת שתאפשר חזרה למשימה בתוך חמש דקות.",
+        "יתחיל משימה לימודית שנתפסה כמאתגרת לאחר חלוקתה לשני צעדים ובחירת תמיכה מתאימה.",
+        "יתאר רמת מתח גופני בסולם חזותי ויתרגל אסטרטגיית נשימה או תנועה לפני מבחן.",
+        "ישתתף בפעילות כיתתית בעזרת התאמה חושית אחת ויבדוק בסיומה אם היא סייעה.",
+      ],
+      "13_18": [
+        "יזהה עומס חושי או גופני מראש, יתכנן התאמה נגישה ויבקש אותה לפני הפסקת השתתפות.",
+        "יפחית הימנעות ממשימה לימודית באמצעות חלוקתה ליחידות קצרות ומדידת התקדמות עצמית.",
+        "יבחר ויישם שתי אסטרטגיות לוויסות מתח לפני או במהלך הערכה לימודית.",
+        "יעקוב במשך שבוע אחר השפעת סביבת למידה והתאמה שאושרה על התמדה והשלמת משימות.",
+      ],
+    },
+  },
+  {
+    profession: "טיפול רגשי",
+    key: "daily_independence_safety",
+    category: "עצמאות בשגרה, שינה ובטיחות אישית",
+    domainIds: ["adaptive_daily_living", "behavior_independence", "health_safety", "cognitive_executive"],
+    diagnosisClusters: ["emotional_behavioral", "adhd_executive", "sensory_modulation"],
+    goals: {
+      "3_6": [
+        "ישלים שני שלבים בשגרת פרידה או התארגנות בעזרת רצף תמונות ומבוגר קבוע.",
+        "יבחר חפץ מרגיע או דרך פנייה מוסכמת בזמן שינוי בשגרת השינה או הבוקר.",
+        "יזהה מבוגר בטוח ויתרגל פנייה אליו בשלושה מצבי משחק או שגרה שנבחרו עם הצוות.",
+        "יעצור ויבדוק עם מבוגר לפני התרחקות מאזור משחק או יציאה למרחב אחר.",
+      ],
+      "6_12": [
+        "ישתמש ברשימה חזותית בת ארבעה צעדים להתארגנות בוקר ויבדוק את השלמתה.",
+        "יתכנן שגרת ערב קצרה עם המשפחה ויתעד במשך שבועיים אילו שלבים סייעו למעבר למנוחה.",
+        "יזהה שני כללי בטיחות אישית ויפנה למבוגר מוסכם בשלוש מתוך ארבע סימולציות.",
+        "יבקש עזרה בהפסקה או בשגרה חדשה בעזרת משפט או כרטיס מוסכם.",
+      ],
+      "13_18": [
+        "יתכנן שגרת בוקר או ערב בת ארבעה שלבים ויבחן את יישומה בארבעה ימים בשבוע.",
+        "יזהה גבול אישי בסיטואציה חברתית ויתרגל סירוב או פנייה לאדם בטוח באופן עצמאי.",
+        "יבנה תוכנית אישית למעבר מלחיץ ויבדוק עם הצוות אילו התאמות קידמו השתתפות.",
+        "יבצע בדיקת בטיחות לפני פעילות עצמאית חדשה ויבקש ליווי כשנדרש לפי התוכנית.",
+      ],
+    },
+  },
+  {
+    profession: "מנתח/ת התנהגות",
+    key: "functional_communication_fct",
+    category: "תקשורת תפקודית חלופית והבעת צרכים",
+    domainIds: ["communication_language", "behavior_independence", "emotional_regulation"],
+    diagnosisClusters: ["asd_communication", "emotional_behavioral"],
+    goals: {
+      "3_6": [
+        "יבקש עזרה או הפסקה במילה, בסמל או במכשיר תת״ח בשלוש מתוך ארבע הזדמנויות טבעיות.",
+        "יביע סירוב או בחירה בדרך תקשורת מוסכמת לפני עזיבת פעילות או השלכת חפץ.",
+        "יבקש פריט או פעילות באמצעות תגובה תקשורתית עצמאית לאחר השהיה טבעית קצרה.",
+        "יבחר בין שתי דרכי תקשורת לבקשת תור במשחק וימתין עד לתגובה של בן השיח.",
+      ],
+      "6_12": [
+        "ישתמש בתקשורת תפקודית לבקשת עזרה, הפסקה או המתנה בארבע מתוך חמש הזדמנויות בכיתה.",
+        "יבטא אי־הסכמה או סירוב באמצעות מילה, סמל או מכשיר תת״ח, בהתאם לתוכנית האישית.",
+        "יפנה לאדם המתאים כדי לבקש חומר חסר או הבהרת הוראה לפני הפסקת משימה.",
+        "יבקש להצטרף למשחק או לפעילות קבוצתית בדרך תקשורתית שנקבעה מראש.",
+      ],
+      "13_18": [
+        "יבחר דרך תקשורת נגישה לבקשת הפסקה, תמיכה או שינוי מטלה בארבע מתוך חמש הזדמנויות.",
+        "ידווח על צורך או אי־נוחות לאדם המתאים לפני יציאה מסביבה לימודית או קהילתית.",
+        "ישתמש באמצעי תקשורת אישי כדי לנהל בקשה, סירוב או משא ומתן על משימה.",
+        "יבדוק אם בקשתו הובנה ויוסיף מידע או יחליף דרך תקשורת לפי הצורך.",
+      ],
+    },
+  },
+  {
+    profession: "מנתח/ת התנהגות",
+    key: "transitions_executive_flexibility",
+    category: "מעברים, גמישות ותפקוד ניהולי",
+    domainIds: ["cognitive_executive", "emotional_regulation", "behavior_independence"],
+    diagnosisClusters: ["adhd_executive", "emotional_behavioral", "asd_communication"],
+    goals: {
+      "3_6": [
+        "יעבור בין שתי פעילויות לאחר התראה חזותית ויתחיל את הפעילות הבאה בתוך שתי דקות.",
+        "יבצע רצף קודם–אחר כך בן שני שלבים בעזרת תמונה ויבקש עזרה אם נתקע.",
+        "יסיים פעילות מועדפת ויבחר חפץ מעבר או תפקיד לקראת המשך היום.",
+        "יתמודד עם שינוי קטן בתוכנית בעזרת בחירה בין שתי חלופות מאושרות.",
+      ],
+      "6_12": [
+        "יעבור בין שיעורים בעזרת מערכת חזותית ויגיע עם הציוד הנדרש בארבעה ימים בשבוע.",
+        "יחלק מטלה לימודית לשלושה מקטעים ויבדוק התקדמות לאחר כל מקטע.",
+        "ישתמש בניטור עצמי כדי לסמן השלמת צעד ראשון, צעד שני ובדיקה בסוף משימה.",
+        "יתחיל מטלה בתוך שלוש דקות מההנחיה בעזרת הטרמה ותזכורת אחת לכל היותר.",
+      ],
+      "13_18": [
+        "יבנה סדר פעולות יומי, יתאים אותו לשינוי מתוכנן ויעדכן את הצוות כשנדרשת עזרה.",
+        "יפרק מטלה ארוכה ליחידות של 15–20 דקות ויתעד השלמה לפי תוכנית אישית.",
+        "ישתמש באסטרטגיית ניטור עצמי כדי לבדוק התחלה, התמדה והגשה של מטלות שבועיות.",
+        "יעבור בין סביבות לימודיות באמצעות תזכורת אישית ויבדוק ציוד לפני כל מעבר.",
+      ],
+    },
+  },
+  {
+    profession: "מנתח/ת התנהגות",
+    key: "daily_learning_play_routines",
+    category: "שגרות ADL, למידה ומשחק חברתי",
+    domainIds: ["adaptive_daily_living", "learning_academic_participation", "social_participation_play", "behavior_independence"],
+    diagnosisClusters: ["adhd_executive", "asd_communication", "emotional_behavioral"],
+    goals: {
+      "3_6": [
+        "ישתתף בשגרת לבוש או ארוחה ויבצע שני שלבים עצמאיים לפי ניתוח משימה מוסכם.",
+        "יתמיד בפעילות שולחן קצרה במשך חמש דקות ויבקש הפסקה בדרך תקשורתית מוסכמת.",
+        "ישחק עם בן גיל במשחק מובנה במשך שלושה תורות בעזרת תזכורת חזותית אחת לכל היותר.",
+        "יבצע רצף שטיפת ידיים בן שלושה שלבים בעזרת לוח חזותי ותיווך מופחת בהדרגה.",
+      ],
+      "6_12": [
+        "ישלים מטלה לימודית בת ארבעה צעדים בעזרת מערכת חיזוק שנקבעה ונבדקת עם הצוות.",
+        "יבצע שגרת התארגנות אישית לפני שיעור ויבדוק ציוד לפי רשימה קצרה.",
+        "ישתתף במשחק או עבודה זוגית לפי תפקיד, תוך שמירה על שתי החלפות תור לפחות.",
+        "יתמיד במשימה עצמאית במשך עשר דקות ויבקש עזרה או הפסקה בהתאם לתוכנית.",
+      ],
+      "13_18": [
+        "ישלים משימה עצמאית בשני מקטעי עבודה ויתעד את תחילת וסיום כל מקטע.",
+        "ינהל שגרת היגיינה או הכנת ציוד לפי צ׳ק־ליסט אישי בארבעה ימים בשבוע.",
+        "ישתתף בעבודה קבוצתית תוך ביצוע תפקיד שסוכם ודיווח על צורך בתמיכה.",
+        "יבחר חיזוק טבעי או אסטרטגיית התמדה מתוך התוכנית ויבדוק את השפעתה פעם בשבוע.",
+      ],
+    },
+  },
+  {
+    profession: "מנתח/ת התנהגות",
+    key: "sensory_motor_safety",
+    category: "ויסות חושי, תנועה ובטיחות במרחב",
+    domainIds: ["sensory_processing", "motor_function", "health_safety", "communication_language"],
+    diagnosisClusters: ["sensory_modulation", "asd_communication", "cp_neuromotor"],
+    goals: {
+      "3_6": [
+        "יבחר אמצעי ויסות חושי מאושר לפני פעילות רועשת ויחזור אליה לאחר הפסקה מוסכמת.",
+        "יעצור בסימן בטיחות חזותי לפני חציית מרחב משחק ויחכה לאישור מבוגר.",
+        "ישתמש בדרך תקשורתית לבקש מרחב, שינוי פעילות או תמיכה בעת עומס חושי.",
+        "ישתתף במסלול תנועה מותאם תוך ביצוע שתי הוראות בטיחות ברצף.",
+      ],
+      "6_12": [
+        "יזהה סביבה עמוסה ויבחר התאמה חושית שאושרה מראש לפני תחילת פעילות קבוצתית.",
+        "יבצע מסלול תנועה מוכר לפי שלושה סימוני בטיחות ויבקש עזרה כשנדרש.",
+        "ידווח על אי־נוחות גופנית או חושית באמצעי תקשורת מוסכם לפני עזיבת הפעילות.",
+        "ישתמש בתוכנית חזרה לפעילות לאחר הפסקה חושית בתוך חמש דקות.",
+      ],
+      "13_18": [
+        "יבדוק מראש את דרישות הבטיחות של פעילות חדשה ויבקש התאמה או ליווי לפי הצורך.",
+        "יבחר מקום או כלי להפחתת עומס חושי ויתעד את השפעתם על השתתפות לאורך שבוע.",
+        "ידווח על שינוי בניידות, כאב או עומס לאדם מתאים לפני המשך פעילות.",
+        "יתכנן מסלול תנועה בטוח בסביבה מוכרת ויזהה נקודת עצירה או בקשת עזרה.",
+      ],
+    },
+  },
+  {
+    profession: "חינוך (חינוך מיוחד)",
+    key: "preschool_foundations",
+    category: "מוכנות יסוד והשתתפות בגיל הרך",
+    domainIds: ["learning_academic_participation", "cognitive_executive", "communication_language", "motor_function", "behavior_independence"],
+    diagnosisClusters: ["learning_disability", "adhd_executive", "language_developmental_delay"],
+    goals: {
+      "3_6": [
+        "ימנה עד חמישה חפצים בפעילות משחקית ויתאים כרטיס מספר לכמות בארבע מתוך חמש הזדמנויות.",
+        "יזהה צליל פותח או חרוז מוכר בשלוש מתוך ארבע פעילויות מודעות פונולוגית קצרות.",
+        "ישתתף במפגש בן שמונה דקות ויגיב לפחות פעמיים בדרך מילולית, חזותית או תנועתית.",
+        "יתמיד במשימת שולחן קצרה בת שלושה שלבים בעזרת כרטיסיית רצף.",
+      ],
+      "6_12": [
+        "יקרא קטע מותאם בדיוק של תשע מילים מתוך עשר ויענה על שתי שאלות הבנה מפורשות.",
+        "יכתוב או יקליד פסקה קצרה לפי מארגן חזותי ויבדוק שני רכיבי תוכן שסוכמו.",
+        "יפתור ארבע מתוך חמש בעיות חשבון תפקודיות באמצעות ציור, חפצים או אסטרטגיה שנלמדה.",
+        "יתחיל משימה כיתתית בתוך שלוש דקות בעזרת סימון הצעד הראשון ורשימת ציוד.",
+      ],
+      "13_18": [
+        "ישתמש באסטרטגיית קריאה שנלמדה כדי לזהות רעיון מרכזי ולבסס אותו בפרט אחד מהטקסט.",
+        "יגיש מטלה כתובה לפי רשימת בדיקה הכוללת מענה להנחיה, מבנה ובדיקה לפני מסירה.",
+        "יבחר כלי עזר מאושר לפתרון בעיה כמותית ויתעד את דרך הפתרון בשני שלבים.",
+        "יתכנן היערכות למבחן שבוע מראש ויבצע לפחות שלושה מקטעי למידה מתועדים.",
+      ],
+    },
+  },
+  {
+    profession: "חינוך (חינוך מיוחד)",
+    key: "literacy_writing_math",
+    category: "קריאה, הבעה בכתב וחשבון תפקודי",
+    domainIds: ["learning_academic_participation", "cognitive_executive", "motor_function", "adaptive_daily_living"],
+    diagnosisClusters: ["learning_disability", "adhd_executive", "dcd_apraxia"],
+    goals: {
+      "3_6": [
+        "יזהה את שמו הכתוב ואת האות הפותחת שלו בארבע מתוך חמש הזדמנויות יומיומיות.",
+        "יתאים בין ספרה אחת לכמות חפצים עד חמש תוך שימוש בחפצים מוחשיים.",
+        "יעתיק צורה או קו מכוון לפי דגם ויבחר כלי כתיבה נוח מתוך שתי אפשרויות.",
+        "ישתמש במילים, בתמונה או בהכתבה כדי לתאר אירוע בסדר של התחלה והמשך.",
+      ],
+      "6_12": [
+        "יקרא משפטים קצרים ברצף ויציין מי פעל ומה קרה בשתי שאלות הבנה.",
+        "יכתוב או יקליד תשובה הכוללת רעיון מרכזי ושני פרטים לפי מארגן חזותי.",
+        "יפתור בעיה כספית או מדידתית פשוטה תוך בחירת פעולה חשבונית מתאימה.",
+        "ישלים העתקה מהלוח בעזרת חלוקת המידע ליחידות קצרות ובדיקת שורה אחת בכל פעם.",
+      ],
+      "13_18": [
+        "יסכם מידע לימודי בפסקה קצרה תוך ציון רעיון מרכזי ושני פרטים תומכים.",
+        "יבחר בין הקלדה, הכתבה או כתיבה ידנית בהתאם למשימה ויעמוד במועד שסוכם.",
+        "יתכנן תקציב או חישוב יומיומי פשוט בעזרת טבלה ויבדוק את התוצאה פעם אחת.",
+        "ישתמש באסטרטגיית תיקון עצמי כדי לזהות ולתקן שתי שגיאות בטקסט לפני הגשה.",
+      ],
+    },
+  },
+  {
+    profession: "חינוך (חינוך מיוחד)",
+    key: "classroom_communication_social",
+    category: "תקשורת בכיתה והשתלבות חברתית",
+    domainIds: ["communication_language", "social_participation_play", "emotional_regulation", "behavior_independence"],
+    diagnosisClusters: ["language_developmental_delay", "asd_communication", "emotional_behavioral"],
+    goals: {
+      "3_6": [
+        "יבקש להצטרף למשחק או לחומר בעזרת מילה, מחווה או כרטיס תקשורת בארבע הזדמנויות מתוך חמש.",
+        "יחליף תור במשחק שולחני שלוש פעמים בעזרת סימן חזותי ותיווך קצר.",
+        "יביע צורך בהפסקה או בעזרה במפגש באמצעות דרך תקשורת שנבחרה מראש.",
+        "יציין רגש בסיסי של דמות או חבר ויבחר תגובה חברתית אחת מתוך שתי אפשרויות.",
+      ],
+      "6_12": [
+        "ישתתף בשיח כיתתי באמצעות תגובה אחת או שאלה בנושא, לפי סימן תור מוסכם.",
+        "יבצע תפקיד מוגדר בעבודה זוגית ויחליף מידע עם השותף לפחות פעמיים.",
+        "ישתמש במשפט פתיחה או בקשת עזרה כדי לפתור קושי חברתי בהפסקה.",
+        "יזהה סימן לתסכול ויבחר דרך חזרה בטוחה ללמידה לאחר הפסקה קצרה.",
+      ],
+      "13_18": [
+        "יציג עמדה או שאלה בדיון כיתתי תוך שימוש במידע מהנושא ושמירה על תור הדיבור.",
+        "ינהל חלוקת תפקידים בעבודה קבוצתית ויבדוק עם הצוות את השלמת חלקו.",
+        "יציב גבול או יבקש הבהרה בשיח עם בן גיל באופן ברור ומכבד.",
+        "יבחר אדם מתאים לפנייה כאשר קושי חברתי או לימודי נמשך מעבר לניסיון עצמאי אחד.",
+      ],
+    },
+  },
+  {
+    profession: "חינוך (חינוך מיוחד)",
+    key: "sensory_adl_self_advocacy",
+    category: "התאמות, עצמאות ובטיחות בבית הספר",
+    domainIds: ["sensory_processing", "adaptive_daily_living", "health_safety", "motor_function", "cognitive_executive"],
+    diagnosisClusters: ["sensory_modulation", "cp_neuromotor", "adhd_executive"],
+    goals: {
+      "3_6": [
+        "ישלים רצף של שני שלבים בשגרת תליית תיק והוצאת ציוד בעזרת תמונות.",
+        "יבחר מקום מותאם או הפסקה קצרה בעת עומס ויחזור לפעילות עם סימן מוסכם.",
+        "יבצע כלל בטיחות אחד במרחב הכיתה או החצר לאחר תזכורת חזותית.",
+        "ישתמש בכלי כתיבה או משחק מותאם כדי להשלים פעילות מוטורית קצרה בדרך בטוחה.",
+      ],
+      "6_12": [
+        "יארגן ציוד לימודי לפי רשימה של ארבעה פריטים ויבדוק את התיק בסיום היום.",
+        "יבקש התאמה חושית או הפסקה לפני שהעומס מונע השתתפות במשימה.",
+        "יעבור בין כיתה, חצר וחדר טיפול לפי סדר יום ויסמן הגעה במקום המוסכם.",
+        "יבצע שלושה שלבים בשגרת היגיינה או ארוחה בבית הספר בעזרת כלי נגיש שנבחר.",
+      ],
+      "13_18": [
+        "יתכנן הגעה בטוחה בין שלוש סביבות לימוד ויבקש ליווי או התאמה לפי תוכניתו.",
+        "יבחר התאמה זמינה בכיתה ויתאר כיצד היא השפיעה על התמדה במשימה.",
+        "ינהל ציוד אישי ורפואי/נגישותי לפי רשימת בדיקה שנקבעה עם המשפחה והצוות.",
+        "יתרגל סנגור עצמי לימודי: יתאר צורך, יבקש התאמה ויבדוק אם קיבל מענה.",
+      ],
+    },
+  },
 ];
 
 function hash32(value: string, seed: number): number {
@@ -404,6 +735,10 @@ function stableUuid(value: string): string {
     .join("");
   const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+export function stableApprovedGoalId(sourceKey: string): string {
+  return stableUuid(`approved-goal:${sourceKey}`);
 }
 
 const AGE_GOALS: ApprovedClinicalGoalCatalogItem[] = GOAL_FAMILIES.flatMap((family) =>
@@ -498,7 +833,87 @@ const EARLY_GOALS: ApprovedClinicalGoalCatalogItem[] = Object.entries(EARLY_PROF
 
 export const APPROVED_GROUP_A_GOAL_CATALOG: readonly ApprovedClinicalGoalCatalogItem[] = [
   ...EARLY_GOALS,
-  ...AGE_GOALS,
+  ...AGE_GOALS.filter((goal) =>
+    ["ריפוי בעיסוק", "קלינאות תקשורת", "פיזיותרפיה"].includes(goal.profession),
+  ),
+];
+
+export const APPROVED_GROUP_B_GOAL_CATALOG: readonly ApprovedClinicalGoalCatalogItem[] =
+  AGE_GOALS.filter((goal) =>
+    ["טיפול רגשי", "מנתח/ת התנהגות", "חינוך (חינוך מיוחד)"].includes(goal.profession),
+  );
+
+const KINDERGARTEN_DOMAIN_GOAL_FAMILIES: ReadonlyArray<{
+  key: string;
+  category: string;
+  domainId: ProfileGoalDomainId;
+  goals: readonly [string, string, string, string];
+}> = [
+  {
+    key: "routines",
+    category: "שגרות הגן",
+    domainId: "kindergarten_routines",
+    goals: [
+      "ישתתף בשגרת הבוקר ויניח תיק, בקבוק וחפץ אישי במקומם בעזרת רצף חזותי, בארבעה ימי גן בשבוע.",
+      "יבצע שלושה שלבים בשגרת ארוחה, כגון פתיחת קופסה, אכילה ואיסוף כלים, עם רמז חזותי אחד לכל היותר.",
+      "ישתמש ברצף תמונות כדי להשלים שלבי שטיפת ידיים וייבוש בארבע מתוך חמש הזדמנויות.",
+      "יבחר תפקיד קטן בסידור פינת משחק ויחזיר לפחות שלושה פריטים למקום בסיום הפעילות.",
+    ],
+  },
+  {
+    key: "communication",
+    category: "תקשורת תפקודית בגן",
+    domainId: "kindergarten_communication",
+    goals: [
+      "יביע בחירה בין שתי פעילויות במילה, מחווה או סמל בשלוש מתוך ארבע הזדמנויות יומיות.",
+      "יבקש עזרה בפתיחת משחק או בהשלמת שגרה בדרך תקשורת מוסכמת בארבע מתוך חמש הזדמנויות.",
+      "יבחר סמל או מילה כדי לבקש הפסקה בעת עומס ויחזור לאחריה או יבחר חלופה מתאימה.",
+      "ישתף במפגש רעיון קצר או תגובה לנושא באמצעות דיבור, הצבעה או לוח תקשורת לפחות פעמיים בשבוע.",
+    ],
+  },
+  {
+    key: "play_social",
+    category: "משחק והשתתפות חברתית בגן",
+    domainId: "kindergarten_play_social",
+    goals: [
+      "ישתתף במשחק משותף עם בן גיל למשך ארבע דקות ויבצע לפחות שלוש החלפות תור.",
+      "יבחר אזור משחק בחצר ויבקש להצטרף לפעילות משותפת בדרך תקשורתית מוסכמת.",
+      "ישחק במשחק סימבולי עם שותף ויוסיף פעולה אחת הקשורה לרצף המשחק.",
+      "יבחר דרך פתרון אחת מתוך לוח חזותי כאשר מתעורר קושי במשחק עם בן גיל.",
+    ],
+  },
+  {
+    key: "transitions_school_readiness",
+    category: "מעברים ומוכנות לכיתה א׳",
+    domainId: "kindergarten_transitions",
+    goals: [
+      "יעבור מפעילות מועדפת לפעילות הבאה בתוך שתי דקות לאחר התראה חזותית ותפקיד מעבר מוסכם.",
+      "יעקוב אחר סדר יום חזותי ויבדוק מה הפעילות הבאה בשלושה מעברים ביום.",
+      "יתנסה במעבר מתוכנן בין שתי סביבות גן ויבקש עזרה או הפסקה בדרך מוסכמת.",
+      "בגילאי 5–6, ישלים רצף פתיחה, עבודה ואיסוף במשימת מוכנות קצרה בעזרת כרטיסיית שלבים.",
+    ],
+  },
+];
+
+export const APPROVED_KINDERGARTEN_GOAL_CATALOG: readonly ApprovedClinicalGoalCatalogItem[] =
+  KINDERGARTEN_DOMAIN_GOAL_FAMILIES.flatMap((family) =>
+    family.goals.map((base_goal, goalIndex) => ({
+      id: stableUuid(`kindergarten:${family.key}:${goalIndex + 1}`),
+      profession: "גננת" as const,
+      category: family.category,
+      base_goal,
+      minAge: family.key === "transitions_school_readiness" && goalIndex === 3 ? 5 : 3,
+      maxAge: 6,
+      domainIds: [family.domainId],
+      indicators: [],
+      strategies: [],
+    })),
+  );
+
+export const APPROVED_CLINICAL_GOAL_CATALOG: readonly ApprovedClinicalGoalCatalogItem[] = [
+  ...APPROVED_GROUP_A_GOAL_CATALOG,
+  ...APPROVED_GROUP_B_GOAL_CATALOG,
+  ...APPROVED_KINDERGARTEN_GOAL_CATALOG,
 ];
 
 export function normalizeApprovedGoalText(value: string): string {
@@ -511,7 +926,7 @@ export function normalizeApprovedGoalText(value: string): string {
     .trim();
 }
 
-export function normalizeGroupAProfession(value: string): string | null {
+export function normalizeApprovedCatalogProfession(value: string): string | null {
   const normalized = value.trim().toLocaleLowerCase("he-IL");
   if (
     normalized.includes("occupational_therapist")
@@ -530,16 +945,51 @@ export function normalizeGroupAProfession(value: string): string | null {
     || normalized.includes("physiotherapy")
     || normalized.includes("פיזיותרפ")
   ) return "פיזיותרפיה";
+  if (
+    normalized.includes("emotional_therap")
+    || normalized.includes("טיפול רגשי")
+    || normalized.includes("מטפל רגשי")
+    || normalized.includes("מטפלת רגשית")
+    || normalized.includes("רגשי והבעתי")
+  ) return "טיפול רגשי";
+  if (
+    normalized.includes("behavior_anal")
+    || normalized.includes("behavior_analysis")
+    || normalized.includes("ניתוח התנהגות")
+    || normalized.includes("מנתח")
+    || normalized === "aba"
+  ) return "מנתח/ת התנהגות";
+  if (
+    normalized.includes("special_education")
+    || normalized.includes("adapted_education")
+    || normalized.includes("חינוך מיוחד")
+    || normalized.includes("הוראה מותאמת")
+    || normalized.includes("מחנכ")
+    || normalized.includes("מורה לחינוך")
+  ) return "חינוך (חינוך מיוחד)";
+  if (
+    normalized.includes("kindergarten_teacher")
+    || normalized.includes("kindergarten")
+    || normalized.includes("גננ")
+  ) return "גננת";
   return null;
 }
 
-export function getApprovedGroupAGoals(
+/** Backward-compatible name retained for existing Group A callers. */
+export function normalizeGroupAProfession(value: string): string | null {
+  const canonical = normalizeApprovedCatalogProfession(value);
+  return ["ריפוי בעיסוק", "קלינאות תקשורת", "פיזיותרפיה"].includes(canonical || "")
+    ? canonical
+    : null;
+}
+
+export function getApprovedClinicalGoals(
   profession: string,
   age: number | null | undefined,
 ): ApprovedClinicalGoalCatalogItem[] {
-  const canonicalProfession = normalizeGroupAProfession(profession);
+  const canonicalProfession = normalizeApprovedCatalogProfession(profession);
   if (!canonicalProfession || typeof age !== "number" || !Number.isFinite(age)) return [];
-  return APPROVED_GROUP_A_GOAL_CATALOG.filter(
+  return APPROVED_CLINICAL_GOAL_CATALOG.filter(
     (goal) => goal.profession === canonicalProfession && age >= goal.minAge && age <= goal.maxAge,
   ).map((goal) => ({
     ...goal,
@@ -548,4 +998,13 @@ export function getApprovedGroupAGoals(
     indicators: [...goal.indicators],
     strategies: [...goal.strategies],
   }));
+}
+
+export function getApprovedGroupAGoals(
+  profession: string,
+  age: number | null | undefined,
+): ApprovedClinicalGoalCatalogItem[] {
+  const canonicalProfession = normalizeGroupAProfession(profession);
+  if (!canonicalProfession) return [];
+  return getApprovedClinicalGoals(canonicalProfession, age);
 }
