@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import GuidedQuestionnaire from "@/components/GuidedQuestionnaire";
 import ClinicalDomainSelectionCard from "@/components/ClinicalDomainSelectionCard";
-import { APP_PROFESSIONS, getProfessionFormConfig } from "@/utils/profession-form-config";
+import {
+  APP_PROFESSIONS,
+  getProfessionFormConfig,
+  resolveVisibleDomainQuestions,
+} from "@/utils/profession-form-config";
 import { displayClinicalText } from "@/utils/goal-bank";
 import {
   getCategoryNote,
@@ -330,6 +334,9 @@ describe("guided child-profile questionnaire", () => {
     async ({ key, label, width }) => {
       setViewport(width);
       const { domains } = getProfessionFormConfig(key);
+      const ageYears = 9;
+      const diagnosis = "ADHD";
+      const diagnosisStatus = "confirmed" as const;
       const onBeforeNavigate = vi.fn(async () => true);
       const onToggleOption = vi.fn();
       const onNoteChange = vi.fn();
@@ -338,6 +345,10 @@ describe("guided child-profile questionnaire", () => {
         <GuidedQuestionnaire
           domains={domains}
           professionLabel={label}
+          ageYears={ageYears}
+          diagnosis={diagnosis}
+          diagnosisStatus={diagnosisStatus}
+          profession={key}
           isOptionSelected={() => false}
           isQuestionAnswered={() => false}
           onToggleOption={onToggleOption}
@@ -351,10 +362,42 @@ describe("guided child-profile questionnaire", () => {
       for (let domainIndex = 0; domainIndex < domains.length; domainIndex += 1) {
         const domain = domains[domainIndex];
         const panel = screen.getByTestId(`guided-questionnaire-domain-${domain.id}`);
+        const visibilityOptions = {
+          ageYears,
+          diagnosis,
+          diagnosisStatus,
+          profession: key,
+        };
+        const initiallyVisible = resolveVisibleDomainQuestions(
+          domain,
+          visibilityOptions,
+        );
         expect(panel.className).toMatch(/min-w-0/);
-        expect(panel.querySelectorAll("fieldset")).toHaveLength(domain.questions.length);
-        expect(panel.querySelectorAll("legend")).toHaveLength(domain.questions.length);
-        domain.questions.forEach((question, questionIndex) => {
+        expect(panel.querySelectorAll("fieldset")).toHaveLength(
+          initiallyVisible.questions.length,
+        );
+
+        if (initiallyVisible.hiddenDiagnosisQuestionsCount > 0) {
+          const showMore = screen.getByTestId(
+            `guided-questionnaire-show-more-diagnosis-${domain.id}`,
+          );
+          expect(showMore.textContent).toContain(
+            String(initiallyVisible.hiddenDiagnosisQuestionsCount),
+          );
+          fireEvent.click(showMore);
+        }
+
+        const visibleQuestionsAfterExpansion = resolveVisibleDomainQuestions(
+          domain,
+          { ...visibilityOptions, showAllDiagnosisQuestions: true },
+        ).questions.map(({ question }) => question);
+        expect(panel.querySelectorAll("fieldset")).toHaveLength(
+          visibleQuestionsAfterExpansion.length,
+        );
+        expect(panel.querySelectorAll("legend")).toHaveLength(
+          visibleQuestionsAfterExpansion.length,
+        );
+        visibleQuestionsAfterExpansion.forEach((question, questionIndex) => {
           const fieldset = panel.querySelectorAll("fieldset")[questionIndex];
           const legend = fieldset.querySelector("legend");
           const optionLabels = fieldset.querySelectorAll("label");

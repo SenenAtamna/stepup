@@ -56,7 +56,7 @@ describe("profession questionnaire form config", () => {
       "kindergarten_play_social",
       "kindergarten_transitions",
     ]);
-    expect(organizationForm.domains.flatMap((domain) => domain.questions).length).toBe(8);
+    expect(organizationForm.domains.flatMap((domain) => domain.questions).length).toBe(16);
     expect(getProfessionFormConfig("גננת").professionKey).toBe("generic");
   });
 
