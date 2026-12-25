@@ -1,5 +1,9 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { KINDERGARTEN_TEACHER_GOAL_BANK } from '@/generated/kindergarten-teacher-goal-bank';
+import {
+  getApprovedGroupAGoals,
+  normalizeApprovedGoalText,
+} from '@workspace/stepup-catalog/approved-clinical-goal-catalog';
 
 export const GOAL_BANK: Record<string, string[]> = {
   // --- OT (Occupational Therapy) ---
@@ -386,28 +390,61 @@ export async function fetchGoalBankFromDB(
   if (normalizedProfession.includes("גננ") || normalizedProfession.includes("kindergarten_teacher")) {
     return getKindergartenTeacherGoalBank(age);
   }
+  const catalogGoals = getApprovedGroupAGoals(profession, age);
+  const fromCatalog = () => {
+    const grouped: Record<string, string[]> = {};
+    for (const goal of catalogGoals) {
+      if (!grouped[goal.category]) grouped[goal.category] = [];
+      grouped[goal.category].push(goal.base_goal);
+    }
+    return grouped;
+  };
+  const mergeRowsAndCatalog = (rows: any[]) => {
+    const grouped: Record<string, string[]> = {};
+    const seen = new Set<string>();
+    for (const row of rows) {
+      if (
+        typeof row.base_goal !== "string"
+        || !row.base_goal.trim()
+        || (typeof age === "number" && Number.isFinite(age)
+          && (typeof row.age_min !== "number" || typeof row.age_max !== "number"
+            || age < row.age_min || age > row.age_max))
+      ) continue;
+      const text = typeof age === "number" && age <= 6 && typeof row.goal_he === "string"
+        && row.goal_he.trim() ? row.goal_he.trim() : row.base_goal.trim();
+      const key = normalizeApprovedGoalText(row.base_goal);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const category = typeof age === "number" && age <= 6 && typeof row.category_he === "string"
+        && row.category_he.trim() ? row.category_he.trim()
+        : typeof row.category === "string" && row.category.trim() ? row.category.trim() : "מטרות מאושרות";
+      if (!grouped[category]) grouped[category] = [];
+      grouped[category].push(text);
+    }
+    for (const goal of catalogGoals) {
+      const key = normalizeApprovedGoalText(goal.base_goal);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      if (!grouped[goal.category]) grouped[goal.category] = [];
+      grouped[goal.category].push(goal.base_goal);
+    }
+    return grouped;
+  };
+  const catalogBank = fromCatalog();
   try {
     const { data, error } = await supabase
       .from('goal_bank')
       .select('*')
       .eq('profession', profession);
-      
     if (error || !data || data.length === 0) {
+      if (Object.keys(catalogBank).length > 0) return catalogBank;
       // Return only profession-relevant goals instead of entire bank
       return getGoalBankForProfession(profession);
     }
-    
-    // Transform DB rows into the Record<string, string[]> format expected by UI
-    const transformed: Record<string, string[]> = {};
-    for (const row of data) {
-      if (!transformed[row.category]) {
-        transformed[row.category] = [];
-      }
-      transformed[row.category].push(row.base_goal);
-    }
-    return transformed;
+    return mergeRowsAndCatalog(data as any[]);
   } catch (e) {
     console.error('Error fetching goal bank from DB:', e);
+    if (Object.keys(catalogBank).length > 0) return catalogBank;
     return getGoalBankForProfession(profession);
   }
 }

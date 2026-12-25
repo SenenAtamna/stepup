@@ -25,6 +25,7 @@ import {
   normalizeAutismWording,
   normalizeDiagnosisForDisplay,
   parseFunctionalDiagnosisFocuses,
+  type DiagnosisCluster,
 } from "../../lib/diagnosis";
 import { recordAIUsage, type AIUsageContext } from "../../lib/ai-usage";
 import {
@@ -91,6 +92,8 @@ interface GoalBankItem {
   overarching_goal?: string;
   age_min?: number;
   age_max?: number;
+  domainIds?: string[];
+  diagnosisClusters?: DiagnosisCluster[];
 }
 
 export interface GoalRecommendation {
@@ -548,6 +551,7 @@ SAFETY RULES:
 - Select only from the numbered APPROVED GOAL BANK below. Never write a new goal, rewrite a goal, or add clinical information.
 - Return ${Math.min(3, goalBank.length)} to ${Math.min(6, goalBank.length)} suitable distinct choices from the available bank.
 - Prefer goals that address explicit needs and match the therapist's profession and the child's age.
+- Give highest priority to bank entries mapped to selected profile domains, then to entries matching detected diagnosis clusters; the bank is ordered by those mappings.
 - Treat only a diagnosis marked "confirmed" as confirmed. If the confirmed diagnosis is ASD and a communication/social goal exists in the bank, include at least one such goal. Never apply this rule to an evaluation or legacy unconfirmed text.
 - Return ONLY the schema-constrained JSON object. "bank_index" is exactly a 1-based integer from 1 to ${goalBank.length}; never use zero-based indexes, strings, descriptions, or identifiers:
 {"recommendations":[{"bank_index":1},{"bank_index":4}]}
@@ -809,26 +813,44 @@ export function fallbackGoalRecommendations(
     "motor_gross_status" | "motor_gross_notes" | "motor_fine_status" | "motor_fine_notes" |
     "social_status" | "social_notes" | "cognitive_status" | "cognitive_notes" |
     "adl_status" | "adl_notes" | "strengths" | "adaptations">,
+  preference: {
+    selectedDomainIds?: readonly string[];
+    diagnosisClusters?: readonly DiagnosisCluster[];
+  } = {},
 ): GoalRecommendation[] {
   const evidence = Object.values(child)
     .filter((value): value is string => typeof value === "string")
     .join(" ")
     .toLocaleLowerCase();
+  const selectedDomains = new Set(preference.selectedDomainIds ?? []);
+  const diagnosisClusters = new Set(preference.diagnosisClusters ?? []);
   const scored = goalBank.map((goal, index) => {
     const haystack = `${goal.category} ${goal.base_goal}`.toLocaleLowerCase();
     const words = haystack.split(/[\s,/'"־()]+/).filter((word) => word.length >= 3);
     const keywordScore = words.reduce((score, word) => score + (evidence.includes(word) ? 2 : 0), 0);
-    return { goal, index, score: keywordScore };
+    const domainScore = (goal.domainIds ?? []).reduce(
+      (score, domainId) => score + (selectedDomains.has(domainId) ? 100 : 0),
+      0,
+    );
+    const diagnosisScore = (goal.diagnosisClusters ?? []).reduce(
+      (score, cluster) => score + (diagnosisClusters.has(cluster) ? 20 : 0),
+      0,
+    );
+    return { goal, index, score: domainScore + diagnosisScore + keywordScore };
   }).sort((a, b) => b.score - a.score || a.index - b.index);
 
   const selected: typeof scored = [];
   const categories = new Set<string>();
   const recommendationLimit = Math.min(6, goalBank.length);
-  for (const candidate of scored) {
-    if (selected.length >= recommendationLimit) break;
-    if (!categories.has(candidate.goal.category)) {
-      selected.push(candidate);
-      categories.add(candidate.goal.category);
+  if (preference.selectedDomainIds?.length) {
+    selected.push(...scored.slice(0, recommendationLimit));
+  } else {
+    for (const candidate of scored) {
+      if (selected.length >= recommendationLimit) break;
+      if (!categories.has(candidate.goal.category)) {
+        selected.push(candidate);
+        categories.add(candidate.goal.category);
+      }
     }
   }
   for (const candidate of scored) {

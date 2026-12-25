@@ -17,6 +17,7 @@
     "./ecological-panel": "./src/ecological/EcologicalPanel.tsx",
     "./private-ecological-panel": "./src/ecological/PrivateEcologicalPanel.tsx",
     "./goal-selection": "./src/UnifiedGoalSelectionModal.tsx",
+    "./approved-clinical-goal-catalog": "./src/approved-clinical-goal-catalog.ts",
     "./smart-goal-recommender": "./src/smart-goal-recommender.ts",
     "./worksheet-goal-compatibility": "./src/worksheet-goal-compatibility.ts",
     "./worksheet-professions": "./src/worksheet-professions/index.ts",

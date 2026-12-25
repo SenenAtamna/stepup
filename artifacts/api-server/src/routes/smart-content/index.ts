@@ -51,6 +51,10 @@ import { normalizeAutismWording } from "../../lib/diagnosis";
 import { resolveClinicalAgeFromProfile } from "../../lib/clinical-age";
 import { getWorksheetProfessionModule } from "@workspace/stepup-catalog/worksheet-professions";
 import {
+  getApprovedGoalDiagnosisClusters,
+  mergeApprovedGoalBankWithCatalog,
+} from "../../lib/approved-clinical-goal-catalog";
+import {
   loadSessionPreparationGoals,
   chooseSessionPreparationGoal,
   type SessionPreparationGoal,
@@ -2954,6 +2958,17 @@ router.post("/goal-recommendations", async (req, res) => {
       therapistProfession,
       selectedDomainIds,
     );
+    const parsedDiagnosis = parsePrivateDiagnosis(child.diagnosis);
+    const goalPreferences = {
+      selectedDomainIds,
+      diagnosis: child.diagnosis,
+      diagnosisStatus: parsedDiagnosis.status,
+    };
+    const diagnosisClusters = getApprovedGoalDiagnosisClusters(
+      goalPreferences.diagnosis,
+      goalPreferences.diagnosisStatus,
+      therapistProfession,
+    );
     const approvedLibraryGoalBank = getLibraryProfessionGoalBank(
       therapistProfession,
       age,
@@ -2968,17 +2983,23 @@ router.post("/goal-recommendations", async (req, res) => {
         .in("profession", getGoalBankProfessionLookupValues(therapistProfession));
       if (bankError) {
         console.warn("[goal-recommendations] goal bank unavailable:", bankError.message);
-        return res.status(200).json({
-          recommendations: [],
-          reason: "bank_unavailable",
-          message: "לא ניתן לטעון את בנק המטרות כרגע. אפשר לבחור מטרות ידנית.",
-        });
+        goalBank = mergeApprovedGoalBankWithCatalog([], therapistProfession, age, goalPreferences);
+        if (goalBank.length === 0) {
+          return res.status(200).json({
+            recommendations: [],
+            reason: "bank_unavailable",
+            message: "לא ניתן לטעון את בנק המטרות כרגע. אפשר לבחור מטרות ידנית.",
+          });
+        }
+      } else {
+        goalBank = mergeApprovedGoalBankWithCatalog(
+          bankRows || [],
+          therapistProfession,
+          age,
+          goalPreferences,
+        );
       }
-      goalBank = filterGoalBankForProfessionAndAge(
-        bankRows || [],
-        therapistProfession,
-        age,
-      );
+      goalBank = filterGoalBankForProfessionAndAge(goalBank, therapistProfession, age);
     }
     if (goalBank.length === 0) {
       return res.status(200).json({
@@ -3041,7 +3062,10 @@ router.post("/goal-recommendations", async (req, res) => {
       const recommendations = normalized.recommendations;
       const safeRecommendations = recommendations.length > 0
         ? recommendations
-        : fallbackGoalRecommendations(goalBank, selectedChild);
+        : fallbackGoalRecommendations(goalBank, selectedChild, {
+            selectedDomainIds,
+            diagnosisClusters,
+          });
       if (recommendations.length === 0) {
         await recordAiGenerationFailureAlert({
           taskType: "goal_recommendations",
@@ -3090,7 +3114,10 @@ router.post("/goal-recommendations", async (req, res) => {
         usedFallback: true,
       });
       return res.status(200).json({
-        recommendations: fallbackGoalRecommendations(goalBank, selectedChild).map((recommendation) => ({
+        recommendations: fallbackGoalRecommendations(goalBank, selectedChild, {
+          selectedDomainIds,
+          diagnosisClusters,
+        }).map((recommendation) => ({
           ...recommendation,
           fitReason: getGoalRecommendationFitReason(recommendation, selectedChild),
         })),

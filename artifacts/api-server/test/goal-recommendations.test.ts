@@ -13,6 +13,17 @@ import {
   salvageJsonResponse,
 } from "../src/routes/smart-content/engine";
 import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
+import {
+  getApprovedGoalDiagnosisClusters,
+  mapGoalBankItemToProfileDomains,
+  mergeApprovedGoalBankWithCatalog,
+} from "../src/lib/approved-clinical-goal-catalog";
+import {
+  APPROVED_GROUP_A_GOAL_CATALOG,
+  PROFILE_GOAL_DOMAIN_IDS,
+  getApprovedGroupAGoals,
+  normalizeApprovedGoalText,
+} from "@workspace/stepup-catalog/approved-clinical-goal-catalog";
 
 const goalBank = [
   {
@@ -150,6 +161,124 @@ describe("safe goal recommendations", () => {
         13,
       ).map((goal) => goal.base_goal),
     ).toEqual(["מטרה פיזיותרפית למתבגרים"]);
+  });
+
+  it("maps existing goal-bank topics onto the ten profile domains", () => {
+    expect(mapGoalBankItemToProfileDomains({
+      category: "גרפומוטוריקה, עיצוב אותיות ואחיזה",
+      base_goal: "שיפור כתיבה",
+    })).toEqual(expect.arrayContaining([
+      "motor_function",
+      "learning_academic_participation",
+    ]));
+    expect(mapGoalBankItemToProfileDomains({
+      category: "ויסות חושי ומוכנות לישיבה ולמידה",
+      base_goal: "הפחתת עומס חושי בזמן למידה",
+    })).toEqual(expect.arrayContaining([
+      "sensory_processing",
+      "learning_academic_participation",
+    ]));
+    expect(mapGoalBankItemToProfileDomains({
+      category: "תפקוד קוגניטיבי-ניהולי",
+      base_goal: "תכנון וארגון שלבי עבודה",
+    })).toContain("cognitive_executive");
+  });
+
+  it("keeps the runtime catalog profession-scoped and maps all ten therapist profile domains", () => {
+    const therapistDomains = PROFILE_GOAL_DOMAIN_IDS.slice(0, 10);
+    const mappedDomains = new Set(
+      APPROVED_GROUP_A_GOAL_CATALOG.flatMap((goal) => goal.domainIds),
+    );
+    expect(therapistDomains.every((domainId) => mappedDomains.has(domainId))).toBe(true);
+    expect(new Set(APPROVED_GROUP_A_GOAL_CATALOG.map((goal) => goal.id)).size)
+      .toBe(APPROVED_GROUP_A_GOAL_CATALOG.length);
+    expect(APPROVED_GROUP_A_GOAL_CATALOG.every((goal) =>
+      /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu.test(goal.id),
+    )).toBe(true);
+    expect(new Set(APPROVED_GROUP_A_GOAL_CATALOG.map((goal) => goal.profession))).toEqual(
+      new Set(["ריפוי בעיסוק", "קלינאות תקשורת", "פיזיותרפיה"]),
+    );
+  });
+
+  it("merges database and runtime goals by normalized text while retaining the database identity", () => {
+    const catalogGoal = getApprovedGroupAGoals("ריפוי בעיסוק", 9)
+      .find((goal) => goal.domainIds.includes("adaptive_daily_living"));
+    expect(catalogGoal).toBeDefined();
+    const merged = mergeApprovedGoalBankWithCatalog(
+      [{
+        id: "database-goal-id",
+        profession: "ריפוי בעיסוק",
+        category: catalogGoal!.category,
+        base_goal: `${catalogGoal!.base_goal}.`,
+        age_min: 6,
+        age_max: 12,
+      }],
+      "ריפוי בעיסוק",
+      9,
+      { selectedDomainIds: ["adaptive_daily_living"] },
+    );
+    const normalizedGoal = normalizeApprovedGoalText(catalogGoal!.base_goal);
+    const duplicate = merged.filter((goal) =>
+      normalizeApprovedGoalText(goal.base_goal) === normalizedGoal,
+    );
+    expect(duplicate).toHaveLength(1);
+    expect(duplicate[0]?.id).toBe("database-goal-id");
+    expect(duplicate[0]?.domainIds).toContain("adaptive_daily_living");
+  });
+
+  it.each([
+    {
+      profession: "ריפוי בעיסוק",
+      domainId: "adaptive_daily_living",
+      diagnosis: "אבחנה רשמית: ADHD",
+      status: "confirmed" as const,
+      ages: [4, 9, 15],
+    },
+    {
+      profession: "קלינאות תקשורת",
+      domainId: "communication_language",
+      diagnosis: "אבחנה רשמית: אפרקסיה של הדיבור",
+      status: "confirmed" as const,
+      ages: [4, 9, 15],
+    },
+    {
+      profession: "פיזיותרפיה",
+      domainId: "learning_academic_participation",
+      diagnosis: "אבחנה רשמית: שיתוק מוחין",
+      status: "confirmed" as const,
+      ages: [4, 9, 15],
+    },
+  ])("prioritizes four age- and diagnosis-matched approved goals for $profession", ({
+    profession,
+    domainId,
+    diagnosis,
+    status,
+    ages,
+  }) => {
+    for (const age of ages) {
+      const diagnosisClusters = getApprovedGoalDiagnosisClusters(diagnosis, status, profession);
+      const bank = mergeApprovedGoalBankWithCatalog([], profession, age, {
+        selectedDomainIds: [domainId],
+        diagnosis,
+        diagnosisStatus: status,
+      });
+      expect(bank.length).toBeGreaterThanOrEqual(4);
+      expect(bank.slice(0, 4).every((goal) =>
+        goal.domainIds.includes(domainId)
+        && age >= goal.age_min
+        && age <= goal.age_max
+        && goal.diagnosisClusters.some((cluster) => diagnosisClusters.includes(cluster)),
+      )).toBe(true);
+      const fallback = fallbackGoalRecommendations(
+        bank,
+        { diagnosis, background: "תיאור כללי של השתתפות" },
+        { selectedDomainIds: [domainId], diagnosisClusters },
+      );
+      expect(fallback.length).toBeGreaterThanOrEqual(3);
+      expect(fallback.filter((recommendation) =>
+        bank.find((goal) => goal.base_goal === recommendation.description)?.domainIds.includes(domainId),
+      ).length).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it("fails closed for missing ages, missing bounds, and invalid ranges", () => {

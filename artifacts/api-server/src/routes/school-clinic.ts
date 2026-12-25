@@ -81,6 +81,11 @@ import { claimOrganizationDocumentWork } from "../lib/organization-document-work
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
 import { getLibraryProfessionQuestionnaire } from "./smart-content/library";
 import {
+  getApprovedGoalDiagnosisClusters,
+  mergeApprovedGoalBankWithCatalog,
+  type DatabaseGoalBankRow,
+} from "../lib/approved-clinical-goal-catalog";
+import {
   detectDiagnosisClusters,
   parseFunctionalDiagnosisFocuses,
 } from "../lib/diagnosis";
@@ -915,14 +920,24 @@ async function createOrganizationIepDraft(input: {
       .from("goal_bank")
       .select("id, profession, category, base_goal, age_min, age_max")
       .in("profession", goalBankProfessions);
-    if (goalBankError) throw goalBankError;
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
       ? childResult.data.age
       : null;
-    const allowedGoalBank = asArray(goalBankRows).filter((goal: any) => {
-      if (typeof goal.base_goal !== "string" || !goal.base_goal.trim()) return false;
-      return isGoalBankEntryAgeEligible(goal, age);
-    });
+    const profileContent = normalizeOrganizationProfileContent(selectedProfile.content);
+    const scopedProfile = profileContent
+      ? filterOrganizationProfileToSelectedDomains(profileContent, profession)
+      : null;
+    const allowedGoalBank = mergeApprovedGoalBankWithCatalog(
+      asArray<DatabaseGoalBankRow>(goalBankRows),
+      profession,
+      age,
+      {
+        selectedDomainIds: scopedProfile?.selectedDomainIds ?? [],
+        diagnosis: scopedProfile?.diagnosis,
+        diagnosisStatus: scopedProfile?.diagnosisStatus,
+      },
+    );
+    if (goalBankError && !allowedGoalBank.length) throw goalBankError;
     const selectedSuggestedGoals = suggestedGoalIds.length
       ? suggestedGoalIds.map((id) => allowedGoalBank.find((goal: any) => goal.id === id))
       : suggestedGoals.map((description) =>
@@ -4291,8 +4306,8 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
         .eq("therapist_id", selectedProfile.therapist_id)
         .order("created_at", { ascending: false }).limit(50),
     ]);
-    if (bankResult.error || observationsResult.error || sessionsResult.error) {
-      throw bankResult.error || observationsResult.error || sessionsResult.error;
+    if (observationsResult.error || sessionsResult.error) {
+      throw observationsResult.error || sessionsResult.error;
     }
     const age = typeof childResult.data.age === "number" && Number.isFinite(childResult.data.age)
       ? childResult.data.age
@@ -4302,6 +4317,22 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       res.status(400).json({ error: "יש לבחור לפחות תחום אחד ולהשלים בו מידע תפקודי." });
       return;
     }
+    const diagnosisClusters = getApprovedGoalDiagnosisClusters(
+      scopedContent.diagnosis,
+      scopedContent.diagnosisStatus,
+      profession,
+    );
+    const mergedGoalBank = mergeApprovedGoalBankWithCatalog(
+      asArray<DatabaseGoalBankRow>(bankResult.data),
+      profession,
+      age,
+      {
+        selectedDomainIds: scopedContent.selectedDomainIds,
+        diagnosis: scopedContent.diagnosis,
+        diagnosisStatus: scopedContent.diagnosisStatus,
+      },
+    );
+    if (bankResult.error && !mergedGoalBank.length) throw bankResult.error;
     const settingType = typeof settingResult.data?.setting_type === "string"
       ? settingResult.data.setting_type
       : null;
@@ -4311,7 +4342,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       "mainstream_personal_eligibility",
       "mainstream_institutional_inclusion",
     ].includes(settingType));
-    const approvedCandidates = asArray(bankResult.data).flatMap((goal: any) => {
+    const approvedCandidates = mergedGoalBank.flatMap((goal) => {
       if (
         typeof goal.id !== "string"
         || typeof goal.category !== "string"
@@ -4326,7 +4357,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
         goal: goal.base_goal.trim(),
         minAge: Number(goal.age_min),
         maxAge: Number(goal.age_max),
-        tags: [goal.category],
+        tags: [goal.category, ...goal.domainIds, ...goal.diagnosisClusters],
         environments: inferGoalEnvironmentIds(
           `${goal.category} ${goal.base_goal} ${asArray<string>(goal.strategies).join(" ")}`,
           earlyChildhood,
@@ -4349,6 +4380,8 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       return inferGoalEnvironmentIds(text, earlyChildhood);
     }))].slice(0, 20);
     const supportFocuses = [
+      ...scopedContent.selectedDomainIds,
+      ...diagnosisClusters,
       ...(scopedContent.diagnosis
         ? [`${scopedContent.diagnosisStatus || "לא צוין סטטוס אבחנה"}: ${scopedContent.diagnosis}`]
         : []),
