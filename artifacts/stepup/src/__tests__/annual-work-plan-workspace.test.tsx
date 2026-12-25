@@ -17,13 +17,13 @@ const api = vi.hoisted(() => ({
   fetchAIGenerationJobStatus: vi.fn(),
   showError: vi.fn(),
   query: {
-    data: { plan: null as any },
+    data: { plan: null as unknown },
     isLoading: false,
     isError: false,
     isSuccess: true,
     refetch: vi.fn().mockResolvedValue(undefined),
   },
-  queryCalls: [] as any[],
+  queryCalls: [] as unknown[][],
 }));
 const convertToHtml = vi.hoisted(() => vi.fn());
 const navigatorPropertyNames = ["userAgent", "platform", "maxTouchPoints", "standalone"] as const;
@@ -52,8 +52,8 @@ vi.mock("@/components/AuthProvider", () => ({
 }));
 
 vi.mock("@workspace/api-client-react", () => ({
-  getGetStoredAnnualWorkPlanQueryKey: (...args: any[]) => ["stored-annual-plan", ...args],
-  useGetStoredAnnualWorkPlan: (...args: any[]) => {
+  getGetStoredAnnualWorkPlanQueryKey: (...args: unknown[]) => ["stored-annual-plan", ...args],
+  useGetStoredAnnualWorkPlan: (...args: unknown[]) => {
     api.queryCalls.push(args);
     return api.query;
   },

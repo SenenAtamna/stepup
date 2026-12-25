@@ -256,7 +256,7 @@ function organizationProfileSupports(
 
 function hasBasicDraftShape(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const plan = value as Record<string, any>;
+  const plan = value as Record<string, unknown>;
   const goals = Array.isArray(plan.goals) ? plan.goals : [];
   const isEmptyList = (entry: unknown) => Array.isArray(entry) && entry.length === 0;
   const hasNoGuidance = (guidance: unknown) => {
