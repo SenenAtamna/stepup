@@ -23,6 +23,7 @@ import {
   type QaAgentFixtures,
 } from "../src/lib/qa-agent/orchestrator";
 import { QaRunRecorder } from "../src/lib/qa-agent/recorder";
+import { buildQaAgentSummaryEmail } from "../src/lib/qa-agent/report-email";
 import type { QaAgentSession } from "../src/lib/qa-agent/session";
 import type { QaActionRecord, QaAgentSummary, QaRunJournal } from "../src/lib/qa-agent/types";
 
@@ -128,44 +129,54 @@ function resetMocks(): void {
   flowMocks.organization.mockReset();
 }
 
+function installSuccessfulFlowMocks(): void {
+  flowMocks.private.mockImplementation(async ({ session }: { session: QaAgentSession }) => {
+    flowMocks.sequence.push("private");
+    for (let index = 0; index < 9; index += 1) {
+      session.recorder.record({
+        module: index < 3 ? "תיק פרטי" : "קבצים פרטיים",
+        action: `בדיקה פרטית ${index + 1}`,
+        status: "confirmed",
+        durationMs: 2,
+        confirmation: "אושר",
+        fileVerified: index >= 3,
+      });
+    }
+    return {
+      childId: "child-1",
+      preparationId: "prep-1",
+      recordedSteps: 9,
+      verifiedFileFlows: 6,
+      journal: session.journal,
+    };
+  });
+  flowMocks.organization.mockImplementation(async ({ session }: { session: QaAgentSession }) => {
+    flowMocks.sequence.push("organization");
+    for (let index = 0; index < 8; index += 1) {
+      session.recorder.record({
+        module: index < 4 ? "מרחב ארגוני" : "מסמכי ארגון",
+        action: `בדיקה ארגונית ${index + 1}`,
+        status: "confirmed",
+        durationMs: 3,
+        confirmation: "אושר",
+        fileVerified: index >= 4,
+      });
+    }
+    return {
+      organizationId: "org-1",
+      childId: "org-child-1",
+      recordedSteps: 8,
+      verifiedFileFlows: 4,
+      journal: session.journal,
+    };
+  });
+}
+
 afterEach(resetMocks);
 
 describe("QA agent orchestration and browser checks", () => {
   it("runs private, organization, browser, cleanup, then report delivery in order", async () => {
-    flowMocks.private.mockImplementation(async ({ session }: { session: QaAgentSession }) => {
-      flowMocks.sequence.push("private");
-      session.recorder.record({
-        module: "פרטי",
-        action: "בדיקה פרטית",
-        status: "confirmed",
-        durationMs: 2,
-        confirmation: "אושר",
-      });
-      return {
-        childId: "child-1",
-        preparationId: "prep-1",
-        recordedSteps: 3,
-        verifiedFileFlows: 6,
-        journal: session.journal,
-      };
-    });
-    flowMocks.organization.mockImplementation(async ({ session }: { session: QaAgentSession }) => {
-      flowMocks.sequence.push("organization");
-      session.recorder.record({
-        module: "ארגוני",
-        action: "בדיקה ארגונית",
-        status: "confirmed",
-        durationMs: 3,
-        confirmation: "אושר",
-      });
-      return {
-        organizationId: "org-1",
-        childId: "org-child-1",
-        recordedSteps: 4,
-        verifiedFileFlows: 4,
-        journal: session.journal,
-      };
-    });
+    installSuccessfulFlowMocks();
     const session = makeSession();
     const result = await runFullTechnicalQaAgent({
       session,
@@ -174,6 +185,11 @@ describe("QA agent orchestration and browser checks", () => {
       now: () => new Date("2026-12-26T10:01:00.000Z"),
       async sendSummary(summary) {
         expect(summary.cleanup.status).toBe("confirmed");
+        const email = buildQaAgentSummaryEmail(summary);
+        expect(email.html).toContain("בדיקה פרטית");
+        expect(email.html).toContain("בדיקה ארגונית");
+        expect(email.html).toContain("Storage: confirmed");
+        expect(email.metrics.verifiedFiles).toBe(12);
         flowMocks.sequence.push("email");
         return { status: "sent", metrics: {} as never };
       },
@@ -181,8 +197,8 @@ describe("QA agent orchestration and browser checks", () => {
 
     expect(result).toMatchObject({
       status: "passed",
-      privateSteps: 3,
-      organizationSteps: 4,
+      privateSteps: 9,
+      organizationSteps: 8,
       clientBrowserSteps: 3,
       totalFileFlowsInspected: 12,
       browserSkipped: false,
@@ -207,6 +223,9 @@ describe("QA agent orchestration and browser checks", () => {
     const sendSummary = vi.fn(async (summary: QaAgentSummary) => {
       flowMocks.sequence.push("email");
       expect(summary.cleanup.status).toBe("confirmed");
+      const email = buildQaAgentSummaryEmail(summary);
+      expect(email.subject).toContain("QA נכשל");
+      expect(email.text).toContain("private check failed");
       return { status: "sent" as const, metrics: {} as never };
     });
     const result = await runFullTechnicalQaAgent({
@@ -220,6 +239,41 @@ describe("QA agent orchestration and browser checks", () => {
     expect(result.errors).toContain("private check failed");
     expect(flowMocks.sequence).toEqual(["provision", "cleanup", "email"]);
     expect(sendSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports cleanup failure and returns failed after the cleanup attempt", async () => {
+    installSuccessfulFlowMocks();
+    const session = makeSession();
+    session.cleanup = async () => {
+      flowMocks.sequence.push("cleanup");
+      session.journal.cleanup = {
+        status: "failed",
+        storage: "failed",
+        database: "confirmed",
+        auth: "confirmed",
+        errors: ["מחיקת Storage נכשלה"],
+      };
+      throw new Error("cleanup failed");
+    };
+    const result = await runFullTechnicalQaAgent({
+      session,
+      drivers: { private: {} as never, organization: {} as never },
+      fixtures,
+      async sendSummary(summary) {
+        expect(summary.cleanup.status).toBe("failed");
+        const email = buildQaAgentSummaryEmail(summary);
+        expect(email.subject).toContain("QA נכשל");
+        expect(email.html).toContain("Storage: failed");
+        expect(email.html).toContain("מחיקת Storage נכשלה");
+        flowMocks.sequence.push("email");
+        return { status: "sent", metrics: {} as never };
+      },
+    });
+
+    expect(result.status).toBe("failed");
+    expect(result.errors).toContain("cleanup failed");
+    expect(flowMocks.sequence.at(-2)).toBe("cleanup");
+    expect(flowMocks.sequence.at(-1)).toBe("email");
   });
 
   it("redacts private identifiers, URLs, addresses, and token-like values from disk reports", () => {
@@ -259,7 +313,11 @@ describe("QA agent orchestration and browser checks", () => {
     expect(serialized).toContain("[מזהה הוסר]");
   });
 
-  it("rejects print output that contains missing values", async () => {
+  it.each([
+    ["undefined", "<html>undefined</html>", "הכנת מפגש לילד בדיקה", /ערך חסר/],
+    ["empty HTML", "", "הכנת מפגש לילד בדיקה", /תצוגת ההדפסה ריקה/],
+    ["empty text", "<html><body></body></html>", "", /תצוגת ההדפסה ריקה/],
+  ])("rejects invalid print output (%s)", async (_label, html, text, expectedError) => {
     const session = makeSession();
     session.therapist = { userId: "qa-user", accessToken: "access", refreshToken: "refresh" };
     await expect(runClientWorkspaceQaFlows({
@@ -269,15 +327,15 @@ describe("QA agent orchestration and browser checks", () => {
         ...clientDriver(),
         async inspectPrintHtml() {
           return {
-            html: "<html>undefined</html>",
-            text: "הכנת מפגש לילד בדיקה",
+            html,
+            text,
             direction: "rtl",
             consoleErrors: [],
             failedRequests: [],
           };
         },
       },
-    })).rejects.toThrow(/ערך חסר/);
+    })).rejects.toThrow(expectedError);
     expect(session.journal.actions.some((action) => action.status === "failed")).toBe(true);
   });
 });
