@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
+import { emptyEcoContribution } from "@workspace/stepup-catalog/ecological-types";
 import { assertIsolatedQaEnvironment } from "./environment";
 import { getLibraryProfessionQuestionnaire } from "../../routes/smart-content/library";
 import type { QaAgentSession } from "./session";
@@ -595,8 +596,18 @@ function makeOrganizationFixtures(): QaOrganizationFlowFixtures {
       date: runDateOnly(),
       formData: { profession: "ריפוי בעיסוק", worked_goals: [] },
     },
-    iep: { schoolYear, period: "beginning", content: { title: "תל״א QA", goals: ["מטרה סינתטית"] }, sourceProfileId: "qa-profile-placeholder" },
-    iepEdit: { content: { title: "תל״א QA מעודכנת", goals: ["מטרה סינתטית מעודכנת"] } },
+    iep: {
+      schoolYear,
+      period: "beginning",
+      content: { title: "תל״א QA", goals: [{ description: "מטרה סינתטית", category: "תפקוד" }] },
+      sourceProfileId: "qa-profile-placeholder",
+    },
+    iepEdit: {
+      content: {
+        title: "תל״א QA מעודכנת",
+        goals: [{ description: "מטרה סינתטית מעודכנת", category: "תפקוד" }],
+      },
+    },
     organizationPlanDocument: {
       documentType: "tachi_inclusion_plan",
       schoolYear,
@@ -612,7 +623,12 @@ function makeOrganizationFixtures(): QaOrganizationFlowFixtures {
       configVersion: 0,
       environments: KINDERGARTEN_ENVIRONMENTS.map(({ id, label }) => ({ id, label })),
     },
-    ecologicalContribution: { schoolYear, period: "beginning", expectedVersion: 0, content: { strengths: "תפקוד סינתטי" } },
+    ecologicalContribution: {
+      schoolYear,
+      period: "beginning",
+      expectedVersion: 0,
+      content: emptyEcoContribution(),
+    },
     ecologicalDraftRequest: { schoolYear, period: "beginning", sourceIds: [], expectedVersion: 0 },
     ecologicalPlan: {
       schoolYear, period: "beginning", sourceIds: [], expectedVersion: 0, configVersion: 0,
@@ -622,7 +638,7 @@ function makeOrganizationFixtures(): QaOrganizationFlowFixtures {
       schoolYear, period: "beginning", sourceIds: [], expectedVersion: 1, configVersion: 0,
       status: "draft", context: { team: "צוות QA מעודכן" }, goals: [],
     },
-    report: { type: "progress_report", dateRange: { from: `${year}-01-01`, to: runDateOnly() } },
+    report: { type: "summary" },
     expectedHebrewByFile: {
       organizationIep: "תל״א",
       organizationPlan: "תוכנית",
@@ -1048,65 +1064,10 @@ export async function createLiveQaAgentDrivers(input: {
       });
       const contentType = response.headers.get("content-type") ?? "";
       const bytes = Buffer.from(await response.arrayBuffer());
-      const responseJson = contentType.includes("json")
-        ? JSON.parse(bytes.toString("utf8")) as unknown
-        : undefined;
-      const schoolYear = url.searchParams.get("schoolYear");
-      const period = url.searchParams.get("period");
-      let ecologicalRpcProbe: string | undefined;
-      if (
-        method === "GET"
-        && response.status === 400
-        && url.pathname.endsWith("/ecological")
-        && asRecord(responseJson).code === "eco_invalid_input"
-      ) {
-        const childId = url.pathname.match(/\/children\/([0-9a-f-]{36})\/ecological$/iu)?.[1];
-        if (childId) {
-          try {
-            const { error } = await admin.rpc("organization_ecological_work", {
-              p_actor: token.userId,
-              p_org: organizationId,
-              p_child: childId,
-              p_year: schoolYear?.trim() ?? "",
-              p_period: period ?? "",
-              p_action: "read",
-              p_payload: {},
-            });
-            if (!error) {
-              ecologicalRpcProbe = "ok";
-            } else {
-              const safeMessage = typeof error.message === "string"
-                && /^eco_[a-z0-9_-]{1,80}$/iu.test(error.message)
-                ? error.message
-                : "unclassified";
-              const safeCode = typeof error.code === "string"
-                && /^[A-Z0-9]{5}$/u.test(error.code)
-                ? error.code
-                : "unknown";
-              ecologicalRpcProbe = `${safeCode}:${safeMessage}`;
-            }
-          } catch {
-            ecologicalRpcProbe = "probe_unavailable";
-          }
-        }
-      }
-      const ecologicalScopeDiagnostics = url.pathname.endsWith("/ecological")
-        ? {
-            "x-qa-ecological-scope": [
-              `schoolYear=${schoolYear ? "present" : "missing"}`,
-              `schoolYearLength=${schoolYear?.length ?? 0}`,
-              `period=${period ? "present" : "missing"}`,
-              `periodAllowed=${["beginning", "mid", "end"].includes(period ?? "")}`,
-            ].join(","),
-            ...(ecologicalRpcProbe
-              ? { "x-qa-ecological-rpc-probe": ecologicalRpcProbe }
-              : {}),
-          }
-        : {};
       return {
         status: response.status,
-        headers: { ...Object.fromEntries(response.headers.entries()), ...ecologicalScopeDiagnostics },
-        ...(contentType.includes("json") ? { json: responseJson } : { bytes }),
+        headers: Object.fromEntries(response.headers.entries()),
+        ...(contentType.includes("json") ? { json: JSON.parse(bytes.toString("utf8")) as unknown } : { bytes }),
       };
     },
     downloadSignedUrl: signedDownload,

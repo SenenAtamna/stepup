@@ -21,6 +21,7 @@ const KINDERGARTEN_PROFILE_ID = "66666666-6666-4666-8666-666666666666";
 const IEP_ID = "77777777-7777-4777-8777-777777777777";
 const PLAN_ID = "88888888-8888-4888-8888-888888888888";
 const ECO_ID = "99999999-9999-4999-8999-999999999999";
+const ECO_CONTRIBUTION_ID = "abababab-abab-4bab-8bab-abababababab";
 const REPORT_ID = "aaaaaaaa-bbbb-4aaa-8aaa-aaaaaaaaaaaa";
 const OBSERVATION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const SESSION_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
@@ -151,11 +152,17 @@ function fixtures(): QaOrganizationFlowFixtures {
     iep: {
       schoolYear: "2026-2027",
       period: "beginning",
-      content: { title: "טיוטת תל״א ארגונית", goals: ["מטרה תפקודית"] },
+      content: {
+        title: "טיוטת תל״א ארגונית",
+        goals: [{ description: "מטרה תפקודית", category: "תפקוד" }],
+      },
       sourceProfileId: PROFILE_ID,
     },
     iepEdit: {
-      content: { title: "טיוטת תל״א מעודכנת", goals: ["מטרה תפקודית מעודכנת"] },
+      content: {
+        title: "טיוטת תל״א מעודכנת",
+        goals: [{ description: "מטרה תפקודית מעודכנת", category: "תפקוד" }],
+      },
     },
     organizationPlanDocument: {
       documentType: "tachi_inclusion_plan",
@@ -176,7 +183,14 @@ function fixtures(): QaOrganizationFlowFixtures {
       schoolYear: "2026-2027",
       period: "beginning",
       expectedVersion: 0,
-      content: { strengths: "תיאור תפקודי משותף" },
+      content: {
+        answers: {},
+        notes: {},
+        environmentAnswers: {},
+        environmentNotes: {},
+        domainEvidence: {},
+        goalProgressStatuses: {},
+      },
     },
     ecologicalDraftRequest: {
       schoolYear: "2026-2027",
@@ -204,7 +218,7 @@ function fixtures(): QaOrganizationFlowFixtures {
       context: { team: "צוות בדיקה מעודכן" },
       goals: [],
     },
-    report: { type: "progress_report", dateRange: { from: "2026-01-01", to: "2026-05-01" } },
+    report: { type: "summary" },
     expectedHebrewByFile: {
       organizationIep: "תל״א ארגונית",
       organizationPlan: "תוכנית ארגונית",
@@ -219,7 +233,6 @@ function createHarness(options: {
   allowForeignOrganization?: boolean;
   leakKindergartenDiagnosis?: boolean;
   corruptDocx?: boolean;
-  ecologicalRpcProbe?: boolean;
 } = {}) {
   const records: QaRunJournal["actions"] = [];
   const journal = {
@@ -248,7 +261,9 @@ function createHarness(options: {
   const storedProfiles = new Map<string, Record<string, unknown>>();
   const savedGoals: string[] = [];
   let partialProfileSaved = false;
+  let ecologicalContributionSaved = false;
   let ecologicalPlanSaved = false;
+  let ecologicalConfigVersion = 0;
   const expected = fixtures();
   const recordOrganization = vi.fn(async (id: string) => {
     if (!journal.organizationIds.includes(id)) journal.organizationIds.push(id);
@@ -385,25 +400,25 @@ function createHarness(options: {
       return jsonResponse({ id: PLAN_ID, status: "approved" });
     }
     if (method === "GET" && path.includes(`/api/school-clinic/children/${CHILD_ID}/ecological?`)) {
-      if (options.ecologicalRpcProbe) {
-        return {
-          status: 400,
-          headers: {
-            "x-qa-ecological-scope": "schoolYear=present,schoolYearLength=9,period=present,periodAllowed=true",
-            "x-qa-ecological-rpc-probe": "22023:eco_invalid_scope",
-          },
-          json: { code: "eco_invalid_input", error: "נתונים לא תקינים" },
-        };
-      }
       return jsonResponse({
         plans: ecologicalPlanSaved ? [{ id: ECO_ID, version: 2 }] : [],
-        configVersion: 0,
+        contributions: ecologicalContributionSaved
+          ? [{
+              id: ECO_CONTRIBUTION_ID,
+              author_id: TEAM_IDS.assignedTherapist,
+              profession: "occupational_therapist",
+              content: asRecord(expected.ecologicalContribution.content),
+            }]
+          : [],
+        configVersion: ecologicalConfigVersion,
         environments: [{ id: "env_qa", label: "חצר" }],
       });
     }
     if (method === "POST" && path.startsWith(`/api/school-clinic/children/${CHILD_ID}/ecological?`)) {
       const action = asRecord(body).action;
       if (action === "draft") return jsonResponse({ content: { title: "תוכנית אקולוגית" }, expectedVersion: 0 });
+      if (action === "configuration") ecologicalConfigVersion += 1;
+      if (action === "contribution") ecologicalContributionSaved = true;
       if (action === "plan") ecologicalPlanSaved = true;
       return jsonResponse({ ok: true });
     }
@@ -513,6 +528,8 @@ describe("runOrganizationWorkspaceQaFlows", () => {
       .map(([request]) => request)
       .find((request) => request.method === "POST" && request.path === `/api/school-clinic/children/${CHILD_ID}/ieps`);
     expect(asRecord(iepRequest?.body).sourceProfileId).toBe(PROFILE_ID);
+    const iepContent = asRecord(asRecord(iepRequest?.body).content);
+    expect(iepContent.goals).toEqual([{ description: "מטרה תפקודית", category: "תפקוד" }]);
     const planDocumentRequest = harness.request.mock.calls
       .map(([request]) => request)
       .find((request) => request.method === "POST" && request.path === `/api/school-clinic/children/${CHILD_ID}/plan-documents`);
@@ -530,6 +547,22 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     expect(asRecord(ecologicalConfigurationRequest?.body).environments).toEqual([
       { id: "env_qa", label: "חצר QA" },
     ]);
+    const ecologicalWrites = harness.request.mock.calls
+      .map(([request]) => request)
+      .filter((request) => request.method === "POST"
+        && request.path.includes(`/api/school-clinic/children/${CHILD_ID}/ecological?`))
+      .map((request) => asRecord(request.body))
+      .filter((body) => body.action === "draft" || body.action === "plan");
+    expect(ecologicalWrites).toHaveLength(3);
+    expect(ecologicalWrites.every((body) =>
+      Array.isArray(body.sourceIds) && body.sourceIds[0] === ECO_CONTRIBUTION_ID,
+    )).toBe(true);
+    expect(ecologicalWrites.filter((body) => body.action === "plan")
+      .every((body) => body.configVersion === 1)).toBe(true);
+    const reportRequest = harness.request.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.method === "POST" && request.path === `/api/school-clinic/children/${CHILD_ID}/reports`);
+    expect(asRecord(reportRequest?.body)).toEqual({ type: "summary" });
     expect(result.organizationId).toBe(ORG_ID);
     expect(result.childId).toBe(CHILD_ID);
     expect(result.verifiedFileFlows).toBe(4);
@@ -576,12 +609,6 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     await expect(runOrganizationWorkspaceQaFlows(harness)).rejects.toThrow(/אבחנה רפואית/);
     expect(harness.session.journal.actions.some((action) =>
       action.action === "הסרת אבחנה רפואית מפרופיל גננת" && action.status === "failed")).toBe(true);
-  });
-
-  it("includes the safe RPC error message when ecological scope returns 22023", async () => {
-    const harness = createHarness({ ecologicalRpcProbe: true });
-    await expect(runOrganizationWorkspaceQaFlows(harness))
-      .rejects.toThrow(/eco_invalid_input.*rpc=22023:eco_invalid_scope/u);
   });
 
   it("fails explicitly when an organization DOCX is corrupt or contains an invalid marker", async () => {

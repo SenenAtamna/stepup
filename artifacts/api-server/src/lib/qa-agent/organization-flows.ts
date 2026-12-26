@@ -143,21 +143,7 @@ function requireSuccessful(response: QaOrganizationApiResponse, action: string):
                       : /date|uuid|invalid input syntax/iu.test(errorMessage) ? "invalid_field_format"
                         : "unclassified_request_error")
         : undefined;
-    const scopeDiagnostic = rawCode === "eco_invalid_input"
-      ? stringField(response.headers, "x-qa-ecological-scope")
-      : null;
-    const safeScopeDiagnostic = scopeDiagnostic
-      && /^schoolYear=(present|missing),schoolYearLength=\d{1,2},period=(present|missing),periodAllowed=(true|false)$/u.test(scopeDiagnostic)
-      ? `; ${scopeDiagnostic}`
-      : "";
-    const rpcProbe = rawCode === "eco_invalid_input"
-      ? stringField(response.headers, "x-qa-ecological-rpc-probe")
-      : null;
-    const safeRpcProbe = rpcProbe
-      && /^(?:ok|probe_unavailable|[A-Z0-9]{5}:eco_[a-z0-9_-]{1,80}|[A-Z0-9]{5}:unclassified)$/iu.test(rpcProbe)
-      ? `; rpc=${rpcProbe}`
-      : "";
-    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode}${safeScopeDiagnostic}${safeRpcProbe})` : ""}`);
+    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode})` : ""}`);
   }
   return response;
 }
@@ -880,22 +866,37 @@ export async function runOrganizationWorkspaceQaFlows(input: {
       { action: "contribution", ...fixtures.ecologicalContribution },
       "assignedTherapist",
     ), "שמירת תרומה אקולוגית");
+    const savedContributionWorkspace = requireSuccessful(
+      await call("GET", ecologicalPath, undefined, "manager"),
+      "טעינת התרומה האקולוגית",
+    );
+    const contributions = Array.isArray(asRecord(savedContributionWorkspace.json).contributions)
+      ? asRecord(savedContributionWorkspace.json).contributions as unknown[]
+      : [];
+    const savedContribution = contributions.find((item) =>
+      stringField(item, "author_id") === setup.members.assignedTherapist.userId);
+    const sourceId = stringField(savedContribution, "id");
+    if (!sourceId) throw new Error("התרומה המקצועית לא הופיעה בבחירת המקורות");
+    const sourceIds = [sourceId];
+    const configVersion = typeof asRecord(savedContributionWorkspace.json).configVersion === "number"
+      ? asRecord(savedContributionWorkspace.json).configVersion as number
+      : Number(fixtures.ecologicalConfiguration.configVersion ?? 0);
     const draft = requireSuccessful(await call(
       "POST",
       ecologicalPath,
-      { action: "draft", ...fixtures.ecologicalDraftRequest },
+      { ...fixtures.ecologicalDraftRequest, action: "draft", sourceIds },
       "manager",
     ), "יצירת טיוטה אקולוגית");
     requireSuccessful(await call(
       "POST",
       ecologicalPath,
-      { action: "plan", ...fixtures.ecologicalPlan },
+      { ...fixtures.ecologicalPlan, action: "plan", sourceIds, configVersion },
       "manager",
     ), "שמירת תוכנית אקולוגית");
     requireSuccessful(await call(
       "POST",
       ecologicalPath,
-      { action: "plan", ...fixtures.ecologicalPlanEdit },
+      { ...fixtures.ecologicalPlanEdit, action: "plan", sourceIds, configVersion },
       "manager",
     ), "עדכון תוכנית אקולוגית");
     const reload = requireSuccessful(await call("GET", ecologicalPath, undefined, "manager"), "טעינת תוכנית אקולוגית");

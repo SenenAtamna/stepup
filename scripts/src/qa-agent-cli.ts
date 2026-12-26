@@ -180,11 +180,26 @@ function deterministicResponse(body: JsonRecord): JsonRecord {
       return typeof content === "string" ? content : "";
     })
     .join("\n");
-  if (/progress_check|goal_analysis|בדיקת התקדמות/iu.test(prompt)) {
+  if (/parent_snapshot|עדכון להורים/iu.test(prompt)) {
     return {
+      kind: "parent_snapshot",
+      title: "עדכון להורים",
+      summary: "נוצר עדכון סינתטי לצורך אימות מסלול ה-QA.",
+      strengths_and_successes: [],
+      homeTip: "",
+    };
+  }
+  if (/progress_check|goal_analysis|בדיקת התקדמות|סיכום טיפול/iu.test(prompt)) {
+    return {
+      kind: "treatment_summary",
+      title: "סיכום טיפול",
       goal_analysis: [],
       strengths_and_successes: [],
-      summary: "נוצר מענה סינתטי מקומי לאימות מסלול ה-QA.",
+      summary: "נוצר סיכום סינתטי לצורך אימות מסלול ה-QA.",
+      progress: "הסיכום הופק במנוע בדיקה מקומי.",
+      recommendations: [],
+      trends: [],
+      alerts: [],
     };
   }
   return { status: "ok", text: "מענה סינתטי מקומי לבדיקת QA" };
