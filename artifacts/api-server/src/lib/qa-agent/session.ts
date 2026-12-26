@@ -24,6 +24,9 @@ const ORGANIZATION_DELETE_ORDER = [
   "school_clinic_notes",
   "school_clinic_observations",
   "school_clinic_ieps",
+  "school_clinic_child_educational_settings",
+  "organization_plan_documents",
+  "organization_classes",
   "organization_ecological_document_deliveries",
   "organization_ecological_progress",
   "organization_ecological_contributions",
@@ -59,6 +62,7 @@ export type QaAgentSession = {
   provisionAnonymousQaTherapist(): Promise<{ userId: string; accessToken: string }>;
   recordChild(childId: string, organization?: boolean): Promise<void>;
   recordOrganization(organizationId: string): Promise<void>;
+  recordOrganizationTeamMember(userId: string, profileId?: string): Promise<void>;
   recordDatabaseRow(table: string, id: string): Promise<void>;
   recordStorageObject(bucket: QaStorageBucket, path: string): Promise<void>;
   cleanup(): Promise<void>;
@@ -548,6 +552,13 @@ export async function createQaAgentSession(options: {
     },
     async recordOrganization(organizationId) {
       uniquePush(journal.organizationIds, organizationId);
+      journal.updatedAt = now().toISOString();
+      await store.persist(journal);
+    },
+    async recordOrganizationTeamMember(userId, profileId = userId) {
+      if (!userId || !profileId) throw new Error("מזהה איש צוות QA אינו תקין");
+      uniquePush(journal.authUserIds, userId);
+      uniquePush(journal.profileIds, profileId);
       journal.updatedAt = now().toISOString();
       await store.persist(journal);
     },

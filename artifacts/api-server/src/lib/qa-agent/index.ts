@@ -17,6 +17,16 @@ export type {
   QaPrivateFlowFixtures,
   QaPrivateFlowResult,
 } from "./private-flows";
+export { runOrganizationWorkspaceQaFlows } from "./organization-flows";
+export type {
+  QaOrganizationApiResponse,
+  QaOrganizationFlowDriver,
+  QaOrganizationFlowFixtures,
+  QaOrganizationFlowResult,
+  QaOrganizationMember,
+  QaOrganizationPrincipal,
+  QaOrganizationSetup,
+} from "./organization-flows";
 export type {
   QaActionRecord,
   QaActionStatus,
