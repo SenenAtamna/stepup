@@ -11,6 +11,7 @@ type CliOptions = {
   skipBrowser: boolean;
   noEmail: boolean;
   liveAi: boolean;
+  scope: "private" | "organization" | "client" | "all";
   reportFile?: string;
 };
 
@@ -27,12 +28,21 @@ function parseOptions(args: string[]): CliOptions {
     skipBrowser: false,
     noEmail: false,
     liveAi: process.env.QA_AGENT_LIVE_AI === "true",
+    scope: "all",
   };
   for (let index = 0; index < args.length; index += 1) {
     const argument = args[index];
     if (argument === "--skip-browser") result.skipBrowser = true;
     else if (argument === "--no-email") result.noEmail = true;
     else if (argument === "--live-ai") result.liveAi = true;
+    else if (argument === "--scope") {
+      const value = args[index + 1];
+      if (value !== "private" && value !== "organization" && value !== "client" && value !== "all") {
+        throw new Error("--scope חייב להיות private, organization, client או all");
+      }
+      result.scope = value;
+      index += 1;
+    }
     else if (argument === "--report-file") {
       const value = args[index + 1];
       if (!value || value.startsWith("--")) throw new Error("יש לציין נתיב אחרי --report-file");
@@ -276,10 +286,7 @@ function startChild(label: string, args: string[], cwd: string, environment: Nod
       for (const line of lines) {
         try {
           const entry = asRecord(JSON.parse(line));
-          if (
-            entry.route !== "/api/annual-work-plans/generate" ||
-            !["annual_plan.generate_failed", "annual_plan.save_failed"].includes(String(entry.event))
-          ) continue;
+          if (!["annual_plan.generate_failed", "annual_plan.save_failed"].includes(String(entry.event))) continue;
           const stage = typeof entry.stage === "string" && /^[a-z_]{1,48}$/u.test(entry.stage)
             ? entry.stage
             : undefined;
@@ -428,14 +435,17 @@ async function main(): Promise<void> {
     }): Promise<{
       drivers: unknown;
       fixtures: unknown;
+      prepareClient?(): Promise<{ childId: string; preparationId: string }>;
       close(): Promise<void>;
     }>;
     runFullTechnicalQaAgent(input: {
       session: RuntimeSession;
+      scope: CliOptions["scope"];
       noEmail?: boolean;
       createRuntime(session: RuntimeSession): Promise<{
         drivers: unknown;
         fixtures: unknown;
+        prepareClient?(): Promise<{ childId: string; preparationId: string }>;
         close(): Promise<void>;
       }>;
     }): Promise<{

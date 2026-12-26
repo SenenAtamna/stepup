@@ -38,6 +38,7 @@ export type {
   QaAgentDrivers,
   QaAgentFixtures,
   QaAgentRuntime,
+  QaAgentScope,
   QaFullRunResult,
 } from "./orchestrator";
 export { createLiveQaAgentDrivers } from "./live-drivers";

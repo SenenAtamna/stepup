@@ -19,6 +19,8 @@ export type QaAgentDrivers = {
   client?: QaClientFlowDriver;
 };
 
+export type QaAgentScope = "private" | "organization" | "client" | "all";
+
 export type QaAgentFixtures = {
   private: QaPrivateFlowFixtures;
   organization: QaOrganizationFlowFixtures;
@@ -31,6 +33,7 @@ export type QaAgentFixtures = {
 export type QaAgentRuntime = {
   drivers: QaAgentDrivers;
   fixtures: QaAgentFixtures;
+  prepareClient?(): Promise<{ childId: string; preparationId: string }>;
   close?(): Promise<void>;
 };
 
@@ -56,6 +59,7 @@ type SummarySender = typeof sendQaAgentSummaryEmail;
 export async function runFullTechnicalQaAgent(input: {
   drivers?: QaAgentDrivers;
   fixtures?: QaAgentFixtures;
+  scope?: QaAgentScope;
   createRuntime?: (session: QaAgentSession) => Promise<QaAgentRuntime>;
   noEmail?: boolean;
   session?: QaAgentSession;
@@ -65,6 +69,7 @@ export async function runFullTechnicalQaAgent(input: {
 }): Promise<QaFullRunResult> {
   const now = input.now ?? (() => new Date());
   const createSession = input.createSession ?? createQaAgentSession;
+  const scope = input.scope ?? "all";
   const session = input.session ?? await createSession();
   const errors: string[] = [];
   let privateSteps = 0;
@@ -80,36 +85,63 @@ export async function runFullTechnicalQaAgent(input: {
     const drivers = runtime?.drivers ?? input.drivers;
     const fixtures = runtime?.fixtures ?? input.fixtures;
     if (!drivers || !fixtures) throw new Error("חסרים מתאמים או נתוני בדיקה לסוכן QA");
-    browserSkipped = !drivers.client;
-    const privateResult = await runPrivateWorkspaceQaFlows({
-      session,
-      driver: drivers.private,
-      fixtures: fixtures.private,
-    });
-    privateSteps = privateResult.recordedSteps;
-    fileFlows += privateResult.verifiedFileFlows;
+    const runPrivate = scope === "private" || scope === "all";
+    const runOrganization = scope === "organization" || scope === "all";
+    const runClient = scope === "client" || scope === "all";
+    let privateResult: Awaited<ReturnType<typeof runPrivateWorkspaceQaFlows>> | undefined;
 
-    const organizationResult = await runOrganizationWorkspaceQaFlows({
-      session,
-      driver: drivers.organization,
-      fixtures: fixtures.organization,
-    });
-    organizationSteps = organizationResult.recordedSteps;
-    fileFlows += organizationResult.verifiedFileFlows;
+    if (runPrivate) {
+      privateResult = await runPrivateWorkspaceQaFlows({
+        session,
+        driver: drivers.private,
+        fixtures: fixtures.private,
+      });
+      privateSteps = privateResult.recordedSteps;
+      fileFlows += privateResult.verifiedFileFlows;
+    }
 
-    const clientResult = await runClientWorkspaceQaFlows({
-      session,
-      driver: drivers.client,
-      fixtures: typeof fixtures.client === "function"
-        ? fixtures.client({
-            childId: privateResult.childId,
-            preparationId: privateResult.preparationId,
-          })
-        : fixtures.client,
-    });
-    clientBrowserSteps = clientResult.recordedSteps;
-    fileFlows += clientResult.verifiedFileFlows;
-    browserSkipped = clientResult.browserSkipped;
+    if (runOrganization) {
+      const organizationResult = await runOrganizationWorkspaceQaFlows({
+        session,
+        driver: drivers.organization,
+        fixtures: fixtures.organization,
+      });
+      organizationSteps = organizationResult.recordedSteps;
+      fileFlows += organizationResult.verifiedFileFlows;
+    }
+
+    if (runClient) {
+      let dependencies = privateResult
+        ? { childId: privateResult.childId, preparationId: privateResult.preparationId }
+        : undefined;
+      if (drivers.client && !dependencies && typeof fixtures.client === "function") {
+        if (!runtime?.prepareClient) {
+          throw new Error("בדיקת client דורשת הכנת תיק ופרטי מפגש זמניים");
+        }
+        const startedAt = now().getTime();
+        dependencies = await runtime.prepareClient();
+        session.recorder.record({
+          module: "בדיקות דפדפן, הדפסה ו-CSV",
+          action: "הכנת נתוני בדיקה מקומיים לדפדפן",
+          status: "confirmed",
+          durationMs: Math.max(0, now().getTime() - startedAt),
+          confirmation: "נוצרו תיק ופרטי מפגש זמניים לתצוגה ולייצוא",
+        });
+        clientBrowserSteps += 1;
+      }
+      const clientResult = await runClientWorkspaceQaFlows({
+        session,
+        driver: drivers.client,
+        fixtures: typeof fixtures.client === "function"
+          ? fixtures.client(dependencies ?? { childId: "fixture-child", preparationId: "fixture-preparation" })
+          : fixtures.client,
+      });
+      clientBrowserSteps += clientResult.recordedSteps;
+      fileFlows += clientResult.verifiedFileFlows;
+      browserSkipped = clientResult.browserSkipped;
+    } else {
+      browserSkipped = true;
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     errors.push(message.slice(0, 500));
