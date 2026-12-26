@@ -219,6 +219,7 @@ function createHarness(options: {
   allowForeignOrganization?: boolean;
   leakKindergartenDiagnosis?: boolean;
   corruptDocx?: boolean;
+  ecologicalRpcProbe?: boolean;
 } = {}) {
   const records: QaRunJournal["actions"] = [];
   const journal = {
@@ -384,6 +385,16 @@ function createHarness(options: {
       return jsonResponse({ id: PLAN_ID, status: "approved" });
     }
     if (method === "GET" && path.includes(`/api/school-clinic/children/${CHILD_ID}/ecological?`)) {
+      if (options.ecologicalRpcProbe) {
+        return {
+          status: 400,
+          headers: {
+            "x-qa-ecological-scope": "schoolYear=present,schoolYearLength=9,period=present,periodAllowed=true",
+            "x-qa-ecological-rpc-probe": "22023:eco_invalid_scope",
+          },
+          json: { code: "eco_invalid_input", error: "נתונים לא תקינים" },
+        };
+      }
       return jsonResponse({
         plans: ecologicalPlanSaved ? [{ id: ECO_ID, version: 2 }] : [],
         configVersion: 0,
@@ -565,6 +576,12 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     await expect(runOrganizationWorkspaceQaFlows(harness)).rejects.toThrow(/אבחנה רפואית/);
     expect(harness.session.journal.actions.some((action) =>
       action.action === "הסרת אבחנה רפואית מפרופיל גננת" && action.status === "failed")).toBe(true);
+  });
+
+  it("includes the safe RPC error message when ecological scope returns 22023", async () => {
+    const harness = createHarness({ ecologicalRpcProbe: true });
+    await expect(runOrganizationWorkspaceQaFlows(harness))
+      .rejects.toThrow(/eco_invalid_input.*rpc=22023:eco_invalid_scope/u);
   });
 
   it("fails explicitly when an organization DOCX is corrupt or contains an invalid marker", async () => {

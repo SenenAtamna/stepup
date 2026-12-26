@@ -150,7 +150,14 @@ function requireSuccessful(response: QaOrganizationApiResponse, action: string):
       && /^schoolYear=(present|missing),schoolYearLength=\d{1,2},period=(present|missing),periodAllowed=(true|false)$/u.test(scopeDiagnostic)
       ? `; ${scopeDiagnostic}`
       : "";
-    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode}${safeScopeDiagnostic})` : ""}`);
+    const rpcProbe = rawCode === "eco_invalid_input"
+      ? stringField(response.headers, "x-qa-ecological-rpc-probe")
+      : null;
+    const safeRpcProbe = rpcProbe
+      && /^(?:ok|probe_unavailable|[A-Z0-9]{5}:eco_[a-z0-9_-]{1,80}|[A-Z0-9]{5}:unclassified)$/iu.test(rpcProbe)
+      ? `; rpc=${rpcProbe}`
+      : "";
+    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode}${safeScopeDiagnostic}${safeRpcProbe})` : ""}`);
   }
   return response;
 }

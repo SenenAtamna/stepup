@@ -1048,8 +1048,48 @@ export async function createLiveQaAgentDrivers(input: {
       });
       const contentType = response.headers.get("content-type") ?? "";
       const bytes = Buffer.from(await response.arrayBuffer());
+      const responseJson = contentType.includes("json")
+        ? JSON.parse(bytes.toString("utf8")) as unknown
+        : undefined;
       const schoolYear = url.searchParams.get("schoolYear");
       const period = url.searchParams.get("period");
+      let ecologicalRpcProbe: string | undefined;
+      if (
+        method === "GET"
+        && response.status === 400
+        && url.pathname.endsWith("/ecological")
+        && asRecord(responseJson).code === "eco_invalid_input"
+      ) {
+        const childId = url.pathname.match(/\/children\/([0-9a-f-]{36})\/ecological$/iu)?.[1];
+        if (childId) {
+          try {
+            const { error } = await admin.rpc("organization_ecological_work", {
+              p_actor: token.userId,
+              p_org: organizationId,
+              p_child: childId,
+              p_year: schoolYear?.trim() ?? "",
+              p_period: period ?? "",
+              p_action: "read",
+              p_payload: {},
+            });
+            if (!error) {
+              ecologicalRpcProbe = "ok";
+            } else {
+              const safeMessage = typeof error.message === "string"
+                && /^eco_[a-z0-9_-]{1,80}$/iu.test(error.message)
+                ? error.message
+                : "unclassified";
+              const safeCode = typeof error.code === "string"
+                && /^[A-Z0-9]{5}$/u.test(error.code)
+                ? error.code
+                : "unknown";
+              ecologicalRpcProbe = `${safeCode}:${safeMessage}`;
+            }
+          } catch {
+            ecologicalRpcProbe = "probe_unavailable";
+          }
+        }
+      }
       const ecologicalScopeDiagnostics = url.pathname.endsWith("/ecological")
         ? {
             "x-qa-ecological-scope": [
@@ -1058,12 +1098,15 @@ export async function createLiveQaAgentDrivers(input: {
               `period=${period ? "present" : "missing"}`,
               `periodAllowed=${["beginning", "mid", "end"].includes(period ?? "")}`,
             ].join(","),
+            ...(ecologicalRpcProbe
+              ? { "x-qa-ecological-rpc-probe": ecologicalRpcProbe }
+              : {}),
           }
         : {};
       return {
         status: response.status,
         headers: { ...Object.fromEntries(response.headers.entries()), ...ecologicalScopeDiagnostics },
-        ...(contentType.includes("json") ? { json: JSON.parse(bytes.toString("utf8")) as unknown } : { bytes }),
+        ...(contentType.includes("json") ? { json: responseJson } : { bytes }),
       };
     },
     downloadSignedUrl: signedDownload,
