@@ -16,6 +16,11 @@ on:
         required: false
         type: boolean
         default: false
+      live_email:
+        description: Send the final QA summary through Resend after cleanup
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,6 +42,7 @@ jobs:
       QA_REPORT_EMAIL_TO: ${{ secrets.QA_REPORT_EMAIL_TO }}
       MAIL_FROM: ${{ secrets.MAIL_FROM }}
       QA_AGENT_LIVE_AI: ${{ inputs.live_ai || 'false' }}
+      QA_AGENT_SEND_LIVE_EMAIL: ${{ github.event_name == 'schedule' || inputs.live_email }}
       CI: "true"
     steps:
       - name: Check out project
@@ -69,6 +75,7 @@ jobs:
           args=(--report-file generated-artifacts/qa-agent/report.json)
           if [ "${{ inputs.skip_browser }}" = "true" ]; then args+=(--skip-browser); fi
           if [ "${{ inputs.live_ai }}" = "true" ]; then args+=(--live-ai); fi
+          if [ "$QA_AGENT_SEND_LIVE_EMAIL" = "true" ]; then args+=(--live-email); fi
           pnpm run qa:agent -- "${args[@]}"
 
       - name: Upload sanitized QA report

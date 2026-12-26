@@ -10,6 +10,7 @@ type JsonRecord = Record<string, unknown>;
 type CliOptions = {
   skipBrowser: boolean;
   noEmail: boolean;
+  liveEmail: boolean;
   liveAi: boolean;
   scope: "private" | "organization" | "client" | "all";
   reportFile?: string;
@@ -27,6 +28,7 @@ function parseOptions(args: string[]): CliOptions {
   const result: CliOptions = {
     skipBrowser: false,
     noEmail: false,
+    liveEmail: false,
     liveAi: process.env.QA_AGENT_LIVE_AI === "true",
     scope: "all",
   };
@@ -34,6 +36,7 @@ function parseOptions(args: string[]): CliOptions {
     const argument = args[index];
     if (argument === "--skip-browser") result.skipBrowser = true;
     else if (argument === "--no-email") result.noEmail = true;
+    else if (argument === "--live-email") result.liveEmail = true;
     else if (argument === "--live-ai") result.liveAi = true;
     else if (argument === "--scope") {
       const value = args[index + 1];
@@ -51,6 +54,9 @@ function parseOptions(args: string[]): CliOptions {
     } else {
       throw new Error(`אפשרות לא מוכרת לסוכן QA: ${argument}`);
     }
+  }
+  if (result.noEmail && result.liveEmail) {
+    throw new Error("--no-email ו---live-email אינם יכולים לפעול יחד");
   }
   return result;
 }
@@ -480,6 +486,7 @@ async function main(): Promise<void> {
       session: RuntimeSession;
       scope: CliOptions["scope"];
       noEmail?: boolean;
+      liveEmail?: boolean;
       createRuntime(session: RuntimeSession): Promise<{
         drivers: unknown;
         fixtures: unknown;
@@ -582,6 +589,7 @@ async function main(): Promise<void> {
       session,
       scope: options.scope,
       noEmail: options.noEmail,
+      liveEmail: options.liveEmail,
       createRuntime: async (activeSession) => {
         const live = await qa.createLiveQaAgentDrivers({
           session: activeSession,

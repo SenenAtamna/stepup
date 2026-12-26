@@ -311,6 +311,49 @@ describe("QA agent orchestration and browser checks", () => {
     expect(sendSummary).toHaveBeenCalledTimes(1);
   });
 
+  it("temporarily enables only the final live summary email and restores delivery guards", async () => {
+    installSuccessfulFlowMocks();
+    const session = makeSession();
+    const guardedVariables = [
+      "EMAIL_DELIVERY_TEST_MODE",
+      "EMAIL_DELIVERY_DISABLED",
+      "EMAIL_DELIVERY_CAPTURE_FILE",
+    ] as const;
+    const previousValues = new Map(guardedVariables.map((name) => [name, process.env[name]]));
+    process.env.EMAIL_DELIVERY_TEST_MODE = "1";
+    process.env.EMAIL_DELIVERY_DISABLED = "1";
+    process.env.EMAIL_DELIVERY_CAPTURE_FILE = "/tmp/qa-capture.json";
+    const sendSummary = vi.fn(async (summary: QaAgentSummary) => {
+      expect(summary.cleanup.status).toBe("confirmed");
+      expect(flowMocks.sequence.at(-1)).toBe("cleanup");
+      expect(guardedVariables.every((name) => process.env[name] === undefined)).toBe(true);
+      flowMocks.sequence.push("live-email");
+      return { status: "sent" as const, metrics: {} as never };
+    });
+
+    try {
+      const result = await runFullTechnicalQaAgent({
+        session,
+        drivers: { private: {} as never, organization: {} as never },
+        fixtures,
+        liveEmail: true,
+        sendSummary,
+      });
+      expect(result).toMatchObject({ status: "passed", emailStatus: "sent" });
+      expect(flowMocks.sequence.at(-1)).toBe("live-email");
+      expect(sendSummary).toHaveBeenCalledTimes(1);
+      for (const name of guardedVariables) {
+        expect(process.env[name]).toBe(previousValues.get(name));
+      }
+    } finally {
+      for (const name of guardedVariables) {
+        const previous = previousValues.get(name);
+        if (previous === undefined) delete process.env[name];
+        else process.env[name] = previous;
+      }
+    }
+  });
+
   it("reports cleanup failure and returns failed after the cleanup attempt", async () => {
     installSuccessfulFlowMocks();
     const session = makeSession();

@@ -52,6 +52,28 @@ export type QaFullRunResult = {
 
 type SummarySender = typeof sendQaAgentSummaryEmail;
 
+async function sendWithLiveEmailEnabled(
+  sender: SummarySender,
+  summary: QaAgentSummary,
+): ReturnType<SummarySender> {
+  const guardedVariables = [
+    "EMAIL_DELIVERY_TEST_MODE",
+    "EMAIL_DELIVERY_DISABLED",
+    "EMAIL_DELIVERY_CAPTURE_FILE",
+  ] as const;
+  const previousValues = new Map(guardedVariables.map((name) => [name, process.env[name]]));
+  for (const name of guardedVariables) delete process.env[name];
+  try {
+    return await sender(summary);
+  } finally {
+    for (const name of guardedVariables) {
+      const previous = previousValues.get(name);
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    }
+  }
+}
+
 /**
  * Coordinates the three QA modules and sends the final report only after the
  * isolated run's Storage, database, and Auth cleanup has returned.
@@ -62,6 +84,7 @@ export async function runFullTechnicalQaAgent(input: {
   scope?: QaAgentScope;
   createRuntime?: (session: QaAgentSession) => Promise<QaAgentRuntime>;
   noEmail?: boolean;
+  liveEmail?: boolean;
   session?: QaAgentSession;
   createSession?: typeof createQaAgentSession;
   sendSummary?: SummarySender;
@@ -190,7 +213,10 @@ export async function runFullTechnicalQaAgent(input: {
   let emailStatus: QaFullRunResult["emailStatus"] = "not_requested";
   if (!input.noEmail) {
     try {
-      const sent = await (input.sendSummary ?? sendQaAgentSummaryEmail)(summary);
+      const sender = input.sendSummary ?? sendQaAgentSummaryEmail;
+      const sent = input.liveEmail
+        ? await sendWithLiveEmailEnabled(sender, summary)
+        : await sender(summary);
       emailStatus = sent.status;
       if (sent.status === "missing_configuration") {
         errors.push("לא הוגדרה תיבת יעד או כתובת שולח לדוח");
