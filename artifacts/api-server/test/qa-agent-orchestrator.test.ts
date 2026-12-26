@@ -217,6 +217,76 @@ describe("QA agent orchestration and browser checks", () => {
     expect(result.summary.actions.some((action) => action.fileVerified)).toBe(true);
   });
 
+  it("runs only the private flow when the private scope is selected", async () => {
+    installSuccessfulFlowMocks();
+    const session = makeSession();
+    const result = await runFullTechnicalQaAgent({
+      scope: "private",
+      session,
+      drivers: { private: {} as never, organization: {} as never, client: clientDriver() },
+      fixtures,
+      noEmail: true,
+    });
+
+    expect(result).toMatchObject({
+      status: "passed",
+      privateSteps: 9,
+      organizationSteps: 0,
+      clientBrowserSteps: 0,
+      totalFileFlowsInspected: 6,
+      browserSkipped: true,
+      emailStatus: "not_requested",
+    });
+    expect(flowMocks.sequence).toEqual(["provision", "private", "cleanup"]);
+    expect(flowMocks.organization).not.toHaveBeenCalled();
+    expect(session.journal.actions.some((action) => action.action === "כניסה ורענון סשן בדפדפן")).toBe(false);
+  });
+
+  it("runs the organization module alone for organization scope", async () => {
+    installSuccessfulFlowMocks();
+    const session = makeSession();
+    const result = await runFullTechnicalQaAgent({
+      scope: "organization",
+      session,
+      drivers: { private: {} as never, organization: {} as never },
+      fixtures,
+      noEmail: true,
+    });
+
+    expect(result).toMatchObject({
+      status: "passed",
+      privateSteps: 0,
+      organizationSteps: 8,
+      clientBrowserSteps: 0,
+      browserSkipped: true,
+    });
+    expect(flowMocks.sequence).toEqual(["provision", "organization", "cleanup"]);
+    expect(flowMocks.private).not.toHaveBeenCalled();
+  });
+
+  it("runs the client module without invoking private or organization flows", async () => {
+    const session = makeSession();
+    const result = await runFullTechnicalQaAgent({
+      scope: "client",
+      session,
+      drivers: { private: {} as never, organization: {} as never, client: clientDriver() },
+      fixtures,
+      noEmail: true,
+    });
+
+    expect(result).toMatchObject({
+      status: "passed",
+      privateSteps: 0,
+      organizationSteps: 0,
+      clientBrowserSteps: 3,
+      totalFileFlowsInspected: 2,
+      browserSkipped: false,
+    });
+    expect(flowMocks.sequence).toEqual(["provision", "browser-reload", "browser-print", "browser-csv", "cleanup"]);
+    expect(flowMocks.private).not.toHaveBeenCalled();
+    expect(flowMocks.organization).not.toHaveBeenCalled();
+  });
+
   it("cleans resources and only then sends a failure report after a flow throws", async () => {
     flowMocks.private.mockRejectedValue(new Error("private check failed"));
     const session = makeSession();

@@ -134,17 +134,15 @@ function schemaValue(
   if (type === "string" || !type) {
     if (schema.format === "date") return "2026-12-26";
     if (schema.format === "date-time") return "2026-12-26T10:00:00.000Z";
-    const label = path
-      .replace(/[^a-z0-9]+/giu, "_")
-      .split("_")
-      .filter(Boolean)
-      .slice(-7)
-      .join("_");
+    const pathNumber = [...path].reduce(
+      (total, character) => (total * 31 + character.charCodeAt(0)) % 1_000_003,
+      7,
+    );
     const minLength = Math.max(1, Number(schema.minLength) || 1);
     const maxLength = Math.max(minLength, Number(schema.maxLength) || 500);
     let value = /successIndicators\[\d+\]$/u.test(path)
-      ? `ב-${arrayIndex + 3} מתוך 5 הזדמנויות ${label} תועד ביצוע עצמאי ברור`
-      : `תרגול QA ${label} מותאם ותפקודי במסגרת הפעילות`;
+      ? `ב-${arrayIndex + 3} מתוך 5 הזדמנויות נצפה ביצוע עצמאי ברור (${pathNumber})`
+      : `תרגול QA ${pathNumber}-${arrayIndex + 1} מותאם ותפקודי במסגרת הפעילות`;
     while (value.length < minLength) value += " באופן הדרגתי ומותאם";
     if (value.length > maxLength) value = value.slice(0, maxLength);
     return value;
@@ -260,6 +258,7 @@ function safeApiEnvironment(input: {
   environment.AI_LIVE_TESTS_DISABLED = "0";
   environment.QA_AGENT_SKIP_ENV_FILE = "1";
   environment.QA_AGENT_LIVE_AI = input.liveAi ? "true" : "false";
+  environment.QA_AGENT_SAFE_STRUCTURED_LOGS = "true";
   if (input.liveAi) {
     environment.AI_INTEGRATIONS_OPENAI_API_KEY = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
     environment.AI_INTEGRATIONS_OPENAI_BASE_URL = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
@@ -278,35 +277,74 @@ function startChild(label: string, args: string[], cwd: string, environment: Nod
     detached: true,
   });
   if (label === "API") {
-    let pending = "";
-    const inspectLines = (chunk: Buffer | string) => {
-      pending += chunk.toString();
-      const lines = pending.split(/\r?\n/u);
-      pending = lines.pop() ?? "";
-      for (const line of lines) {
-        try {
-          const entry = asRecord(JSON.parse(line));
-          if (!["annual_plan.generate_failed", "annual_plan.save_failed"].includes(String(entry.event))) continue;
-          const stage = typeof entry.stage === "string" && /^[a-z_]{1,48}$/u.test(entry.stage)
-            ? entry.stage
-            : undefined;
-          const errorCode = typeof entry.errorCode === "string" && /^[a-z0-9_-]{1,80}$/iu.test(entry.errorCode)
-            ? entry.errorCode
-            : undefined;
-          console.log(JSON.stringify({
-            diagnostic: "annual_plan",
-            event: entry.event,
-            ...(stage ? { stage } : {}),
-            ...(errorCode ? { errorCode } : {}),
-            ...(typeof entry.statusCode === "number" ? { statusCode: entry.statusCode } : {}),
-          }));
-        } catch {
-          // Ignore unstructured child logs; they may contain clinical or identifying data.
+    const pendingByStream: Record<"stdout" | "stderr", string> = { stdout: "", stderr: "" };
+    let annualDiagnostic: Record<string, string | number> | undefined;
+    const flushAnnualDiagnostic = () => {
+      if (annualDiagnostic && Number(annualDiagnostic.statusCode) >= 500) {
+        console.log(JSON.stringify(annualDiagnostic));
+      }
+      annualDiagnostic = undefined;
+    };
+    const captureSafeFields = (line: string) => {
+      if (!annualDiagnostic) return;
+      const stage = line.match(/\bstage\s*[:=]\s*["']?([a-z_]{1,48})/iu)?.[1];
+      const errorCode = line.match(/\berrorCode\s*[:=]\s*["']?([a-z0-9_-]{1,80})/iu)?.[1];
+      const statusCode = line.match(/\bstatusCode\s*[:=]\s*["']?(\d{3})/iu)?.[1];
+      if (stage) annualDiagnostic.stage = stage;
+      if (errorCode) annualDiagnostic.errorCode = errorCode;
+      if (statusCode) annualDiagnostic.statusCode = Number(statusCode);
+    };
+    const inspectLine = (line: string) => {
+      let parsed: JsonRecord | undefined;
+      try {
+        parsed = asRecord(JSON.parse(line));
+      } catch {
+        // Development logs may be pretty-printed rather than JSON.
+      }
+      if (parsed && ["annual_plan.generate_failed", "annual_plan.save_failed"].includes(String(parsed.event))) {
+        if (typeof parsed.statusCode !== "number" || parsed.statusCode < 500) return;
+        const event = String(parsed.event);
+        const stage = typeof parsed.stage === "string" && /^[a-z_]{1,48}$/u.test(parsed.stage)
+          ? parsed.stage
+          : undefined;
+        const errorCode = typeof parsed.errorCode === "string" && /^[a-z0-9_-]{1,80}$/iu.test(parsed.errorCode)
+          ? parsed.errorCode
+          : undefined;
+        console.log(JSON.stringify({
+          diagnostic: "annual_plan",
+          event,
+          ...(stage ? { stage } : {}),
+          ...(errorCode ? { errorCode } : {}),
+          ...(typeof parsed.statusCode === "number" ? { statusCode: parsed.statusCode } : {}),
+        }));
+        return;
+      }
+      const event = line.match(/\b(annual_plan\.(?:generate_failed|save_failed))\b/u)?.[1];
+      if (event) {
+        if (annualDiagnostic?.event !== event) {
+          flushAnnualDiagnostic();
+          annualDiagnostic = { diagnostic: "annual_plan", event };
         }
+        captureSafeFields(line);
+        return;
+      }
+      if (/^\s*(?:\[|\d{4}-\d{2}-\d{2}T)/u.test(line) && annualDiagnostic
+        && !/\b(?:stage|errorCode|statusCode)\s*[:=]/u.test(line)) {
+        flushAnnualDiagnostic();
+      }
+      captureSafeFields(line);
+    };
+    const inspectChunk = (stream: "stdout" | "stderr", chunk: Buffer | string) => {
+      const pending = pendingByStream[stream] + chunk.toString();
+      const lines = pending.split(/\r?\n/u);
+      pendingByStream[stream] = lines.pop() ?? "";
+      for (const line of lines) {
+        inspectLine(line);
       }
     };
-    child.stdout?.on("data", inspectLines);
-    child.stderr?.on("data", inspectLines);
+    child.stdout?.on("data", (chunk) => inspectChunk("stdout", chunk));
+    child.stderr?.on("data", (chunk) => inspectChunk("stderr", chunk));
+    child.once("exit", flushAnnualDiagnostic);
   }
   child.on("error", () => {});
   return child;
@@ -484,7 +522,9 @@ async function main(): Promise<void> {
       });
     });
   });
-  const vitePort = options.skipBrowser ? 0 : await new Promise<number>((resolvePort, reject) => {
+  const browserScope = options.scope === "client" || options.scope === "all";
+  const runBrowser = browserScope && !options.skipBrowser;
+  const vitePort = runBrowser ? await new Promise<number>((resolvePort, reject) => {
     const server = createServer();
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
@@ -495,10 +535,10 @@ async function main(): Promise<void> {
         else reject(new Error("לא נמצא פורט ל-Vite"));
       });
     });
-  });
+  }) : 0;
   const apiUrl = `http://127.0.0.1:${apiPort}`;
   const apiRoot = `${apiUrl}/`;
-  const viteUrl = options.skipBrowser ? "http://127.0.0.1:5173" : `http://127.0.0.1:${vitePort}`;
+  const viteUrl = runBrowser ? `http://127.0.0.1:${vitePort}` : "http://127.0.0.1:5173";
   let proxy: { server: Server; baseUrl: string } | undefined;
   let apiChild: ChildProcess | undefined;
   let viteChild: ChildProcess | undefined;
@@ -517,7 +557,7 @@ async function main(): Promise<void> {
     );
     await waitForHttp(`${apiUrl}/api/healthz`, apiChild, "שרת ה-API");
 
-    if (!options.skipBrowser) {
+    if (runBrowser) {
       viteChild = startChild(
         "Vite",
         ["--filter", "@workspace/stepup", "exec", "vite", "--config", "vite.config.ts", "--host", "127.0.0.1", "--port", String(vitePort), "--strictPort"],
@@ -540,13 +580,14 @@ async function main(): Promise<void> {
     session = await qa.createQaAgentSession();
     const result = await qa.runFullTechnicalQaAgent({
       session,
+      scope: options.scope,
       noEmail: options.noEmail,
       createRuntime: async (activeSession) => {
         const live = await qa.createLiveQaAgentDrivers({
           session: activeSession,
           apiBaseUrl: apiRoot,
           appBaseUrl: proxy?.baseUrl ?? viteUrl,
-          skipBrowser: options.skipBrowser,
+          skipBrowser: !runBrowser,
         });
         return live;
       },
@@ -557,16 +598,32 @@ async function main(): Promise<void> {
       await mkdir(resolve(reportPath, ".."), { recursive: true });
       await writeFile(reportPath, `${JSON.stringify(safeReport, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     }
+    const safeResult = asRecord(qa.createSafeQaReport(result));
+    const summary = asRecord(result.summary);
+    const actions = Array.isArray(summary.actions) ? summary.actions.map(asRecord) : [];
+    const cleanup = asRecord(summary.cleanup);
     console.log(JSON.stringify({
       status: result.status,
-      runId: result.runId,
+      scope: options.scope,
       privateSteps: result.privateSteps,
       organizationSteps: result.organizationSteps,
       clientBrowserSteps: result.clientBrowserSteps,
       totalFileFlowsInspected: result.totalFileFlowsInspected,
       browserSkipped: result.browserSkipped,
       emailStatus: result.emailStatus,
-      errors: asRecord(qa.createSafeQaReport(result)).errors ?? [],
+      confirmedActions: actions.filter((action) => action.status === "confirmed").length,
+      failedActions: actions.filter((action) => action.status === "failed").length,
+      failedActionNames: actions
+        .filter((action) => action.status === "failed" && typeof action.action === "string")
+        .map((action) => String(action.action).slice(0, 120)),
+      verifiedFiles: actions.filter((action) => action.fileVerified === true).length,
+      cleanup: {
+        status: cleanup.status,
+        storage: cleanup.storage,
+        database: cleanup.database,
+        auth: cleanup.auth,
+      },
+      errors: safeResult.errors ?? [],
     }));
     if (result.status !== "passed") process.exitCode = 1;
   } finally {

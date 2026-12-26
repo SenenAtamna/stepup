@@ -98,7 +98,7 @@ function fixtures(): QaPrivateFlowFixtures {
     sessionPreparation: { session_date: "2026-04-12", therapist_instruction: "תרגול ממוקד" },
     annualPlanRequest: {},
     annualPlanEdit: { planJson: { title: "תוכנית בדיקה ערוכה" } },
-    visualWorksheetRequest: { templateId: "fine-motor-tracing", difficulty: "easy" },
+    visualWorksheetRequest: { templateId: "tracing-paths", difficulty: "easy" },
     adaptiveCycleRequest: {},
     adaptivePrepareNextRequest: { sessionDate: "2026-04-12" },
     adaptiveRecordRequest: {
@@ -114,11 +114,11 @@ function fixtures(): QaPrivateFlowFixtures {
       bytes: Buffer.from("תחום,תוצאה\nמוטוריקה,עבר\n", "utf8"),
     },
     expectedHebrewByFile: {
-      childReport: "סיכום טיפול",
+      childReport: "תוכנית לימודים אישית",
       annualPlan: "תוכנית עבודה שנתית",
-      sessionPreparation: "הכנת מפגש",
+      sessionPreparation: "הכנה ממוקדת למפגש הבא",
       visualWorksheet: "דף עבודה חזותי",
-      adaptiveCycle: "הכנת השלב",
+      adaptiveCycle: "הכנה ממוקדת למפגש הבא",
     },
   };
 }
@@ -195,8 +195,7 @@ function createHarness(options: { unblockedPartialGate?: boolean; corruptAnnualD
       return annualPlan ? jsonResponse({ plan: annualPlan }) : jsonResponse({ error: "not found" }, 404);
     }
     if (method === "PUT" && path === `/api/annual-work-plans/private/${CHILD_ID}`) {
-      annualPlan = { ...asTestRecord(body), id: PLAN_ID };
-      return jsonResponse({ plan: annualPlan });
+      return jsonResponse({ error: "active_plan_is_not_replaced" }, 409);
     }
     if (method === "POST" && path === "/api/generate-smart-content") {
       return jsonResponse({ content: "נוצר תוכן בדיקה" });

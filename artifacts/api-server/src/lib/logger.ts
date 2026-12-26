@@ -2,6 +2,7 @@ import pino from "pino";
 import { safeErrorSerializer } from "./safe-structured-logging";
 
 const isProduction = process.env.NODE_ENV === "production";
+const useStructuredLogs = process.env.QA_AGENT_SAFE_STRUCTURED_LOGS === "true";
 
 export const logger = pino({
   level: process.env.LOG_LEVEL ?? "info",
@@ -21,7 +22,7 @@ export const logger = pino({
     err: safeErrorSerializer,
     error: safeErrorSerializer,
   },
-  ...(isProduction
+  ...(isProduction || useStructuredLogs
     ? {}
     : {
         transport: {

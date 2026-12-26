@@ -420,7 +420,7 @@ function makePrivateFixtures(): QaPrivateFlowFixtures {
     sessionPreparation: { session_date: runDate, therapist_instruction: "הכנת מפגש סינתטית" },
     annualPlanRequest: {},
     annualPlanEdit: { planJson: { title: "תוכנית QA מעודכנת" } },
-    visualWorksheetRequest: { templateId: "fine-motor-tracing", difficulty: "easy" },
+    visualWorksheetRequest: { templateId: "tracing-paths", difficulty: "easy" },
     adaptiveCycleRequest: {},
     adaptivePrepareNextRequest: { sessionDate: runDate },
     adaptiveRecordRequest: {
@@ -436,11 +436,11 @@ function makePrivateFixtures(): QaPrivateFlowFixtures {
       bytes: Buffer.from("תחום,תוצאה\nמוטוריקה,עבר\n", "utf8"),
     },
     expectedHebrewByFile: {
-      childReport: "סיכום טיפול",
+      childReport: "תוכנית לימודים אישית",
       annualPlan: "תוכנית עבודה שנתית",
-      sessionPreparation: "הכנת מפגש",
+      sessionPreparation: "הכנה ממוקדת למפגש הבא",
       visualWorksheet: "דף עבודה חזותי",
-      adaptiveCycle: "הכנת השלב",
+      adaptiveCycle: "הכנה ממוקדת למפגש הבא",
     },
   };
 }
@@ -618,6 +618,7 @@ export async function createLiveQaAgentDrivers(input: {
 }): Promise<{
   drivers: QaAgentDrivers;
   fixtures: QaAgentFixtures;
+  prepareClient(): Promise<{ childId: string; preparationId: string }>;
   close(): Promise<void>;
 }> {
   const environment = input.environment ?? process.env;
@@ -688,13 +689,12 @@ export async function createLiveQaAgentDrivers(input: {
     },
     async insertChildFile({ childId, fileName, fileType, storagePath }) {
       guard();
-      const therapistId = input.session.therapist?.userId;
-      if (!therapistId) throw new Error("אין משתמש QA מחובר לשמירת הקובץ");
+      const { data: { publicUrl } } = admin.storage.from("child-documents").getPublicUrl(storagePath);
       const row = await checked(
         admin.from("child_files").insert({
           child_id: childId,
-          therapist_id: therapistId,
           file_name: fileName,
+          file_url: publicUrl,
           file_type: fileType,
           storage_path: storagePath,
         }).select("id").single(),
@@ -794,6 +794,12 @@ export async function createLiveQaAgentDrivers(input: {
     async createIepReport(childId) {
       guard();
       const id = crypto.randomUUID();
+      const { data: child, error: childError } = await admin.from("children")
+        .select("yearly_goals").eq("id", childId).maybeSingle();
+      if (childError) throw safeError(childError, "טעינת מטרות QA למסמך נכשלה");
+      const reportGoal = Array.isArray(child?.yearly_goals) && child.yearly_goals.length
+        ? asRecord(child.yearly_goals[0])
+        : { id: crypto.randomUUID(), description: "מטרה סינתטית", category: "fine_motor" };
       const { error } = await admin.from("ai_reports").insert({
         id,
         child_id: childId,
@@ -803,7 +809,7 @@ export async function createLiveQaAgentDrivers(input: {
         content: {
           title: "תל״א QA סינתטית",
           summary: "תוכן סינתטי לצורך אימות טכני",
-          goals: [{ description: "מטרה סינתטית" }],
+          goals: [reportGoal],
         },
         ai_model: "qa-deterministic",
         is_read: false,
@@ -829,8 +835,20 @@ export async function createLiveQaAgentDrivers(input: {
     },
     async createSessionPreparation(preparation) {
       guard();
+      const childId = typeof preparation.child_id === "string" ? preparation.child_id : "";
+      const { data: child, error: childError } = await admin
+        .from("children")
+        .select("yearly_goals")
+        .eq("id", childId)
+        .maybeSingle();
+      if (childError) throw safeError(childError, "טעינת מטרות QA להכנת מפגש נכשלה");
+      const approvedGoal = Array.isArray(child?.yearly_goals)
+        ? asRecord(child.yearly_goals[0])
+        : {};
+      const approvedGoalId = typeof approvedGoal.id === "string" ? approvedGoal.id : "";
+      if (!approvedGoalId) throw new Error("נדרשת מטרה מאושרת להכנת מפגש QA");
       const { data, error } = await admin.from("session_preparations").insert({
-        child_id: preparation.child_id,
+        child_id: childId,
         therapist_id: preparation.therapist_id,
         session_date: preparation.session_date,
         therapist_instruction: preparation.therapist_instruction,
@@ -838,9 +856,16 @@ export async function createLiveQaAgentDrivers(input: {
         therapist_plan: { title: "הכנה סינתטית" },
         activities: ["פעילות QA"],
         materials: ["חומר בדיקה"],
-        goal_links: [],
+        goal_links: [{
+          id: approvedGoalId,
+          description: approvedGoal.description,
+          category: approvedGoal.category,
+        }],
         worksheet: { title: "הכנת מפגש" },
-        generation_metadata: { source: "qa-agent" },
+        generation_metadata: {
+          source: "qa-agent",
+          single_goal_focus: { origin: "approved_goal", id: approvedGoalId },
+        },
       }).select("id").single();
       if (error || !data?.id) throw safeError(error ?? {}, "שמירת הכנת מפגש QA נכשלה");
       return { id: String(data.id) };
@@ -971,6 +996,49 @@ export async function createLiveQaAgentDrivers(input: {
   }
 
   const privateFixtures = makePrivateFixtures();
+  const prepareClient = async (): Promise<{ childId: string; preparationId: string }> => {
+    guard();
+    const therapistId = input.session.therapist?.userId;
+    if (!therapistId) throw new Error("נדרש משתמש QA זמני להכנת נתוני הדפדפן");
+    const privateFixtures = makePrivateFixtures();
+    const profileResponse = await privateDriver.request({
+      method: "POST",
+      path: "/api/profile",
+      authenticated: true,
+      body: privateFixtures.therapistProfile,
+    });
+    if (profileResponse.status < 200 || profileResponse.status >= 300) {
+      throw new Error(`הכנת פרופיל לדפדפן נכשלה: HTTP ${profileResponse.status}`);
+    }
+    const response = await privateDriver.request({
+      method: "POST",
+      path: "/api/children",
+      authenticated: true,
+      body: privateFixtures.child,
+    });
+    if (response.status < 200 || response.status >= 300) {
+      throw new Error(`הכנת תיק לדפדפן נכשלה: HTTP ${response.status}`);
+    }
+    const child = asRecord(asRecord(response.json).child);
+    const childId = typeof child.id === "string" ? child.id : "";
+    if (!childId) throw new Error("הכנת תיק לדפדפן נכשלה: מזהה ילד חסר");
+    await input.session.recordChild(childId);
+    await privateDriver.saveClinicalChildProfile(childId, privateFixtures.completeClinicalProfile);
+    await privateDriver.saveApprovedGoals(childId, [{
+      id: crypto.randomUUID(),
+      description: "תרגול אחיזה תפקודית",
+      category: "fine_motor",
+      status: "in_progress",
+    }]);
+
+    const preparation = await privateDriver.createSessionPreparation({
+      ...privateFixtures.sessionPreparation,
+      child_id: childId,
+      therapist_id: therapistId,
+    });
+    await input.session.recordDatabaseRow("session_preparations", preparation.id);
+    return { childId, preparationId: preparation.id };
+  };
   const organizationFixtures = makeOrganizationFixtures();
   const fixtures: QaAgentFixtures = {
     private: privateFixtures,
@@ -990,6 +1058,6 @@ export async function createLiveQaAgentDrivers(input: {
     organization: organizationDriver,
     ...(clientDriver ? { client: clientDriver } : {}),
   };
-  return { drivers, fixtures, close: closeBrowser };
+  return { drivers, fixtures, prepareClient, close: closeBrowser };
 }
 

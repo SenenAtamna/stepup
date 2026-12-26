@@ -109,7 +109,27 @@ function stringField(value: unknown, key: string): string | null {
 
 function requireSuccessful(response: QaPrivateApiResponse, action: string): QaPrivateApiResponse {
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`${action}: השרת החזיר HTTP ${response.status}`);
+    const error = stringField(response.json, "error") ?? "";
+    const category = error.includes("מיקוד יחיד ומאומת")
+      ? "missing_single_goal_focus"
+      : error.includes("דפי עבודה מותאמים למקצוע")
+        ? "profession_unavailable"
+        : error.includes("לא נשתמש בתבנית של מקצוע אחר")
+          ? "template_profession_mismatch"
+          : error.includes("אינה מתאימה לטווח הגיל")
+            ? "template_age_mismatch"
+            : error.includes("התבנית שנבחרה אינה זמינה")
+              ? "template_unavailable"
+              : error.includes("מפרט חזותי בטוח")
+                ? "visual_spec_rejected"
+      : error.includes("גיל תקין")
+        ? "missing_child_age"
+        : error.includes("המקצוע בתיק")
+          ? "profession_unavailable"
+          : error.includes("להשלים גיל ולענות")
+            ? "clinical_profile_incomplete"
+            : undefined;
+    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${category ? ` (${category})` : ""}`);
   }
   return response;
 }
@@ -406,8 +426,8 @@ export async function runPrivateWorkspaceQaFlows(input: {
 
   await run({
     module: "תוכנית שנתית ותל״א פרטיות",
-    action: "הפקה ושמירת תוכנית עבודה שנתית",
-    confirmation: () => "תוכנית שלמה הופקה ונשמרה",
+    action: "הפקה, טעינה והגנת תוכנית עבודה שנתית",
+    confirmation: () => "התוכנית הופקה ונטענה; ניסיון החלפה ישירה של תוכנית פעילה נחסם ללא שינוי שלה",
   }, async () => {
     const response = requireSuccessful(
       await call("POST", "/api/annual-work-plans/generate", {
@@ -426,13 +446,17 @@ export async function runPrivateWorkspaceQaFlows(input: {
       "טעינה חוזרת של תוכנית שנתית",
     );
     if (!Object.keys(asRecord(reloaded.json)).length) throw new Error("תגובת טעינת התוכנית ריקה");
-    requireSuccessful(
-      await call("PUT", `/api/annual-work-plans/private/${childId}`, fixtures.annualPlanEdit),
-      "עריכת תוכנית שנתית",
+    const rejectedReplacement = await call(
+      "PUT",
+      `/api/annual-work-plans/private/${childId}`,
+      fixtures.annualPlanEdit,
     );
-    const edited = await driver.readAnnualPlan(childId);
-    if (!edited || JSON.stringify(edited) === JSON.stringify(saved)) {
-      throw new Error("עריכת התוכנית השנתית לא נשמרה");
+    if (rejectedReplacement.status !== 409) {
+      throw new Error(`החלפת תוכנית שנתית פעילה לא נאכפה: HTTP ${rejectedReplacement.status}`);
+    }
+    const unchanged = await driver.readAnnualPlan(childId);
+    if (!unchanged || JSON.stringify(unchanged) !== JSON.stringify(saved)) {
+      throw new Error("ניסיון החלפת תוכנית פעילה שינה תוכן שלא היה אמור להשתנות");
     }
     return body;
   });
@@ -549,7 +573,10 @@ export async function runPrivateWorkspaceQaFlows(input: {
     confirmation: () => "כותרת הקובץ, סוג התוכן והתוכן העברי אומתו פיזית",
     fileVerified: () => true,
   }, async () => {
-    const response = await call("GET", `/api/annual-work-plans/private/${childId}/docx`);
+    const response = requireSuccessful(
+      await call("GET", `/api/annual-work-plans/private/${childId}/docx`),
+      "הפקת DOCX של תוכנית שנתית",
+    );
     verifyHeader(response, "content-disposition", ".docx");
     requireDocx(response, fixtures.expectedHebrewByFile.annualPlan, "תוכנית עבודה שנתית");
     return response;
@@ -562,7 +589,10 @@ export async function runPrivateWorkspaceQaFlows(input: {
     confirmation: () => "הכנת המפגש הורדה ונבדקו כותרות ותוכן עברי",
     fileVerified: () => true,
   }, async () => {
-    const response = await call("POST", `/api/session-preparations/${preparationId}/docx`);
+    const response = requireSuccessful(
+      await call("POST", `/api/session-preparations/${preparationId}/docx`),
+      "הפקת DOCX של הכנת מפגש",
+    );
     verifyHeader(response, "content-disposition", ".docx");
     requireDocx(response, fixtures.expectedHebrewByFile.sessionPreparation, "הכנת מפגש");
     return response;
@@ -575,11 +605,14 @@ export async function runPrivateWorkspaceQaFlows(input: {
     confirmation: () => "דף העבודה הורד ונבדקו מכסה, כותרת ותוכן עברי",
     fileVerified: () => true,
   }, async () => {
-    const response = await call("POST", "/api/visual-worksheets/docx", {
-      ...fixtures.visualWorksheetRequest,
-      childId,
-      scope: "private",
-    });
+    const response = requireSuccessful(
+      await call("POST", "/api/visual-worksheets/docx", {
+        ...fixtures.visualWorksheetRequest,
+        childId,
+        scope: "private",
+      }),
+      "הפקת DOCX של דף עבודה חזותי",
+    );
     verifyHeader(response, "content-disposition", ".docx");
     requireDocx(response, fixtures.expectedHebrewByFile.visualWorksheet, "דף עבודה חזותי");
     return response;
@@ -601,10 +634,9 @@ export async function runPrivateWorkspaceQaFlows(input: {
     const firstStep = Array.isArray(steps) ? steps[0] : undefined;
     const stepId = stringField(firstStep, "id");
     if (!stepId) throw new Error("לא נמצא שלב להכנת מסמך");
-    const response = await call(
-      "POST",
-      `/api/adaptive-session-cycles/${cycleId}/steps/${stepId}/docx`,
-      {},
+    const response = requireSuccessful(
+      await call("POST", `/api/adaptive-session-cycles/${cycleId}/steps/${stepId}/docx`, {}),
+      "הפקת DOCX של מחזור מפגשים מסתגל",
     );
     verifyHeader(response, "content-disposition", ".docx");
     requireDocx(response, fixtures.expectedHebrewByFile.adaptiveCycle, "מחזור מפגשים מסתגל");
