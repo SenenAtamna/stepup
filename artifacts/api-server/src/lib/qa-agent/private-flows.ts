@@ -224,7 +224,7 @@ export async function runPrivateWorkspaceQaFlows(input: {
     if (!savedProfile || savedProfile.profession !== fixtures.therapistProfile.profession) {
       throw new Error("המקצוע לא נשמר או לא נטען מחדש דרך הרשאות המטפל/ת");
     }
-    for (const key of ["full_name", "profession"]) {
+    for (const key of ["full_name", "profession", "birth_date"]) {
       if (fixtures.therapistProfile[key] !== undefined
         && savedProfile[key] !== fixtures.therapistProfile[key]
         && returnedProfile[key] !== fixtures.therapistProfile[key]) {
@@ -354,27 +354,26 @@ export async function runPrivateWorkspaceQaFlows(input: {
     action: "יצירת תוכן חכם ותיעוד מפגש",
     confirmation: () => "תוכן המפגש נשמר ונטען מחדש כשהוא מקושר לילד ולמטפל/ת",
   }, async () => {
+    const record = await driver.saveSessionNote({
+      childId,
+      content: { therapistEntry: fixtures.sessionNote },
+    });
+    await recordRow("sessions", record.id);
     const response = requireSuccessful(
       await call("POST", "/api/generate-smart-content", {
         ...fixtures.sessionContentRequest,
         childId,
-        type: "progress_check",
+        type: typeof fixtures.sessionContentRequest.type === "string"
+          ? fixtures.sessionContentRequest.type
+          : "progress_check",
       }),
       "יצירת תוכן למפגש",
     );
-    const record = await driver.saveSessionNote({
-      childId,
-      content: {
-        generated: response.json,
-        therapistEntry: fixtures.sessionNote,
-      },
-    });
-    await recordRow("sessions", record.id);
     const saved = await driver.readSessionNote(record.id);
     if (!saved || saved.child_id !== childId || saved.authorizedForTherapist !== true) {
       throw new Error("תיעוד המפגש אינו משויך לילד ולמטפל/ת הזמניים");
     }
-    return saved;
+    return { session: saved, generatedContent: response.json };
   });
 
   const preparationId = await run({

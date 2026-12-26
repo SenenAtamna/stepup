@@ -264,11 +264,44 @@ function startChild(label: string, args: string[], cwd: string, environment: Nod
   const child = spawn("pnpm", args, {
     cwd,
     env: environment,
-    stdio: "ignore",
+    stdio: label === "API" ? ["ignore", "pipe", "pipe"] : "ignore",
     detached: true,
   });
+  if (label === "API") {
+    let pending = "";
+    const inspectLines = (chunk: Buffer | string) => {
+      pending += chunk.toString();
+      const lines = pending.split(/\r?\n/u);
+      pending = lines.pop() ?? "";
+      for (const line of lines) {
+        try {
+          const entry = asRecord(JSON.parse(line));
+          if (
+            entry.route !== "/api/annual-work-plans/generate" ||
+            !["annual_plan.generate_failed", "annual_plan.save_failed"].includes(String(entry.event))
+          ) continue;
+          const stage = typeof entry.stage === "string" && /^[a-z_]{1,48}$/u.test(entry.stage)
+            ? entry.stage
+            : undefined;
+          const errorCode = typeof entry.errorCode === "string" && /^[a-z0-9_-]{1,80}$/iu.test(entry.errorCode)
+            ? entry.errorCode
+            : undefined;
+          console.log(JSON.stringify({
+            diagnostic: "annual_plan",
+            event: entry.event,
+            ...(stage ? { stage } : {}),
+            ...(errorCode ? { errorCode } : {}),
+            ...(typeof entry.statusCode === "number" ? { statusCode: entry.statusCode } : {}),
+          }));
+        } catch {
+          // Ignore unstructured child logs; they may contain clinical or identifying data.
+        }
+      }
+    };
+    child.stdout?.on("data", inspectLines);
+    child.stderr?.on("data", inspectLines);
+  }
   child.on("error", () => {});
-  void label;
   return child;
 }
 

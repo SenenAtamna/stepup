@@ -379,12 +379,12 @@ async function createClientDriver(input: {
 }
 
 function makePrivateFixtures(): QaPrivateFlowFixtures {
-  const questionnaire = getLibraryProfessionQuestionnaire("occupational_therapist");
+  const questionnaire = getLibraryProfessionQuestionnaire("ריפוי בעיסוק");
   const domains = questionnaire.categories.slice(0, 2);
   const selectedDomainIds = domains.map((domain) => domain.id);
   const answers = Object.fromEntries(domains.map((domain) => [
     domain.id,
-    Object.fromEntries(domain.questions.slice(0, 2).map((question) => [
+    Object.fromEntries(domain.questions.map((question) => [
       question.id,
       question.options[0] ?? "משתתף באופן עצמאי",
     ])),
@@ -395,7 +395,11 @@ function makePrivateFixtures(): QaPrivateFlowFixtures {
   ]));
   const runDate = new Date().toISOString().slice(0, 10);
   return {
-    therapistProfile: { full_name: "מטפל/ת QA זמני/ת", profession: "ריפוי בעיסוק" },
+    therapistProfile: {
+      full_name: "מטפל/ת QA זמני/ת",
+      profession: "ריפוי בעיסוק",
+      birth_date: "1990-01-01",
+    },
     child: { name: "ילד QA זמני", age: 8, gender: "זכר" },
     childEdit: { name: "ילד QA זמני מעודכן", age: 8, gender: "זכר" },
     incompleteClinicalProfile: {
@@ -411,10 +415,10 @@ function makePrivateFixtures(): QaPrivateFlowFixtures {
       questionnaireAnswers: answers,
     },
     goalsRequest: { profession: "occupational_therapist" },
-    sessionContentRequest: { operation: "progress_check" },
+    sessionContentRequest: { type: "parent_snapshot" },
     sessionNote: { observations: "תיעוד סינתטי לבדיקת QA", engagement_level: 3 },
     sessionPreparation: { session_date: runDate, therapist_instruction: "הכנת מפגש סינתטית" },
-    annualPlanRequest: { profession: "occupational_therapist" },
+    annualPlanRequest: {},
     annualPlanEdit: { planJson: { title: "תוכנית QA מעודכנת" } },
     visualWorksheetRequest: { templateId: "fine-motor-tracing", difficulty: "easy" },
     adaptiveCycleRequest: {},
@@ -708,7 +712,7 @@ export async function createLiveQaAgentDrivers(input: {
         ? profile.selectedDomainIds.filter((value): value is string => typeof value === "string")
         : [];
       const answers = asRecord(profile.questionnaireAnswers);
-      const questionnaire = getLibraryProfessionQuestionnaire("occupational_therapist");
+      const questionnaire = getLibraryProfessionQuestionnaire("ריפוי בעיסוק");
       const values: JsonRecord = {
         diagnosis: profile.diagnosisStatus === "none"
           ? "ללא אבחנה רשמית"
