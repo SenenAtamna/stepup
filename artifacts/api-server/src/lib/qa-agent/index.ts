@@ -27,6 +27,18 @@ export type {
   QaOrganizationPrincipal,
   QaOrganizationSetup,
 } from "./organization-flows";
+export { runClientWorkspaceQaFlows } from "./client-flows";
+export type {
+  QaClientFlowDriver,
+  QaClientFlowFixtures,
+  QaClientFlowResult,
+} from "./client-flows";
+export { createSafeQaReport, runFullTechnicalQaAgent } from "./orchestrator";
+export type {
+  QaAgentDrivers,
+  QaAgentFixtures,
+  QaFullRunResult,
+} from "./orchestrator";
 export type {
   QaActionRecord,
   QaActionStatus,

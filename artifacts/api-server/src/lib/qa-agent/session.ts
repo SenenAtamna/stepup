@@ -58,8 +58,8 @@ export type QaAgentSession = {
   journal: QaRunJournal;
   admin: SupabaseClient;
   recorder: QaRunRecorder;
-  therapist: { userId: string; accessToken: string } | null;
-  provisionAnonymousQaTherapist(): Promise<{ userId: string; accessToken: string }>;
+  therapist: { userId: string; accessToken: string; refreshToken: string } | null;
+  provisionAnonymousQaTherapist(): Promise<{ userId: string; accessToken: string; refreshToken: string }>;
   recordChild(childId: string, organization?: boolean): Promise<void>;
   recordOrganization(organizationId: string): Promise<void>;
   recordOrganizationTeamMember(userId: string, profileId?: string): Promise<void>;
@@ -493,7 +493,7 @@ export async function createQaAgentSession(options: {
   });
   await store.persist(journal);
   const recorder = new QaRunRecorder(journal.actions, now);
-  let therapist: { userId: string; accessToken: string } | null = null;
+  let therapist: { userId: string; accessToken: string; refreshToken: string } | null = null;
 
   return {
     journal,
@@ -539,10 +539,14 @@ export async function createQaAgentSession(options: {
         auth: { persistSession: false, autoRefreshToken: false },
       });
       const { data: signedIn, error: signInError } = await anon.auth.signInWithPassword({ email, password });
-      if (signInError || !signedIn.session?.access_token) {
+      if (signInError || !signedIn.session?.access_token || !signedIn.session.refresh_token) {
         throw new Error(`כניסת משתמש QA זמני נכשלה: ${signInError?.message ?? "לא התקבל אסימון גישה"}`);
       }
-      therapist = { userId: data.user.id, accessToken: signedIn.session.access_token };
+      therapist = {
+        userId: data.user.id,
+        accessToken: signedIn.session.access_token,
+        refreshToken: signedIn.session.refresh_token,
+      };
       return therapist;
     },
     async recordChild(childId, organization = false) {

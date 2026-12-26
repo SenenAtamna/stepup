@@ -86,6 +86,7 @@ export type QaPrivateFlowFixtures = {
 
 export type QaPrivateFlowResult = {
   childId: string;
+  preparationId: string;
   recordedSteps: number;
   verifiedFileFlows: number;
   journal: QaRunJournal;
@@ -660,6 +661,7 @@ export async function runPrivateWorkspaceQaFlows(input: {
 
   return {
     childId,
+    preparationId,
     recordedSteps: session.journal.actions.length - initialCount,
     verifiedFileFlows,
     journal: session.journal,
