@@ -10,6 +10,15 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
+function safeReportText(value: string): string {
+  return value
+    .replace(/https?:\/\/\S+/giu, "[כתובת הוסרה]")
+    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/giu, "[כתובת הוסרה]")
+    .replace(/\beyJ[a-zA-Z0-9_-]{16,}(?:\.[a-zA-Z0-9_-]+){0,2}\b/gu, "[ערך רגיש הוסר]")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27,}\b/giu, "[מזהה הוסר]")
+    .slice(0, 500);
+}
+
 function formatJerusalemDate(value: string): string {
   return new Intl.DateTimeFormat("he-IL", {
     timeZone: "Asia/Jerusalem",
@@ -24,7 +33,7 @@ function formatDuration(startedAt: string, finishedAt: string): number {
 
 function rowForAction(action: QaActionRecord): string {
   const status = action.status === "confirmed" ? "אושר" : "נכשל";
-  return `<tr><td>${escapeHtml(action.module)}</td><td>${escapeHtml(action.action)}</td><td>${status}</td><td>${action.durationMs} ms</td><td>${escapeHtml(action.confirmation)}</td><td>${escapeHtml(action.error ?? "")}</td></tr>`;
+  return `<tr><td>${escapeHtml(safeReportText(action.module))}</td><td>${escapeHtml(safeReportText(action.action))}</td><td>${status}</td><td>${action.durationMs} ms</td><td>${escapeHtml(safeReportText(action.confirmation))}</td><td>${escapeHtml(safeReportText(action.error ?? ""))}</td></tr>`;
 }
 
 export function buildQaAgentSummaryEmail(summary: QaAgentSummary): {
@@ -55,10 +64,10 @@ export function buildQaAgentSummaryEmail(summary: QaAgentSummary): {
     : '<tr><td colspan="6">לא נרשמו פעולות</td></tr>';
   const errorItems = summary.actions
     .filter((action) => action.status === "failed")
-    .map((action) => `<li>${escapeHtml(action.module)} — ${escapeHtml(action.action)}: ${escapeHtml(action.error ?? "כשל לא מפורט")}</li>`)
+    .map((action) => `<li>${escapeHtml(safeReportText(action.module))} — ${escapeHtml(safeReportText(action.action))}: ${escapeHtml(safeReportText(action.error ?? "כשל לא מפורט"))}</li>`)
     .join("");
   const cleanupErrors = summary.cleanup.errors
-    .map((error) => `<li>${escapeHtml(error)}</li>`)
+    .map((error) => `<li>${escapeHtml(safeReportText(error))}</li>`)
     .join("");
   const subject = `${success ? "QA אושר" : "QA נכשל"} — ${summary.runId}`;
   const html = `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"></head><body style="margin:0;background:#f3f6fa;color:#17253a;font-family:Arial,sans-serif;direction:rtl;text-align:right"><main style="max-width:820px;margin:24px auto;padding:28px;background:#fff;border-radius:14px"><h1>${title}</h1><p>מזהה ריצה: <bdi dir="ltr">${escapeHtml(summary.runId)}</bdi></p><p>התחלה: ${escapeHtml(formatJerusalemDate(summary.startedAt))}<br>סיום: ${escapeHtml(formatJerusalemDate(summary.finishedAt))}</p><h2>סיכום</h2><ul><li>פעולות שאושרו: ${confirmedActions}</li><li>פעולות שנכשלו: ${failedActions}</li><li>קבצים שאומתו פיזית: ${verifiedFiles}</li><li>ניקוי Storage ו-DB: ${escapeHtml(cleanupStatus)}</li><li>משך הריצה: ${durationMs} ms</li></ul><h2>אישורים טכניים</h2><div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;text-align:right"><thead><tr><th>מודול</th><th>פעולה</th><th>סטטוס</th><th>משך</th><th>אישור</th><th>שגיאה</th></tr></thead><tbody>${tableRows}</tbody></table></div>${errorItems || cleanupErrors ? `<h2>שגיאות</h2><ul>${errorItems}${cleanupErrors}</ul>` : ""}</main></body></html>`;
@@ -73,9 +82,9 @@ export function buildQaAgentSummaryEmail(summary: QaAgentSummary): {
     `משך הריצה: ${durationMs} ms`,
     "אישורים טכניים:",
     ...summary.actions.map((action) =>
-      `${action.status === "confirmed" ? "אושר" : "נכשל"} | ${action.module} | ${action.action} | ${action.durationMs} ms | ${action.confirmation}${action.error ? ` | שגיאה: ${action.error}` : ""}`,
+      `${action.status === "confirmed" ? "אושר" : "נכשל"} | ${safeReportText(action.module)} | ${safeReportText(action.action)} | ${action.durationMs} ms | ${safeReportText(action.confirmation)}${action.error ? ` | שגיאה: ${safeReportText(action.error)}` : ""}`,
     ),
-    ...summary.cleanup.errors.map((error) => `שגיאת ניקוי: ${error}`),
+    ...summary.cleanup.errors.map((error) => `שגיאת ניקוי: ${safeReportText(error)}`),
   ].join("\n");
   return {
     subject,

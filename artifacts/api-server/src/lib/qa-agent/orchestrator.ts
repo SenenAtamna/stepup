@@ -28,6 +28,12 @@ export type QaAgentFixtures = {
   }) => QaClientFlowFixtures);
 };
 
+export type QaAgentRuntime = {
+  drivers: QaAgentDrivers;
+  fixtures: QaAgentFixtures;
+  close?(): Promise<void>;
+};
+
 export type QaFullRunResult = {
   status: "passed" | "failed";
   runId: string;
@@ -48,8 +54,9 @@ type SummarySender = typeof sendQaAgentSummaryEmail;
  * isolated run's Storage, database, and Auth cleanup has returned.
  */
 export async function runFullTechnicalQaAgent(input: {
-  drivers: QaAgentDrivers;
-  fixtures: QaAgentFixtures;
+  drivers?: QaAgentDrivers;
+  fixtures?: QaAgentFixtures;
+  createRuntime?: (session: QaAgentSession) => Promise<QaAgentRuntime>;
   noEmail?: boolean;
   session?: QaAgentSession;
   createSession?: typeof createQaAgentSession;
@@ -64,35 +71,41 @@ export async function runFullTechnicalQaAgent(input: {
   let organizationSteps = 0;
   let clientBrowserSteps = 0;
   let fileFlows = 0;
-  let browserSkipped = !input.drivers.client;
+  let browserSkipped = !input.drivers?.client;
+  let runtime: QaAgentRuntime | undefined;
 
   try {
     await session.provisionAnonymousQaTherapist();
+    runtime = input.createRuntime ? await input.createRuntime(session) : undefined;
+    const drivers = runtime?.drivers ?? input.drivers;
+    const fixtures = runtime?.fixtures ?? input.fixtures;
+    if (!drivers || !fixtures) throw new Error("חסרים מתאמים או נתוני בדיקה לסוכן QA");
+    browserSkipped = !drivers.client;
     const privateResult = await runPrivateWorkspaceQaFlows({
       session,
-      driver: input.drivers.private,
-      fixtures: input.fixtures.private,
+      driver: drivers.private,
+      fixtures: fixtures.private,
     });
     privateSteps = privateResult.recordedSteps;
     fileFlows += privateResult.verifiedFileFlows;
 
     const organizationResult = await runOrganizationWorkspaceQaFlows({
       session,
-      driver: input.drivers.organization,
-      fixtures: input.fixtures.organization,
+      driver: drivers.organization,
+      fixtures: fixtures.organization,
     });
     organizationSteps = organizationResult.recordedSteps;
     fileFlows += organizationResult.verifiedFileFlows;
 
     const clientResult = await runClientWorkspaceQaFlows({
       session,
-      driver: input.drivers.client,
-      fixtures: typeof input.fixtures.client === "function"
-        ? input.fixtures.client({
+      driver: drivers.client,
+      fixtures: typeof fixtures.client === "function"
+        ? fixtures.client({
             childId: privateResult.childId,
             preparationId: privateResult.preparationId,
           })
-        : input.fixtures.client,
+        : fixtures.client,
     });
     clientBrowserSteps = clientResult.recordedSteps;
     fileFlows += clientResult.verifiedFileFlows;
@@ -109,6 +122,19 @@ export async function runFullTechnicalQaAgent(input: {
       error: message,
     });
   } finally {
+    try {
+      await runtime?.close?.();
+    } catch {
+      errors.push("סגירת דפדפן QA נכשלה");
+      session.recorder.record({
+        module: "מתזמר סוכן QA",
+        action: "סגירת דפדפן זמני",
+        status: "failed",
+        durationMs: 0,
+        confirmation: "ניסיון סגירה הושלם לפני ניקוי משאבי הבדיקה",
+        error: "סגירת דפדפן QA נכשלה",
+      });
+    }
     try {
       await session.cleanup();
     } catch (error) {
@@ -143,6 +169,7 @@ export async function runFullTechnicalQaAgent(input: {
     }
   }
   const status = actionFailure
+    || errors.length > 0
     || summary.cleanup.status !== "confirmed"
     || (emailStatus !== "sent" && emailStatus !== "disabled" && emailStatus !== "not_requested")
     ? "failed"
@@ -181,7 +208,13 @@ export function createSafeQaReport(result: QaFullRunResult): Record<string, unkn
     },
     browserSkipped: result.browserSkipped,
     emailStatus: result.emailStatus,
-    cleanup: result.summary.cleanup,
+    cleanup: {
+      status: result.summary.cleanup.status,
+      storage: result.summary.cleanup.storage,
+      database: result.summary.cleanup.database,
+      auth: result.summary.cleanup.auth,
+      errors: result.summary.cleanup.errors.map(redact),
+    },
     actions: result.summary.actions.map((action) => ({
       module: redact(action.module),
       action: redact(action.action),

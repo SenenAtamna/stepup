@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { assertIsolatedQaEnvironment } from "./environment";
-import { getLibraryProfessionQuestionnaire } from "../routes/smart-content/library";
+import { getLibraryProfessionQuestionnaire } from "../../routes/smart-content/library";
 import type { QaAgentSession } from "./session";
 import type { QaAgentDrivers, QaAgentFixtures } from "./orchestrator";
 import type { QaPrivateFlowDriver, QaPrivateFlowFixtures } from "./private-flows";
@@ -14,9 +14,7 @@ import type { QaClientFlowDriver } from "./client-flows";
 
 type JsonRecord = Record<string, unknown>;
 type BrowserSession = { userId: string; accessToken: string; refreshToken: string };
-type TeamCredentials = Record<QaOrganizationPrincipal, BrowserSession>;
 
-const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const CSV_HEADERS = ["שם", "אימייל", "טלפון", "מספר זהות", "מקצוע", "ארגון", "מטופלים", "סטטוס מנוי", "סטטוס תשלום", "פטור"];
 
 function asRecord(value: unknown): JsonRecord {
@@ -358,7 +356,8 @@ async function createClientDriver(input: {
     async close() {
       activePage.close();
       try {
-        process.kill(-browser.pid, "SIGTERM");
+      if (browser.pid === undefined) browser.kill("SIGTERM");
+      else process.kill(-browser.pid, "SIGTERM");
       } catch {
         browser.kill("SIGTERM");
       }
@@ -367,7 +366,12 @@ async function createClientDriver(input: {
         new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
       ]);
       if (browser.exitCode === null) {
-        try { process.kill(-browser.pid, "SIGKILL"); } catch { browser.kill("SIGKILL"); }
+        try {
+          if (browser.pid === undefined) browser.kill("SIGKILL");
+          else process.kill(-browser.pid, "SIGKILL");
+        } catch {
+          browser.kill("SIGKILL");
+        }
       }
       await rm(userData, { recursive: true, force: true });
     },
@@ -985,6 +989,3 @@ export async function createLiveQaAgentDrivers(input: {
   return { drivers, fixtures, close: closeBrowser };
 }
 
-export function qaAgentDocxContentType(): string {
-  return DOCX_MIME;
-}

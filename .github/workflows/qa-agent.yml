@@ -1,0 +1,81 @@
+name: Technical QA agent
+
+on:
+  schedule:
+    # Sunday through Friday; no Saturday run.
+    - cron: "15 4 * * 0-5"
+  workflow_dispatch:
+    inputs:
+      skip_browser:
+        description: Skip Chromium browser checks
+        required: false
+        type: boolean
+        default: false
+      live_ai:
+        description: Use the configured AI provider instead of the deterministic local mock
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: technical-qa-agent-isolated-project
+  cancel-in-progress: false
+
+jobs:
+  technical-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SUPABASE_TEST_URL: ${{ secrets.SUPABASE_TEST_URL }}
+      SUPABASE_TEST_ANON_KEY: ${{ secrets.SUPABASE_TEST_ANON_KEY }}
+      SUPABASE_TEST_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_TEST_SERVICE_ROLE_KEY }}
+      SUPABASE_TEST_PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
+      SUPABASE_PRODUCTION_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
+      QA_REPORT_EMAIL_TO: ${{ secrets.QA_REPORT_EMAIL_TO }}
+      MAIL_FROM: ${{ secrets.MAIL_FROM }}
+      QA_AGENT_LIVE_AI: ${{ inputs.live_ai || 'false' }}
+      CI: "true"
+    steps:
+      - name: Check out project
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.26.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+
+      - name: Run isolated QA flows
+        env:
+          QA_AGENT_CHROMIUM_PATH: ${{ steps.chrome.outputs.chrome-path }}
+        run: |
+          args=(--report-file generated-artifacts/qa-agent/report.json)
+          if [ "${{ inputs.skip_browser }}" = "true" ]; then args+=(--skip-browser); fi
+          if [ "${{ inputs.live_ai }}" = "true" ]; then args+=(--live-ai); fi
+          pnpm run qa:agent -- "${args[@]}"
+
+      - name: Upload sanitized QA report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: technical-qa-report
+          path: generated-artifacts/qa-agent/report.json
+          if-no-files-found: ignore
+          retention-days: 14

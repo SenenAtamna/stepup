@@ -1,0 +1,283 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const flowMocks = vi.hoisted(() => ({
+  sequence: [] as string[],
+  private: vi.fn(),
+  organization: vi.fn(),
+}));
+
+vi.mock("../src/lib/qa-agent/private-flows", () => ({
+  runPrivateWorkspaceQaFlows: flowMocks.private,
+}));
+
+vi.mock("../src/lib/qa-agent/organization-flows", () => ({
+  runOrganizationWorkspaceQaFlows: flowMocks.organization,
+}));
+
+import { runClientWorkspaceQaFlows } from "../src/lib/qa-agent/client-flows";
+import type { QaClientFlowFixtures } from "../src/lib/qa-agent/client-flows";
+import {
+  createSafeQaReport,
+  runFullTechnicalQaAgent,
+  type QaAgentDrivers,
+  type QaAgentFixtures,
+} from "../src/lib/qa-agent/orchestrator";
+import { QaRunRecorder } from "../src/lib/qa-agent/recorder";
+import type { QaAgentSession } from "../src/lib/qa-agent/session";
+import type { QaActionRecord, QaAgentSummary, QaRunJournal } from "../src/lib/qa-agent/types";
+
+function makeSession(): QaAgentSession {
+  const timestamp = "2026-12-26T10:00:00.000Z";
+  const actions: QaActionRecord[] = [];
+  const journal: QaRunJournal = {
+    version: 1,
+    runId: "123e4567-e89b-42d3-a456-426614174000",
+    runTag: "qa-orchestrator-test",
+    startedAt: timestamp,
+    updatedAt: timestamp,
+    authUserIds: [],
+    profileIds: [],
+    privateChildIds: [],
+    organizationIds: [],
+    organizationChildIds: [],
+    databaseRows: [],
+    storageObjects: [],
+    actions,
+    cleanup: {
+      status: "pending",
+      storage: "pending",
+      database: "pending",
+      auth: "pending",
+      errors: [],
+    },
+  };
+  return {
+    journal,
+    admin: {} as QaAgentSession["admin"],
+    recorder: new QaRunRecorder(actions, () => new Date(timestamp)),
+    therapist: null,
+    async provisionAnonymousQaTherapist() {
+      flowMocks.sequence.push("provision");
+      this.therapist = { userId: "qa-user", accessToken: "access", refreshToken: "refresh" };
+      return this.therapist;
+    },
+    async recordChild() {},
+    async recordOrganization() {},
+    async recordOrganizationTeamMember() {},
+    async recordDatabaseRow() {},
+    async recordStorageObject() {},
+    async cleanup() {
+      flowMocks.sequence.push("cleanup");
+      journal.cleanup = {
+        status: "confirmed",
+        storage: "confirmed",
+        database: "confirmed",
+        auth: "confirmed",
+        errors: [],
+      };
+    },
+  };
+}
+
+const clientFixtures: QaClientFlowFixtures = {
+  appUrl: "http://127.0.0.1:5173",
+  printPath: "/child/child-1/preparation/prep-1/worksheet",
+  printExpectedText: "הכנת מפגש",
+  childName: "ילד בדיקה",
+  csvPath: "/admin/users",
+  csvButtonName: "ייצוא CSV",
+  csvExpectedHeaders: ["שם", "סטטוס"],
+};
+
+const fixtures = {
+  private: {},
+  organization: {},
+  client: clientFixtures,
+} as unknown as QaAgentFixtures;
+
+function clientDriver(): NonNullable<QaAgentDrivers["client"]> {
+  return {
+    async reloadAuthenticatedPage() {
+      flowMocks.sequence.push("browser-reload");
+      return { sessionUserId: "qa-user", consoleErrors: [], failedRequests: [] };
+    },
+    async inspectPrintHtml() {
+      flowMocks.sequence.push("browser-print");
+      return {
+        html: '<html lang="he" dir="rtl"><body>הכנת מפגש לילד בדיקה</body></html>',
+        text: "הכנת מפגש לילד בדיקה",
+        direction: "rtl",
+        consoleErrors: [],
+        failedRequests: [],
+      };
+    },
+    async exportCsv() {
+      flowMocks.sequence.push("browser-csv");
+      return {
+        text: "שם,סטטוס\nילד בדיקה,פעיל",
+        fileName: "users.csv",
+        contentType: "text/csv;charset=utf-8",
+      };
+    },
+  };
+}
+
+function resetMocks(): void {
+  flowMocks.sequence.length = 0;
+  flowMocks.private.mockReset();
+  flowMocks.organization.mockReset();
+}
+
+afterEach(resetMocks);
+
+describe("QA agent orchestration and browser checks", () => {
+  it("runs private, organization, browser, cleanup, then report delivery in order", async () => {
+    flowMocks.private.mockImplementation(async ({ session }: { session: QaAgentSession }) => {
+      flowMocks.sequence.push("private");
+      session.recorder.record({
+        module: "פרטי",
+        action: "בדיקה פרטית",
+        status: "confirmed",
+        durationMs: 2,
+        confirmation: "אושר",
+      });
+      return {
+        childId: "child-1",
+        preparationId: "prep-1",
+        recordedSteps: 3,
+        verifiedFileFlows: 6,
+        journal: session.journal,
+      };
+    });
+    flowMocks.organization.mockImplementation(async ({ session }: { session: QaAgentSession }) => {
+      flowMocks.sequence.push("organization");
+      session.recorder.record({
+        module: "ארגוני",
+        action: "בדיקה ארגונית",
+        status: "confirmed",
+        durationMs: 3,
+        confirmation: "אושר",
+      });
+      return {
+        organizationId: "org-1",
+        childId: "org-child-1",
+        recordedSteps: 4,
+        verifiedFileFlows: 4,
+        journal: session.journal,
+      };
+    });
+    const session = makeSession();
+    const result = await runFullTechnicalQaAgent({
+      session,
+      drivers: { private: {} as never, organization: {} as never, client: clientDriver() },
+      fixtures,
+      now: () => new Date("2026-12-26T10:01:00.000Z"),
+      async sendSummary(summary) {
+        expect(summary.cleanup.status).toBe("confirmed");
+        flowMocks.sequence.push("email");
+        return { status: "sent", metrics: {} as never };
+      },
+    });
+
+    expect(result).toMatchObject({
+      status: "passed",
+      privateSteps: 3,
+      organizationSteps: 4,
+      clientBrowserSteps: 3,
+      totalFileFlowsInspected: 12,
+      browserSkipped: false,
+      emailStatus: "sent",
+    });
+    expect(flowMocks.sequence).toEqual([
+      "provision",
+      "private",
+      "organization",
+      "browser-reload",
+      "browser-print",
+      "browser-csv",
+      "cleanup",
+      "email",
+    ]);
+    expect(result.summary.actions.some((action) => action.fileVerified)).toBe(true);
+  });
+
+  it("cleans resources and only then sends a failure report after a flow throws", async () => {
+    flowMocks.private.mockRejectedValue(new Error("private check failed"));
+    const session = makeSession();
+    const sendSummary = vi.fn(async (summary: QaAgentSummary) => {
+      flowMocks.sequence.push("email");
+      expect(summary.cleanup.status).toBe("confirmed");
+      return { status: "sent" as const, metrics: {} as never };
+    });
+    const result = await runFullTechnicalQaAgent({
+      session,
+      drivers: { private: {} as never, organization: {} as never },
+      fixtures,
+      sendSummary,
+    });
+
+    expect(result.status).toBe("failed");
+    expect(result.errors).toContain("private check failed");
+    expect(flowMocks.sequence).toEqual(["provision", "cleanup", "email"]);
+    expect(sendSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("redacts private identifiers, URLs, addresses, and token-like values from disk reports", () => {
+    const session = makeSession();
+    session.recorder.record({
+      module: "בדיקה",
+      action: "כשל",
+      status: "failed",
+      durationMs: 1,
+      confirmation: "https://private.example/path",
+      error: "user@example.test eyJabcdefghijklmnop.abcdefghijklmnop 123e4567-e89b-42d3-a456-426614174000",
+    });
+    session.journal.cleanup.errors.push("ניקוי נכשל ב-https://private.example/cleanup");
+    const safe = createSafeQaReport({
+      status: "failed",
+      runId: session.journal.runId,
+      privateSteps: 0,
+      organizationSteps: 0,
+      clientBrowserSteps: 0,
+      totalFileFlowsInspected: 0,
+      browserSkipped: true,
+      emailStatus: "not_requested",
+      summary: {
+        runId: session.journal.runId,
+        startedAt: session.journal.startedAt,
+        finishedAt: session.journal.startedAt,
+        actions: session.journal.actions,
+        cleanup: session.journal.cleanup,
+      },
+      errors: [],
+    });
+    const serialized = JSON.stringify(safe);
+    expect(serialized).not.toContain("private.example");
+    expect(serialized).not.toContain("user@example.test");
+    expect(serialized).not.toContain("eyJabcdefghijklmnop");
+    expect(serialized).not.toContain("private.example/cleanup");
+    expect(serialized).toContain("[מזהה הוסר]");
+  });
+
+  it("rejects print output that contains missing values", async () => {
+    const session = makeSession();
+    session.therapist = { userId: "qa-user", accessToken: "access", refreshToken: "refresh" };
+    await expect(runClientWorkspaceQaFlows({
+      session,
+      fixtures: clientFixtures,
+      driver: {
+        ...clientDriver(),
+        async inspectPrintHtml() {
+          return {
+            html: "<html>undefined</html>",
+            text: "הכנת מפגש לילד בדיקה",
+            direction: "rtl",
+            consoleErrors: [],
+            failedRequests: [],
+          };
+        },
+      },
+    })).rejects.toThrow(/ערך חסר/);
+    expect(session.journal.actions.some((action) => action.status === "failed")).toBe(true);
+  });
+});

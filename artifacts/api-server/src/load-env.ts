@@ -6,6 +6,7 @@ import path from "node:path";
  * (Replit secrets / CI). Does not print values.
  */
 function loadEnvFile(filePath: string) {
+  if (process.env.QA_AGENT_SKIP_ENV_FILE === "1") return;
   if (!existsSync(filePath)) return;
   for (const rawLine of readFileSync(filePath, "utf8").split(/\r?\n/)) {
     const line = rawLine.trim();

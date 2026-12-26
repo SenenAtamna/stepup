@@ -37,8 +37,10 @@ export { createSafeQaReport, runFullTechnicalQaAgent } from "./orchestrator";
 export type {
   QaAgentDrivers,
   QaAgentFixtures,
+  QaAgentRuntime,
   QaFullRunResult,
 } from "./orchestrator";
+export { createLiveQaAgentDrivers } from "./live-drivers";
 export type {
   QaActionRecord,
   QaActionStatus,
