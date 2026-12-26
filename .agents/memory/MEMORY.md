@@ -1,5 +1,6 @@
 - [StepUp AI architecture](stepup-ai-architecture.md) — StepUp AI features run through the api-server (not Supabase Edge Fns); Replit OpenAI + forwarded user token for RLS; server-side OpenAI egress guard redacts PHI.
 - [StepUp auth & test-user seeding](stepup-auth-testing.md) — Supabase email confirmation is ON; seed confirmed test therapists via the service-role admin API (is_admin is trigger-protected); clean up after.
+- [Isolated QA flow harness](qa-agent-private-flows.md) — keep generated-content tests behind injected deterministic drivers; journal each private child, Storage, and dependent-row ID immediately for cleanup.
 - [Monorepo typecheck build ordering](monorepo-typecheck.md) — per-artifact typecheck needs lib/* references built first (else TS6305); openai lib has a pre-existing image/client.ts blocker.
 - [StepUp RLS access-control](stepup-rls-access-control.md) — test schema denies direct billing_history inserts; legitimate admin writes use the server, while production migration status must be verified separately.
 - [@types/react version pin](types-react-version.md) — keep one @types/react ~19.1.x repo-wide (matches react 19.1.0); 19.2 breaks Expo JSX types; split versions cause the duplicate-React conflict.

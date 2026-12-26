@@ -10,6 +10,13 @@ export {
 } from "./session";
 export { verifyCsvText, verifyDocxBuffer } from "./file-inspector";
 export { buildQaAgentSummaryEmail, sendQaAgentSummaryEmail } from "./report-email";
+export { runPrivateWorkspaceQaFlows } from "./private-flows";
+export type {
+  QaPrivateApiResponse,
+  QaPrivateFlowDriver,
+  QaPrivateFlowFixtures,
+  QaPrivateFlowResult,
+} from "./private-flows";
 export type {
   QaActionRecord,
   QaActionStatus,
