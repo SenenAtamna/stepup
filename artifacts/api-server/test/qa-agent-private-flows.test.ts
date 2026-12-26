@@ -71,7 +71,7 @@ function fixtures(): QaPrivateFlowFixtures {
   return {
     therapistProfile: {
       full_name: "מטפל QA",
-      profession: "occupational_therapist",
+      profession: "ריפוי בעיסוק",
       phone: "0500000000",
     },
     child: { name: "ילד QA", age: 8, gender: "זכר" },
@@ -289,7 +289,7 @@ function createHarness(options: { unblockedPartialGate?: boolean; corruptAnnualD
     async readProfile() {
       return {
         ...expected.therapistProfile,
-        profession: "occupational_therapist",
+        profession: expected.therapistProfile.profession,
       };
     },
     async saveClinicalChildProfile(_childId, profile) {

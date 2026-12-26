@@ -395,7 +395,7 @@ function makePrivateFixtures(): QaPrivateFlowFixtures {
   ]));
   const runDate = new Date().toISOString().slice(0, 10);
   return {
-    therapistProfile: { full_name: "מטפל/ת QA זמני/ת", profession: "occupational_therapist" },
+    therapistProfile: { full_name: "מטפל/ת QA זמני/ת", profession: "ריפוי בעיסוק" },
     child: { name: "ילד QA זמני", age: 8, gender: "זכר" },
     childEdit: { name: "ילד QA זמני מעודכן", age: 8, gender: "זכר" },
     incompleteClinicalProfile: {

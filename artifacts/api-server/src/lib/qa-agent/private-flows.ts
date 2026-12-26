@@ -221,7 +221,7 @@ export async function runPrivateWorkspaceQaFlows(input: {
     );
     const returnedProfile = nestedRecord(response.json, "profile");
     const savedProfile = await driver.readProfile(userId);
-    if (!savedProfile || savedProfile.profession !== "occupational_therapist") {
+    if (!savedProfile || savedProfile.profession !== fixtures.therapistProfile.profession) {
       throw new Error("המקצוע לא נשמר או לא נטען מחדש דרך הרשאות המטפל/ת");
     }
     for (const key of ["full_name", "profession"]) {

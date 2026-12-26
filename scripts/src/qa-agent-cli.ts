@@ -372,7 +372,8 @@ function parseSafeReportPath(root: string, fileName: string): string {
 }
 
 async function main(): Promise<void> {
-  const options = parseOptions(process.argv.slice(2));
+  const cliArgs = process.argv.slice(2);
+  const options = parseOptions(cliArgs[0] === "--" ? cliArgs.slice(1) : cliArgs);
   const root = resolve(process.cwd(), "..");
   const qaModuleUrl = pathToFileURL(resolve(
     root,
