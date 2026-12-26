@@ -269,6 +269,9 @@ function createHarness(options: {
     if (method === "POST" && path === "/api/school-clinic/classes") {
       return jsonResponse({ class: { id: CLASS_ID, ...asRecord(body) } }, 201);
     }
+    if (method === "PUT" && path === "/api/school-clinic/educational-settings") {
+      return jsonResponse({ enabledSettingTypes: asRecord(body).enabledSettingTypes });
+    }
     if (method === "POST" && path === "/api/school-clinic/children") {
       return jsonResponse({ child: { id: CHILD_ID, ...asRecord(body) } }, 201);
     }
@@ -467,6 +470,29 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     const harness = createHarness();
     const result = await runOrganizationWorkspaceQaFlows(harness);
 
+    const childCreateRequest = harness.request.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.method === "POST" && request.path === "/api/school-clinic/children");
+    expect(asRecord(childCreateRequest?.body).className).toBe("קבוצת בדיקה");
+    expect(asRecord(childCreateRequest?.body).assignments).toEqual([
+      {
+        therapistId: TEAM_IDS.assignedTherapist,
+        role: "מובילה",
+        startDate: "2026-05-01",
+      },
+      {
+        therapistId: TEAM_IDS.kindergartenTeacher,
+        role: "מטפלת נוספת",
+        startDate: "2026-05-01",
+      },
+    ]);
+    const settingsRequest = harness.request.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.method === "PUT" && request.path === "/api/school-clinic/educational-settings");
+    expect(asRecord(settingsRequest?.body).enabledSettingTypes).toEqual([
+      "mainstream_personal_eligibility",
+      "special_ed_kindergarten",
+    ]);
     expect(result.organizationId).toBe(ORG_ID);
     expect(result.childId).toBe(CHILD_ID);
     expect(result.verifiedFileFlows).toBe(4);

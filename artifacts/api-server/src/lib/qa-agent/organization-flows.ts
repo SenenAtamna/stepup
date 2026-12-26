@@ -112,7 +112,38 @@ function stringField(value: unknown, key: string): string | null {
 
 function requireSuccessful(response: QaOrganizationApiResponse, action: string): QaOrganizationApiResponse {
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`${action}: השרת החזיר HTTP ${response.status}`);
+    const body = asRecord(response.json);
+    const safeErrorCodes: Record<string, string> = {
+      "פרטי הילד/ה או המסלול אינם תקינים": "invalid_child_or_track",
+      "יש להזין שם וכיתה תקינים": "invalid_name_or_class",
+      "נא להזין גיל תקין": "invalid_age",
+      "סטטוס ילד/ה אינו תקין": "invalid_status",
+      "יש לבחור מסלול לפני שמסמנים אותו כבחירה ידנית": "manual_track_missing",
+      "סוג המסגרת אינו תקין": "invalid_education_setting_type",
+      "יש לציין שנת לימודים לשיוך המסגרת": "school_year_missing",
+      "הכיתה אינה זמינה בארגון שנבחר.": "organization_class_unavailable",
+      "אפשר לשייך ילד/ה רק לכיתה פעילה.": "organization_class_archived",
+      "יש לעדכן בפרופיל המשתמש מקצוע נתמך לפני מילוי השאלון": "unsupported_profession",
+      "פרטי הפרופיל חורגים מהמגבלות או אינם תקינים": "invalid_profile_content",
+      "יש למלא לפחות פרט מקצועי אחד לפני שמירת הפרופיל": "profile_details_required",
+    };
+    const rawCode = stringField(body, "code");
+    const errorMessage = stringField(body, "error");
+    const errorCode = rawCode && /^[a-z0-9_-]{1,80}$/iu.test(rawCode)
+      ? rawCode
+      : errorMessage
+        ? safeErrorCodes[errorMessage]
+          ?? (/start_?date/iu.test(errorMessage) ? "assignment_start_date"
+            : /assignment|therapist|membership|primary/iu.test(errorMessage) ? "assignment_contract"
+              : /class|school.?year|education|setting/iu.test(errorMessage) ? "class_or_setting_contract"
+                : /function|schema cache|does not exist|column/iu.test(errorMessage) ? "schema_mismatch"
+                    : /row-level security|policy violation/iu.test(errorMessage) ? "database_policy"
+                  : /null value|not-null/iu.test(errorMessage) ? "required_field_missing"
+                    : /duplicate|unique/iu.test(errorMessage) ? "duplicate_record"
+                      : /date|uuid|invalid input syntax/iu.test(errorMessage) ? "invalid_field_format"
+                        : "unclassified_request_error")
+        : undefined;
+    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode})` : ""}`);
   }
   return response;
 }
@@ -256,12 +287,26 @@ export async function runOrganizationWorkspaceQaFlows(input: {
 
   await session.recorder.run({
     module: MODULE_SETUP,
-    action: "טעינת סביבת הארגון",
-    confirmation: () => "מרחב הארגון נטען תחת הארגון שנבחר",
-  }, async () => requireSuccessful(
-    await call("GET", "/api/school-clinic/workspace"),
-    "טעינת סביבת הארגון",
-  ));
+    action: "טעינת סביבת הארגון והגדרת מסגרות",
+    confirmation: () => "מרחב הארגון נטען וסוגי המסגרות הדרושים לבדיקה הוגדרו",
+  }, async () => {
+    const workspace = requireSuccessful(
+      await call("GET", "/api/school-clinic/workspace"),
+      "טעינת סביבת הארגון",
+    );
+    const enabledSettingTypes = [
+      stringField(fixtures.educationalSetting, "settingType"),
+      stringField(fixtures.ecologicalEducationalSetting, "settingType"),
+    ].filter((value): value is string => Boolean(value));
+    if (enabledSettingTypes.length === 0) {
+      throw new Error("חסרים סוגי מסגרות בנתוני בדיקת הארגון");
+    }
+    const settings = requireSuccessful(
+      await call("PUT", "/api/school-clinic/educational-settings", { enabledSettingTypes }),
+      "הגדרת סוגי המסגרות בארגון",
+    );
+    return { workspace, settings };
+  });
 
   const classResponse = await session.recorder.run({
     module: MODULE_SETUP,
@@ -274,6 +319,8 @@ export async function runOrganizationWorkspaceQaFlows(input: {
   classId = requireId(nestedRecord(classResponse.json, "class"), "id", "יצירת כיתה");
   await recordRow("organization_classes", classId);
 
+  const assignmentsStartDate = stringField(fixtures.session, "date")
+    ?? new Date().toISOString().slice(0, 10);
   const childResponse = await session.recorder.run({
     module: MODULE_SETUP,
     action: "יצירת ילד ארגוני ושיוך צוות",
@@ -281,10 +328,19 @@ export async function runOrganizationWorkspaceQaFlows(input: {
   }, async () => requireSuccessful(
     await call("POST", "/api/school-clinic/children", {
       ...fixtures.child,
+      className: stringField(fixtures.class, "name") ?? "",
       classId,
       assignments: [
-        { therapistId: setup.members.assignedTherapist.userId, role: "מובילה" },
-        { therapistId: setup.members.kindergartenTeacher.userId, role: "מטפלת נוספת" },
+        {
+          therapistId: setup.members.assignedTherapist.userId,
+          role: "מובילה",
+          startDate: assignmentsStartDate,
+        },
+        {
+          therapistId: setup.members.kindergartenTeacher.userId,
+          role: "מטפלת נוספת",
+          startDate: assignmentsStartDate,
+        },
       ],
     }),
     "יצירת ילד ארגוני",

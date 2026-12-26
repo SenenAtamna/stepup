@@ -71,6 +71,7 @@ class QaCdpPage {
   private pending = new Map<number, { resolve(value: JsonRecord): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }>();
   private consoleErrors: string[] = [];
   private failedStatuses: number[] = [];
+  private failedRequestCategories: string[] = [];
 
   constructor(socketUrl: string) {
     this.socket = new WebSocket(socketUrl);
@@ -97,6 +98,24 @@ class QaCdpPage {
       }
       if (message.method === "Network.responseReceived") {
         const response = asRecord(message.params?.response);
+        const status = typeof response.status === "number" ? response.status : 0;
+        const responseUrl = typeof response.url === "string" ? response.url : "";
+        let pathname = "";
+        try {
+          pathname = new URL(responseUrl).pathname;
+        } catch {
+          // Keep malformed or non-HTTP CDP events out of diagnostics.
+        }
+        if (status >= 400) {
+          const category = pathname.includes("/rest/v1/profiles") ? "profiles"
+            : pathname.includes("/rest/v1/organizations") ? "organizations"
+              : pathname.includes("/admin/therapist-child-counts") ? "therapist_child_counts"
+                : pathname.includes("/admin/user-attributions") ? "user_attributions"
+                  : pathname.includes("/admin/users/verification-status") ? "verification_status"
+                    : pathname.includes("/admin/pwa-installations") ? "pwa_installations"
+                      : "other_request";
+          this.failedRequestCategories.push(`${category}:${status}`);
+        }
         if (typeof response.status === "number" && response.status >= 500) {
           this.failedStatuses.push(response.status);
         }
@@ -161,6 +180,7 @@ class QaCdpPage {
   async navigate(url: string): Promise<void> {
     this.consoleErrors = [];
     this.failedStatuses = [];
+    this.failedRequestCategories = [];
     await this.send("Page.navigate", { url });
     const deadline = Date.now() + 20_000;
     while (Date.now() < deadline) {
@@ -183,8 +203,16 @@ class QaCdpPage {
     throw new Error("הדף לא הציג את התוכן המצופה");
   }
 
-  diagnostics(): { consoleErrors: string[]; failedRequests: number[] } {
-    return { consoleErrors: [...this.consoleErrors], failedRequests: [...this.failedStatuses] };
+  diagnostics(): {
+    consoleErrors: string[];
+    failedRequests: number[];
+    failedRequestCategories: string[];
+  } {
+    return {
+      consoleErrors: [...this.consoleErrors],
+      failedRequests: [...this.failedStatuses],
+      failedRequestCategories: [...new Set(this.failedRequestCategories)],
+    };
   }
 
   close(): void {
@@ -219,6 +247,7 @@ async function createClientDriver(input: {
   projectRef: string;
   appUrl: string;
   adminSession: BrowserSession;
+  admin: SupabaseClient;
   guard(): void;
 }): Promise<{ driver: QaClientFlowDriver; close(): Promise<void> }> {
   const { spawn } = await import("node:child_process");
@@ -304,9 +333,11 @@ async function createClientDriver(input: {
         ...activePage.diagnostics(),
       };
     },
-    async inspectPrintHtml({ url }) {
+    async inspectPrintHtml({ url, expectedText, expectedChildName }) {
       input.guard();
       await activePage.navigate(url);
+      await activePage.waitFor(expectedText);
+      await activePage.waitFor(expectedChildName);
       const result = asRecord(await activePage.evaluate(`(() => ({
         html: document.documentElement.outerHTML,
         text: document.body?.innerText || "",
@@ -324,6 +355,47 @@ async function createClientDriver(input: {
       await setSession(input.adminSession);
       await activePage.navigate(url);
       await activePage.waitFor("ניהול משתמשים");
+      const readiness = asRecord(await activePage.evaluate(`(async () => {
+        const deadline = Date.now() + 20_000;
+        while (Date.now() < deadline) {
+          const body = document.querySelector("tbody");
+          const loading = body?.getAttribute("aria-busy") === "true";
+          const rowCount = body?.querySelectorAll("tr").length ?? 0;
+          const empty = Boolean(document.querySelector('[data-testid="admin-users-empty-state"]'));
+          const error = Boolean(document.querySelector('[role="alert"]'));
+          if (!loading && (rowCount > 0 || empty || error)) {
+            return { loading, rowCount, empty, error };
+          }
+          await new Promise((resolve) => setTimeout(resolve, 150));
+        }
+        return {
+          loading: document.querySelector("tbody")?.getAttribute("aria-busy") === "true",
+          rowCount: document.querySelectorAll("tbody tr").length,
+          empty: Boolean(document.querySelector('[data-testid="admin-users-empty-state"]')),
+          error: Boolean(document.querySelector('[role="alert"]')),
+        };
+      })()`));
+      if (readiness.loading === true || readiness.error === true || readiness.rowCount === 0) {
+        const failures = activePage.diagnostics().failedRequestCategories.join(",");
+        const profileQuery = await input.admin.from("profiles")
+          .select("id, full_name, id_number, email, phone, profession, institution, subscription_status, payment_exempt, payment_exempt_reason, payment_exempt_until, subscription_expires_at, payment_method, payment_status, payment_notes, organization_id, is_admin, updated_at, created_at")
+          .limit(1);
+        const profileColumns = [
+          "id", "full_name", "id_number", "email", "phone", "profession", "institution",
+          "subscription_status", "payment_exempt", "payment_exempt_reason", "payment_exempt_until",
+          "subscription_expires_at", "payment_method", "payment_status", "payment_notes",
+          "organization_id", "is_admin", "updated_at", "created_at",
+        ];
+        const missingColumn = profileQuery.error
+          ? profileColumns.find((column) => profileQuery.error?.message.includes(column))
+          : undefined;
+        const profileSchema = profileQuery.error
+          ? `profile_query=${profileQuery.error.code || "unknown"}${missingColumn ? `,missing_column=${missingColumn}` : ""}`
+          : "profile_query=ok";
+        throw new Error(
+          `רשימת המשתמשים לא נטענה לייצוא CSV (rows=${Number(readiness.rowCount ?? 0)}, error=${readiness.error === true}, ${profileSchema}${failures ? `, requests=${failures}` : ""})`,
+        );
+      }
       const result = asRecord(await activePage.evaluate(`(async () => {
         let csvPromise;
         let fileName = "";
@@ -907,7 +979,7 @@ export async function createLiveQaAgentDrivers(input: {
       const foreignOrganizationId = await createOrg("אחר", `QA${tag.toUpperCase()}B`);
       const specs: Array<[QaOrganizationPrincipal, string, string, string | null]> = [
         ["manager", "manager", "occupational_therapist", organizationId],
-        ["assignedTherapist", "therapist", "occupational_therapist", organizationId],
+        ["assignedTherapist", "therapist", "ריפוי בעיסוק", organizationId],
         ["kindergartenTeacher", "therapist", "kindergarten_teacher", organizationId],
         ["unassignedStaff", "therapist", "physical_therapist", organizationId],
         ["otherOrganizationUser", "therapist", "occupational_therapist", foreignOrganizationId],
@@ -989,6 +1061,7 @@ export async function createLiveQaAgentDrivers(input: {
       projectRef: isolated.projectRef,
       appUrl: appUrl.toString(),
       adminSession,
+      admin,
       guard,
     });
     clientDriver = browser.driver;
@@ -1047,7 +1120,7 @@ export async function createLiveQaAgentDrivers(input: {
       appUrl: appUrl.toString(),
       printPath: `/child/${encodeURIComponent(childId)}/preparation/${encodeURIComponent(preparationId)}/worksheet`,
       printExpectedText: "הכנת מפגש",
-      childName: privateFixtures.childEdit.name,
+      childName: privateFixtures.child.name,
       csvPath: "/admin/users",
       csvButtonName: "ייצוא CSV",
       csvExpectedHeaders: CSV_HEADERS,
