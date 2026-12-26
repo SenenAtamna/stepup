@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
 import { assertIsolatedQaEnvironment } from "./environment";
 import { getLibraryProfessionQuestionnaire } from "../../routes/smart-content/library";
 import type { QaAgentSession } from "./session";
@@ -380,20 +381,34 @@ async function createClientDriver(input: {
         const profileQuery = await input.admin.from("profiles")
           .select("id, full_name, id_number, email, phone, profession, institution, subscription_status, payment_exempt, payment_exempt_reason, payment_exempt_until, subscription_expires_at, payment_method, payment_status, payment_notes, organization_id, is_admin, updated_at, created_at")
           .limit(1);
+        const fallbackProfileQuery = await input.admin.from("profiles")
+          .select("id, full_name, id_number, profession, institution, subscription_status, payment_exempt_reason, payment_exempt_until, subscription_expires_at, organization_id, is_admin, updated_at")
+          .limit(1);
         const profileColumns = [
           "id", "full_name", "id_number", "email", "phone", "profession", "institution",
           "subscription_status", "payment_exempt", "payment_exempt_reason", "payment_exempt_until",
           "subscription_expires_at", "payment_method", "payment_status", "payment_notes",
           "organization_id", "is_admin", "updated_at", "created_at",
         ];
+        const fallbackColumns = [
+          "id", "full_name", "id_number", "profession", "institution", "subscription_status",
+          "payment_exempt_reason", "payment_exempt_until", "subscription_expires_at",
+          "organization_id", "is_admin", "updated_at",
+        ];
         const missingColumn = profileQuery.error
           ? profileColumns.find((column) => profileQuery.error?.message.includes(column))
+          : undefined;
+        const fallbackMissingColumn = fallbackProfileQuery.error
+          ? fallbackColumns.find((column) => fallbackProfileQuery.error?.message.includes(column))
           : undefined;
         const profileSchema = profileQuery.error
           ? `profile_query=${profileQuery.error.code || "unknown"}${missingColumn ? `,missing_column=${missingColumn}` : ""}`
           : "profile_query=ok";
+        const fallbackSchema = fallbackProfileQuery.error
+          ? `fallback_query=${fallbackProfileQuery.error.code || "unknown"}${fallbackMissingColumn ? `,missing_column=${fallbackMissingColumn}` : ""}`
+          : "fallback_query=ok";
         throw new Error(
-          `רשימת המשתמשים לא נטענה לייצוא CSV (rows=${Number(readiness.rowCount ?? 0)}, error=${readiness.error === true}, ${profileSchema}${failures ? `, requests=${failures}` : ""})`,
+          `רשימת המשתמשים לא נטענה לייצוא CSV (rows=${Number(readiness.rowCount ?? 0)}, error=${readiness.error === true}, ${profileSchema}, ${fallbackSchema}${failures ? `, requests=${failures}` : ""})`,
         );
       }
       const result = asRecord(await activePage.evaluate(`(async () => {
@@ -574,10 +589,10 @@ function makeOrganizationFixtures(): QaOrganizationFlowFixtures {
     goalEdits: [{ title: "מטרה סינתטית א" }, { title: "מטרה סינתטית ב" }, { title: "מטרה סינתטית ג" }],
     observation: { description: "תצפית סינתטית", location: "גן בדיקה", date: runDateOnly(), time: "10:00" },
     session: {
-      type: "occupational_therapist",
+      type: "ריפוי בעיסוק",
       note: "מפגש סינתטי",
       date: runDateOnly(),
-      formData: { profession: "occupational_therapist", worked_goals: [] },
+      formData: { profession: "ריפוי בעיסוק", worked_goals: [] },
     },
     iep: { schoolYear, period: "beginning", content: { title: "תל״א QA", goals: ["מטרה סינתטית"] }, sourceProfileId: "qa-profile-placeholder" },
     iepEdit: { content: { title: "תל״א QA מעודכנת", goals: ["מטרה סינתטית מעודכנת"] } },
@@ -585,10 +600,17 @@ function makeOrganizationFixtures(): QaOrganizationFlowFixtures {
       documentType: "tachi_inclusion_plan",
       schoolYear,
       period: "beginning",
+      expectedVersion: 0,
       status: "submitted",
       content: { title: "תוכנית ארגונית QA", sections: {} },
     },
-    ecologicalConfiguration: { schoolYear, period: "beginning", expectedVersion: 0, configVersion: 0, environments: [] },
+    ecologicalConfiguration: {
+      schoolYear,
+      period: "beginning",
+      expectedVersion: 0,
+      configVersion: 0,
+      environments: KINDERGARTEN_ENVIRONMENTS.map(({ id, label }) => ({ id, label })),
+    },
     ecologicalContribution: { schoolYear, period: "beginning", expectedVersion: 0, content: { strengths: "תפקוד סינתטי" } },
     ecologicalDraftRequest: { schoolYear, period: "beginning", sourceIds: [], expectedVersion: 0 },
     ecologicalPlan: {
@@ -1025,9 +1047,21 @@ export async function createLiveQaAgentDrivers(input: {
       });
       const contentType = response.headers.get("content-type") ?? "";
       const bytes = Buffer.from(await response.arrayBuffer());
+      const schoolYear = url.searchParams.get("schoolYear");
+      const period = url.searchParams.get("period");
+      const ecologicalScopeDiagnostics = url.pathname.endsWith("/ecological")
+        ? {
+            "x-qa-ecological-scope": [
+              `schoolYear=${schoolYear ? "present" : "missing"}`,
+              `schoolYearLength=${schoolYear?.length ?? 0}`,
+              `period=${period ? "present" : "missing"}`,
+              `periodAllowed=${["beginning", "mid", "end"].includes(period ?? "")}`,
+            ].join(","),
+          }
+        : {};
       return {
         status: response.status,
-        headers: Object.fromEntries(response.headers.entries()),
+        headers: { ...Object.fromEntries(response.headers.entries()), ...ecologicalScopeDiagnostics },
         ...(contentType.includes("json") ? { json: JSON.parse(bytes.toString("utf8")) as unknown } : { bytes }),
       };
     },

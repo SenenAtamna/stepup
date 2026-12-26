@@ -143,7 +143,14 @@ function requireSuccessful(response: QaOrganizationApiResponse, action: string):
                       : /date|uuid|invalid input syntax/iu.test(errorMessage) ? "invalid_field_format"
                         : "unclassified_request_error")
         : undefined;
-    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode})` : ""}`);
+    const scopeDiagnostic = rawCode === "eco_invalid_input"
+      ? stringField(response.headers, "x-qa-ecological-scope")
+      : null;
+    const safeScopeDiagnostic = scopeDiagnostic
+      && /^schoolYear=(present|missing),schoolYearLength=\d{1,2},period=(present|missing),periodAllowed=(true|false)$/u.test(scopeDiagnostic)
+      ? `; ${scopeDiagnostic}`
+      : "";
+    throw new Error(`${action}: השרת החזיר HTTP ${response.status}${errorCode ? ` (${errorCode}${safeScopeDiagnostic})` : ""}`);
   }
   return response;
 }
@@ -213,6 +220,51 @@ function containsChild(value: unknown, childId: string): boolean {
 function safeOrganizationChildPath(path: string, organizationId: string, childId: string): boolean {
   return path.startsWith(`${organizationId}/${childId}/`)
     && path.split("/").every((part) => part.length > 0 && part !== "." && part !== "..");
+}
+
+function completeQaTachiPlanContent(responsiblePersonId: string): JsonRecord {
+  const functionalDomains = [
+    "לימודי",
+    "שפתי / תקשורתי",
+    "רגשי / התנהגותי",
+    "חברתי",
+    "מוטורי / חושי",
+    "כישורי חיים והתארגנות",
+  ];
+  return {
+    values: { evaluation_stage: "גיבוש תחילת שנה" },
+    repeatSections: {
+      functional_profile: functionalDomains.map((functional_domain, index) => ({
+        id: `qa-profile-${index + 1}`,
+        values: { functional_domain, strengths: "", support_focus: "" },
+      })),
+      tachi_goals: [{
+        id: "qa-goal-1",
+        values: {
+          goal_area: "חברתי והשתתפות בקבוצת השווים",
+          annual_goal: "ישתתף במשחק עם קבוצת השווים.",
+          class_curriculum_link: "השתתפות בפעילות חברתית במסגרת הלימודים.",
+          goal_baseline: "נדרשת הזמנה ותיווך של מבוגר.",
+          goal_success_criteria: "יצטרף ל־4 מתוך 5 הזדמנויות.",
+          goal_timeframe: "עד הערכת הביניים",
+          goal_responsible_role: "מחנכת / גננת",
+          goal_responsible_person_id: responsiblePersonId,
+        },
+        objectives: Array.from({ length: 3 }, (_, index) => ({
+          id: `qa-objective-${index + 1}`,
+          values: {
+            objective: `יעד בדיקה ${index + 1}`,
+            success_criteria: "ב־4 מתוך 5 הזדמנויות",
+            timeframe: "עד ינואר",
+            accommodation_types: ["התאמה"],
+            accommodations: "תמיכה חזותית במעבר.",
+            responsible_role: "מחנכת / גננת",
+            responsible_person_id: responsiblePersonId,
+          },
+        })),
+      }],
+    },
+  };
 }
 
 /**
@@ -699,7 +751,7 @@ export async function runOrganizationWorkspaceQaFlows(input: {
     const response = requireSuccessful(await call(
       "POST",
       `/api/school-clinic/children/${childId}/ieps`,
-      fixtures.iep,
+      { ...fixtures.iep, sourceProfileId: clinicalProfileId },
       "assignedTherapist",
     ), "יצירת טיוטת תל״א");
     const iep = nestedRecord(response.json, "iep");
@@ -737,7 +789,10 @@ export async function runOrganizationWorkspaceQaFlows(input: {
     const response = requireSuccessful(await call(
       "POST",
       `/api/school-clinic/children/${childId}/plan-documents`,
-      fixtures.organizationPlanDocument,
+      {
+        ...fixtures.organizationPlanDocument,
+        content: completeQaTachiPlanContent(setup.members.kindergartenTeacher.userId),
+      },
       "kindergartenTeacher",
     ), "יצירת מסמך תוכנית ארגוני");
     const planDocument = nestedRecord(response.json, "document");
@@ -779,33 +834,60 @@ export async function runOrganizationWorkspaceQaFlows(input: {
       activeTrack: "ecological_tala",
       activeTrackManuallySet: true,
     }), "מעבר למסלול תל״א אקולוגית");
+    const ecologicalWorkspace = requireSuccessful(
+      await call("GET", ecologicalPath, undefined, "manager"),
+      "טעינת הגדרות אקולוגיות",
+    );
+    const ecologicalState = asRecord(ecologicalWorkspace.json);
+    const currentEnvironments = Array.isArray(ecologicalState.environments)
+      ? ecologicalState.environments
+      : [];
+    if (!currentEnvironments.length) throw new Error("חסרות סביבות בתוכנית האקולוגית");
+    const environments = currentEnvironments.map((item, index) => {
+      const environment = asRecord(item);
+      const id = stringField(environment, "id");
+      const label = stringField(environment, "label");
+      if (!id || !label) throw new Error("סביבת תל״א אקולוגית אינה תקינה");
+      return {
+        id,
+        label: index === 0 ? `${label.slice(0, 115)} QA` : label,
+      };
+    });
+    const expectedVersion = typeof ecologicalState.configVersion === "number"
+      ? ecologicalState.configVersion
+      : Number(fixtures.ecologicalConfiguration.expectedVersion ?? 0);
     requireSuccessful(await call(
       "POST",
-      `/api/school-clinic/children/${childId}/ecological`,
-      { action: "configuration", ...fixtures.ecologicalConfiguration },
+      ecologicalPath,
+      {
+        ...fixtures.ecologicalConfiguration,
+        action: "configuration",
+        expectedVersion,
+        environments,
+      },
       "manager",
     ), "שמירת הגדרות אקולוגיות");
     requireSuccessful(await call(
       "POST",
-      `/api/school-clinic/children/${childId}/ecological`,
+      ecologicalPath,
       { action: "contribution", ...fixtures.ecologicalContribution },
       "assignedTherapist",
     ), "שמירת תרומה אקולוגית");
     const draft = requireSuccessful(await call(
       "POST",
-      `/api/school-clinic/children/${childId}/ecological`,
+      ecologicalPath,
       { action: "draft", ...fixtures.ecologicalDraftRequest },
       "manager",
     ), "יצירת טיוטה אקולוגית");
     requireSuccessful(await call(
       "POST",
-      `/api/school-clinic/children/${childId}/ecological`,
+      ecologicalPath,
       { action: "plan", ...fixtures.ecologicalPlan },
       "manager",
     ), "שמירת תוכנית אקולוגית");
     requireSuccessful(await call(
       "POST",
-      `/api/school-clinic/children/${childId}/ecological`,
+      ecologicalPath,
       { action: "plan", ...fixtures.ecologicalPlanEdit },
       "manager",
     ), "עדכון תוכנית אקולוגית");

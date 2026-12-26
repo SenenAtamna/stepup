@@ -161,6 +161,7 @@ function fixtures(): QaOrganizationFlowFixtures {
       documentType: "tachi_inclusion_plan",
       schoolYear: "2026-2027",
       period: "beginning",
+      expectedVersion: 0,
       status: "submitted",
       content: { title: "תוכנית ארגונית", sections: {} },
     },
@@ -383,9 +384,13 @@ function createHarness(options: {
       return jsonResponse({ id: PLAN_ID, status: "approved" });
     }
     if (method === "GET" && path.includes(`/api/school-clinic/children/${CHILD_ID}/ecological?`)) {
-      return jsonResponse({ plans: ecologicalPlanSaved ? [{ id: ECO_ID, version: 2 }] : [] });
+      return jsonResponse({
+        plans: ecologicalPlanSaved ? [{ id: ECO_ID, version: 2 }] : [],
+        configVersion: 0,
+        environments: [{ id: "env_qa", label: "חצר" }],
+      });
     }
-    if (method === "POST" && path === `/api/school-clinic/children/${CHILD_ID}/ecological`) {
+    if (method === "POST" && path.startsWith(`/api/school-clinic/children/${CHILD_ID}/ecological?`)) {
       const action = asRecord(body).action;
       if (action === "draft") return jsonResponse({ content: { title: "תוכנית אקולוגית" }, expectedVersion: 0 });
       if (action === "plan") ecologicalPlanSaved = true;
@@ -492,6 +497,27 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     expect(asRecord(settingsRequest?.body).enabledSettingTypes).toEqual([
       "mainstream_personal_eligibility",
       "special_ed_kindergarten",
+    ]);
+    const iepRequest = harness.request.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.method === "POST" && request.path === `/api/school-clinic/children/${CHILD_ID}/ieps`);
+    expect(asRecord(iepRequest?.body).sourceProfileId).toBe(PROFILE_ID);
+    const planDocumentRequest = harness.request.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.method === "POST" && request.path === `/api/school-clinic/children/${CHILD_ID}/plan-documents`);
+    expect(asRecord(planDocumentRequest?.body).expectedVersion).toBe(0);
+    const planContent = asRecord(asRecord(planDocumentRequest?.body).content);
+    const repeatSections = asRecord(planContent.repeatSections);
+    const tachiGoals = Array.isArray(repeatSections.tachi_goals) ? repeatSections.tachi_goals : [];
+    expect(tachiGoals).toHaveLength(1);
+    expect(asRecord(asRecord(tachiGoals[0]).values).goal_responsible_person_id).toBe(TEAM_IDS.kindergartenTeacher);
+    expect(asRecord(tachiGoals[0]).objectives).toHaveLength(3);
+    const ecologicalConfigurationRequest = harness.request.mock.calls
+      .map(([request]) => request)
+      .find((request) => request.method === "POST" && asRecord(request.body).action === "configuration");
+    expect(ecologicalConfigurationRequest?.path).toContain("schoolYear=2026-2027");
+    expect(asRecord(ecologicalConfigurationRequest?.body).environments).toEqual([
+      { id: "env_qa", label: "חצר QA" },
     ]);
     expect(result.organizationId).toBe(ORG_ID);
     expect(result.childId).toBe(CHILD_ID);

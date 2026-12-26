@@ -64,6 +64,7 @@ let calendarEventLinkColumnMissing = false;
 let calendarMembershipRevoked = false;
 let calendarManagerMembershipRevoked = false;
 let actorProfession = "ריפוי בעיסוק";
+let secondaryProfession = "קלינאות תקשורת";
 let organizationSessionEvidenceError: { message: string; code?: string } | null = null;
 let organizationSessionEvidenceReject: Error | null = null;
 let organizationSessionEvidenceCount: number | null = null;
@@ -173,7 +174,7 @@ function queryFor(table: string) {
     if (table === "profiles") {
       return [
         { id: "tm-1", full_name: "מטפלת אחת", email: "one@test", profession: actorProfession, organization_id: organizationId, organization_role: "manager", is_admin: false },
-        { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: "קלינאות תקשורת", organization_id: organizationId, organization_role: "therapist", is_admin: false },
+        { id: "tm-2", full_name: "מטפלת שתיים", email: "two@test", profession: secondaryProfession, organization_id: organizationId, organization_role: "therapist", is_admin: false },
         { id: "tm-3", full_name: "מטפלת שלוש", email: "three@test", profession: "פיזיותרפיה", organization_id: organizationId, organization_role: "therapist", is_admin: false },
         { id: "tm-admin", full_name: "מנהל מערכת", email: "admin@test", profession: null, organization_id: null, organization_role: null, is_admin: true },
       ];
@@ -281,6 +282,7 @@ function resetDatabase() {
   calendarMembershipRevoked = false;
   calendarManagerMembershipRevoked = false;
   actorProfession = "ריפוי בעיסוק";
+  secondaryProfession = "קלינאות תקשורת";
   organizationSessionEvidenceError = null;
   organizationSessionEvidenceReject = null;
   organizationSessionEvidenceCount = null;
@@ -639,6 +641,112 @@ describe("school/clinic care-team regression coverage", () => {
       expect(body.team.find((m: Row) => m.id === "tm-2").focus).toBe("קלינאות תקשורת");
       expect(body.team.find((m: Row) => m.id === "tm-1")).not.toHaveProperty("organizationProfession");
       expect(tableReads).not.toContain("organization_ecological_teacher_permissions");
+    });
+  });
+
+  it("limits kindergarten workspace profiles and diagnosis fields without changing manager or clinician access", async () => {
+    const childId = "44444444-4444-4444-8444-444444444444";
+    actorProfession = "ריפוי בעיסוק";
+    secondaryProfession = "גננת";
+    mocks.userId = "tm-2";
+    children.push({
+      id: childId,
+      organization_id: organizationId,
+      name: "ילד בדיקה",
+      age: 5,
+      class_name: "גן",
+      status: "פעיל",
+    });
+    assignments.push(
+      {
+        id: "assignment-kindergarten",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-2",
+        role: "גננת",
+        status: "פעילה",
+        start_date: "2026-09-01",
+      },
+      {
+        id: "assignment-clinician",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-3",
+        role: "מטפל/ת נוסף/ת",
+        status: "פעילה",
+        start_date: "2026-09-01",
+      },
+    );
+    childProfiles.push(
+      {
+        id: "kindergarten-profile",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-2",
+        profession: "גננת",
+        content: {
+          diagnosis: "אבחנה פרטית ישנה",
+          diagnosisStatus: "confirmed",
+          medicalDiagnosisNotes: "שדה אבחנה נוסף",
+          background: "פרופיל גננת זמין",
+          answers: { kindergarten_domain: ["מידע גננת"] },
+        },
+        updated_at: "2026-12-01T00:00:00.000Z",
+      },
+      {
+        id: "clinical-profile",
+        organization_id: organizationId,
+        child_id: childId,
+        therapist_id: "tm-3",
+        profession: "פיזיותרפיה",
+        content: {
+          diagnosis: "מידע קליני חסוי",
+          diagnosisStatus: "in_evaluation",
+          background: "פרופיל קליני שאינו מיועד לגננת",
+          answers: { clinical_domain: ["תשובה קלינית חסויה"] },
+        },
+        updated_at: "2026-12-02T00:00:00.000Z",
+      },
+    );
+
+    await withServer(async (baseUrl) => {
+      const kindergartenResponse = await request(
+        baseUrl,
+        `/school-clinic/workspace?child_id=${childId}`,
+      );
+      expect(kindergartenResponse.status).toBe(200);
+      const kindergartenWorkspace = await kindergartenResponse.json();
+      expect(kindergartenWorkspace.clinicalProfiles).toHaveLength(1);
+      expect(kindergartenWorkspace.clinicalProfiles[0]).toMatchObject({
+        therapistId: "tm-2",
+        profession: "גננת",
+        content: {
+          background: "פרופיל גננת זמין",
+          answers: { kindergarten_domain: ["מידע גננת"] },
+        },
+      });
+      expect(kindergartenWorkspace.clinicalProfiles[0].content).not.toHaveProperty("diagnosis");
+      expect(kindergartenWorkspace.clinicalProfiles[0].content).not.toHaveProperty("diagnosisStatus");
+      expect(kindergartenWorkspace.clinicalProfiles[0].content).not.toHaveProperty("medicalDiagnosisNotes");
+      const kindergartenResponseText = JSON.stringify(kindergartenWorkspace);
+      expect(kindergartenResponseText).not.toContain("מידע קליני חסוי");
+      expect(kindergartenResponseText).not.toContain("תשובה קלינית חסויה");
+      expect(kindergartenResponseText).not.toContain("אבחנה פרטית ישנה");
+      expect(kindergartenResponseText).not.toContain("שדה אבחנה נוסף");
+
+      mocks.userId = "tm-1";
+      const managerResponse = await request(baseUrl, `/school-clinic/workspace?child_id=${childId}`);
+      const managerWorkspace = await managerResponse.json();
+      expect(managerResponse.status).toBe(200);
+      expect(managerWorkspace.clinicalProfiles).toHaveLength(2);
+      expect(managerWorkspace.clinicalProfiles.some((profile: Row) => profile.therapistId === "tm-3")).toBe(true);
+
+      mocks.userId = "tm-3";
+      const clinicianResponse = await request(baseUrl, `/school-clinic/workspace?child_id=${childId}`);
+      const clinicianWorkspace = await clinicianResponse.json();
+      expect(clinicianResponse.status).toBe(200);
+      expect(clinicianWorkspace.clinicalProfiles).toHaveLength(2);
+      expect(clinicianWorkspace.clinicalProfiles.some((profile: Row) => profile.therapistId === "tm-2")).toBe(true);
     });
   });
 

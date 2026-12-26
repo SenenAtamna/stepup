@@ -45,6 +45,15 @@ export interface AdminPwaSummary {
   adminInstalledCount: number;
 }
 
+function isMissingPaymentExemptColumn(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as { code?: unknown; message?: unknown; details?: unknown };
+  return candidate.code === "42703"
+    && [candidate.message, candidate.details].some(
+      (value) => typeof value === "string" && /payment_exempt/i.test(value),
+    );
+}
+
 export function useAllTherapists() {
   const [therapists, setTherapists] = useState<TherapistRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -80,18 +89,28 @@ export function useAllTherapists() {
       let profilesError = profilesResult.error;
 
       if (profilesError) {
+        const paymentExemptColumnMissing = isMissingPaymentExemptColumn(profilesError);
         const fallback = await supabase
           .from("profiles")
           .select(
-            `
-            id, full_name, id_number, profession, institution,
-            subscription_status, payment_exempt, payment_exempt_reason,
-            payment_exempt_until, subscription_expires_at, organization_id, is_admin, updated_at
-          `,
+            paymentExemptColumnMissing
+              ? `
+                id, full_name, id_number, profession, institution,
+                subscription_status, subscription_expires_at,
+                organization_id, is_admin, updated_at
+              `
+              : `
+                id, full_name, id_number, profession, institution,
+                subscription_status, payment_exempt, payment_exempt_reason,
+                payment_exempt_until, subscription_expires_at, organization_id, is_admin, updated_at
+              `,
           )
           .order("updated_at", { ascending: false });
         if (fallback.error) throw fallback.error;
-        profiles = fallback.data;
+        const fallbackProfiles = (fallback.data || []) as unknown as Record<string, unknown>[];
+        profiles = paymentExemptColumnMissing
+          ? fallbackProfiles.map((profile) => ({ ...profile, payment_exempt: false }))
+          : fallback.data;
         profilesError = null;
       }
 

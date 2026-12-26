@@ -1542,6 +1542,19 @@ function toChild(
   };
 }
 
+function stripMedicalDiagnosisFields<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripMedicalDiagnosisFields(item)) as T;
+  }
+  if (!value || typeof value !== "object") return value;
+  const sanitized = Object.fromEntries(
+    Object.entries(value as Record<string, unknown>)
+      .filter(([key]) => !/(?:diagnos|אבחנ)/iu.test(key))
+      .map(([key, nested]) => [key, stripMedicalDiagnosisFields(nested)]),
+  );
+  return sanitized as T;
+}
+
 function canManageOrganization(auth: NonNullable<Awaited<ReturnType<typeof authenticate>>>) {
   const membership = membershipForOrganization(auth);
   return Boolean(
@@ -1573,6 +1586,7 @@ async function workspace(
     };
   }
   const selectedMembership = membershipForOrganization(auth);
+  const isKindergartenUser = isKindergartenProfileProfession(String(auth.profile.profession ?? ""));
   const canReviewJoinRequests = Boolean(auth.profile.is_admin || selectedMembership?.organization_role === "manager");
   const sessionsQuery = admin.from("school_clinic_sessions")
     .select("*").eq("organization_id", organizationId).order("created_at", { ascending: false });
@@ -1813,6 +1827,12 @@ async function workspace(
         && assignment.status === "פעילה",
       ),
     );
+  const visibleChildProfiles = isKindergartenUser
+    ? childProfiles.filter((profile: any) =>
+        profile.therapist_id === auth.user.id
+        && isKindergartenProfileProfession(String(profile.profession ?? "")),
+      )
+    : childProfiles;
   const selectedChildAssignment = childId
     ? assignments.find((assignment: any) =>
         assignment.child_id === childId
@@ -1884,10 +1904,13 @@ async function workspace(
       currentSchoolYear: activeSchoolYear,
       setupRequired: educationalSettingsSchemaMissing,
     },
-    children: children.map((child) => toChild(
-      child, assignments, goals, profileByMemberId, roleByMemberId,
-      childEducationalSettingById.get(child.id) ?? null,
-    )),
+    children: children.map((child) => {
+      const childResponse = toChild(
+        child, assignments, goals, profileByMemberId, roleByMemberId,
+        childEducationalSettingById.get(child.id) ?? null,
+      );
+      return isKindergartenUser ? stripMedicalDiagnosisFields(childResponse) : childResponse;
+    }),
     classes: organizationClasses.classes,
     classesSetupRequired: organizationClasses.setupRequired,
     goals: goals.map((goal: any) => ({
@@ -1941,7 +1964,7 @@ async function workspace(
     })),
     agreedGoals,
     agreedGoalsUnavailable,
-    clinicalProfiles: childProfiles.map((item: any) => ({
+    clinicalProfiles: visibleChildProfiles.map((item: any) => ({
       id: item.id,
       childId: item.child_id,
       therapistId: item.therapist_id,
@@ -1949,7 +1972,7 @@ async function workspace(
         ?? profileByMemberId.get(item.therapist_id)?.email
         ?? "חבר/ת צוות",
       profession: item.profession,
-      content: item.content,
+      content: isKindergartenUser ? stripMedicalDiagnosisFields(item.content) : item.content,
       updatedAt: item.updated_at,
       isComplete: isOrganizationProfileComplete(item.content, item.profession),
     })),
