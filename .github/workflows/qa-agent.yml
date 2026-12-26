@@ -40,6 +40,7 @@ jobs:
       SUPABASE_TEST_PROJECT_REF: ${{ secrets.SUPABASE_TEST_PROJECT_REF }}
       SUPABASE_PRODUCTION_URL: ${{ secrets.SUPABASE_PRODUCTION_URL }}
       QA_REPORT_EMAIL_TO: ${{ secrets.QA_REPORT_EMAIL_TO }}
+      ADMIN_NOTIFICATION_EMAIL: ${{ secrets.ADMIN_NOTIFICATION_EMAIL }}
       MAIL_FROM: ${{ secrets.MAIL_FROM }}
       QA_AGENT_LIVE_AI: ${{ inputs.live_ai || 'false' }}
       QA_AGENT_SEND_LIVE_EMAIL: ${{ github.event_name == 'schedule' || inputs.live_email }}

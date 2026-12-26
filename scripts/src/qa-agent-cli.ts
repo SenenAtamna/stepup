@@ -56,7 +56,7 @@ function parseOptions(args: string[]): CliOptions {
     }
   }
   if (result.noEmail && result.liveEmail) {
-    throw new Error("--no-email ו---live-email אינם יכולים לפעול יחד");
+    throw new Error("--no-email ו--live-email אינם יכולים לפעול יחד");
   }
   return result;
 }
@@ -258,6 +258,7 @@ function safeApiEnvironment(input: {
   environment.APP_PUBLIC_URL = input.appUrl;
   environment.APP_URL = input.appUrl;
   environment.EMAIL_DELIVERY_DISABLED = "1";
+  environment.EMAIL_DELIVERY_TEST_MODE = "1";
   environment.DISABLE_DEV_STARTUP_SIDE_EFFECTS = "1";
   environment.DISABLE_AUTH_BAN_SYNC = "1";
   environment.AUTH_BAN_SYNC_PRODUCTION_APPROVED = "false";

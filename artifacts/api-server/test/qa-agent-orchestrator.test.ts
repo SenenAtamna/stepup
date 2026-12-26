@@ -342,9 +342,9 @@ describe("QA agent orchestration and browser checks", () => {
       expect(result).toMatchObject({ status: "passed", emailStatus: "sent" });
       expect(flowMocks.sequence.at(-1)).toBe("live-email");
       expect(sendSummary).toHaveBeenCalledTimes(1);
-      for (const name of guardedVariables) {
-        expect(process.env[name]).toBe(previousValues.get(name));
-      }
+      expect(process.env.EMAIL_DELIVERY_TEST_MODE).toBe("1");
+      expect(process.env.EMAIL_DELIVERY_DISABLED).toBe("1");
+      expect(process.env.EMAIL_DELIVERY_CAPTURE_FILE).toBe("/tmp/qa-capture.json");
     } finally {
       for (const name of guardedVariables) {
         const previous = previousValues.get(name);
@@ -352,6 +352,34 @@ describe("QA agent orchestration and browser checks", () => {
         else process.env[name] = previous;
       }
     }
+  });
+
+  it("does not send a live summary unless cleanup is confirmed", async () => {
+    installSuccessfulFlowMocks();
+    const session = makeSession();
+    session.cleanup = async () => {
+      flowMocks.sequence.push("cleanup");
+      session.journal.cleanup = {
+        status: "failed",
+        storage: "failed",
+        database: "confirmed",
+        auth: "confirmed",
+        errors: ["cleanup failed"],
+      };
+    };
+    const sendSummary = vi.fn(async () => ({ status: "sent" as const, metrics: {} as never }));
+
+    const result = await runFullTechnicalQaAgent({
+      session,
+      drivers: { private: {} as never, organization: {} as never },
+      fixtures,
+      liveEmail: true,
+      sendSummary,
+    });
+
+    expect(result).toMatchObject({ status: "failed", emailStatus: "not_requested" });
+    expect(result.errors).toContain("דוח הסיכום לא נשלח כי ניקוי המשאבים לא אומת");
+    expect(sendSummary).not.toHaveBeenCalled();
   });
 
   it("reports cleanup failure and returns failed after the cleanup attempt", async () => {

@@ -211,7 +211,9 @@ export async function runFullTechnicalQaAgent(input: {
   };
   const actionFailure = summary.actions.some((action) => action.status === "failed");
   let emailStatus: QaFullRunResult["emailStatus"] = "not_requested";
-  if (!input.noEmail) {
+  if (input.liveEmail && summary.cleanup.status !== "confirmed") {
+    errors.push("דוח הסיכום לא נשלח כי ניקוי המשאבים לא אומת");
+  } else if (!input.noEmail) {
     try {
       const sender = input.sendSummary ?? sendQaAgentSummaryEmail;
       const sent = input.liveEmail

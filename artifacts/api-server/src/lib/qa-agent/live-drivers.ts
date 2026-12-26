@@ -533,7 +533,8 @@ function makePrivateFixtures(): QaPrivateFlowFixtures {
 }
 
 function makeOrganizationFixtures(): QaOrganizationFlowFixtures {
-  const year = new Date().getFullYear();
+  const now = new Date();
+  const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1;
   const schoolYear = `${year}-${year + 1}`;
   return {
     class: { name: "כיתת בדיקה זמנית", kind: "class", schoolYear },
