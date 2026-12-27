@@ -36,6 +36,11 @@ import {
   type GenerationStage,
   type GoalRecommendation,
 } from '@/lib/smartContent';
+import {
+  goalRecommendationGateMessage,
+  isGoalRecommendationGateError,
+} from "@/lib/goal-recommendation-gate";
+import { resolveClinicalAgeFromProfile } from "@workspace/stepup-catalog/clinical-age";
 import GenerationProgress from '@/components/GenerationProgress';
 import GuidedQuestionnaire from '@/components/GuidedQuestionnaire';
 import { ClinicalWorkDisclaimer } from '@/components/ClinicalWorkDisclaimer';
@@ -128,7 +133,10 @@ type WizardFormData = {
 };
 
 const getInitialFormData = (child: Child): WizardFormData => ({
-  age: String(child.age ?? ''),
+  age: String(resolveClinicalAgeFromProfile({
+    age: child.age,
+    birth_date: child.birthDate,
+  }).age ?? ''),
   gender: child.gender || 'זכר',
   diagnosis: child.diagnosis || '',
   background: child.background || '',
@@ -186,7 +194,10 @@ const getInitialSelectedDomainIds = (
   child: Child,
   config: ReturnType<typeof getProfessionFormConfig>,
 ): string[] => {
-  if (Array.isArray(child.selectedDomainIds)) return child.selectedDomainIds;
+  const validSavedIds = Array.isArray(child.selectedDomainIds)
+    ? child.selectedDomainIds.filter((id) => config.domains.some((domain) => domain.id === id))
+    : [];
+  if (validSavedIds.length > 0) return validSavedIds;
   const initial = getInitialFormData(child);
   return inferSelectedDomainIds(
     config.domains,
@@ -242,6 +253,8 @@ const OnboardingWizard = ({
 
   const [step, setStep] = useState<WizardStep>(startStep);
   const [profileStage, setProfileStage] = useState<0 | 1 | 2>(0);
+  const [profileAgeError, setProfileAgeError] = useState<string | null>(null);
+  const [focusDomainId, setFocusDomainId] = useState<string | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [genStage, setGenStage] = useState<GenerationStage>('starting');
@@ -302,6 +315,15 @@ const OnboardingWizard = ({
   const activeChildIdRef = useRef(child.id);
   const activeProfessionRef = useRef<string | null>(profession);
   const goalBankRequestIdRef = useRef(0);
+  const ageInputRef = useRef<HTMLInputElement>(null);
+  const focusAgeAfterStageChangeRef = useRef(false);
+
+  useEffect(() => {
+    if (profileStage === 0 && focusAgeAfterStageChangeRef.current) {
+      focusAgeAfterStageChangeRef.current = false;
+      ageInputRef.current?.focus();
+    }
+  }, [profileStage]);
   activeChildIdRef.current = child.id;
   activeProfessionRef.current = profession;
 
@@ -421,17 +443,22 @@ const OnboardingWizard = ({
         ? draft.profileStage
         : 0,
     );
+    setProfileAgeError(null);
+    setFocusDomainId(null);
     setResult(draft?.result ?? null);
     // A restored generate step never auto-starts a second request. An existing
     // in-flight job is resumed by the dedicated effect below.
     setAutoStartArmed(false);
     setReplaceNeeded(renewal);
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
+    const draftSelectedDomainIds = Array.isArray(draft?.selectedDomainIds)
+      ? draft.selectedDomainIds.filter((id): id is string =>
+          typeof id === "string" && formConfig.domains.some((domain) => domain.id === id),
+        )
+      : [];
     setSelectedDomainIds(
-      Array.isArray(draft?.selectedDomainIds)
-        ? draft.selectedDomainIds.filter((id): id is string =>
-            typeof id === "string" && formConfig.domains.some((domain) => domain.id === id),
-          )
+      draftSelectedDomainIds.length > 0
+        ? draftSelectedDomainIds
         : getInitialSelectedDomainIds(child, formConfig),
     );
     setSelectedRecommendedGoalIds(
@@ -606,7 +633,10 @@ const OnboardingWizard = ({
     "speech_language_pathologist",
     "physical_therapist",
   ].includes(formConfig.professionKey);
-  const questionnaireAgeYears = formData.age.trim() ? Number(formData.age) : null;
+  const questionnaireAgeYears = resolveClinicalAgeFromProfile({
+    age: formData.age,
+    birth_date: child.birthDate,
+  }).age;
   const diagnosisClusters = isGroupAQuestionnaire
     ? detectDiagnosisClusters(
         formData.diagnosis,
@@ -773,6 +803,29 @@ const OnboardingWizard = ({
       return true;
     } catch (error: any) {
       if (!isCurrentRequest()) return false;
+      if (isGoalRecommendationGateError(error)) {
+        const message = goalRecommendationGateMessage(
+          error,
+          Object.fromEntries(formConfig.domains.map((domain) => [
+            domain.id,
+            displayDomainLabel(domain.label || domain.id),
+          ])),
+        );
+        setRecommendationError(message);
+        if (error.missingAge) {
+          setProfileAgeError(message);
+          focusAgeAfterStageChangeRef.current = true;
+          setProfileStage(0);
+        } else {
+          const firstMissingDomainId = error.missingDomainIds.find((id) =>
+            formConfig.domains.some((domain) => domain.id === id),
+          );
+          setFocusDomainId(firstMissingDomainId ?? null);
+          setProfileStage(2);
+        }
+        showError(message);
+        return false;
+      }
       const message =
         error?.message ||
         'לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.';
@@ -789,13 +842,20 @@ const OnboardingWizard = ({
   };
 
   const saveProfileData = async (): Promise<boolean> => {
+    const age = resolveClinicalAgeFromProfile({
+      age: formData.age,
+      birth_date: child.birthDate,
+    }).age;
+    if (age === null) {
+      const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי לשמור את הפרופיל.";
+      setProfileAgeError(message);
+      focusAgeAfterStageChangeRef.current = true;
+      setProfileStage(0);
+      showError(message);
+      return false;
+    }
     setSavingProfile(true);
     try {
-      const age = Number(formData.age);
-      if (!Number.isInteger(age) || age < 0 || age > 120) {
-        showError("יש להזין גיל תקין לפני שמירת הפרופיל.");
-        return false;
-      }
       const persistedFormData = buildFormDataForSave();
       const { error } = await supabase
         .from('children')
@@ -826,6 +886,17 @@ const OnboardingWizard = ({
 
   // Recommendations are requested only after every selected domain is complete and saved.
   const handleSaveProfile = async () => {
+    if (resolveClinicalAgeFromProfile({
+      age: formData.age,
+      birth_date: child.birthDate,
+    }).age === null) {
+      const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי לקבל המלצות.";
+      setProfileAgeError(message);
+      focusAgeAfterStageChangeRef.current = true;
+      setProfileStage(0);
+      showError(message);
+      return;
+    }
     if (!selectedDomains.length) {
       showError("יש לבחור לפחות תחום תפקודי אחד.");
       setProfileStage(1);
@@ -844,11 +915,17 @@ const OnboardingWizard = ({
 
   const handleProfileStageNext = () => {
     if (profileStage === 0) {
-      const age = Number(formData.age);
-      if (!Number.isInteger(age) || age < 0 || age > 120) {
-        showError("יש להזין גיל תקין לפני המעבר לבחירת תחומים.");
+      if (resolveClinicalAgeFromProfile({
+        age: formData.age,
+        birth_date: child.birthDate,
+      }).age === null) {
+        const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי להמשיך.";
+        setProfileAgeError(message);
+        showError(message);
+        ageInputRef.current?.focus();
         return;
       }
+      setProfileAgeError(null);
       setProfileStage(1);
       return;
     }
@@ -1181,17 +1258,27 @@ const OnboardingWizard = ({
                         <Label htmlFor="wizard-child-age">גיל</Label>
                         <Input
                           id="wizard-child-age"
+                          ref={ageInputRef}
                           type="number"
                           min="0"
                           max="120"
+                          step="0.01"
+                          aria-invalid={Boolean(profileAgeError)}
+                          aria-describedby={profileAgeError ? "wizard-child-age-error" : undefined}
                           value={formData.age}
                           onChange={(event) => {
                             invalidateGoalRecommendations();
+                            setProfileAgeError(null);
                             setFormData((current) => ({ ...current, age: event.target.value }));
                           }}
                           className="h-11"
                           data-testid="wizard-child-age"
                         />
+                        {profileAgeError && (
+                          <p id="wizard-child-age-error" role="alert" className="text-sm text-red-700">
+                            {profileAgeError}
+                          </p>
+                        )}
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="wizard-child-gender">מגדר</Label>
@@ -1393,6 +1480,8 @@ const OnboardingWizard = ({
                         setCategoryNotes((current) => ({ ...current, [domain.id]: value }));
                       }}
                       onBeforeNavigate={saveProfileData}
+                      focusDomainId={focusDomainId}
+                      onFocusDomainHandled={() => setFocusDomainId(null)}
                     />
                   ) : (
                     <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">
@@ -1400,12 +1489,27 @@ const OnboardingWizard = ({
                     </p>
                   )}
                   {!allSelectedDomainsComplete && selectedDomains.length > 0 && (
-                    <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                    <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
                       עדיין חסר מענה או הערה ב: {selectedDomains
                         .filter((domain) => !isProfileDomainComplete(domain, formConfig.domains.indexOf(domain)))
                         .map((domain) => displayDomainLabel(domain.label || domain.id))
                         .join(", ")}.
-                    </p>
+                      <div className="mt-1 flex flex-wrap gap-2">
+                        {selectedDomains
+                          .filter((domain) => !isProfileDomainComplete(domain, formConfig.domains.indexOf(domain)))
+                          .map((domain) => (
+                            <Button
+                              key={domain.id}
+                              type="button"
+                              variant="link"
+                              className="h-auto min-h-11 px-1 py-0 text-amber-950 underline"
+                              onClick={() => setFocusDomainId(domain.id)}
+                            >
+                              מעבר לתחום {displayDomainLabel(domain.label || domain.id)}
+                            </Button>
+                          ))}
+                      </div>
+                    </div>
                   )}
                   <ClinicalProfileSummaryFields
                     idPrefix="wizard"

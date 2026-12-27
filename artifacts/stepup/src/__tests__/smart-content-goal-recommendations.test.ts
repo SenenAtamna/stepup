@@ -13,6 +13,10 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 
 import { fetchGoalRecommendations } from "@/lib/smartContent";
+import {
+  GoalRecommendationGateError,
+  goalRecommendationGateMessage,
+} from "@/lib/goal-recommendation-gate";
 
 describe("web goal recommendation client", () => {
   beforeEach(() => {
@@ -73,5 +77,50 @@ describe("web goal recommendation client", () => {
     await expect(
       fetchGoalRecommendations({ childId: "child-1", profession: "ריפוי בעיסוק" }),
     ).rejects.toThrow("לא ניתן ליצור המלצות כרגע");
+  });
+
+  it("keeps the compatible gate code and exposes actionable age/domain details", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: "כדי לקבל המלצות יש להשלים מענה או הערה בתחומים שנבחרו.",
+            code: "selected_profile_domains_incomplete",
+            missingAge: false,
+            missingDomainIds: ["communication"],
+            requiresDomainSelection: false,
+          }),
+          { status: 400, headers: { "Content-Type": "application/json" } },
+        ),
+      ),
+    );
+
+    const result = fetchGoalRecommendations({ childId: "child-1" });
+    await expect(result).rejects.toBeInstanceOf(GoalRecommendationGateError);
+    await expect(result).rejects.toMatchObject({
+      code: "selected_profile_domains_incomplete",
+      missingAge: false,
+      missingDomainIds: ["communication"],
+      requiresDomainSelection: false,
+    });
+
+    const error = new GoalRecommendationGateError({
+      message: "gate",
+      missingAge: false,
+      missingDomainIds: ["communication"],
+      requiresDomainSelection: false,
+    });
+    expect(goalRecommendationGateMessage(error, { communication: "תקשורת" }))
+      .toContain("תקשורת");
+    expect(goalRecommendationGateMessage(
+      new GoalRecommendationGateError({
+        message: "gate",
+        missingAge: true,
+        missingDomainIds: [],
+        requiresDomainSelection: false,
+      }),
+      {},
+    )).toContain("גיל");
   });
 });

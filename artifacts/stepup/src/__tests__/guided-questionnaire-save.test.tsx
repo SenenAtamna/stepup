@@ -326,6 +326,7 @@ describe("guided questionnaire draft saving", () => {
     await waitFor(() => expect(mocks.eq).toHaveBeenCalledWith("id", child.id));
     expect(mocks.from).toHaveBeenCalledWith("children");
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      age: 7,
       yearly_goals: [],
       schedule: [],
       strengths: "",
@@ -334,6 +335,40 @@ describe("guided questionnaire draft saving", () => {
     expect(screen.getByText("תחום 2 מתוך 2")).toBeTruthy();
     expect(screen.getByTestId("guided-questionnaire-announcement").textContent)
       .toContain("ההתקדמות נשמרה");
+  });
+
+  it("lets the therapist fill a missing child age and blocks blank age without saving", async () => {
+    const childWithoutAge = new Child({
+      id: "guided-save-missing-age",
+      name: "ילד ללא גיל",
+      gender: "זכר",
+      age: undefined as unknown as number,
+      therapist_id: "guided-save-therapist",
+      created_at: "2026-01-01T00:00:00.000Z",
+      yearly_goals: [],
+      schedule: [],
+    });
+    render(
+      <EditChildDialog
+        child={childWithoutAge}
+        therapistProfession="ריפוי בעיסוק"
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "מילוי פרופיל ילד" }));
+    const ageInput = screen.getByTestId("edit-child-age") as HTMLInputElement;
+    expect(ageInput.value).toBe("");
+    expect(ageInput.readOnly).toBe(false);
+    expect(ageInput.getAttribute("step")).toBe("0.01");
+
+    fireEvent.click(screen.getByTestId("edit-child-next-domains"));
+    expect(await screen.findByTestId("edit-child-age-error")).toBeTruthy();
+    expect(mocks.from).not.toHaveBeenCalled();
+
+    fireEvent.change(ageInput, { target: { value: "6.5" } });
+    expect(ageInput.value).toBe("6.5");
+    expect(screen.queryByTestId("edit-child-age-error")).toBeNull();
   });
 
   it("autosaves private profile answers without waiting for domain navigation", async () => {

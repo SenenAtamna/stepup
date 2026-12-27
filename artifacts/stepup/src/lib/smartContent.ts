@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { userFacingGenerationMessage } from "@/lib/generation-alerts";
 import { reportClientAiRequestTimeout } from "@/lib/ai-timeout-telemetry";
+import { GoalRecommendationGateError } from "@/lib/goal-recommendation-gate";
 
 const SMART_CONTENT_REQUEST_TIMEOUT_MS = 65_000;
 const LONG_SMART_CONTENT_REQUEST_TIMEOUT_MS = 135_000;
@@ -158,6 +159,18 @@ export async function fetchGoalRecommendations(input: {
       // returns an HTML error page instead.
     }
     if (!response.ok) {
+      if (data?.code === "selected_profile_domains_incomplete") {
+        throw new GoalRecommendationGateError({
+          message: typeof data.error === "string"
+            ? data.error
+            : "כדי לקבל המלצות יש להשלים מענה או הערה בתחומים שנבחרו.",
+          missingAge: data.missingAge === true,
+          missingDomainIds: Array.isArray(data.missingDomainIds)
+            ? data.missingDomainIds.filter((id: unknown): id is string => typeof id === "string")
+            : [],
+          requiresDomainSelection: data.requiresDomainSelection === true,
+        });
+      }
       throw generationError(
         data?.error || data?.message,
         "לא ניתן ליצור המלצות כרגע. אפשר לבחור מטרות מבנק המטרות ידנית.",

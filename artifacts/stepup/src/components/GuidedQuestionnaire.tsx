@@ -38,6 +38,8 @@ type GuidedQuestionnaireProps = {
   onAutoSave?: () => Promise<boolean | "skipped">;
   inputsDisabled?: boolean;
   navigationDisabled?: boolean;
+  focusDomainId?: string | null;
+  onFocusDomainHandled?: () => void;
 };
 
 export default function GuidedQuestionnaire({
@@ -61,6 +63,8 @@ export default function GuidedQuestionnaire({
   onAutoSave,
   inputsDisabled = false,
   navigationDisabled = false,
+  focusDomainId = null,
+  onFocusDomainHandled,
 }: GuidedQuestionnaireProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [finished, setFinished] = useState(false);
@@ -80,6 +84,7 @@ export default function GuidedQuestionnaire({
   const autoSaveInFlight = useRef(false);
   const focusDomainHeading = useRef(false);
   const focusFinishedHeading = useRef(false);
+  const lastFocusedDomainId = useRef<string | null>(null);
   const domainHeadingRef = useRef<HTMLHeadingElement>(null);
   const finishedHeadingRef = useRef<HTMLHeadingElement>(null);
   const idPrefix = useId();
@@ -136,6 +141,18 @@ export default function GuidedQuestionnaire({
       domainHeadingRef.current?.focus();
     }
   }, [activeIndex, finished]);
+
+  useEffect(() => {
+    if (!focusDomainId || focusDomainId === lastFocusedDomainId.current) return;
+    const index = visibleDomains.findIndex((item) => item.id === focusDomainId);
+    if (index < 0) return;
+    lastFocusedDomainId.current = focusDomainId;
+    hasInteracted.current = true;
+    setFinished(false);
+    focusDomainHeading.current = true;
+    setActiveIndex(index);
+    onFocusDomainHandled?.();
+  }, [focusDomainId, visibleDomains, onFocusDomainHandled]);
 
   useEffect(() => {
     if (finished && focusFinishedHeading.current) {

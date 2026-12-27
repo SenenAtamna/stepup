@@ -5,6 +5,7 @@ import {
   hasLegacyFunctionalProfile,
   parseQuestionnaireNoteBlocks,
   readSelectedDomainIdsFromProfile,
+  resolveSelectedDomainCompletion,
   resolveSelectedDomainIdsFromProfile,
   stripPrivateQuestionnaireMetadata,
 } from "../src/lib/clinical-domain-selection";
@@ -51,6 +52,35 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("private profile domain selection", () => {
+  it("prunes stale profession domains and falls back to evidenced domains when all saved IDs are stale", () => {
+    const staleMarker = profile({
+      sensory_notes: [
+        "[stepup:selected-domains:v1] obsolete_domain",
+        `[category:${selected.id}:${questionnaire.key}]`,
+        "הערה בתחום הפעיל",
+        "[/category]",
+      ].join("\n"),
+      [notesField[selected.notesStorageKey]]: [
+        `[category:${selected.id}:${questionnaire.key}]`,
+        "הערה בתחום הפעיל",
+        "[/category]",
+      ].join("\n"),
+    });
+    expect(resolveSelectedDomainCompletion(staleMarker, profession)).toEqual({
+      selectedDomainIds: [selected.id],
+      missingDomainIds: [],
+    });
+
+    const mixedMarker = profile({
+      sensory_notes: `[stepup:selected-domains:v1] obsolete_domain,${selected.id}`,
+      [statusField[selected.notesStorageKey]]: "",
+    });
+    expect(resolveSelectedDomainCompletion(mixedMarker, profession)).toEqual({
+      selectedDomainIds: [selected.id],
+      missingDomainIds: [selected.id],
+    });
+  });
+
   it("separates domain expansions from question-specific clinician notes", () => {
     const questionNote = "מתקשה להתחיל ללא תזכורת";
     const result = parseQuestionnaireNoteBlocks([

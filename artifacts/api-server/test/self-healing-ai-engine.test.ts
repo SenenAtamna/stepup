@@ -77,6 +77,63 @@ describe("self-healing AI engine and automatic quality escalation", () => {
     vi.unstubAllEnvs();
   });
 
+  it("returns the compatible gate code with separate missing-age and domain details", async () => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const selectedDomainId = "sensory_processing";
+    const makeQuery = (table: string) => {
+      const builder: Record<string, unknown> = {};
+      Object.assign(builder, {
+        select: () => builder,
+        eq: () => builder,
+        maybeSingle: async () => {
+          if (table === "profiles") {
+            return { data: { profession: "ריפוי בעיסוק" }, error: null };
+          }
+          if (table === "children") {
+            return {
+              data: {
+                id: childId,
+                age: "",
+                sensory_notes: `[stepup:selected-domains:v1] ${selectedDomainId}`,
+              },
+              error: null,
+            };
+          }
+          return { data: null, error: null };
+        },
+        single: async () => (builder.maybeSingle as () => Promise<unknown>)(),
+      });
+      return builder;
+    };
+    mocks.createClient.mockImplementation(() => ({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "therapist-1", email: "therapist@example.test" } },
+          error: null,
+        }),
+      },
+      from: (table: string) => makeQuery(table),
+    }));
+
+    const app = express();
+    app.use(express.json());
+    app.use(smartContentRouter);
+    const response = await request(app)
+      .post("/goal-recommendations")
+      .set("Authorization", "Bearer valid-token")
+      .send({ childId });
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({
+      code: "selected_profile_domains_incomplete",
+      missingAge: true,
+      missingDomainIds: [selectedDomainId],
+      requiresDomainSelection: false,
+    });
+    expect(response.body.error).toContain("גיל");
+    expect(mocks.createCompletion).not.toHaveBeenCalled();
+  });
+
   it("disables SDK retries, escalates from gpt-6-luna to gpt-6.1-sol on domain failure, and avoids false alerts", async () => {
     mocks.createCompletion
       .mockResolvedValueOnce({

@@ -64,9 +64,7 @@ import { detectDiagnosisClusters } from "../../lib/diagnosis";
 import { parsePrivateDiagnosis } from "../../lib/clinical-domain-selection";
 import {
   filterChildProfileToSelectedDomains,
-  hasCompleteSelectedDomains,
-  inferSelectedDomainIdsFromProfile,
-  readSelectedDomainIdsFromProfile,
+  resolveSelectedDomainCompletion,
 } from "../../lib/clinical-domain-selection";
 import {
   FALLBACK_THEME_INTERESTS,
@@ -2936,21 +2934,28 @@ router.post("/goal-recommendations", async (req, res) => {
         ? req.body.profession.trim()
         : "כללי");
     const age = resolveClinicalAgeFromProfile(child).age;
-    const explicitSelection = readSelectedDomainIdsFromProfile(child as Record<string, unknown>);
-    const selectedDomainIds = explicitSelection
-      ?? inferSelectedDomainIdsFromProfile(child as Record<string, unknown>, therapistProfession);
+    const selection = resolveSelectedDomainCompletion(
+      child as Record<string, unknown>,
+      therapistProfession,
+    );
+    const selectedDomainIds = selection.selectedDomainIds;
+    const missingAge = age === null;
     if (
-      age === null ||
+      missingAge ||
       selectedDomainIds.length === 0 ||
-      !hasCompleteSelectedDomains(
-        child as Record<string, unknown>,
-        therapistProfession,
-        selectedDomainIds,
-      )
+      selection.missingDomainIds.length > 0
     ) {
+      const error = missingAge
+        ? "חסר גיל תקין. עדכנו את גיל הילד/ה בפרטי התיק ונסו שוב."
+        : selectedDomainIds.length === 0
+          ? "יש לבחור לפחות תחום תפקודי אחד כדי לקבל המלצות."
+          : "כדי לקבל המלצות יש להשלים מענה או הערה בתחומים שנבחרו.";
       return res.status(400).json({
-        error: "כדי לקבל המלצות יש להשלים גיל ומענה או הערה בכל תחום שנבחר.",
+        error,
         code: "selected_profile_domains_incomplete",
+        missingAge,
+        missingDomainIds: selection.missingDomainIds,
+        requiresDomainSelection: selectedDomainIds.length === 0,
       });
     }
     const selectedChild = filterChildProfileToSelectedDomains(

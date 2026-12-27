@@ -108,6 +108,7 @@ import {
   TaskConfig,
 } from "./smart-content/engine";
 import { collectKnownIdentifiers, redactText, restorePatientName } from "./smart-content/redaction";
+import { buildOrganizationReportUserPrompt } from "../lib/organization-report-prompt";
 import { hashDeliveryToken } from "../lib/document-delivery-security";
 import {
   enqueueOrganizationDocumentDelivery,
@@ -6009,7 +6010,10 @@ router.post("/school-clinic/children/:childId/reports", async (req, res) => {
     if (!(await enforceAiUsageCap(auth.user.id, res))) return;
     const generated = await callOpenAIWithRetry(
       reportSystemPrompt,
-      `הפק/י ${isParentUpdate ? "עדכון להורים" : "סיכום טיפול"} בעברית על בסיס רשומות הארגון בלבד. אין להוסיף מידע שלא מופיע בנתונים.\n<organization_records_json>\n${JSON.stringify(organizationData)}\n</organization_records_json>`,
+      buildOrganizationReportUserPrompt(
+        isParentUpdate ? "parent_snapshot" : "summary",
+        organizationData,
+      ),
       {
         model: getOpenAIFastModel(),
         temperature: isParentUpdate ? 0.35 : 0.25,

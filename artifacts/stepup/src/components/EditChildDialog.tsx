@@ -40,6 +40,11 @@ import {
 } from '@/utils/profession-form-config';
 import { displayClinicalText } from '@/utils/goal-bank';
 import { fetchGoalRecommendations, type GoalRecommendation } from '@/lib/smartContent';
+import {
+  goalRecommendationGateMessage,
+  isGoalRecommendationGateError,
+} from "@/lib/goal-recommendation-gate";
+import { resolveClinicalAgeFromProfile } from "@workspace/stepup-catalog/clinical-age";
 import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
 import { EDUCATIONAL_SETTINGS, isEducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 import { invokeApi } from "@/lib/apiClient";
@@ -124,6 +129,10 @@ const EditChildDialog = ({
   const [settingLoadMessage, setSettingLoadMessage] = useState<string | null>(null);
   const [settingDirty, setSettingDirty] = useState(false);
   const [activeStage, setActiveStage] = useState<0 | 1 | 2 | 3>(0);
+  const [ageError, setAgeError] = useState<string | null>(null);
+  const [focusDomainId, setFocusDomainId] = useState<string | null>(null);
+  const ageInputRef = useRef<HTMLInputElement>(null);
+  const focusAgeAfterStageChangeRef = useRef(false);
   const [selectedDomainIds, setSelectedDomainIds] = useState<string[]>([]);
   const [selectedRecommendedGoalIds, setSelectedRecommendedGoalIds] = useState<string[]>([]);
   const [recommendedGoalEdits, setRecommendedGoalEdits] = useState<Record<string, string>>({});
@@ -132,9 +141,19 @@ const EditChildDialog = ({
   const formConfig = useMemo(() => getProfessionFormConfig(therapistProfession), [therapistProfession]);
 
   useEffect(() => {
+    if (activeStage === 0 && focusAgeAfterStageChangeRef.current) {
+      focusAgeAfterStageChangeRef.current = false;
+      ageInputRef.current?.focus();
+    }
+  }, [activeStage]);
+
+  useEffect(() => {
     if (open) {
       setFormData({
-        name: child.name, gender: child.gender || 'זכר', age: child.age.toString(), diagnosis: child.diagnosis || '', background: child.background || '',
+        name: child.name, gender: child.gender || 'זכר', age: String(resolveClinicalAgeFromProfile({
+          age: child.age,
+          birth_date: child.birthDate,
+        }).age ?? ''), diagnosis: child.diagnosis || '', background: child.background || '',
         sensory: parseStoredStatus(child.sensoryStatus), sensoryNotes: child.sensoryNotes || '',
         motorGross: parseStoredStatus(child.motorGrossStatus), motorGrossNotes: child.motorGrossNotes || '',
         motorFine: parseStoredStatus(child.motorFineStatus), motorFineNotes: child.motorFineNotes || '',
@@ -145,8 +164,12 @@ const EditChildDialog = ({
       });
       setYearlyGoals(child.yearlyGoals || []);
       setActiveStage(0);
+      setAgeError(null);
+      const validSavedDomainIds = child.selectedDomainIds?.filter((id) =>
+        formConfig.domains.some((domain) => domain.id === id),
+      ) ?? [];
       setSelectedDomainIds(
-        child.selectedDomainIds ?? inferSelectedDomainIds(
+        validSavedDomainIds.length > 0 ? validSavedDomainIds : inferSelectedDomainIds(
           formConfig.domains,
           (domain) => {
             const status = {
@@ -224,7 +247,10 @@ const EditChildDialog = ({
     "speech_language_pathologist",
     "physical_therapist",
   ].includes(formConfig.professionKey);
-  const questionnaireAgeYears = formData.age.trim() ? Number(formData.age) : null;
+  const questionnaireAgeYears = resolveClinicalAgeFromProfile({
+    age: formData.age,
+    birth_date: child.birthDate,
+  }).age;
   const diagnosisClusters = isGroupAQuestionnaire
     ? detectDiagnosisClusters(
         formData.diagnosis,
@@ -391,6 +417,18 @@ const EditChildDialog = ({
   };
 
   const persistProfile = async () => {
+    const age = resolveClinicalAgeFromProfile({
+      age: formData.age,
+      birth_date: child.birthDate,
+    }).age;
+    if (age === null) {
+      const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי לשמור את הפרופיל.";
+      setAgeError(message);
+      focusAgeAfterStageChangeRef.current = true;
+      setActiveStage(0);
+      showError(message);
+      return false;
+    }
     setLoading(true);
     try {
       const persistedSensoryNotes = trimCategoryNotesForSave(
@@ -399,6 +437,7 @@ const EditChildDialog = ({
       const { error } = await supabase
         .from('children')
         .update({ 
+          age,
           diagnosis: formData.diagnosis, background: formData.background,
            sensory_status: serializeStoredStatus(formData.sensory), sensory_notes: persistedSensoryNotes,
           motor_gross_status: serializeStoredStatus(formData.motorGross), motor_gross_notes: trimCategoryNotesForSave(formData.motorGrossNotes),
@@ -443,6 +482,17 @@ const EditChildDialog = ({
   };
 
   const prepareGoalStep = async () => {
+    if (resolveClinicalAgeFromProfile({
+      age: formData.age,
+      birth_date: child.birthDate,
+    }).age === null) {
+      const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי לקבל המלצות.";
+      setAgeError(message);
+      focusAgeAfterStageChangeRef.current = true;
+      setActiveStage(0);
+      showError(message);
+      return;
+    }
     if (!allSelectedDomainsComplete) {
       showError(selectedDomains.length
         ? "יש להשלים בכל תחום שנבחר לפחות מענה אחד או הערה."
@@ -482,6 +532,30 @@ const EditChildDialog = ({
         recommendationRequestIdRef.current !== requestId
         || controller.signal.aborted
       ) return;
+      if (isGoalRecommendationGateError(error)) {
+        const message = goalRecommendationGateMessage(
+          error,
+          Object.fromEntries(formConfig.domains.map((domain) => [
+            domain.id,
+            displayClinicalText(domain.label || domain.id),
+          ])),
+        );
+        setRecommendationMessage(message);
+        if (error.missingAge) {
+          setAgeError(message);
+          focusAgeAfterStageChangeRef.current = true;
+          setActiveStage(0);
+        } else if (error.requiresDomainSelection) {
+          setActiveStage(1);
+        } else {
+          const firstMissingDomainId = error.missingDomainIds.find((id) =>
+            formConfig.domains.some((domain) => domain.id === id),
+          );
+          setFocusDomainId(firstMissingDomainId ?? null);
+          setActiveStage(2);
+        }
+        return;
+      }
       setRecommendationMessage(
         error instanceof Error
           ? error.message
@@ -497,6 +571,17 @@ const EditChildDialog = ({
 
   const goNextStage = () => {
     if (activeStage === 0) {
+      if (resolveClinicalAgeFromProfile({
+        age: formData.age,
+        birth_date: child.birthDate,
+      }).age === null) {
+        const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי להמשיך.";
+        setAgeError(message);
+        showError(message);
+        ageInputRef.current?.focus();
+        return;
+      }
+      setAgeError(null);
       setActiveStage(1);
       return;
     }
@@ -567,19 +652,30 @@ const EditChildDialog = ({
                  </Select>
                </div>
                <div className="space-y-2">
-                 <Label htmlFor="edit-child-age" className="flex items-center gap-1 text-xs md:text-sm">
-                   גיל
-                   <Lock className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
-                 </Label>
+                 <Label htmlFor="edit-child-age" className="text-xs md:text-sm">גיל</Label>
                  <Input
                    id="edit-child-age"
                    type="number"
+                   min="0"
+                   max="120"
+                   step="0.01"
+                   ref={ageInputRef}
                    value={formData.age}
-                   readOnly
-                   aria-readonly="true"
+                   aria-invalid={Boolean(ageError)}
+                   aria-describedby={ageError ? "edit-child-age-error" : undefined}
                    required
-                   className="h-10 md:h-11 cursor-not-allowed rounded-xl bg-slate-100 text-sm text-slate-500"
+                   onChange={(event) => {
+                     invalidateGoalRecommendations();
+                     setAgeError(null);
+                     setFormData((current) => ({ ...current, age: event.target.value }));
+                   }}
+                   className="h-10 rounded-xl text-sm md:h-11"
                  />
+                 {ageError && (
+                   <p id="edit-child-age-error" role="alert" className="text-sm text-red-700" data-testid="edit-child-age-error">
+                     {ageError}
+                   </p>
+                 )}
                </div>
             </div>
 
@@ -683,6 +779,8 @@ const EditChildDialog = ({
               diagnosis={formData.diagnosis}
               diagnosisStatus={selectedDiagnosisStatus}
               profession={formConfig.professionKey}
+              focusDomainId={focusDomainId}
+              onFocusDomainHandled={() => setFocusDomainId(null)}
               isOptionSelected={(question, option) => {
                 const statusKey = STATUS_FORM_KEY_BY_STORAGE[question.storageKey];
                 return isQuestionOptionSelected(formData[statusKey], question, option);
@@ -765,9 +863,24 @@ const EditChildDialog = ({
               navigationDisabled={loading || recommendationLoading}
             /> : <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">בחרו לפחות תחום אחד כדי להמשיך.</p>}
               {!allSelectedDomainsComplete && selectedDomains.length > 0 && (
-                <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
+                <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
                   עדיין חסר מענה או הערה ב: {selectedDomains.filter((domain) => !isSelectedDomainComplete(domain)).map((domain) => displayClinicalText(domain.label || domain.id)).join(", ")}.
-                </p>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                    {selectedDomains
+                      .filter((domain) => !isSelectedDomainComplete(domain))
+                      .map((domain) => (
+                        <Button
+                          key={domain.id}
+                          type="button"
+                          variant="link"
+                          className="h-auto min-h-11 px-1 py-0 text-amber-950 underline"
+                          onClick={() => setFocusDomainId(domain.id)}
+                        >
+                          מעבר לתחום {displayClinicalText(domain.label || domain.id)}
+                        </Button>
+                      ))}
+                  </div>
+                </div>
               )}
               <ClinicalProfileSummaryFields
                 idPrefix="edit-child"

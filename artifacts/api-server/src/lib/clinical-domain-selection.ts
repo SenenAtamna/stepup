@@ -222,6 +222,26 @@ export function hasCompleteSelectedDomains(
   return selectedDomainIds.every((id) => domainEvidence(child, profession, id).hasEvidence);
 }
 
+export function resolveSelectedDomainCompletion(
+  child: Record<string, unknown>,
+  profession: string,
+): { selectedDomainIds: string[]; missingDomainIds: string[] } {
+  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  const validDomainIds = new Set(questionnaire.categories.map((domain) => domain.id));
+  const explicitSelection = readSelectedDomainIdsFromProfile(child);
+  const prunedExplicitSelection = explicitSelection?.filter((id) => validDomainIds.has(id)) ?? [];
+  const selectedDomainIds = explicitSelection === null || prunedExplicitSelection.length === 0
+    ? inferSelectedDomainIdsFromProfile(child, profession)
+    : prunedExplicitSelection;
+
+  return {
+    selectedDomainIds,
+    missingDomainIds: selectedDomainIds.filter(
+      (id) => !domainEvidence(child, profession, id).hasEvidence,
+    ),
+  };
+}
+
 export function hasLegacyFunctionalProfile(child: Record<string, unknown>): boolean {
   return [
     "sensory_status",
