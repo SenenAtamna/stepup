@@ -59,6 +59,9 @@ describe("PWA navigation and API cache boundaries", () => {
     expect(serviceWorker).toContain("const CACHE_NAME = 'stepup-v18'");
     expect(serviceWorker).toContain("self.skipWaiting()");
     expect(serviceWorker).toContain("self.clients.claim()");
+    expect(serviceWorker).toContain(
+      ".filter((cacheName) => cacheName.startsWith('stepup-') && cacheName !== CACHE_NAME)",
+    );
     expect(serviceWorker).toContain("caches.delete(cacheName)");
   });
 
