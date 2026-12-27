@@ -2949,7 +2949,7 @@ router.post("/goal-recommendations", async (req, res) => {
         ? "חסר גיל תקין. עדכנו את גיל הילד/ה בפרטי התיק ונסו שוב."
         : selectedDomainIds.length === 0
           ? "יש לבחור לפחות תחום תפקודי אחד כדי לקבל המלצות."
-          : "כדי לקבל המלצות יש להשלים מענה או הערה בתחומים שנבחרו.";
+          : "כדי לקבל המלצות יש להשלים מענה או הערה בתוך כל תחום שנבחר.";
       return res.status(400).json({
         error,
         code: "selected_profile_domains_incomplete",

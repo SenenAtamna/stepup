@@ -349,11 +349,19 @@ export function hasDomainClinicalEvidence(
   domain: DomainSection,
   statusEntries: readonly string[],
   domainNote: string,
+  allowLegacyStatus = true,
 ): boolean {
+  const containsQuestionMarker = statusEntries.some((entry) => entry.includes("[question:"));
+  const answerEntries = allowLegacyStatus
+    ? statusEntries
+    : statusEntries.filter((entry) => decodeQuestionAnswer(entry) !== null);
   const hasAnswer = domain.questions.some((question) =>
-    question.options.some((option) => isQuestionOptionSelected(statusEntries, question, option)),
+    question.options.some((option) => isQuestionOptionSelected(answerEntries, question, option)),
   );
-  return hasAnswer || Boolean(domainNote.trim());
+  const hasLegacyStatus = allowLegacyStatus
+    && !containsQuestionMarker
+    && statusEntries.some((entry) => entry.trim().length > 0);
+  return hasAnswer || hasLegacyStatus || Boolean(domainNote.trim());
 }
 
 export function inferSelectedDomainIds(
@@ -362,7 +370,12 @@ export function inferSelectedDomainIds(
   getNote: (domain: DomainSection, index: number) => string,
 ): string[] {
   return domains.flatMap((domain, index) =>
-    hasDomainClinicalEvidence(domain, getStatus(domain), getNote(domain, index))
+    hasDomainClinicalEvidence(
+      domain,
+      getStatus(domain),
+      getNote(domain, index),
+      isPrimaryNotesCategory(domains, index),
+    )
       ? [domain.id]
       : [],
   );

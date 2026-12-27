@@ -54,18 +54,19 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
 describe("private profile domain selection", () => {
   it("prunes stale profession domains and falls back to evidenced domains when all saved IDs are stale", () => {
     const staleMarker = profile({
-      sensory_notes: [
-        "[stepup:selected-domains:v1] obsolete_domain",
-        `[category:${selected.id}:${questionnaire.key}]`,
-        "הערה בתחום הפעיל",
-        "[/category]",
-      ].join("\n"),
-      [notesField[selected.notesStorageKey]]: [
-        `[category:${selected.id}:${questionnaire.key}]`,
-        "הערה בתחום הפעיל",
-        "[/category]",
-      ].join("\n"),
+      sensory_notes: "[stepup:selected-domains:v1] obsolete_domain",
     });
+    const selectedNotesField = notesField[selected.notesStorageKey];
+    staleMarker[selectedNotesField] = [
+      typeof staleMarker[selectedNotesField] === "string"
+        ? staleMarker[selectedNotesField]
+        : "",
+      [
+        `[category:${questionnaire.key}:${selected.id}]`,
+        "הערה בתחום הפעיל",
+        "[/category]",
+      ].join("\n"),
+    ].filter(Boolean).join("\n");
     expect(resolveSelectedDomainCompletion(staleMarker, profession)).toEqual({
       selectedDomainIds: [selected.id],
       missingDomainIds: [],
@@ -78,6 +79,15 @@ describe("private profile domain selection", () => {
     expect(resolveSelectedDomainCompletion(mixedMarker, profession)).toEqual({
       selectedDomainIds: [selected.id],
       missingDomainIds: [selected.id],
+    });
+
+    const explicitEmpty = profile({
+      sensory_notes: "[stepup:selected-domains:v1]",
+      [statusField[selected.notesStorageKey]]: `[question:${selectedQuestion.id}] ${selectedQuestion.options[0]}`,
+    });
+    expect(resolveSelectedDomainCompletion(explicitEmpty, profession)).toEqual({
+      selectedDomainIds: [],
+      missingDomainIds: [],
     });
   });
 

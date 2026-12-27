@@ -274,6 +274,7 @@ export function getPrivateAnnualPlanProfilePrecheck(
             domain,
             parseStoredStatus(String(statusByStorageKey[domain.notesStorageKey] || "")),
             notes,
+            isPrimary,
           ) ? [] : [domain.label];
         })
       : selectedDomainIds.map((domainId) =>

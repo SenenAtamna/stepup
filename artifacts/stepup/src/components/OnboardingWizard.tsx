@@ -198,6 +198,7 @@ const getInitialSelectedDomainIds = (
     ? child.selectedDomainIds.filter((id) => config.domains.some((domain) => domain.id === id))
     : [];
   if (validSavedIds.length > 0) return validSavedIds;
+  if (Array.isArray(child.selectedDomainIds) && child.selectedDomainIds.length === 0) return [];
   const initial = getInitialFormData(child);
   return inferSelectedDomainIds(
     config.domains,
@@ -455,10 +456,14 @@ const OnboardingWizard = ({
       ? draft.selectedDomainIds.filter((id): id is string =>
           typeof id === "string" && formConfig.domains.some((domain) => domain.id === id),
         )
-      : [];
+      : null;
+    const draftHadExplicitEmptySelection = Array.isArray(draft?.selectedDomainIds)
+      && draft.selectedDomainIds.length === 0;
     setSelectedDomainIds(
-      draftSelectedDomainIds.length > 0
-        ? draftSelectedDomainIds
+      draftHadExplicitEmptySelection
+        ? []
+        : (draftSelectedDomainIds?.length ?? 0) > 0
+        ? draftSelectedDomainIds ?? []
         : getInitialSelectedDomainIds(child, formConfig),
     );
     setSelectedRecommendedGoalIds(
@@ -637,6 +642,9 @@ const OnboardingWizard = ({
     age: formData.age,
     birth_date: child.birthDate,
   }).age;
+  const ageInputMessage = profileAgeError || (questionnaireAgeYears === null
+    ? "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי להמשיך."
+    : null);
   const diagnosisClusters = isGroupAQuestionnaire
     ? detectDiagnosisClusters(
         formData.diagnosis,
@@ -708,6 +716,7 @@ const OnboardingWizard = ({
       domain,
       formData[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
       getDomainNoteForCompletion(domain, index),
+      isPrimaryNotesCategory(formConfig.domains, index),
     );
   const allSelectedDomainsComplete = selectedDomains.length > 0
     && selectedDomains.every((domain) =>
@@ -1263,8 +1272,8 @@ const OnboardingWizard = ({
                           min="0"
                           max="120"
                           step="0.01"
-                          aria-invalid={Boolean(profileAgeError)}
-                          aria-describedby={profileAgeError ? "wizard-child-age-error" : undefined}
+                          aria-invalid={Boolean(ageInputMessage)}
+                          aria-describedby={ageInputMessage ? "wizard-child-age-error" : undefined}
                           value={formData.age}
                           onChange={(event) => {
                             invalidateGoalRecommendations();
@@ -1274,9 +1283,9 @@ const OnboardingWizard = ({
                           className="h-11"
                           data-testid="wizard-child-age"
                         />
-                        {profileAgeError && (
-                          <p id="wizard-child-age-error" role="alert" className="text-sm text-red-700">
-                            {profileAgeError}
+                        {ageInputMessage && (
+                          <p id="wizard-child-age-error" role={profileAgeError ? "alert" : "status"} className="text-sm text-red-700" data-testid="wizard-child-age-error">
+                            {ageInputMessage}
                           </p>
                         )}
                       </div>
@@ -1493,7 +1502,7 @@ const OnboardingWizard = ({
                       עדיין חסר מענה או הערה ב: {selectedDomains
                         .filter((domain) => !isProfileDomainComplete(domain, formConfig.domains.indexOf(domain)))
                         .map((domain) => displayDomainLabel(domain.label || domain.id))
-                        .join(", ")}.
+                        .join(", ")}. הערות מסכמות כלליות אינן מחליפות מענה או הערה בתוך התחום.
                       <div className="mt-1 flex flex-wrap gap-2">
                         {selectedDomains
                           .filter((domain) => !isProfileDomainComplete(domain, formConfig.domains.indexOf(domain)))

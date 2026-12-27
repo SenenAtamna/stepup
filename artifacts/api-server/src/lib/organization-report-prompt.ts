@@ -11,7 +11,7 @@ function stripDiagnosisFields(value: unknown): unknown {
 
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !/diagnos/i.test(key))
+      .filter(([key]) => !/(?:diagnos|medical.?condition|clinical.?condition)/i.test(key))
       .map(([key, nested]) => [key, stripDiagnosisFields(nested)]),
   );
 }

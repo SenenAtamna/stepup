@@ -217,6 +217,18 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     cleanup();
   });
 
+  it("shows and focuses the missing age instead of treating a blank field as zero", async () => {
+    renderWizard({ child: { ...child, age: undefined } as typeof child });
+    const ageInput = await screen.findByTestId("wizard-child-age") as HTMLInputElement;
+    expect(ageInput.value).toBe("");
+    expect(screen.getByTestId("wizard-child-age-error").textContent).toContain("חסר גיל תקין");
+
+    fireEvent.click(screen.getByTestId("wizard-next-domains"));
+    await waitFor(() => expect(ageInput.getAttribute("aria-invalid")).toBe("true"));
+    expect(screen.getByRole("alert").textContent).toContain("חסר גיל תקין");
+    expect(mockFetchGoalRecommendations).not.toHaveBeenCalled();
+  });
+
   it("blocks a whitespace-only restored plan and generates after a nonblank goal is added", async () => {
     saveGenerateDraft("ריפוי בעיסוק", ["   ", "\t"]);
     renderWizard({ child: childWithCompletedFirstDomain("ריפוי בעיסוק") });

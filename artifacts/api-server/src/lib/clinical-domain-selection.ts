@@ -229,8 +229,12 @@ export function resolveSelectedDomainCompletion(
   const questionnaire = getLibraryProfessionQuestionnaire(profession);
   const validDomainIds = new Set(questionnaire.categories.map((domain) => domain.id));
   const explicitSelection = readSelectedDomainIdsFromProfile(child);
-  const prunedExplicitSelection = explicitSelection?.filter((id) => validDomainIds.has(id)) ?? [];
-  const selectedDomainIds = explicitSelection === null || prunedExplicitSelection.length === 0
+  const prunedExplicitSelection = [...new Set(
+    explicitSelection?.filter((id) => validDomainIds.has(id)) ?? [],
+  )];
+  const shouldInferSelection = explicitSelection === null
+    || (explicitSelection.length > 0 && prunedExplicitSelection.length === 0);
+  const selectedDomainIds = shouldInferSelection
     ? inferSelectedDomainIdsFromProfile(child, profession)
     : prunedExplicitSelection;
 

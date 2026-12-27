@@ -169,7 +169,11 @@ const EditChildDialog = ({
         formConfig.domains.some((domain) => domain.id === id),
       ) ?? [];
       setSelectedDomainIds(
-        validSavedDomainIds.length > 0 ? validSavedDomainIds : inferSelectedDomainIds(
+        validSavedDomainIds.length > 0
+          ? validSavedDomainIds
+          : child.selectedDomainIds?.length === 0
+            ? []
+            : inferSelectedDomainIds(
           formConfig.domains,
           (domain) => {
             const status = {
@@ -251,6 +255,9 @@ const EditChildDialog = ({
     age: formData.age,
     birth_date: child.birthDate,
   }).age;
+  const ageInputMessage = ageError || (questionnaireAgeYears === null
+    ? "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי להמשיך."
+    : null);
   const diagnosisClusters = isGroupAQuestionnaire
     ? detectDiagnosisClusters(
         formData.diagnosis,
@@ -302,6 +309,7 @@ const EditChildDialog = ({
       domain,
       formData[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
       evidence,
+      primary,
     );
   };
   const allSelectedDomainsComplete = selectedDomains.length > 0
@@ -655,14 +663,15 @@ const EditChildDialog = ({
                  <Label htmlFor="edit-child-age" className="text-xs md:text-sm">גיל</Label>
                  <Input
                    id="edit-child-age"
+                   data-testid="edit-child-age"
                    type="number"
                    min="0"
                    max="120"
                    step="0.01"
                    ref={ageInputRef}
                    value={formData.age}
-                   aria-invalid={Boolean(ageError)}
-                   aria-describedby={ageError ? "edit-child-age-error" : undefined}
+                   aria-invalid={Boolean(ageInputMessage)}
+                   aria-describedby={ageInputMessage ? "edit-child-age-error" : undefined}
                    required
                    onChange={(event) => {
                      invalidateGoalRecommendations();
@@ -671,9 +680,9 @@ const EditChildDialog = ({
                    }}
                    className="h-10 rounded-xl text-sm md:h-11"
                  />
-                 {ageError && (
-                   <p id="edit-child-age-error" role="alert" className="text-sm text-red-700" data-testid="edit-child-age-error">
-                     {ageError}
+                 {ageInputMessage && (
+                   <p id="edit-child-age-error" role={ageError ? "alert" : "status"} className="text-sm text-red-700" data-testid="edit-child-age-error">
+                     {ageInputMessage}
                    </p>
                  )}
                </div>
@@ -864,7 +873,7 @@ const EditChildDialog = ({
             /> : <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm">בחרו לפחות תחום אחד כדי להמשיך.</p>}
               {!allSelectedDomainsComplete && selectedDomains.length > 0 && (
                 <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm leading-6 text-amber-900">
-                  עדיין חסר מענה או הערה ב: {selectedDomains.filter((domain) => !isSelectedDomainComplete(domain)).map((domain) => displayClinicalText(domain.label || domain.id)).join(", ")}.
+                  עדיין חסר מענה או הערה ב: {selectedDomains.filter((domain) => !isSelectedDomainComplete(domain)).map((domain) => displayClinicalText(domain.label || domain.id)).join(", ")}. הערות מסכמות כלליות אינן מחליפות מענה או הערה בתוך התחום.
                   <div className="mt-1 flex flex-wrap gap-2">
                     {selectedDomains
                       .filter((domain) => !isSelectedDomainComplete(domain))

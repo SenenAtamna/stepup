@@ -277,6 +277,19 @@ describe("guided questionnaire draft saving", () => {
     expect(screen.getByText("תחום 2 מתוך 2")).toBeTruthy();
   });
 
+  it("navigates directly to a selected domain named in the incomplete-profile status", async () => {
+    const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
+    render(<EditChildDialog child={child} therapistProfession="ריפוי בעיסוק" onSuccess={vi.fn()} />);
+    openPrivateQuestionnaire(2);
+
+    fireEvent.click(screen.getByRole("button", {
+      name: `מעבר לתחום ${domains[1].label}`,
+    }));
+    await waitFor(() => {
+      expect(screen.getByTestId(`guided-questionnaire-domain-${domains[1].id}`)).toBeTruthy();
+    });
+  });
+
   it("reopens an organization profile at the first unfinished domain", async () => {
     const domains = getProfessionFormConfig("ריפוי בעיסוק").domains;
     const firstDomainAnswers = Object.fromEntries(
@@ -361,9 +374,11 @@ describe("guided questionnaire draft saving", () => {
     expect(ageInput.value).toBe("");
     expect(ageInput.readOnly).toBe(false);
     expect(ageInput.getAttribute("step")).toBe("0.01");
+    expect(screen.getByTestId("edit-child-age-error").textContent).toContain("חסר גיל");
 
     fireEvent.click(screen.getByTestId("edit-child-next-domains"));
     expect(await screen.findByTestId("edit-child-age-error")).toBeTruthy();
+    expect(ageInput.getAttribute("aria-invalid")).toBe("true");
     expect(mocks.from).not.toHaveBeenCalled();
 
     fireEvent.change(ageInput, { target: { value: "6.5" } });

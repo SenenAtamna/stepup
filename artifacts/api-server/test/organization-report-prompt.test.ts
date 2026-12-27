@@ -5,6 +5,7 @@ const profile = {
   diagnosis: "אבחנה רפואית לדוגמה",
   diagnosisStatus: "confirmed",
   medicalDiagnosis: "אבחנה חלופית לדוגמה",
+  medical_condition: "אבחנה רפואית שקולה לדוגמה",
   background: "רקע תפקודי",
   strengths: "חוזקה מתועדת",
   answers: { participation: ["משתתף/ת עם תמיכה"] },
@@ -12,16 +13,23 @@ const profile = {
 };
 
 describe("organization report prompt privacy", () => {
-  it.each(["גננת", "kindergarten_teacher"])(
-    "strips all diagnosis-keyed profile fields for a kindergarten teacher (%s)",
-    (profession) => {
-      const prompt = buildOrganizationReportUserPrompt("summary", {
+  it.each([
+    ["summary", "גננת"],
+    ["parent_snapshot", "kindergarten_teacher"],
+  ] as const)(
+    "strips diagnosis-keyed profile fields from %s for a kindergarten teacher (%s)",
+    (type, profession) => {
+      const prompt = buildOrganizationReportUserPrompt(type, {
         child: { profession },
         clinicalProfile: profile,
       });
 
       expect(prompt).not.toContain("אבחנה רפואית לדוגמה");
       expect(prompt).not.toContain("אבחנה חלופית לדוגמה");
+      expect(prompt).not.toContain("diagnosisStatus");
+      expect(prompt).not.toContain("medicalDiagnosis");
+      expect(prompt).not.toContain("medical_condition");
+      expect(prompt).not.toContain("אבחנה רפואית שקולה לדוגמה");
       expect(prompt).toContain("רקע תפקודי");
       expect(prompt).toContain("חוזקה מתועדת");
       expect(prompt).toContain("משתתף/ת עם תמיכה");

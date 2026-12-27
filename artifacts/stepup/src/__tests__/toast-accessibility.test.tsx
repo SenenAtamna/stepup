@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import React from "react";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { Toaster, toast } from "sonner";
@@ -11,6 +12,16 @@ afterEach(() => {
 });
 
 describe("toast announcements", () => {
+  it("keeps the RTL close target inside the banner while preserving its 44px target", () => {
+    const css = readFileSync("src/index.css", "utf8");
+    expect(css).toMatch(/\[dir="rtl"\]\s+\[data-sonner-toast\]\[data-styled="true"\]\s+\[data-close-button\]/);
+    expect(css).toContain("width: 44px;");
+    expect(css).toContain("height: 44px;");
+    expect(css).toContain("right: 8px;");
+    expect(css).toContain("top: 8px;");
+    expect(css).toContain("transform: none;");
+  });
+
   it.each([
     ["success", "הפרופיל נשמר בהצלחה."],
     ["error", "לא הצלחנו לשמור את הפרופיל."],

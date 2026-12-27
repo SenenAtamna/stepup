@@ -46,9 +46,9 @@ export function goalRecommendationGateMessage(
     return "יש לבחור לפחות תחום תפקודי אחד כדי לקבל המלצות.";
   }
   const labels = error.missingDomainIds
-    .map((id) => domainLabels[id] || id)
+    .flatMap((id) => domainLabels[id] ? [domainLabels[id]] : [])
     .join(", ");
   return labels
     ? `עדיין חסר מענה או הערה ב: ${labels}. בחרו תחום בסרגל השאלון כדי להשלים אותו.`
-    : "יש להשלים מענה או הערה בכל תחום שנבחר.";
+    : "נדרש להשלים מענה או הערה בתחום שנבחר. בדקו גם שבחירת המקצוע תואמת לפרופיל.";
 }

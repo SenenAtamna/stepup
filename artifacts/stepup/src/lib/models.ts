@@ -512,6 +512,7 @@ export class Child {
           domain,
           parseStoredStatus(statusValue),
           domainNotes,
+          primary,
         );
       });
     }

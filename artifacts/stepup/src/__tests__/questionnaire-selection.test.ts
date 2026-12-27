@@ -10,6 +10,7 @@ import {
   getCategoryQuestionNote,
   getSelectedDomainIdsFromNotes,
   hasDomainClinicalEvidence,
+  isPrimaryNotesCategory,
   setCategoryQuestionNote,
   setSelectedDomainIdsInNotes,
   stripQuestionnaireMetadata,
@@ -47,6 +48,18 @@ describe("selected questionnaire domains", () => {
       .toBe("דוגמה קצרה שנצפתה בתחום");
     expect(hasDomainClinicalEvidence(domain, [], notes)).toBe(true);
     expect(hasDomainClinicalEvidence(domain, [], "")).toBe(false);
+  });
+
+  it("matches server evidence rules for profession-shared legacy status fields", () => {
+    const nonPrimary = config.domains.find((item) => !isPrimaryNotesCategory(
+      config.domains,
+      config.domains.indexOf(item),
+    ))!;
+    const legacyOption = nonPrimary.questions[0].options[0];
+    expect(hasDomainClinicalEvidence(nonPrimary, [legacyOption], "", false)).toBe(false);
+    expect(hasDomainClinicalEvidence(nonPrimary, [`[question:${nonPrimary.questions[0].id}] ${legacyOption}`], "", false))
+      .toBe(true);
+    expect(hasDomainClinicalEvidence(domain, ["legacy free-text status"], "", true)).toBe(true);
   });
 
   it("filters age-layer questions and uses both bands at the age-six transition", () => {
