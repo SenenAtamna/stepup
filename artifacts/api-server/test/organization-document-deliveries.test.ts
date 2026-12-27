@@ -15,7 +15,10 @@ vi.mock("../src/lib/email-delivery", () => ({
   sendEmailViaProvider: mocks.sendEmailViaProvider,
 }));
 
-import { processOrganizationDocumentDelivery } from "../src/lib/organization-document-deliveries";
+import {
+  organizationDocumentDeliverySummary,
+  processOrganizationDocumentDelivery,
+} from "../src/lib/organization-document-deliveries";
 
 beforeEach(() => {
   process.env.VITE_SUPABASE_URL = "https://supabase.test";
@@ -49,6 +52,24 @@ beforeEach(() => {
 });
 
 describe("organization document delivery work gate", () => {
+  it("preserves already-normalized delivery fields when the report response maps them again", () => {
+    expect(organizationDocumentDeliverySummary({
+      id: "delivery-1",
+      reportId: "report-1",
+      status: "pending",
+      sentAt: null,
+      expiresAt: "2026-12-27T00:00:00.000Z",
+      attemptCount: 0,
+    })).toEqual({
+      id: "delivery-1",
+      reportId: "report-1",
+      status: "pending",
+      sentAt: null,
+      expiresAt: "2026-12-27T00:00:00.000Z",
+      attemptCount: 0,
+    });
+  });
+
   it("does not start a queued email after organization deletion closes the gate", async () => {
     await processOrganizationDocumentDelivery("delivery-1");
 

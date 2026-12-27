@@ -30,13 +30,15 @@ function safeError(error: unknown): string {
 
 export function organizationDocumentDeliverySummary(row: any) {
   if (!row) return null;
+  const field = (databaseName: string, apiName: string) =>
+    Object.prototype.hasOwnProperty.call(row, databaseName) ? row[databaseName] : row[apiName];
   return {
     id: row.id,
-    reportId: row.report_id,
+    reportId: field("report_id", "reportId"),
     status: row.status,
-    sentAt: row.sent_at,
-    expiresAt: row.token_expires_at,
-    attemptCount: row.attempts,
+    sentAt: field("sent_at", "sentAt"),
+    expiresAt: field("token_expires_at", "expiresAt"),
+    attemptCount: field("attempts", "attemptCount"),
   };
 }
 

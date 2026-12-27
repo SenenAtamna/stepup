@@ -938,17 +938,21 @@ export async function runOrganizationWorkspaceQaFlows(input: {
     path: string;
     expected: string;
     principal: QaOrganizationPrincipal;
+    prepare?: () => Promise<void>;
   }) => {
     await session.recorder.run({
       module: MODULE_FILES,
       action: input.action,
       confirmation: () => "קובץ DOCX תקין, מכיל תוכן עברי צפוי ונבדק פיזית",
       fileVerified: () => true,
-    }, async () => organizationDocx(
-      await call("GET", input.path, undefined, input.principal),
-      input.expected,
-      input.action,
-    ));
+    }, async () => {
+      await input.prepare?.();
+      return organizationDocx(
+        await call("GET", input.path, undefined, input.principal),
+        input.expected,
+        input.action,
+      );
+    });
     verifiedFileFlows += 1;
   };
 
@@ -963,12 +967,40 @@ export async function runOrganizationWorkspaceQaFlows(input: {
     path: `/api/school-clinic/children/${childId}/plan-documents/${planDocumentId}/docx`,
     expected: fixtures.expectedHebrewByFile.organizationPlan,
     principal: "manager",
+    prepare: async () => {
+      requireSuccessful(await call(
+        "PUT",
+        `/api/school-clinic/children/${childId}/educational-setting`,
+        fixtures.educationalSetting,
+        "manager",
+      ), "הכנת מסגרת לתוכנית הראשית");
+      requireSuccessful(await call(
+        "PATCH",
+        `/api/school-clinic/children/${childId}`,
+        { ...fixtures.childEdit, activeTrack: "tachi", activeTrackManuallySet: true },
+        "manager",
+      ), "הכנת מסלול תח״י");
+    },
   });
   await inspectDirectDocx({
     action: "בדיקת מסמך תל״א אקולוגית DOCX",
     path: `/api/school-clinic/children/${childId}/ecological/${ecologicalPlanId}/docx?schoolYear=${encodeURIComponent(String(fixtures.ecologicalConfiguration.schoolYear ?? ""))}&period=${encodeURIComponent(String(fixtures.ecologicalConfiguration.period ?? "beginning"))}`,
     expected: fixtures.expectedHebrewByFile.ecologicalPlan,
     principal: "manager",
+    prepare: async () => {
+      requireSuccessful(await call(
+        "PUT",
+        `/api/school-clinic/children/${childId}/educational-setting`,
+        fixtures.ecologicalEducationalSetting,
+        "manager",
+      ), "הכנת מסגרת לתל״א אקולוגית");
+      requireSuccessful(await call(
+        "PATCH",
+        `/api/school-clinic/children/${childId}`,
+        { ...fixtures.childEdit, activeTrack: "ecological_tala", activeTrackManuallySet: true },
+        "manager",
+      ), "הכנת מסלול אקולוגי");
+    },
   });
 
   await session.recorder.run({
