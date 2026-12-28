@@ -1,3 +1,4 @@
+import type { QaDialogResult, QaToastGeometry, QaUiBrowserDriver } from "./browser-ui-flows";
 import { randomBytes } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { KINDERGARTEN_ENVIRONMENTS } from "@workspace/stepup-catalog/ecological-questionnaires";
@@ -222,6 +223,154 @@ class QaCdpPage {
   }
 }
 
+/** Drives the fixture toast page and the real child edit dialog over CDP. */
+function createUiBrowserDriver(input: {
+  page: QaCdpPage;
+  appUrl: string;
+  signIn(): Promise<void>;
+}): QaUiBrowserDriver {
+  const { page, appUrl } = input;
+  const until = async (expression: string, label: string) => {
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline) {
+      if (await page.evaluate(expression).catch(() => false)) return;
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    }
+    throw new Error(`בדיקת הדפדפן לא מצאה: ${label}`);
+  };
+  const byTestId = (id: string) => `document.querySelector('[data-testid="${id}"]')`;
+  const click = async (element: string, label: string) => {
+    await until(`Boolean(${element}) && !${element}.disabled`, label);
+    await page.evaluate(`(() => { ${element}.click(); return true; })()`);
+  };
+  // React ignores direct value assignment, so use the native setter.
+  const type = async (id: string, value: string) => {
+    const element = `document.getElementById(${JSON.stringify(id)})`;
+    await until(`Boolean(${element})`, id);
+    await page.evaluate(`(() => {
+      const field = ${element};
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value").set.call(field, ${JSON.stringify(value)});
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    })()`);
+  };
+  const withViewport = async <T>(width: number, height: number, mobile: boolean, work: () => Promise<T>) => {
+    await page.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile });
+    try {
+      return await work();
+    } finally {
+      await page.send("Emulation.clearDeviceMetricsOverride").catch(() => undefined);
+    }
+  };
+
+  return {
+    measureToastGeometry: () => withViewport(390, 844, true, async () => {
+      await page.navigate(`${appUrl}/test/toast-geometry.html`);
+      await until(`Boolean(document.querySelector('[data-sonner-toast][data-mounted="true"]'))`, "התראה");
+      // Let the enter transition finish before measuring.
+      await new Promise((resolve) => setTimeout(resolve, 900));
+      return await page.evaluate(`(() => {
+        const rect = (element) => {
+          const { top, right, bottom, left, width, height } = element.getBoundingClientRect();
+          return { top, right, bottom, left, width, height };
+        };
+        const toast = document.querySelector('[data-sonner-toast]');
+        const title = toast.querySelector('[data-title]');
+        return {
+          viewportWidth: window.innerWidth,
+          viewportHeight: window.innerHeight,
+          direction: getComputedStyle(toast).direction,
+          lineCount: Math.round(title.getBoundingClientRect().height / parseFloat(getComputedStyle(title).lineHeight)),
+          toast: rect(toast),
+          closeButton: rect(toast.querySelector('[data-close-button]')),
+          icon: rect(toast.querySelector('[data-icon]')),
+        };
+      })()`) as QaToastGeometry;
+    }),
+
+    driveEditChildDialog: (dialog) => withViewport(390, 844, true, async () => {
+      await input.signIn();
+      await page.navigate(`${appUrl}/child/${encodeURIComponent(dialog.childId)}`);
+      // The actions menu opens from the keyboard; a synthetic click does not.
+      const menu = byTestId("button-private-profile-menu");
+      await until(`Boolean(${menu})`, "תפריט פעולות בתיק");
+      await page.evaluate(`(() => {
+        ${menu}.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        return true;
+      })()`);
+      await click(byTestId("menu-edit-child"), "עריכת פרטי ילד");
+      const age = `document.getElementById("edit-child-age")`;
+      await until(`Boolean(${age})`, "שדה גיל");
+      const initial = asRecord(await page.evaluate(`({
+        value: ${age}.value,
+        editable: !${age}.readOnly && !${age}.disabled,
+        message: ${byTestId("edit-child-age-error")}?.innerText ?? "",
+      })`));
+      let blockedWithoutAge = false;
+      if (dialog.ageToEnter !== undefined) {
+        await click(byTestId("edit-child-next-domains"), "מעבר לתחומים");
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        blockedWithoutAge = await page.evaluate(
+          `Boolean(${age}) && !${byTestId("edit-child-domain-selection")}`,
+        ) === true;
+        await type("edit-child-age", String(dialog.ageToEnter));
+      }
+      await click(byTestId("edit-child-next-domains"), "מעבר לתחומים");
+      for (const domain of dialog.domains) {
+        await click(byTestId(`edit-child-domain-toggle-${domain.id}`), `בחירת תחום ${domain.id}`);
+      }
+      await click(byTestId("edit-child-next-questionnaire"), "מעבר לשאלון");
+      for (const domain of dialog.domains.filter((item) => item.answer)) {
+        await click(byTestId(`guided-questionnaire-domain-step-${domain.id}`), `תחום ${domain.id}`);
+        const option = domain.questionId
+          ? byTestId(`guided-question-option-${domain.questionId}-0`)
+          : `${byTestId(`guided-questionnaire-domain-${domain.id}`)}?.querySelector('[data-testid^="guided-question-option-"]')`;
+        await click(option, `תשובה בתחום ${domain.id}`);
+      }
+      for (const [field, value] of Object.entries(dialog.summaries ?? {})) {
+        await type(`edit-child-${field}`, value);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const domainMarks: Record<string, boolean> = {};
+      for (const domain of dialog.domains) {
+        domainMarks[domain.id] = await page.evaluate(
+          `${byTestId(`guided-questionnaire-domain-step-${domain.id}`)}?.innerText.includes("✓") === true`,
+        ) === true;
+      }
+      const save = byTestId("edit-child-save-profile-goals");
+      const saveEnabled = await page.evaluate(`Boolean(${save}) && !${save}.disabled`) === true;
+      let gate: QaDialogResult["gate"] = null;
+      if (saveEnabled) {
+        await page.evaluate(`(() => {
+          const original = window.fetch.bind(window);
+          window.__qaGate = null;
+          window.fetch = async (...args) => {
+            const response = await original(...args);
+            const url = String(args[0]?.url ?? args[0]);
+            if (url.includes("goal-recommendations")) {
+              window.__qaGate = { status: response.status, body: await response.clone().json().catch(() => ({})) };
+            }
+            return response;
+          };
+          ${save}.click();
+          return true;
+        })()`);
+        await until("Boolean(window.__qaGate)", "תשובת שער ההמלצות");
+        gate = await page.evaluate("window.__qaGate") as QaDialogResult["gate"];
+      }
+      return {
+        initialAge: String(initial.value ?? ""),
+        ageMessage: String(initial.message ?? ""),
+        ageEditable: initial.editable === true,
+        blockedWithoutAge,
+        domainMarks,
+        saveEnabled,
+        gate,
+      };
+    }),
+  };
+}
+
 async function waitForBrowserTarget(port: number, browser: ReturnType<typeof import("node:child_process").spawn>): Promise<string> {
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
@@ -249,9 +398,10 @@ async function createClientDriver(input: {
   projectRef: string;
   appUrl: string;
   adminSession: BrowserSession;
+  therapist(): BrowserSession;
   admin: SupabaseClient;
   guard(): void;
-}): Promise<{ driver: QaClientFlowDriver; close(): Promise<void> }> {
+}): Promise<{ driver: QaClientFlowDriver; ui: QaUiBrowserDriver; close(): Promise<void> }> {
   const { spawn } = await import("node:child_process");
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");
@@ -439,8 +589,18 @@ async function createClientDriver(input: {
       };
     },
   };
+  const ui = createUiBrowserDriver({
+    page: activePage,
+    appUrl,
+    signIn: () => {
+      input.guard();
+      const therapist = input.therapist();
+      return setSession(therapist);
+    },
+  });
   return {
     driver,
+    ui,
     async close() {
       activePage.close();
       try {
@@ -1098,6 +1258,7 @@ export async function createLiveQaAgentDrivers(input: {
   };
 
   let clientDriver: QaClientFlowDriver | undefined;
+  let uiDriver: QaUiBrowserDriver | undefined;
   let closeBrowser = async () => {};
   if (!input.skipBrowser) {
     guard();
@@ -1118,10 +1279,22 @@ export async function createLiveQaAgentDrivers(input: {
       projectRef: isolated.projectRef,
       appUrl: appUrl.toString(),
       adminSession,
+      therapist: () => {
+        const therapist = input.session.therapist;
+        if (!therapist?.accessToken || !therapist.refreshToken) {
+          throw new Error("נדרשים אסימוני משתמש QA זמני לבדיקת הדפדפן");
+        }
+        return {
+          userId: therapist.userId,
+          accessToken: therapist.accessToken,
+          refreshToken: therapist.refreshToken,
+        };
+      },
       admin,
       guard,
     });
     clientDriver = browser.driver;
+    uiDriver = browser.ui;
     closeBrowser = browser.close;
   }
 
@@ -1187,6 +1360,7 @@ export async function createLiveQaAgentDrivers(input: {
     private: privateDriver,
     organization: organizationDriver,
     ...(clientDriver ? { client: clientDriver } : {}),
+    ...(uiDriver ? { ui: uiDriver } : {}),
   };
   return { drivers, fixtures, prepareClient, close: closeBrowser };
 }

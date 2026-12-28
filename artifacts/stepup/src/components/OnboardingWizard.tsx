@@ -971,6 +971,20 @@ const OnboardingWizard = ({
       setStep('goals');
       return;
     }
+    // A resumed draft can reach this step without an age; Number("") would save 0.
+    const age = resolveClinicalAgeFromProfile({
+      age: formData.age,
+      birth_date: child.birthDate,
+    }).age;
+    if (age === null) {
+      const message = "חסר גיל תקין. הזינו גיל בין 0 ל־120 כדי להמשיך.";
+      setAutoStartArmed(false);
+      setStep('profile');
+      setProfileStage(0);
+      setProfileAgeError(message);
+      showError(message);
+      return;
+    }
     setGenerating(true);
     setGenStage('starting');
     try {
@@ -978,7 +992,7 @@ const OnboardingWizard = ({
       const { error: saveError } = await supabase
         .from('children')
         .update({
-          age: Number(persistedFormData.age),
+          age,
           gender: persistedFormData.gender,
           diagnosis: persistedFormData.diagnosis,
           background: persistedFormData.background,

@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useLayoutEffect } from "react";
-import { Toaster as Sonner } from "@/components/ui/sonner";
+import { AppToaster } from "@/components/AppToaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createBrowserRouter, RouterProvider, Navigate, Routes, Route, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -139,21 +139,7 @@ const App = () => {
       <AuthProvider>
         <TooltipProvider>
           <div dir="rtl" className="min-h-[100dvh] font-sans">
-            <Sonner
-              dir="rtl"
-              position="top-center"
-              offset={{ top: 16, right: 16, bottom: 16, left: 16 }}
-              mobileOffset={{
-                top: "calc(env(safe-area-inset-top) + 5rem)",
-                right: 16,
-                bottom: 16,
-                left: 16,
-              }}
-              closeButton
-              toastOptions={{ closeButtonAriaLabel: "סגירה" }}
-              richColors
-              visibleToasts={3}
-            />
+            <AppToaster />
             <RouterProvider router={appRouter} />
           </div>
         </TooltipProvider>

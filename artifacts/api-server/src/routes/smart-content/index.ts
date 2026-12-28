@@ -64,7 +64,7 @@ import { detectDiagnosisClusters } from "../../lib/diagnosis";
 import { parsePrivateDiagnosis } from "../../lib/clinical-domain-selection";
 import {
   filterChildProfileToSelectedDomains,
-  resolveSelectedDomainCompletion,
+  evaluateGoalRecommendationGate,
 } from "../../lib/clinical-domain-selection";
 import {
   FALLBACK_THEME_INTERESTS,
@@ -2933,31 +2933,9 @@ router.post("/goal-recommendations", async (req, res) => {
       (typeof req.body?.profession === "string" && req.body.profession.trim()
         ? req.body.profession.trim()
         : "כללי");
-    const age = resolveClinicalAgeFromProfile(child).age;
-    const selection = resolveSelectedDomainCompletion(
-      child as Record<string, unknown>,
-      therapistProfession,
-    );
-    const selectedDomainIds = selection.selectedDomainIds;
-    const missingAge = age === null;
-    if (
-      missingAge ||
-      selectedDomainIds.length === 0 ||
-      selection.missingDomainIds.length > 0
-    ) {
-      const error = missingAge
-        ? "חסר גיל תקין. עדכנו את גיל הילד/ה בפרטי התיק ונסו שוב."
-        : selectedDomainIds.length === 0
-          ? "יש לבחור לפחות תחום תפקודי אחד כדי לקבל המלצות."
-          : "כדי לקבל המלצות יש להשלים מענה או הערה בתוך כל תחום שנבחר.";
-      return res.status(400).json({
-        error,
-        code: "selected_profile_domains_incomplete",
-        missingAge,
-        missingDomainIds: selection.missingDomainIds,
-        requiresDomainSelection: selectedDomainIds.length === 0,
-      });
-    }
+    const gate = evaluateGoalRecommendationGate(child as Record<string, unknown>, therapistProfession);
+    if (gate.rejection) return res.status(400).json(gate.rejection);
+    const { age, selectedDomainIds } = gate;
     const selectedChild = filterChildProfileToSelectedDomains(
       child as Record<string, unknown>,
       therapistProfession,

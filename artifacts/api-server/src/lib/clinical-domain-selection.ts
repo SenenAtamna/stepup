@@ -2,6 +2,7 @@ import {
   findStorageOwner,
   getProfileQuestionnaire,
 } from "../routes/smart-content/library";
+import { resolveClinicalAgeFromProfile } from "./clinical-age";
 
 const SELECTED_DOMAINS_MARKER = /^\[stepup:selected-domains:v1\]\s*(.*)$/;
 const CONFIRMED_DIAGNOSIS_PREFIX = /^אבחנה רשמית:\s*/;
@@ -249,6 +250,30 @@ export function resolveSelectedDomainCompletion(
       (id) => !domainEvidence(child, profession, id).hasEvidence,
     ),
   };
+}
+
+/** The exact check POST /goal-recommendations runs before the goal lookup and the AI call. */
+export function evaluateGoalRecommendationGate(
+  child: Record<string, unknown>,
+  profession: string,
+) {
+  const age = resolveClinicalAgeFromProfile(child).age;
+  const { selectedDomainIds, missingDomainIds } = resolveSelectedDomainCompletion(child, profession);
+  const missingAge = age === null;
+  const rejection = missingAge || selectedDomainIds.length === 0 || missingDomainIds.length > 0
+    ? {
+        error: missingAge
+          ? "חסר גיל תקין. עדכנו את גיל הילד/ה בפרטי התיק ונסו שוב."
+          : selectedDomainIds.length === 0
+            ? "יש לבחור לפחות תחום תפקודי אחד כדי לקבל המלצות."
+            : "כדי לקבל המלצות יש להשלים מענה או הערה בתוך כל תחום שנבחר.",
+        code: "selected_profile_domains_incomplete",
+        missingAge,
+        missingDomainIds,
+        requiresDomainSelection: selectedDomainIds.length === 0,
+      }
+    : null;
+  return { age, selectedDomainIds, rejection };
 }
 
 export function hasLegacyFunctionalProfile(child: Record<string, unknown>): boolean {

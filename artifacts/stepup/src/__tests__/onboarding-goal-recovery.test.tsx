@@ -229,6 +229,21 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     expect(mockFetchGoalRecommendations).not.toHaveBeenCalled();
   });
 
+  it("returns to the age field instead of generating a restored plan with age 0", async () => {
+    saveGenerateDraft("ריפוי בעיסוק", ["שיפור השתתפות בפעילות משותפת"]);
+    renderWizard({
+      child: { ...childWithCompletedFirstDomain("ריפוי בעיסוק"), age: undefined } as typeof child,
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: /הפק תל"א לשנת/ }));
+
+    const ageInput = await screen.findByTestId("wizard-child-age") as HTMLInputElement;
+    expect(ageInput.value).toBe("");
+    expect(screen.getByTestId("wizard-child-age-error").textContent).toContain("חסר גיל תקין");
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockStartBackgroundGeneration).not.toHaveBeenCalled();
+  });
+
   it("blocks a whitespace-only restored plan and generates after a nonblank goal is added", async () => {
     saveGenerateDraft("ריפוי בעיסוק", ["   ", "\t"]);
     renderWizard({ child: childWithCompletedFirstDomain("ריפוי בעיסוק") });

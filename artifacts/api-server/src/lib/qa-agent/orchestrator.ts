@@ -1,4 +1,5 @@
 import { createQaAgentSession, type QaAgentSession } from "./session";
+import { runBrowserUiQaFlows, type QaUiBrowserDriver } from "./browser-ui-flows";
 import { runPrivateWorkspaceQaFlows, type QaPrivateFlowDriver, type QaPrivateFlowFixtures } from "./private-flows";
 import {
   runOrganizationWorkspaceQaFlows,
@@ -17,6 +18,7 @@ export type QaAgentDrivers = {
   private: QaPrivateFlowDriver;
   organization: QaOrganizationFlowDriver;
   client?: QaClientFlowDriver;
+  ui?: QaUiBrowserDriver;
 };
 
 export type QaAgentScope = "private" | "organization" | "client" | "all";
@@ -160,6 +162,14 @@ export async function runFullTechnicalQaAgent(input: {
           : fixtures.client,
       });
       clientBrowserSteps += clientResult.recordedSteps;
+      if (drivers.ui) {
+        clientBrowserSteps += (await runBrowserUiQaFlows({
+          session,
+          ui: drivers.ui,
+          driver: drivers.private,
+          fixtures: fixtures.private,
+        })).recordedSteps;
+      }
       fileFlows += clientResult.verifiedFileFlows;
       browserSkipped = clientResult.browserSkipped;
     } else {
