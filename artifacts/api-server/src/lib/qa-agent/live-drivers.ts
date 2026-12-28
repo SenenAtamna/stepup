@@ -889,6 +889,12 @@ export async function createLiveQaAgentDrivers(input: {
         questionnaireAnswers: cached?.questionnaireAnswers ?? {},
       };
     },
+    async seedChildColumns(childId, columns) {
+      guard();
+      const { error } = await admin.from("children").update(columns)
+        .eq("id", childId).eq("therapist_id", input.session.therapist?.userId);
+      if (error) throw safeError(error, "הכנת נתוני תיק QA נכשלה");
+    },
     async saveApprovedGoals(childId, goals) {
       guard();
       const { error } = await admin.from("children").update({
@@ -1071,6 +1077,18 @@ export async function createLiveQaAgentDrivers(input: {
       };
     },
     downloadSignedUrl: signedDownload,
+    async readClinicalProfileContent(profileId) {
+      guard();
+      const row = await rowById(admin, "school_clinic_child_profiles", profileId);
+      if (!row) throw new Error("פרופיל QA ארגוני לא נמצא");
+      return asRecord(row.content);
+    },
+    async writeClinicalProfileContent(profileId, content) {
+      guard();
+      const { error } = await admin.from("school_clinic_child_profiles")
+        .update({ content }).eq("id", profileId);
+      if (error) throw safeError(error, "עדכון פרופיל QA ארגוני נכשל");
+    },
     async readStorageObject({ bucket, path }) {
       guard();
       const { data, error } = await admin.storage.from(bucket).download(path);

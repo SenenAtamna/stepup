@@ -1,3 +1,4 @@
+import { runKindergartenPrivacyCanary } from "./organization-privacy-canary";
 import { createHash } from "node:crypto";
 import type { QaAgentSession } from "./session";
 import { verifyDocxBuffer } from "./file-inspector";
@@ -46,6 +47,9 @@ export type QaOrganizationFlowDriver = {
     body?: unknown;
   }): Promise<QaOrganizationApiResponse>;
   downloadSignedUrl(url: string): Promise<QaOrganizationApiResponse>;
+  /** Raw stored content of a journaled QA profile, bypassing API sanitization. */
+  readClinicalProfileContent(profileId: string): Promise<Record<string, unknown>>;
+  writeClinicalProfileContent(profileId: string, content: Record<string, unknown>): Promise<void>;
   readStorageObject(input: {
     bucket: "school-clinic-documents";
     path: string;
@@ -676,6 +680,25 @@ export async function runOrganizationWorkspaceQaFlows(input: {
       throw new Error("תגובת המלצות הגן כללה אבחנה רפואית");
     }
     return response;
+  });
+
+  await runKindergartenPrivacyCanary({
+    recorder: session.recorder,
+    module: MODULE_PROFILE,
+    readContent: () => driver.readClinicalProfileContent(kindergartenProfileId),
+    writeContent: (content) => driver.writeClinicalProfileContent(kindergartenProfileId, content),
+    loadTeacherWorkspace: async () => {
+      const response = requireSuccessful(await call(
+        "GET",
+        workspacePath(childId),
+        undefined,
+        "kindergartenTeacher",
+      ), "טעינת תיק לגננת לאחר שתילת קנרית");
+      if (!JSON.stringify(response.json).includes(kindergartenProfileId)) {
+        throw new Error("תיק הגננת לא כלל את הפרופיל שנבדק");
+      }
+      return response.json;
+    },
   });
 
   await session.recorder.run({

@@ -8,3 +8,7 @@ Private and organization QA flow execution uses an explicitly injected determini
 **Why:** private and organization workflows can create linked clinical records, multiple temporary identities, and stored documents; a partial failure must not leave test data behind or unexpectedly consume live AI quota.
 
 **How to apply:** keep test drivers injectable for unit checks, require opt-in for any live execution, and ensure cleanup discovers all created objects before deleting database or Auth records.
+
+Recommendation-gate checks cost no AI tokens when the temporary child's age is outside every goal bank: passing the gate then returns `insufficient_bank`. Treat any other success reason as a failure.
+
+The lint explicit-any baseline counts the word in comments too ("before any call"), so reword the comment rather than raising the baseline.

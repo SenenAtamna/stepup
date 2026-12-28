@@ -8,6 +8,7 @@ import type {
 } from "../src/lib/qa-agent/private-flows";
 import type { QaAgentSession } from "../src/lib/qa-agent/session";
 import type { QaRunJournal } from "../src/lib/qa-agent/types";
+import { resolveSelectedDomainCompletion } from "../src/lib/clinical-domain-selection";
 
 const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const CHILD_ID = "11111111-1111-4111-8111-111111111111";
@@ -123,7 +124,61 @@ function fixtures(): QaPrivateFlowFixtures {
   };
 }
 
-function createHarness(options: { unblockedPartialGate?: boolean; corruptAnnualDocx?: boolean } = {}) {
+const GATE_CHILD_ID = "cccccccc-3333-4333-8333-333333333333";
+const GATE_ACTIONS = [
+  "חסימה בגיל חסר ושחרור לאחר תיקון הגיל",
+  "חינוך מיוחד: ניקוי תחומים ישנים וקבלת ארבעה תחומים",
+  "זיהוי שמות המקצוע קלינאות תקשורת וניתוח התנהגות",
+  "מוטוריקה עדינה והשפעת אבחנה חופשית בתפקוד מוטורי",
+];
+
+/** Answers the gate requests with the same completion rules the real route uses. */
+function createGateSimulator(options: { genericQuestionnaireFallback?: boolean; callsAiAfterGate?: boolean }) {
+  let row: Record<string, unknown> = {};
+  let profession = "";
+  let created = 0;
+  const professions: string[] = [];
+  return {
+    professions,
+    child: () => ({ ...row }),
+    seed(columns: Record<string, unknown>) { row = { ...row, ...columns }; },
+    handle(method: string, path: string, body: unknown): QaPrivateApiResponse | null {
+      const input = asTestRecord(body);
+      if (path === "/api/profile") {
+        profession = String(input.profession);
+        professions.push(profession);
+        return null;
+      }
+      if (method === "POST" && path === "/api/children" && ++created === 2) {
+        return jsonResponse({ child: { id: GATE_CHILD_ID } }, 201);
+      }
+      if (method === "PATCH" && path === `/api/children/${GATE_CHILD_ID}`) {
+        row = { ...row, age: input.age };
+        return jsonResponse({ child: { id: GATE_CHILD_ID } });
+      }
+      if (path !== "/api/goal-recommendations" || input.childId !== GATE_CHILD_ID) return null;
+      const effective = options.genericQuestionnaireFallback ? "כללי" : profession;
+      const selection = resolveSelectedDomainCompletion(row, effective);
+      const missingAge = row.age === null;
+      if (missingAge || !selection.selectedDomainIds.length || selection.missingDomainIds.length) {
+        return jsonResponse({
+          code: "selected_profile_domains_incomplete",
+          missingAge,
+          missingDomainIds: selection.missingDomainIds,
+        }, 400);
+      }
+      return jsonResponse({ reason: options.callsAiAfterGate ? "ok" : "insufficient_bank", recommendations: [] });
+    },
+  };
+}
+
+function createHarness(options: {
+  unblockedPartialGate?: boolean;
+  corruptAnnualDocx?: boolean;
+  genericQuestionnaireFallback?: boolean;
+  callsAiAfterGate?: boolean;
+} = {}) {
+  const gate = createGateSimulator(options);
   const records: QaRunJournal["actions"] = [];
   const journal = {
     version: 1,
@@ -157,6 +212,8 @@ function createHarness(options: { unblockedPartialGate?: boolean; corruptAnnualD
   const expected = fixtures();
   const request = vi.fn<QaPrivateFlowDriver["request"]>(async ({ method, path, authenticated, body }) => {
     if (!authenticated) return jsonResponse({ error: "unauthorized" }, 401);
+    const gated = gate.handle(method, path, body);
+    if (gated) return gated;
     if (method === "POST" && path === "/api/profile") {
       return jsonResponse({ profile: body });
     }
@@ -298,7 +355,12 @@ function createHarness(options: { unblockedPartialGate?: boolean; corruptAnnualD
         .every((answers) => Object.values(asTestRecord(answers)).every((answer) =>
           typeof answer === "string" && answer.trim().length > 0));
     },
-    async readChild() {
+    async seedChildColumns(childId, columns) {
+      expect(childId).toBe(GATE_CHILD_ID);
+      gate.seed(columns);
+    },
+    async readChild(childId) {
+      if (childId === GATE_CHILD_ID) return gate.child();
       return {
         diagnosis: clinicalProfile?.diagnosis === "אפרקציה" ? "אפרקסיה" : clinicalProfile?.diagnosis,
         diagnosisStatus: clinicalProfile?.diagnosisStatus,
@@ -322,7 +384,7 @@ function createHarness(options: { unblockedPartialGate?: boolean; corruptAnnualD
     async readSessionPreparation() { return savedPreparation; },
     async readAnnualPlan() { return annualPlan; },
   };
-  return { session, driver, journal, request, expected };
+  return { session, driver, journal, request, expected, gate };
 }
 
 function asTestRecord(value: unknown): Record<string, unknown> {
@@ -390,5 +452,36 @@ describe("runPrivateWorkspaceQaFlows", () => {
 
     expect(harness.journal.actions.find((action) =>
       action.action === "DOCX של תוכנית עבודה שנתית")?.status).toBe("failed");
+  });
+
+  it("registers the gate, alias and fine-motor steps and restores the profession", async () => {
+    const harness = createHarness();
+    const result = await runPrivateWorkspaceQaFlows({
+      session: harness.session,
+      driver: harness.driver,
+      fixtures: harness.expected,
+    });
+
+    expect(result.journal.actions.slice(-4).map((action) => [action.action, action.status])).toEqual(
+      GATE_ACTIONS.map((action) => [action, "confirmed"]),
+    );
+    expect(result.journal.privateChildIds).toContain(GATE_CHILD_ID);
+    expect(harness.gate.professions.at(-1)).toBe(harness.expected.therapistProfile.profession);
+  });
+
+  it.each([
+    [{ genericQuestionnaireFallback: true }, GATE_ACTIONS[1]],
+    [{ callsAiAfterGate: true }, GATE_ACTIONS[1]],
+  ])("fails the alias step when the server misbehaves (%o)", async (options, failedAction) => {
+    const harness = createHarness(options);
+
+    await expect(runPrivateWorkspaceQaFlows({
+      session: harness.session,
+      driver: harness.driver,
+      fixtures: harness.expected,
+    })).rejects.toThrow();
+
+    expect(harness.journal.actions.at(-1)).toMatchObject({ action: failedAction, status: "failed" });
+    expect(harness.gate.professions.at(-1)).toBe(harness.expected.therapistProfile.profession);
   });
 });

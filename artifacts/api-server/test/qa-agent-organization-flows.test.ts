@@ -233,6 +233,7 @@ function createHarness(options: {
   allowForeignOrganization?: boolean;
   leakKindergartenDiagnosis?: boolean;
   corruptDocx?: boolean;
+  leakMedicalCondition?: boolean;
 } = {}) {
   const records: QaRunJournal["actions"] = [];
   const journal = {
@@ -310,7 +311,15 @@ function createHarness(options: {
         children: [{ id: CHILD_ID }],
         professionalProfiles: [...storedProfiles.entries()]
           .filter(([id]) => principal !== "kindergartenTeacher" || id === KINDERGARTEN_PROFILE_ID)
-          .map(([id, profile]) => ({ id, ...profile })),
+          .map(([id, profile]) => ({
+            id,
+            ...(principal === "kindergartenTeacher"
+              ? Object.fromEntries(Object.entries(profile).filter(([key]) =>
+                  options.leakMedicalCondition && key === "medical_condition"
+                    ? true
+                    : !/diagnos|medical.?condition/i.test(key)))
+              : profile),
+          })),
         goals: savedGoals.map((id) => ({ id })),
         ieps: [{ id: IEP_ID }],
         observations: [{ id: OBSERVATION_ID }],
@@ -492,6 +501,12 @@ function createHarness(options: {
     async readStorageObject() {
       return reportBytes;
     },
+    async readClinicalProfileContent(profileId) {
+      return { ...storedProfiles.get(profileId) };
+    },
+    async writeClinicalProfileContent(profileId, content) {
+      storedProfiles.set(profileId, content);
+    },
   };
   return { session, driver, fixtures: expected, request, recordOrganization, recordTeamMember };
 }
@@ -566,7 +581,7 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     expect(result.organizationId).toBe(ORG_ID);
     expect(result.childId).toBe(CHILD_ID);
     expect(result.verifiedFileFlows).toBe(4);
-    expect(result.recordedSteps).toBe(29);
+    expect(result.recordedSteps).toBe(32);
     expect(result.journal.actions.length).toBe(result.recordedSteps);
     expect(result.journal.actions.every((action) => action.status === "confirmed")).toBe(true);
     expect(result.journal.organizationIds).toEqual(expect.arrayContaining([ORG_ID, FOREIGN_ORG_ID]));
@@ -616,5 +631,16 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     await expect(runOrganizationWorkspaceQaFlows(harness)).rejects.toThrow();
     expect(harness.session.journal.actions.some((action) =>
       action.action === "בדיקת מסמך תל״א ארגונית DOCX" && action.status === "failed")).toBe(true);
+  });
+
+  it("fails the privacy canary on a medical-condition leak and restores the profile", async () => {
+    const harness = createHarness({ leakMedicalCondition: true });
+    await expect(runOrganizationWorkspaceQaFlows(harness)).rejects.toThrow(/מצב רפואי/);
+    expect(harness.session.journal.actions.at(-1)).toMatchObject({
+      action: "קנרית פרטיות: תיק הגננת ללא ערכי אבחנה",
+      status: "failed",
+    });
+    const restored = await harness.driver.readClinicalProfileContent(KINDERGARTEN_PROFILE_ID);
+    expect(JSON.stringify(restored)).not.toContain("QA_CANARY");
   });
 });

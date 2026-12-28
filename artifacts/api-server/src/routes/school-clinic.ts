@@ -1550,7 +1550,7 @@ function stripMedicalDiagnosisFields<T>(value: T): T {
   if (!value || typeof value !== "object") return value;
   const sanitized = Object.fromEntries(
     Object.entries(value as Record<string, unknown>)
-      .filter(([key]) => !/(?:diagnos|אבחנ)/iu.test(key))
+      .filter(([key]) => !/(?:diagnos|medical.?condition|clinical.?condition|אבחנ)/iu.test(key))
       .map(([key, nested]) => [key, stripMedicalDiagnosisFields(nested)]),
   );
   return sanitized as T;

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { QaAgentSession } from "./session";
 import { verifyDocxBuffer, verifyCsvText } from "./file-inspector";
 import type { QaRunJournal } from "./types";
+import { runQuestionnaireGateQaFlows } from "./questionnaire-gate-flows";
 
 type QaHttpMethod = "GET" | "POST" | "PATCH" | "PUT";
 type JsonRecord = Record<string, unknown>;
@@ -42,6 +43,8 @@ export type QaPrivateFlowDriver = {
   readProfile(userId: string): Promise<JsonRecord | null>;
   saveClinicalChildProfile(childId: string, profile: JsonRecord): Promise<void>;
   readChild(childId: string): Promise<JsonRecord | null>;
+  /** Writes raw columns on a journaled QA child, to set up states the API cannot create. */
+  seedChildColumns(childId: string, columns: JsonRecord): Promise<void>;
   saveApprovedGoals(childId: string, goals: JsonRecord[]): Promise<void>;
   readApprovedGoals(childId: string): Promise<JsonRecord[]>;
   createIepReport(childId: string): Promise<{ id: string }>;
@@ -689,6 +692,8 @@ export async function runPrivateWorkspaceQaFlows(input: {
     }
     return reloaded;
   });
+
+  await runQuestionnaireGateQaFlows({ session, driver, fixtures });
 
   return {
     childId,
