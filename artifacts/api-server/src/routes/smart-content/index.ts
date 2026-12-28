@@ -2962,7 +2962,7 @@ router.post("/goal-recommendations", async (req, res) => {
     } else {
       const { data: bankRows, error: bankError } = await supabaseClient
         .from("goal_bank")
-        .select("profession, category, base_goal, indicators, strategies, age_min, age_max")
+        .select("*")
         .in("profession", getGoalBankProfessionLookupValues(therapistProfession));
       if (bankError) {
         console.warn("[goal-recommendations] goal bank unavailable:", bankError.message);

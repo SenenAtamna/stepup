@@ -448,7 +448,9 @@ vi.mock("../src/routes/smart-content/engine", () => ({
   normalizeProfession: () => "ריפוי בעיסוק",
 }));
 
-import annualWorkPlansRouter from "../src/routes/annual-work-plans";
+import annualWorkPlansRouter, {
+  buildAnnualWorkPlanPrompts,
+} from "../src/routes/annual-work-plans";
 
 beforeEach(() => {
   vi.stubEnv("VITE_SUPABASE_URL", "https://synthetic.invalid");
@@ -522,6 +524,26 @@ afterEach(() => {
 });
 
 describe("annual work plan API", () => {
+  it("keeps approved Goal titles separate from future-action periodic Objectives", () => {
+    const prompts = buildAnnualWorkPlanPrompts({
+      profession: "ריפוי בעיסוק",
+      ageBand: "3–6",
+      supportSummary: [],
+      sessionLayout: [],
+      goals: [{
+        description: "קידום השתתפות ותקשורת במפגש",
+        category: "חברתי",
+        suggestedObjectives: ["התלמיד/ה ישתתף/תשתתף במשחק משותף."],
+      }],
+    });
+
+    expect(prompts.system).toContain("שם פעולה כללי");
+    expect(prompts.system).toContain("יעד תקופתי מתחיל בפועל עתיד נצפה");
+    expect(prompts.system).toContain("suggestedObjectives");
+    expect(prompts.user).toContain("קידום השתתפות ותקשורת במפגש");
+    expect(prompts.user).toContain("התלמיד/ה ישתתף/תשתתף במשחק משותף.");
+  });
+
   it("generates and persists a plan without treatment sessions, schedule, or required frequency", async () => {
     const app = express();
     app.use(express.json());
@@ -585,6 +607,7 @@ describe("annual work plan API", () => {
     expect(fixtures.loadedProfession).toBe("ריפוי בעיסוק");
 
     const [systemPrompt, userPrompt, coreConfig, , redaction, retry] = fixtures.prompts[0];
+    expect(systemPrompt).toContain("שמות המטרות המאושרות נשארים בדיוק כפי שנמסרו");
     expect(coreConfig.maxTokens).toBe(28000);
     expect(coreConfig.reasoningEffort).toBe("low");
     expect(retry.fallbackModel).toBe("gpt-6.1-sol");

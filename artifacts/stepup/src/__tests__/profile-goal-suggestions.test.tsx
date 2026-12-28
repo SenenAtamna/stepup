@@ -53,4 +53,29 @@ describe("profile goal suggestion selection", () => {
     expect(onEdit).toHaveBeenCalledWith(suggestions[0], "נוסח חדש");
     expect(screen.getByTestId("suggestions-item-bank-1").textContent).toContain("למה הוצעה?");
   });
+
+  it("shows a non-blocking hint for future-action wording and keeps the edit callback active", () => {
+    const onEdit = vi.fn();
+    render(
+      <ProfileGoalSuggestions
+        suggestions={[{
+          id: "bank-future",
+          description: "קידום השתתפות במשחק משותף",
+          category: "חברתי",
+        }]}
+        loading={false}
+        onEdit={onEdit}
+      />,
+    );
+
+    fireEvent.change(screen.getByTestId("profile-goal-suggestions-edit-bank-future"), {
+      target: { value: "התלמיד ישתתף במשחק משותף" },
+    });
+
+    expect(screen.getByTestId("goal-wording-advisory").textContent).toContain("מתאים בדרך כלל ליעד קצר");
+    expect(onEdit).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "bank-future" }),
+      "התלמיד ישתתף במשחק משותף",
+    );
+  });
 });

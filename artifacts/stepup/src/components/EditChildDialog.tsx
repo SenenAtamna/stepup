@@ -46,6 +46,7 @@ import {
   isGoalRecommendationGateError,
 } from "@/lib/goal-recommendation-gate";
 import { resolveClinicalAgeFromProfile } from "@workspace/stepup-catalog/clinical-age";
+import { GOAL_WORDING_ADVISORY, shouldShowFutureTenseGoalAdvisory } from "@workspace/stepup-catalog/goal-wording";
 import type { GoalSelectionDetails } from "@workspace/stepup-catalog";
 import { EDUCATIONAL_SETTINGS, isEducationalSettingType } from "@workspace/stepup-catalog/educational-settings";
 import { invokeApi } from "@/lib/apiClient";
@@ -119,6 +120,7 @@ const EditChildDialog = ({
     strengths: '', adaptations: ''
   });
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>([]);
+  const [editedYearlyGoalIds, setEditedYearlyGoalIds] = useState<Set<string>>(() => new Set());
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
   const [goalRecommendations, setGoalRecommendations] = useState<GoalRecommendation[]>([]);
   const [recommendationLoading, setRecommendationLoading] = useState(false);
@@ -165,6 +167,7 @@ const EditChildDialog = ({
         strengths: child.strengths || '', adaptations: child.adaptations || '',
       });
       setYearlyGoals(child.yearlyGoals || []);
+      setEditedYearlyGoalIds(new Set());
       setActiveStage(0);
       setAgeError(null);
       const validSavedDomainIds = child.selectedDomainIds?.filter((id) =>
@@ -348,7 +351,15 @@ const EditChildDialog = ({
     setSelectedRecommendedGoalIds((current) => [...current, goal.id]);
     setYearlyGoals((current) => [
       ...current.filter((item) => item.id !== yearlyGoalId),
-      { id: yearlyGoalId, description, status: "not_started", category: goal.category || "כללי" },
+      {
+        id: yearlyGoalId,
+        description,
+        status: "not_started",
+        category: goal.category || "כללי",
+        ...(description === goal.description && goal.suggestedObjectives?.length
+          ? { objectives: [...goal.suggestedObjectives] }
+          : {}),
+      },
     ]);
   };
 
@@ -356,7 +367,13 @@ const EditChildDialog = ({
     setRecommendedGoalEdits((current) => ({ ...current, [goal.id]: description }));
     if (selectedRecommendedGoalIds.includes(goal.id)) {
       setYearlyGoals((current) => current.map((item) =>
-        item.id === `recommended-${goal.id}` ? { ...item, description } : item,
+        item.id === `recommended-${goal.id}` ? {
+          ...item,
+          description,
+          ...(description === goal.description && goal.suggestedObjectives?.length
+            ? { objectives: [...goal.suggestedObjectives] }
+            : { objectives: undefined }),
+        } : item,
       ));
     }
   };
@@ -370,6 +387,10 @@ const EditChildDialog = ({
         description: recommendedGoalEdits[goal.id] ?? goal.description,
         status: "not_started" as const,
         category: goal.category || "כללי",
+        ...((recommendedGoalEdits[goal.id] ?? goal.description) === goal.description
+          && goal.suggestedObjectives?.length
+          ? { objectives: [...goal.suggestedObjectives] }
+          : {}),
       })),
     ]);
   };
@@ -968,11 +989,25 @@ const EditChildDialog = ({
                   <Button type="button" variant="ghost" size="sm" onClick={() => addGoal()} className="text-primary gap-1 text-xs md:text-sm"><Plus className="w-4 h-4" />הוסף מטרה</Button>
                 </div>
               </div>
+              <p className="text-[11px] leading-relaxed text-slate-600">
+                מטרת־על היא כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש; פעולה נצפית בעתיד מתאימה ליעד.
+              </p>
               <div className="space-y-3">
                 {yearlyGoals.map((goal) => (
                   <div key={goal.id} className="flex items-center gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100">
                     <div className="min-w-0 flex-1 space-y-2">
-                      <Input placeholder="תאר את המטרה..." value={goal.description} onChange={(e) => updateGoal(goal.id, e.target.value)} className="bg-white border-none h-10 text-xs md:text-sm" />
+                      <Input
+                        placeholder="כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש."
+                        value={goal.description}
+                        onChange={(e) => {
+                          setEditedYearlyGoalIds((current) => new Set(current).add(goal.id));
+                          updateGoal(goal.id, e.target.value);
+                        }}
+                        className="bg-white border-none h-10 text-xs md:text-sm"
+                      />
+                      {editedYearlyGoalIds.has(goal.id)
+                        && shouldShowFutureTenseGoalAdvisory(goal.description)
+                        && <p role="status" aria-live="polite" data-testid="goal-wording-advisory" className="text-[10px] leading-relaxed text-slate-600">{GOAL_WORDING_ADVISORY}</p>}
                       {(goal.successIndicator || goal.objectives?.length || goal.environmentId) && (
                         <div className="space-y-1 text-xs leading-5 text-slate-600">
                           {goal.environmentLabel && <p>סביבה: {goal.environmentLabel}</p>}

@@ -58,7 +58,12 @@ describe("chooseSessionPreparationGoal", () => {
       "child-1",
       {
         yearly_goals: [
-          { id: "g1", description: "חיזוק מוטוריקה עדינה", category: "מוטוריקה עדינה" },
+          {
+            id: "g1",
+            description: "התלמיד יבצע רצף קצר של פעולות.",
+            category: "מוטוריקה עדינה",
+            objectives: ["יבצע שלב אחד לפי רצף חזותי."],
+          },
         ],
       },
       "ריפוי בעיסוק",
@@ -71,5 +76,7 @@ describe("chooseSessionPreparationGoal", () => {
     });
     expect(resolved).toHaveLength(1);
     expect(resolved[0].id).toBe("g1");
+    expect(resolved[0].description).toBe("התלמיד יבצע רצף קצר של פעולות.");
+    expect(resolved[0].suggestedObjectives).toEqual(["יבצע שלב אחד לפי רצף חזותי."]);
   });
 });

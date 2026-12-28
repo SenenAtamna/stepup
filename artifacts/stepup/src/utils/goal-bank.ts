@@ -202,6 +202,61 @@ export const GOAL_BANK: Record<string, string[]> = {
   ]
 };
 
+type KindergartenGoalSource = {
+  id: string;
+  domain: string;
+  min_age: number;
+  max_age: number;
+  goal: string;
+  overarching_goal: string;
+  objectives?: string[];
+};
+
+const kindergartenGoalSources =
+  KINDERGARTEN_TEACHER_GOAL_BANK.goals as unknown as KindergartenGoalSource[];
+
+export type GoalBankOption = {
+  id?: string;
+  description: string;
+  suggestedObjectives?: string[];
+};
+
+type GoalBankOptionMap = Record<string, GoalBankOption[]>;
+
+function addGoalBankOption(
+  grouped: GoalBankOptionMap,
+  category: string,
+  option: GoalBankOption,
+) {
+  const objectives = [...new Set((option.suggestedObjectives ?? [])
+    .map((value) => value.trim())
+    .filter(Boolean))];
+  const existing = grouped[category]?.find(
+    (candidate) => candidate.description === option.description,
+  );
+  if (existing) {
+    existing.suggestedObjectives = [...new Set([
+      ...(existing.suggestedObjectives ?? []),
+      ...objectives,
+    ])];
+    return;
+  }
+  if (!grouped[category]) grouped[category] = [];
+  grouped[category].push({
+    ...option,
+    ...(objectives.length ? { suggestedObjectives: objectives } : {}),
+  });
+}
+
+function bankOptionsFromTextMap(
+  bank: Record<string, string[]>,
+): GoalBankOptionMap {
+  return Object.fromEntries(Object.entries(bank).map(([category, goals]) => [
+    category,
+    goals.map((description) => ({ description })),
+  ]));
+}
+
 /**
  * Stored prompts and bank entries keep their canonical wording, while the
  * therapist-facing wizard stays Hebrew-only.
@@ -373,11 +428,11 @@ export function getGoalBankForProfession(
 function getKindergartenTeacherGoalBank(age?: number | null): Record<string, string[]> {
   const grouped: Record<string, string[]> = {};
   if (typeof age !== "number" || age < 3 || age > 6) return grouped;
-  for (const goal of KINDERGARTEN_TEACHER_GOAL_BANK.goals.filter(
+  for (const goal of kindergartenGoalSources.filter(
     (candidate) => age >= candidate.min_age && age <= candidate.max_age,
   )) {
     if (!grouped[goal.domain]) grouped[goal.domain] = [];
-    grouped[goal.domain].push(goal.goal);
+    grouped[goal.domain].push(goal.overarching_goal || goal.goal);
   }
   return grouped;
 }
@@ -395,26 +450,63 @@ export async function fetchGoalBankFromDB(
     normalizedProfession.includes("גננ")
     || normalizedProfession.includes("kindergarten_teacher");
   const catalogGoals = getApprovedClinicalGoals(profession, age);
+  const sourceGoalForText = (text: string) => {
+    const key = normalizeApprovedGoalText(text);
+    if (!key) return undefined;
+    if (isKindergartenTeacher) {
+      const kindergartenGoal = kindergartenGoalSources.find((goal) =>
+        normalizeApprovedGoalText(goal.goal) === key
+        || normalizeApprovedGoalText(goal.overarching_goal) === key,
+      );
+      if (kindergartenGoal) {
+        return {
+          id: kindergartenGoal.id,
+          base_goal: kindergartenGoal.goal,
+          overarching_goal: kindergartenGoal.overarching_goal,
+          suggestedObjectives: [
+            kindergartenGoal.goal,
+            ...(kindergartenGoal.objectives ?? []),
+          ],
+        };
+      }
+    }
+    return catalogGoals.find((goal) =>
+      normalizeApprovedGoalText(goal.base_goal) === key
+      || (goal.suggestedObjectives ?? []).some(
+        (objective) => normalizeApprovedGoalText(objective) === key,
+      ),
+    );
+  };
+  const displayCatalogGoal = (goal: { base_goal: string; overarching_goal?: string }) =>
+    goal.overarching_goal || goal.base_goal;
   const existingKindergartenGoals = isKindergartenTeacher
-    ? Object.entries(getKindergartenTeacherGoalBank(age)).flatMap(([category, goals]) =>
-        goals.map((base_goal) => ({ category, base_goal })),
-      )
+    ? kindergartenGoalSources
+      .filter((goal) => age >= goal.min_age && age <= goal.max_age)
+      .map((goal) => ({
+        id: goal.id,
+        category: goal.domain,
+        base_goal: goal.overarching_goal || goal.goal,
+        overarching_goal: goal.overarching_goal,
+        suggestedObjectives: [goal.goal, ...(goal.objectives ?? [])],
+      }))
     : [];
   const fromCatalog = () => {
-    const grouped: Record<string, string[]> = {};
-    const seen = new Set<string>();
+    const grouped: GoalBankOptionMap = {};
     for (const goal of [...existingKindergartenGoals, ...catalogGoals]) {
-      const key = normalizeApprovedGoalText(goal.base_goal);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      if (!grouped[goal.category]) grouped[goal.category] = [];
-      grouped[goal.category].push(goal.base_goal);
+      const text = goal.overarching_goal || goal.base_goal;
+      if (!normalizeApprovedGoalText(text)) continue;
+      addGoalBankOption(grouped, goal.category, {
+        id: goal.id,
+        description: text,
+        suggestedObjectives: goal.suggestedObjectives
+          ? [...goal.suggestedObjectives]
+          : undefined,
+      });
     }
     return grouped;
   };
-  const mergeRowsAndCatalog = (rows: unknown[]) => {
-    const grouped: Record<string, string[]> = {};
-    const seen = new Set<string>();
+  const mergeRowsAndCatalog = (rows: unknown[]): GoalBankOptionMap => {
+    const grouped: GoalBankOptionMap = {};
     for (const item of rows) {
       const row = item && typeof item === "object" && !Array.isArray(item)
         ? item as Record<string, unknown>
@@ -428,21 +520,41 @@ export async function fetchGoalBankFromDB(
       ) continue;
       const text = typeof age === "number" && age <= 6 && typeof row.goal_he === "string"
         && row.goal_he.trim() ? row.goal_he.trim() : row.base_goal.trim();
-      const key = normalizeApprovedGoalText(row.base_goal);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
+      const catalogGoal = sourceGoalForText(row.base_goal);
+      const displayText = catalogGoal
+        ? displayCatalogGoal(catalogGoal)
+        : text;
+      if (!normalizeApprovedGoalText(displayText)) continue;
       const category = typeof age === "number" && age <= 6 && typeof row.category_he === "string"
         && row.category_he.trim() ? row.category_he.trim()
         : typeof row.category === "string" && row.category.trim() ? row.category.trim() : "מטרות מאושרות";
-      if (!grouped[category]) grouped[category] = [];
-      grouped[category].push(text);
+      const rowObjectives = Array.isArray(row.short_term_objectives)
+        ? row.short_term_objectives.flatMap((objective) =>
+            objective && typeof objective === "object"
+              && typeof (objective as Record<string, unknown>).objective === "string"
+              ? [(objective as Record<string, string>).objective]
+              : [],
+          )
+        : [];
+      addGoalBankOption(grouped, category, {
+        id: typeof row.id === "string" ? row.id : catalogGoal?.id,
+        description: displayText,
+        suggestedObjectives: [
+          ...(catalogGoal?.suggestedObjectives ?? []),
+          ...rowObjectives,
+        ],
+      });
     }
     for (const goal of [...existingKindergartenGoals, ...catalogGoals]) {
-      const key = normalizeApprovedGoalText(goal.base_goal);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      if (!grouped[goal.category]) grouped[goal.category] = [];
-      grouped[goal.category].push(goal.base_goal);
+      const text = goal.overarching_goal || goal.base_goal;
+      if (!normalizeApprovedGoalText(text)) continue;
+      addGoalBankOption(grouped, goal.category, {
+        id: goal.id,
+        description: text,
+        suggestedObjectives: goal.suggestedObjectives
+          ? [...goal.suggestedObjectives]
+          : undefined,
+      });
     }
     return grouped;
   };
@@ -460,12 +572,12 @@ export async function fetchGoalBankFromDB(
     if (error || !data || data.length === 0) {
       if (Object.keys(catalogBank).length > 0) return catalogBank;
       // Return only profession-relevant goals instead of entire bank
-      return getGoalBankForProfession(profession);
+      return bankOptionsFromTextMap(getGoalBankForProfession(profession));
     }
     return mergeRowsAndCatalog(data as unknown[]);
   } catch (e) {
     console.error('Error fetching goal bank from DB:', e);
     if (Object.keys(catalogBank).length > 0) return catalogBank;
-    return getGoalBankForProfession(profession);
+    return bankOptionsFromTextMap(getGoalBankForProfession(profession));
   }
 }

@@ -177,21 +177,22 @@
           "id": "overarching_goal",
           "label": "מטרת־על מקושרת",
           "type": "long_text",
-          "required": false
+          "required": false,
+          "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
         },
         {
           "id": "shared_participation_goal",
-          "label": "מטרת ההשתתפות המשותפת (מנוסחת מנקודת מבט הילד/ה בסביבה)",
+          "label": "כיוון השתתפות משותף — בשם פעולה",
           "type": "long_text",
           "required": false,
-          "placeholder": "לדוגמה: הילד/ה ישתתף/תשתתף במשחק משותף עם חבר בפינת הבנייה במשך 10 דקות בעזרת תיווך חזותי."
+          "placeholder": "כיוון כללי בשם פעולה, כגון: הרחבת ההשתתפות והתקשורת במשחק משותף בפינת הבנייה."
         },
         {
           "id": "measurable_objectives",
           "label": "יעדים מדידים לטווח קצר",
           "type": "long_text",
           "required": true,
-          "placeholder": "יש לנסח לפחות יעד אחד שאפשר לצפות בו ולמדוד אותו."
+          "placeholder": "פעולה נצפית בעתיד — מה הילד/ה יבצע/תבצע, יזהה/תזהה או ישתתף/תשתתף בפועל, לצד תנאי וקריטריון הצלחה."
         },
         {
           "id": "measurable_success_indicators",

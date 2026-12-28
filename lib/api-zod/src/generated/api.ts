@@ -1299,6 +1299,10 @@ export const RecommendOrganizationIepGoalsBody = zod.object({
   "profileId": zod.string().min(1)
 })
 
+export const recommendOrganizationIepGoalsResponseRecommendationsItemSuggestedObjectivesItemMax = 500;
+
+export const recommendOrganizationIepGoalsResponseRecommendationsItemSuggestedObjectivesMax = 8;
+
 export const recommendOrganizationIepGoalsResponseRecommendationsMax = 6;
 
 export const recommendOrganizationIepGoalsResponseDifficultyEnvironmentsItemMax = 100;
@@ -1311,7 +1315,8 @@ export const RecommendOrganizationIepGoalsResponse = zod.object({
   "recommendations": zod.array(zod.object({
   "id": zod.string(),
   "description": zod.string(),
-  "category": zod.string().optional()
+  "category": zod.string().optional(),
+  "suggestedObjectives": zod.array(zod.string().max(recommendOrganizationIepGoalsResponseRecommendationsItemSuggestedObjectivesItemMax)).max(recommendOrganizationIepGoalsResponseRecommendationsItemSuggestedObjectivesMax).optional()
 })).max(recommendOrganizationIepGoalsResponseRecommendationsMax),
   "difficultyEnvironments": zod.array(zod.string().min(1).max(recommendOrganizationIepGoalsResponseDifficultyEnvironmentsItemMax)).max(recommendOrganizationIepGoalsResponseDifficultyEnvironmentsMax).optional(),
   "message": zod.string().optional()

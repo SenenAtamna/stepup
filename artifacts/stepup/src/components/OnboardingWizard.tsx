@@ -41,6 +41,7 @@ import {
   isGoalRecommendationGateError,
 } from "@/lib/goal-recommendation-gate";
 import { resolveClinicalAgeFromProfile } from "@workspace/stepup-catalog/clinical-age";
+import { GOAL_WORDING_ADVISORY, shouldShowFutureTenseGoalAdvisory } from "@workspace/stepup-catalog/goal-wording";
 import GenerationProgress from '@/components/GenerationProgress';
 import GuidedQuestionnaire from '@/components/GuidedQuestionnaire';
 import { ClinicalWorkDisclaimer } from '@/components/ClinicalWorkDisclaimer';
@@ -91,6 +92,7 @@ import {
   displayGoalCategory,
   displayGoalText,
   fetchGoalBankFromDB,
+  type GoalBankOption,
 } from '@/utils/goal-bank';
 import {
   detectDiagnosisClusters,
@@ -270,13 +272,15 @@ const OnboardingWizard = ({
   const [initialObservation, setInitialObservation] = useState(child.initialObservation || '');
 
   // Goal approval state
-  const [goalBank, setGoalBank] = useState<Record<string, string[]>>({});
+  const [goalBank, setGoalBank] = useState<Record<string, GoalBankOption[]>>({});
   const [loadingBank, setLoadingBank] = useState(false);
   const [approvedGoals, setApprovedGoals] = useState<string[]>([]);
+  const [editedApprovedGoalIndexes, setEditedApprovedGoalIndexes] = useState<Set<number>>(() => new Set());
   const [prefilledFromPrior, setPrefilledFromPrior] = useState(false);
   const [recommendedGoals, setRecommendedGoals] = useState<GoalRecommendation[]>([]);
   const [selectedRecommendedGoalIds, setSelectedRecommendedGoalIds] = useState<string[]>([]);
   const [recommendedGoalEdits, setRecommendedGoalEdits] = useState<Record<string, string>>({});
+  const [editedRecommendedGoalIds, setEditedRecommendedGoalIds] = useState<Set<string>>(() => new Set());
   const [loadingRecommendations, setLoadingRecommendations] = useState(false);
   const [recommendationError, setRecommendationError] = useState<string | null>(null);
   const [recommendationsAttempted, setRecommendationsAttempted] = useState(false);
@@ -339,6 +343,7 @@ const OnboardingWizard = ({
     recommendationAbortControllerRef.current = null;
     setLoadingRecommendations(false);
     setRecommendedGoals([]);
+    setEditedRecommendedGoalIds(new Set());
     setRecommendationError(null);
     setRecommendationsAttempted(false);
     setRecommendationsReady(false);
@@ -454,6 +459,7 @@ const OnboardingWizard = ({
     setAutoStartArmed(false);
     setReplaceNeeded(renewal);
     setApprovedGoals(restoredGoals ?? (usePrior ? cleanedPrior : []));
+    setEditedApprovedGoalIndexes(new Set());
     const draftSelectedDomainIds = Array.isArray(draft?.selectedDomainIds)
       ? draft.selectedDomainIds.filter((id): id is string =>
           typeof id === "string" && formConfig.domains.some((domain) => domain.id === id),
@@ -595,7 +601,9 @@ const OnboardingWizard = ({
     recommendationAbortControllerRef.current = null;
     setLoadingRecommendations(false);
     setRecommendedGoals([]);
+    setRecommendedGoalEdits({});
     setSelectedRecommendedGoalIds([]);
+    setEditedRecommendedGoalIds(new Set());
     setRecommendationError("הפרופיל השתנה. שמרו אותו שוב כדי לקבל הצעות מעודכנות.");
     setRecommendationsAttempted(false);
     setRecommendationsReady(false);
@@ -614,20 +622,24 @@ const OnboardingWizard = ({
   };
 
   const toggleApproved = (goal: string) => {
+    setEditedApprovedGoalIndexes(new Set());
     setApprovedGoals(prev =>
       prev.includes(goal) ? prev.filter(g => g !== goal) : [...prev, goal]
     );
   };
 
   const updateApproved = (index: number, text: string) => {
+    setEditedApprovedGoalIndexes((current) => new Set(current).add(index));
     setApprovedGoals(prev => prev.map((g, i) => (i === index ? text : g)));
   };
 
   const removeApproved = (index: number) => {
+    setEditedApprovedGoalIndexes(new Set());
     setApprovedGoals(prev => prev.filter((_, i) => i !== index));
   };
 
   const addCustomApproved = () => {
+    setEditedApprovedGoalIndexes(new Set());
     setApprovedGoals(prev => [...prev, '']);
   };
 
@@ -796,6 +808,7 @@ const OnboardingWizard = ({
       });
       if (!isCurrentRequest()) return false;
       setRecommendedGoals(response.recommendations);
+      setEditedRecommendedGoalIds(new Set());
       setRecommendationsReady(true);
       setSelectedRecommendedGoalIds((current) =>
         current.filter((id) => response.recommendations.some((goal) => goal.id === id)),
@@ -1634,6 +1647,7 @@ const OnboardingWizard = ({
                 <div className="text-[11px] text-amber-800 leading-relaxed">
                   ההמלצות מותאמות לפרופיל שנשמר ולמקצוע שלך. אפשר לערוך, להסיר, להחליף מבנק המטרות או להוסיף מטרה ידנית.
                   <strong> המערכת תשתמש אך ורק במטרות שתאשר/י ולא תמציא מטרות חדשות.</strong>
+                  <span className="mt-1 block">מטרת־על מנוסחת ככיוון כללי בשם פעולה; פעולה נצפית בעתיד מתאימה ליעד קצר.</span>
                 </div>
               </div>
 
@@ -1707,14 +1721,27 @@ const OnboardingWizard = ({
                               </label>
                               <Textarea
                                 value={recommendedGoalEdits[goal.id] ?? goal.description}
-                                onChange={(event) => setRecommendedGoalEdits((current) => ({
-                                  ...current,
-                                  [goal.id]: event.target.value,
-                                }))}
+                                onChange={(event) => {
+                                  setEditedRecommendedGoalIds((current) => new Set(current).add(goal.id));
+                                  setRecommendedGoalEdits((current) => ({
+                                    ...current,
+                                    [goal.id]: event.target.value,
+                                  }));
+                                }}
                                 className="min-h-16 text-xs leading-5"
+                                placeholder="כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש."
                                 aria-label={`עריכת ההצעה: ${displayGoalCategory(goal.category)}`}
                                 data-testid={`recommended-goal-edit-${goal.id}`}
                               />
+                              {goal.suggestedObjectives?.length ? (
+                                <p className="text-[10px] leading-relaxed text-slate-600">
+                                  <strong>ניסוח מוצע ליעד, לא לכותרת המטרה:</strong>{" "}
+                                  {goal.suggestedObjectives.join(" · ")}
+                                </p>
+                              ) : null}
+                              {editedRecommendedGoalIds.has(goal.id)
+                                && shouldShowFutureTenseGoalAdvisory(recommendedGoalEdits[goal.id] ?? goal.description)
+                                && <p role="status" aria-live="polite" data-testid="goal-wording-advisory" className="text-[10px] leading-relaxed text-slate-600">{GOAL_WORDING_ADVISORY}</p>}
                               <span className="mt-1 block text-[10px] leading-relaxed text-violet-800">
                                 <strong>למה הוצעה?</strong>{" "}
                                 {goal.fitReason?.trim()
@@ -1756,16 +1783,24 @@ const OnboardingWizard = ({
                       <div key={category} className="space-y-1.5">
                         <h4 className="text-xs font-bold text-slate-700 sticky top-0 bg-white py-1">{displayGoalCategory(category)}</h4>
                         {goals.map((goal) => (
-                          <div key={goal} className="flex items-start gap-2 bg-slate-50 rounded-xl p-2 border border-slate-100">
+                          <div key={`${category}-${goal.description}`} className="flex items-start gap-2 bg-slate-50 rounded-xl p-2 border border-slate-100">
                             <Checkbox
-                              id={`bank-${goal}`}
-                              checked={approvedGoals.includes(goal)}
-                              onCheckedChange={() => toggleApproved(goal)}
+                              id={`bank-${category}-${goal.description}`}
+                              checked={approvedGoals.includes(goal.description)}
+                              onCheckedChange={() => toggleApproved(goal.description)}
                               className="mt-0.5"
                             />
-                            <label htmlFor={`bank-${goal}`} className="text-[11px] leading-tight text-slate-600 cursor-pointer">
-                              {displayGoalText(goal)}
-                            </label>
+                            <div className="min-w-0">
+                              <label htmlFor={`bank-${category}-${goal.description}`} className="text-[11px] leading-tight text-slate-600 cursor-pointer">
+                                {displayGoalText(goal.description)}
+                              </label>
+                              {goal.suggestedObjectives?.length ? (
+                                <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                                  <strong>ניסוחים מוצעים ליעדים:</strong>{" "}
+                                  {goal.suggestedObjectives.join(" · ")}
+                                </p>
+                              ) : null}
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -1789,6 +1824,9 @@ const OnboardingWizard = ({
                         <Plus className="w-3.5 h-3.5" />הוסף מטרה
                       </Button>
                     </div>
+                    <p className="text-[11px] leading-relaxed text-slate-600">
+                      נסחו מטרת־על ככיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש. פעולה נצפית בעתיד מתאימה ליעד קצר.
+                    </p>
                     {!hasApprovedGoals && (
                       <div
                         role="alert"
@@ -1806,12 +1844,18 @@ const OnboardingWizard = ({
                       ) : (
                         approvedGoals.map((goal, index) => (
                           <div key={index} className="flex items-center gap-2 bg-primary/5 p-2 rounded-xl border border-primary/10">
-                            <Input
-                              value={displayGoalText(goal)}
-                              onChange={(e) => updateApproved(index, e.target.value)}
-                              placeholder="נסח/י את המטרה..."
-                              className="flex-1 bg-white border-none h-9 text-xs"
-                            />
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <Input
+                                value={displayGoalText(goal)}
+                                onChange={(e) => updateApproved(index, e.target.value)}
+                                placeholder="כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש."
+                                className="w-full bg-white border-none h-9 text-xs"
+                                data-testid={`wizard-approved-goal-edit-${index}`}
+                              />
+                              {editedApprovedGoalIndexes.has(index)
+                                && shouldShowFutureTenseGoalAdvisory(displayGoalText(goal))
+                                && <p role="status" aria-live="polite" data-testid="goal-wording-advisory" className="text-[10px] leading-relaxed text-slate-600">{GOAL_WORDING_ADVISORY}</p>}
+                            </div>
                             <Button type="button" variant="ghost" size="icon" onClick={() => removeApproved(index)} className="text-red-400 hover:text-red-600 h-8 w-8">
                               <Trash2 className="w-4 h-4" />
                             </Button>

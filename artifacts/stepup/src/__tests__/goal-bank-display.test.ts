@@ -67,6 +67,9 @@ describe("therapist-facing goal labels", () => {
 
     expect(goals).toHaveLength(10);
     expect(goals).toContain(
+      "השתתפות במשחק, בקבוצה ובפעילויות הגן",
+    );
+    expect(goals).not.toContain(
       "ישתתף במפגש קבוצתי קצר בגן בעזרת תמיכה חזותית ובדרך השתתפות הנוחה לו, ויגיב לתוכן המפגש.",
     );
     expect(goals).not.toContain("שיפור מובנות הדיבור בשיח ספונטני");
@@ -75,9 +78,24 @@ describe("therapist-facing goal labels", () => {
   });
 
   it("combines the existing kindergarten bank with the approved profile goals", async () => {
-    const from = vi.fn();
+    let builder: {
+      select: () => typeof builder;
+      in: () => typeof builder;
+      then: (resolve: (value: unknown) => unknown) => Promise<unknown>;
+    };
+    builder = {
+      select: () => builder,
+      in: () => builder,
+      then: (resolve) => Promise.resolve({ data: [], error: null }).then(resolve),
+    };
+    const from = vi.fn(() => builder);
     const goals = await fetchGoalBankFromDB(fakeSupabase(from), "גננת", 5);
-    expect(Object.values(goals).flat()).toHaveLength(26);
+    const options = Object.values(goals).flat();
+    expect(options).toHaveLength(14);
+    expect(options.every((option) => Boolean(option.description))).toBe(true);
+    expect(options.some((option) =>
+      option.suggestedObjectives?.some((objective) => objective.startsWith("ישתתף")),
+    )).toBe(true);
     expect(from).toHaveBeenCalledOnce();
   });
 
@@ -113,8 +131,10 @@ describe("therapist-facing goal labels", () => {
     const flattened = Object.values(goals).flat();
 
     expect(from).toHaveBeenCalledOnce();
-    expect(flattened).toHaveLength(26);
-    expect(flattened.filter((goal) => goal === base_goal)).toHaveLength(1);
+    expect(flattened).toHaveLength(14);
+    expect(goals[category]?.filter((goal) => goal.description === base_goal)).toHaveLength(1);
+    expect(goals[category]?.find((goal) => goal.description === base_goal)?.suggestedObjectives)
+      .toContain("ישתתף במפגש קבוצתי קצר בגן בעזרת תמיכה חזותית ובדרך השתתפות הנוחה לו, ויגיב לתוכן המפגש.");
   });
 
   it("requires age before querying an age-banded approved bank", async () => {

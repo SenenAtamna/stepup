@@ -10,6 +10,7 @@ export type SmartGoalCandidate = {
   environments?: readonly string[];
   overarchingGoalIds?: readonly string[];
   overarchingGoalLabel?: string;
+  suggestedObjectives?: readonly string[];
   objectives?: readonly string[];
   indicators?: readonly string[];
   strategies?: readonly string[];

@@ -6,6 +6,7 @@ export type SessionPreparationGoal = {
   category?: string;
   profession?: string;
   status?: string;
+  suggestedObjectives?: string[];
 };
 
 export function chooseSessionPreparationGoal(
@@ -79,12 +80,22 @@ function normalizeGoals(
       160,
     );
     const status = cleanText(goal?.status, 40);
+    const suggestedObjectives = Array.isArray(goal?.suggestedObjectives)
+      ? goal.suggestedObjectives.filter((value): value is string =>
+          typeof value === "string" && Boolean(value.trim()),
+        )
+      : Array.isArray(goal?.objectives)
+        ? goal.objectives.filter((value): value is string =>
+            typeof value === "string" && Boolean(value.trim()),
+          )
+        : [];
     return [{
       id: cleanText(goal?.id, 120) || `${idPrefix}-${index}`,
       description,
       category: category || undefined,
       profession: explicitProfession || defaultProfession,
       status: status || undefined,
+      ...(suggestedObjectives.length ? { suggestedObjectives } : {}),
     }];
   });
 }

@@ -10,6 +10,7 @@
     "./custom-diagnosis-question": "./src/custom-diagnosis-question.ts",
     "./educational-settings": "./src/educational-settings.ts",
     "./organization-capabilities": "./src/organization-capabilities.ts",
+    "./goal-wording": "./src/goal-wording.ts",
     "./capability-boundary": "./src/capability-boundary.tsx",
     "./ecological-types": "./src/ecological-types.ts",
     "./ecological-approved-clinical-goals": "./src/ecological-approved-clinical-goals.ts",

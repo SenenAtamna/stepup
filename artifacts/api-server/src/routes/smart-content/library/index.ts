@@ -52,6 +52,7 @@ export interface LibraryProfessionGoalBankItem {
   readonly strategies: readonly string[];
   readonly accommodations: readonly string[];
   readonly objectives: readonly string[];
+  readonly suggestedObjectives: readonly string[];
   readonly objective_success_criteria?: readonly string[];
   readonly age_min: number;
   readonly age_max: number;
@@ -103,14 +104,15 @@ export function getLibraryProfessionGoalBank(
       id: goal.id,
       profession: "גננת",
       category: goal.domain,
-      base_goal: goal.goal,
+      base_goal: goal.overarching_goal || goal.goal,
       indicators: [...goal.objectives, ...(goal.objective_success_criteria ?? []), ...goal.indicators],
       strategies: [
         ...goal.strategies,
         ...goal.accommodations.map((accommodation) => `התאמה: ${accommodation}`),
       ],
       accommodations: [...goal.accommodations],
-      objectives: [...goal.objectives],
+      objectives: [...new Set([...goal.objectives, goal.goal])],
+      suggestedObjectives: [goal.goal],
       objective_success_criteria: [...(goal.objective_success_criteria ?? [])],
       age_min: goal.min_age,
       age_max: goal.max_age,

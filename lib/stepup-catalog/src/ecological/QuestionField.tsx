@@ -2,6 +2,10 @@ import { useState, type ReactNode } from "react";
 import type { EcoApprovedGoalOption, EcoField } from "../ecological-types";
 import { MAX_LONG, MAX_SHORT } from "./util";
 import { adaptEcologicalTextForAge } from "../ecological-output-guidance";
+import {
+  GOAL_WORDING_ADVISORY,
+  shouldShowFutureTenseGoalAdvisory,
+} from "../goal-wording";
 
 type Value = string | string[] | undefined;
 
@@ -20,10 +24,21 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
   onGoalProgressChange?: (goalId: string, status: string) => void;
 }) {
   const [noteOpen, setNoteOpen] = useState(Boolean(note));
+  const [goalTextWasEdited, setGoalTextWasEdited] = useState(false);
   const id = `${testPrefix}-${field.id}`;
+  const isOverarchingGoalField = [
+    "annual_goal",
+    "long_term_goal",
+    "overarching_goal",
+    "shared_participation_goal",
+  ].includes(field.id);
   const options = field.options || [];
   const exclusive = new Set(field.exclusive_options || []);
   const selected = Array.isArray(value) ? value : value ? [value] : [];
+  const handleTextChange = (nextValue: string) => {
+    if (isOverarchingGoalField) setGoalTextWasEdited(true);
+    onChange(nextValue);
+  };
   const teacherRoleGuidance: Record<string, string> = {
     "גננת חינוך מיוחד": "התמקדי בהשתתפות הילד/ה בשגרות הגן ובתמיכות שנצפו בפועל, בלי להסיק מסקנות טיפוליות.",
     "גננת שילוב בגן רגיל": "התמקדי בהשתתפות הילד/ה בפעילויות הגן הרגיל ובתיאום שנעשה עם צוות הגן.",
@@ -87,11 +102,11 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
     </div>;
   } else if (field.type === "long_text") {
     control = <textarea id={id} className="eco-textarea" maxLength={MAX_LONG} placeholder={adaptEcologicalTextForAge(field.placeholder || "", childAge, settingType)}
-      value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} data-testid={`input-${id}`} />;
+      value={typeof value === "string" ? value : ""} onChange={(e) => handleTextChange(e.target.value)} data-testid={`input-${id}`} />;
   } else {
     const type = field.type === "date" ? "date" : field.type === "time" ? "time" : "text";
     control = <input id={id} type={type} className="eco-input" maxLength={MAX_SHORT} placeholder={adaptEcologicalTextForAge(field.placeholder || "", childAge, settingType)}
-      value={typeof value === "string" ? value : ""} onChange={(e) => onChange(e.target.value)} data-testid={`input-${id}`} />;
+      value={typeof value === "string" ? value : ""} onChange={(e) => handleTextChange(e.target.value)} data-testid={`input-${id}`} />;
   }
 
   const answered = selected.some((s) => s.trim());
@@ -103,6 +118,9 @@ export function QuestionField({ field, value, note, onChange, onNoteChange, test
       <span className={`eco-badge${answered ? " eco-badge-ok" : ""}`}>{answered ? "נענה" : "טרם נענה"}</span>
     </div>
     {control}
+    {isOverarchingGoalField && goalTextWasEdited && typeof value === "string"
+      && shouldShowFutureTenseGoalAdvisory(value)
+      && <p className="eco-muted" role="status" aria-live="polite" data-testid="goal-wording-advisory">{GOAL_WORDING_ADVISORY}</p>}
     {field.id === "teacher_role_subtype" && typeof value === "string" && teacherRoleGuidance[value]
       && <p className="eco-muted" role="note" data-testid="teacher-role-guidance">{teacherRoleGuidance[value]}</p>}
     {exclusive.size > 0 && field.type === "multi_select" && <p className="eco-muted" style={{ margin: 0 }}>אפשרויות במסגרת מקווקוות הן בלעדיות.</p>}

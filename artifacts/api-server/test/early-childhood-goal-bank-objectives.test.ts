@@ -67,6 +67,7 @@ const normalizedPhysicalTherapyGoals = new Set([
 
 describe("approved early-childhood goal-bank objectives", () => {
   it("keeps each profession's reviewed goals separate and matches the production migration", () => {
+    const futureVerbStart = /^(?:(?:התלמיד(?:\/ה)?|הילד(?:\/ה)?)\s+)?(?:יבצע|תבצע|ילמד|תלמד|ישתתף|תשתתף|יזהה|תזהה|יבקש|תבקש|יעבור|תעבור|יביע|תביע|יפנה|תפנה|יבחר|תבחר|ישתמש|תשתמש|ישלים|תשלים|יתכנן|תתכנן)/u;
     const professionSources = PROFESSION_KEYS.map((professionKey) =>
       JSON.parse(
         readFileSync(
@@ -84,6 +85,7 @@ describe("approved early-childhood goal-bank objectives", () => {
       expect(source.goals.length).toBeGreaterThan(0);
       for (const goal of source.goals) {
         expect(goal.profession_key).toBe(source.profession_key);
+        expect(goal.base_goal).not.toMatch(futureVerbStart);
         expect(goal.short_term_objectives).toHaveLength(2);
         for (const objective of goal.short_term_objectives) {
           expect(objective.objective.trim()).not.toBe("");

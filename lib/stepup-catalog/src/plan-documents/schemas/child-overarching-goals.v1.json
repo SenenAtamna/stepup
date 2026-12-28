@@ -47,10 +47,10 @@
         },
         {
           "id": "overarching_goal",
-          "label": "מטרת־העל",
+          "label": "מטרת־העל — כיוון כללי בשם פעולה",
           "type": "long_text",
           "required": true,
-          "placeholder": "מה חשוב לקדם בחיי הילד/ה במסגרת ובשגרה?"
+          "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
         },
         {
           "id": "evidence_basis",

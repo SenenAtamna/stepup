@@ -558,6 +558,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
       await withServer(async (baseUrl) => {
         const response = await requestDraft(baseUrl);
         const body = await response.json();
+      const systemPrompt = String(mocks.callOpenAIWithRetry.mock.calls[0]?.[0] || "");
         const prompt = String(mocks.callOpenAIWithRetry.mock.calls[0]?.[1] || "");
         expect(response.status).toBe(200);
         expect(body.draft.summary).toBe(generatedIep.summary);
@@ -580,7 +581,7 @@ describe("organization IEP AI draft privacy and authorization", () => {
     await withServer(async (baseUrl) => {
       const response = await requestDraft(baseUrl);
       const body = await response.json();
-      const [, prompt, config, expectedType, redaction, retry] = mocks.callOpenAIWithRetry.mock.calls[0];
+      const [systemPrompt, prompt, config, expectedType, redaction, retry] = mocks.callOpenAIWithRetry.mock.calls[0];
       const clinicalQueries = queryLog.filter((query) => query.table.startsWith("school_clinic_"));
 
       expect(response.status).toBe(200);
@@ -594,6 +595,8 @@ describe("organization IEP AI draft privacy and authorization", () => {
       expect(prompt).toContain("נדרש תיווך חזותי במעבר בין פעילויות");
       expect(prompt).toContain("מגיב/ה היטב לתמיכה חזותית");
       expect(prompt).toContain("selectedProfessionalProfile");
+      expect(systemPrompt).toContain("מטרה חדשה או כותרת מטרה מנוסחת מחדש משתמשת בשם פעולה כללי");
+      expect(systemPrompt).toContain("כל indicator/יעד מתאר פעולה נצפית בעתיד");
       expect(prompt).not.toContain(currentChild.name);
       expect(prompt).not.toContain("PRIVATE_");
       expect(prompt).not.toContain("SESSION_FROM_COWORKER_DO_NOT_USE");

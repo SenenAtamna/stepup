@@ -114,6 +114,8 @@ export type RuntimeApprovedGoal = {
   profession: string;
   category: string;
   base_goal: string;
+  overarching_goal?: string;
+  suggestedObjectives?: string[];
   indicators: string[];
   strategies: string[];
   age_min: number;
@@ -127,6 +129,8 @@ export type DatabaseGoalBankRow = {
   profession?: unknown;
   category?: unknown;
   base_goal?: unknown;
+  goal_he?: unknown;
+  short_term_objectives?: unknown;
   indicators?: unknown;
   strategies?: unknown;
   age_min?: unknown;
@@ -140,6 +144,7 @@ type KindergartenApprovedSourceGoal = {
   min_age: number;
   max_age: number;
   goal: string;
+  overarching_goal?: string;
   objectives: string[];
   objective_success_criteria?: string[];
   indicators: string[];
@@ -158,9 +163,12 @@ function getExistingKindergartenGoals(age: number): RuntimeApprovedGoal[] {
       id: stableApprovedGoalId(`kindergarten-existing:${goal.id}`),
       profession: "גננת",
       category: goal.domain,
-      base_goal: goal.goal,
+      base_goal: goal.overarching_goal?.trim() || goal.goal,
+      overarching_goal: goal.overarching_goal?.trim() || undefined,
+      suggestedObjectives: [goal.goal],
       indicators: [
         ...goal.objectives,
+        goal.goal,
         ...(goal.objective_success_criteria ?? []),
         ...goal.indicators,
       ],
@@ -228,10 +236,15 @@ function enrichGoal(
   return {
     ...primary,
     id: primary.id || secondary.id,
+    overarching_goal: primary.overarching_goal || secondary.overarching_goal,
+    suggestedObjectives: [...new Set([
+      ...(primary.suggestedObjectives ?? []),
+      ...(secondary.suggestedObjectives ?? []),
+    ])],
     domainIds: DOMAIN_ORDER.filter((domainId) => domainSet.has(domainId)),
     diagnosisClusters: [...diagnosisSet],
-    indicators: primary.indicators.length ? primary.indicators : secondary.indicators,
-    strategies: primary.strategies.length ? primary.strategies : secondary.strategies,
+    indicators: [...new Set([...primary.indicators, ...secondary.indicators])],
+    strategies: [...new Set([...primary.strategies, ...secondary.strategies])],
   };
 }
 
@@ -267,6 +280,31 @@ export function mergeApprovedGoalBankWithCatalog(
       );
   const selectedDomainIds = new Set(options.selectedDomainIds ?? []);
   const diagnosed = new Set(detectedClusters);
+  const sourceCatalogGoals = getApprovedClinicalGoals(canonical, age);
+  const normalizeGoalKey = (value: string) => normalizeApprovedGoalText(value);
+  const kindergartenSourceGoals = canonical === "גננת"
+    ? (KINDERGARTEN_TEACHER_GOAL_BANK as unknown as { goals: KindergartenApprovedSourceGoal[] }).goals
+    : [];
+  const catalogSourceForText = (text: string) => {
+    const key = normalizeGoalKey(text);
+    if (!key) return undefined;
+    const catalogMatch = sourceCatalogGoals.find((goal) =>
+      normalizeGoalKey(goal.base_goal) === key
+      || (goal.suggestedObjectives ?? []).some((objective) => normalizeGoalKey(objective) === key),
+    );
+    if (catalogMatch) return catalogMatch;
+    const kindergartenMatch = kindergartenSourceGoals.find((goal) =>
+      normalizeGoalKey(goal.goal) === key
+      || normalizeGoalKey(goal.overarching_goal || "") === key,
+    );
+    return kindergartenMatch
+      ? {
+          base_goal: kindergartenMatch.goal,
+          overarching_goal: kindergartenMatch.overarching_goal,
+          suggestedObjectives: [kindergartenMatch.goal],
+        }
+      : undefined;
+  };
   const databaseGoals: RuntimeApprovedGoal[] = databaseRows.flatMap((row) => {
     const rowProfession = canonicalProfession(row.profession);
     const baseGoal = typeof row.base_goal === "string" ? row.base_goal.trim() : "";
@@ -283,12 +321,30 @@ export function mergeApprovedGoalBankWithCatalog(
       || age < ageMin
       || age > ageMax
     ) return [];
+    const source = catalogSourceForText(baseGoal);
+    const overarchingGoal = source?.overarching_goal?.trim() || undefined;
+    const persistedObjectives = Array.isArray(row.short_term_objectives)
+      ? row.short_term_objectives.flatMap((objective) => {
+          if (typeof objective === "string") return [objective.trim()].filter(Boolean);
+          if (objective && typeof objective === "object"
+            && typeof (objective as Record<string, unknown>).objective === "string") {
+            return [(objective as Record<string, string>).objective.trim()].filter(Boolean);
+          }
+          return [];
+        })
+      : [];
+    const suggestedObjectives = [...new Set([
+      ...(source?.suggestedObjectives ?? []),
+      ...persistedObjectives,
+    ])];
     return [{
       id: typeof row.id === "string" && row.id.trim() ? row.id.trim() : "",
       profession: canonical,
       category,
-      base_goal: baseGoal,
-      indicators: asStrings(row.indicators),
+      base_goal: overarchingGoal || baseGoal,
+      ...(overarchingGoal ? { overarching_goal: overarchingGoal } : {}),
+      ...(suggestedObjectives.length ? { suggestedObjectives } : {}),
+      indicators: [...new Set([...asStrings(row.indicators), ...suggestedObjectives])],
       strategies: asStrings(row.strategies),
       age_min: ageMin,
       age_max: ageMax,
@@ -299,13 +355,22 @@ export function mergeApprovedGoalBankWithCatalog(
       diagnosisClusters: [],
     }];
   });
-  const catalogGoals: RuntimeApprovedGoal[] = getApprovedClinicalGoals(canonical, age)
+  const catalogGoals: RuntimeApprovedGoal[] = sourceCatalogGoals
     .map((goal) => ({
       id: goal.id,
       profession: goal.profession,
       category: goal.category,
-      base_goal: goal.base_goal,
-      indicators: [...goal.indicators],
+      base_goal: goal.overarching_goal?.trim() || goal.base_goal,
+      ...(goal.overarching_goal?.trim()
+        ? { overarching_goal: goal.overarching_goal.trim() }
+        : {}),
+      ...(goal.suggestedObjectives?.length
+        ? { suggestedObjectives: [...goal.suggestedObjectives] }
+        : {}),
+      indicators: [...new Set([
+        ...goal.indicators,
+        ...(goal.suggestedObjectives ?? []),
+      ])],
       strategies: [...goal.strategies],
       age_min: goal.minAge,
       age_max: goal.maxAge,
@@ -321,9 +386,14 @@ export function mergeApprovedGoalBankWithCatalog(
 
   const byText = new Map<string, RuntimeApprovedGoal>();
   for (const goal of [...databaseGoals, ...runtimeGoals]) {
-    const normalizedText = normalizeApprovedGoalText(goal.base_goal);
-    if (!normalizedText) continue;
-    const key = `${canonical}\u0000${normalizedText}`;
+    const sourceIdentity = goal.suggestedObjectives?.length
+      ? goal.suggestedObjectives
+        .map(normalizeApprovedGoalText)
+        .filter(Boolean)
+        .sort()[0]
+      : normalizeApprovedGoalText(goal.base_goal);
+    if (!sourceIdentity) continue;
+    const key = `${canonical}\u0000${sourceIdentity}`;
     const existing = byText.get(key);
     byText.set(key, existing ? enrichGoal(existing, goal) : goal);
   }

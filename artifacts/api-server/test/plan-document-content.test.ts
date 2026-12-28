@@ -113,6 +113,8 @@ describe("organization plan document content", () => {
     expect(complete.ok).toBe(true);
     if (complete.ok) {
       expect(complete.content.repeatSections?.tachi_goals?.[0].objectives).toHaveLength(3);
+      expect(complete.content.repeatSections?.tachi_goals?.[0].values.annual_goal)
+        .toBe("יצטרף למשחק עם קבוצת השווים.");
     }
 
     const incomplete = validatePlanDocumentContent("tachi_inclusion_plan", {
@@ -158,7 +160,11 @@ describe("organization plan document content", () => {
       },
     });
     expect(overarching.ok).toBe(true);
-    if (overarching.ok) expect(overarching.content.repeatSections?.overarching_goals?.[0].id).toBe(goalId);
+    if (overarching.ok) {
+      expect(overarching.content.repeatSections?.overarching_goals?.[0].id).toBe(goalId);
+      expect(overarching.content.repeatSections?.overarching_goals?.[0].values.overarching_goal)
+        .toBe("ישתתף באופן עצמאי בפעילויות היום.");
+    }
 
     const linkedIndividual = validatePlanDocumentContent("individual_discipline_tala", {
       values: { discipline_role: "קלינאי/ת תקשורת" },

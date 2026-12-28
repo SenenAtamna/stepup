@@ -75,6 +75,37 @@ describe("ecological questionnaire fields on mobile", () => {
     expect(onChange).toHaveBeenCalledWith("רגוע");
     expect(container.querySelector(".eco-optional-note")).toBeTruthy();
   });
+
+  it("shows a non-blocking wording tip on overarching-goal fields", () => {
+    const onChange = vi.fn();
+    function GoalFieldHarness() {
+      const [value, setValue] = React.useState("");
+      return <QuestionField
+        field={{
+          id: "overarching_goal",
+          label: "מטרת־על",
+          type: "long_text",
+          required: true,
+          placeholder: "כיוון כללי בשם פעולה",
+        }}
+        value={value}
+        note=""
+        onChange={(nextValue) => {
+          setValue(String(nextValue));
+          onChange(nextValue);
+        }}
+        onNoteChange={vi.fn()}
+        testPrefix="goal-tip"
+      />;
+    }
+    render(<GoalFieldHarness />);
+
+    const input = screen.getByTestId("input-goal-tip-overarching_goal");
+    fireEvent.change(input, { target: { value: "התלמיד/ה יבצע/תבצע רצף פעולות" } });
+
+    expect(screen.getByTestId("goal-wording-advisory")).toBeTruthy();
+    expect(onChange).toHaveBeenCalledWith("התלמיד/ה יבצע/תבצע רצף פעולות");
+  });
 });
 
 describe("EcologicalPanel", () => {

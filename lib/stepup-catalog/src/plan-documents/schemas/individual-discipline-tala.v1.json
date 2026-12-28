@@ -116,16 +116,17 @@
         },
         {
           "id": "long_term_goal",
-          "label": "מטרת על בתחום המקצועי",
+          "label": "מטרת־על מקצועית — כיוון כללי בשם פעולה",
           "type": "long_text",
-          "required": false
+          "required": false,
+          "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
         },
         {
           "id": "measurable_objectives",
           "label": "יעדים מדידים לטווח קצר",
           "type": "long_text",
           "required": false,
-          "placeholder": "הגדירי התנהגות נצפית, תנאים, רמת סיוע וקריטריון הצלחה."
+          "placeholder": "פעולה נצפית בעתיד — מה התלמיד/ה יבצע/תבצע, יזהה/תזהה או ישתתף/תשתתף בפועל, לצד תנאי, רמת סיוע וקריטריון הצלחה."
         },
         {
           "id": "intervention_strategies",

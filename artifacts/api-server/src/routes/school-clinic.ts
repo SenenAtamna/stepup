@@ -856,7 +856,11 @@ function organizationIepPrompt(input: {
   sessions: unknown[];
   notes: unknown[];
   existingIep: unknown;
-  goals: Array<{ title: string; category?: string | null }>;
+  goals: Array<{
+    title: string;
+    category?: string | null;
+    suggestedObjectives?: string[];
+  }>;
   professionalProfile: unknown;
 }) {
   const existingIep = asPlainRecord(input.existingIep);
@@ -887,6 +891,8 @@ function organizationIepPrompt(input: {
 - השתמש בפרופיל המקצועי של המטפל/ת שנבחר/ה כבסיס המרכזי לתיאור התפקוד ולהמלצות, לצד התיעוד הארגוני. אל תציג/י פרטים שאינם בפרופיל או ברשומות כעובדה.
 - בהיעדר מידע מפורש על מגדר, כתוב בעברית ניטרלית (למשל: "התלמיד/ה") ואל תניח מגדר לפי שם.
 - מטרות מותרות: השתמש בדיוק במטרות שסומנו כמאושרות בהמשך, באותו סדר ובאותו ניסוח. אין להוסיף, להסיר או לנסח מחדש מטרה. אם לא נבחרו מטרות מאושרות, החזר מערך מטרות ריק.
+- מטרת־על חדשה או כותרת מטרה מנוסחת בשם פעולה כללי ("קידום", "פיתוח", "חיזוק", "ביסוס", "הרחבת", "השתתפות"); אין לנסח אותה כפעולה עתידית יחידה.
+- כל indicator/יעד שנוצר מתחיל בפעולה נצפית בעתיד ("יבצע/תבצע", "יזהה/תזהה", "ישתתף/תשתתף") ומשרת את מטרת־העל. הצעות שמופיעות כ-suggestedObjectives הן חומר עזר ליעדים בלבד, לא כותרת חלופית ולא מידע מאומת חדש.
 - חוזקות והצלחות ייכתבו רק אם יש להן עדות ישירה בתיק; אחרת החזר מערך ריק.
 - כתוב בשפה מכבדת, מבוססת-חוזקות וברורה למשפחה ולצוות. סמן מידע חסר במקום לנחש.
 - החזר JSON בלבד, בדיוק במבנה הבא:
@@ -930,6 +936,9 @@ ${JSON.stringify({
   approvedGoalDescriptions: input.goals.slice(0, 15).map((goal) => ({
     description: stringValue(goal.title, 500),
     category: stringValue(goal.category, 200),
+    ...(goal.suggestedObjectives?.length
+      ? { suggestedObjectives: goal.suggestedObjectives.slice(0, 8).map((value) => stringValue(value, 500)) }
+      : {}),
   })),
 })}
 </organization_record_json>`;
@@ -1037,7 +1046,11 @@ async function createOrganizationIepDraft(input: {
       });
       return;
     }
-    const selectedChildGoals = goalsResult.data || [];
+    const selectedChildGoals = asArray<{
+      id: string;
+      title: string;
+      category?: string | null;
+    }>(goalsResult.data);
     if (selectedChildGoals.length !== goalIds.length) {
       updateOrganizationIepDraftJob(jobId, { stage: "error", error: "אחת המטרות שנבחרו כבר אינה זמינה בתיק הארגוני." });
       return;
@@ -1093,11 +1106,28 @@ async function createOrganizationIepDraft(input: {
       return;
     }
     const approvedGoals = [
-      ...selectedChildGoals,
-      ...selectedSuggestedGoals.map((goal: any) => ({
-        title: suggestedGoalEdits[goal.id]?.trim() || goal.base_goal,
-        category: goal.category,
-      })),
+      ...selectedChildGoals.map((goal) => {
+        const matchedSource = allowedGoalBank.find((candidate) =>
+          candidate.base_goal === goal.title,
+        );
+        return {
+          ...goal,
+          ...(matchedSource?.suggestedObjectives?.length
+            ? { suggestedObjectives: matchedSource.suggestedObjectives }
+            : {}),
+        };
+      }),
+      ...selectedSuggestedGoals.flatMap((goal) => {
+        if (!goal) return [];
+        const title = suggestedGoalEdits[goal.id]?.trim() || goal.base_goal;
+        return [{
+          title,
+          category: goal.category,
+          ...(title === goal.base_goal && goal.suggestedObjectives?.length
+            ? { suggestedObjectives: goal.suggestedObjectives }
+            : {}),
+        }];
+      }),
     ];
 
     updateOrganizationIepDraftJob(jobId, { stage: "ai" });
@@ -4467,7 +4497,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     const goalBankProfessions = getGoalBankProfessionLookupValues(profession);
     const [bankResult, observationsResult, sessionsResult] = await Promise.all([
       auth.admin.from("goal_bank")
-        .select("id, profession, category, base_goal, indicators, strategies, age_min, age_max")
+        .select("*")
         .in("profession", goalBankProfessions),
       auth.admin.from("school_clinic_observations")
         .select("location, description")
@@ -4536,6 +4566,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
         minAge: Number(goal.age_min),
         maxAge: Number(goal.age_max),
         tags: [goal.category, ...goal.domainIds, ...goal.diagnosisClusters],
+        suggestedObjectives: [...(goal.suggestedObjectives ?? [])],
         environments: inferGoalEnvironmentIds(
           `${goal.category} ${goal.base_goal} ${asArray<string>(goal.strategies).join(" ")}`,
           earlyChildhood,
@@ -4581,6 +4612,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       profession,
       category: goal.domain,
       base_goal: goal.goal,
+      suggestedObjectives: [...(goal.suggestedObjectives ?? [])],
       indicators: [...(goal.indicators || [])],
       strategies: [...(goal.strategies || [])],
       age_min: goal.minAge,
@@ -4662,7 +4694,12 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
     };
 
     if (!(await enforceAiUsageCap(auth.user.id, res))) return;
-    let recommendations: Array<{ id: string; description: string; category: string }> = [];
+    let recommendations: Array<{
+      id: string;
+      description: string;
+      category: string;
+      suggestedObjectives?: string[];
+    }> = [];
     let fallbackMessage: string | undefined;
     try {
       const modelResult = await callOpenAIWithRetry(
@@ -4718,7 +4755,14 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
         const bankIndex = Number(recommendation.id.replace(/^bank-/, ""));
         const goal = rankedGoalBank[bankIndex - 1];
         return goal?.id
-          ? [{ id: goal.id, description: goal.base_goal, category: goal.category }]
+          ? [{
+              id: goal.id,
+              description: goal.base_goal,
+              category: goal.category,
+              ...(goal.suggestedObjectives?.length
+                ? { suggestedObjectives: goal.suggestedObjectives }
+                : {}),
+            }]
           : [];
       });
       if (!recommendations.length) {
@@ -4726,6 +4770,9 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
           id: goal.id,
           description: goal.goal,
           category: goal.domain,
+          ...(goal.suggestedObjectives?.length
+            ? { suggestedObjectives: [...goal.suggestedObjectives] }
+            : {}),
         }));
         fallbackMessage = "לא התקבלו הצעות תקינות מהניתוח; מוצגות חלופות מתוך בנק המטרות המאושר.";
       }
@@ -4734,6 +4781,9 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
         id: goal.id,
         description: goal.goal,
         category: goal.domain,
+        ...(goal.suggestedObjectives?.length
+          ? { suggestedObjectives: [...goal.suggestedObjectives] }
+          : {}),
       }));
       fallbackMessage = "ניתוח AI אינו זמין כרגע; מוצגות חלופות מתוך בנק המטרות המאושר.";
     }
@@ -4786,7 +4836,10 @@ const organizationIepDraftSystemPrompt = `את/ה מסייע/ת למטפל/ת ל
 אין לכלול שמות, פרטי קשר או מזהים. נסח/י בלשון ניטרלית כשאין מידע על מגדר.
 החזר/י JSON בלבד עם השדות: summary, strengths_and_successes, present_level, goals, recommendations, parent_recommendations.
 strengths_and_successes חייב להיות מחרוזת. goals חייב להיות מערך של עד 6 מטרות, כאשר לכל מטרה יש description, category, indicators, strategies, timeline כמחרוזות.
-המטרות צריכות להיות מדידות, תפקודיות ומבוססות על נתוני הארגון; אין להציג הצעה של מודל כעובדה שנמדדה.`;
+מטרה חדשה או כותרת מטרה מנוסחת מחדש משתמשת בשם פעולה כללי (למשל "קידום השתתפות ותקשורת במפגש"), ולא בפעולה עתידית יחידה.
+שמות מטרות שאושרו או נשמרו בעבר נשארים בדיוק כפי שנמסרו, גם אם הניסוח ההיסטורי מתחיל בפועל עתיד.
+כל indicator/יעד מתאר פעולה נצפית בעתיד; אם סופקו suggestedObjectives, הם חומר עזר ליעדים בלבד ולא כותרת חלופית.
+המטרות והיעדים צריכים להיות תפקודיים ומבוססים על נתוני הארגון; אין להציג הצעת מודל כעובדה שנמדדה.`;
 
 function normalizeOrganizationIepDraft(value: any) {
   if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.goals)) {

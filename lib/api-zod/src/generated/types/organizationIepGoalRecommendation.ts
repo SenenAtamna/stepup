@@ -10,4 +10,9 @@ export interface OrganizationIepGoalRecommendation {
   id: string;
   description: string;
   category?: string;
+  /**
+     * @maxItems 8
+     * @items.maxLength 500
+     */
+  suggestedObjectives?: string[];
 }

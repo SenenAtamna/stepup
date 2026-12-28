@@ -118,16 +118,17 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
           },
           {
             "id": "long_term_goal",
-            "label": "מטרת על בתחום המקצועי",
+            "label": "מטרת־על מקצועית — כיוון כללי בשם פעולה",
             "type": "long_text",
-            "required": false
+            "required": false,
+            "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
           },
           {
             "id": "measurable_objectives",
             "label": "יעדים מדידים לטווח קצר",
             "type": "long_text",
             "required": false,
-            "placeholder": "הגדירי התנהגות נצפית, תנאים, רמת סיוע וקריטריון הצלחה."
+            "placeholder": "פעולה נצפית בעתיד — מה התלמיד/ה יבצע/תבצע, יזהה/תזהה או ישתתף/תשתתף בפועל, לצד תנאי, רמת סיוע וקריטריון הצלחה."
           },
           {
             "id": "intervention_strategies",
@@ -368,21 +369,22 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             "id": "overarching_goal",
             "label": "מטרת־על מקושרת",
             "type": "long_text",
-            "required": false
+            "required": false,
+            "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
           },
           {
             "id": "shared_participation_goal",
-            "label": "מטרת ההשתתפות המשותפת (מנוסחת מנקודת מבט הילד/ה בסביבה)",
+            "label": "כיוון השתתפות משותף — בשם פעולה",
             "type": "long_text",
             "required": false,
-            "placeholder": "לדוגמה: הילד/ה ישתתף/תשתתף במשחק משותף עם חבר בפינת הבנייה במשך 10 דקות בעזרת תיווך חזותי."
+            "placeholder": "כיוון כללי בשם פעולה, כגון: הרחבת ההשתתפות והתקשורת במשחק משותף בפינת הבנייה."
           },
           {
             "id": "measurable_objectives",
             "label": "יעדים מדידים לטווח קצר",
             "type": "long_text",
             "required": true,
-            "placeholder": "יש לנסח לפחות יעד אחד שאפשר לצפות בו ולמדוד אותו."
+            "placeholder": "פעולה נצפית בעתיד — מה הילד/ה יבצע/תבצע, יזהה/תזהה או ישתתף/תשתתף בפועל, לצד תנאי וקריטריון הצלחה."
           },
           {
             "id": "measurable_success_indicators",
@@ -469,6 +471,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
     "instructions": [
       "התוכנית נבנית בהובלת הגננת/מחנכת הכיתה ובשיתוף צוות המתי״א, ההורים והתלמיד/ה.",
       "יש להבחין בין תפקוד התלמיד/ה במליאת הכיתה/הגן לבין תפקוד בקבוצה קטנה או בתמיכה פרטנית.",
+      "מטרה שנתית מנוסחת ככיוון כללי בשם פעולה; יעדים קצרי טווח מתארים פעולה נצפית בעתיד.",
       "יש לתעד במדויק את חלוקת שעות התמיכה והתאמות הנגישות המאושרות.",
       "אין להסיק לקות, אבחנה או זכאות שלא עוגנו במסמכי הוועדה הרלוונטיים."
     ],
@@ -704,10 +707,10 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
           },
           {
             "id": "annual_goal",
-            "label": "מטרה שנתית — פעולה נצפית של התלמיד/ה",
+            "label": "מטרה שנתית — כיוון כללי בשם פעולה",
             "type": "long_text",
             "required": false,
-            "placeholder": "מה התלמיד/ה יעשה/תעשה בפועל?"
+            "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
           },
           {
             "id": "class_curriculum_link",
@@ -726,7 +729,7 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             "label": "תוצאה שנתית ומדד הצלחה ברור",
             "type": "long_text",
             "required": false,
-            "placeholder": "לדוגמה: יצליח/תצליח ב־4 מתוך 5 הזדמנויות."
+            "placeholder": "תוצאה שנתית רצויה ומדד מתאים, כגון השתתפות בקבוצה ב־4 מתוך 5 הזדמנויות."
           },
           {
             "id": "goal_timeframe",
@@ -789,7 +792,8 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
             "id": "objective",
             "label": "יעד קצר טווח",
             "type": "long_text",
-            "required": false
+            "required": false,
+            "placeholder": "פעולה נצפית בעתיד: מה התלמיד/ה יבצע/תבצע, יזהה/תזהה או ישתתף/תשתתף בפועל, לצד תנאי הביצוע."
           },
           {
             "id": "success_criteria",
@@ -930,10 +934,10 @@ export const ORGANIZATION_PLAN_SCHEMAS = {
           },
           {
             "id": "overarching_goal",
-            "label": "מטרת־העל",
+            "label": "מטרת־העל — כיוון כללי בשם פעולה",
             "type": "long_text",
             "required": true,
-            "placeholder": "מה חשוב לקדם בחיי הילד/ה במסגרת ובשגרה?"
+            "placeholder": "כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש הקבוצתי."
           },
           {
             "id": "evidence_basis",

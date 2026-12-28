@@ -204,7 +204,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     });
     mockFetchGoalRecommendations.mockResolvedValue({ recommendations: [] });
     mockFetchGoalBank.mockResolvedValue({
-      "מטרות ידניות": ["שיפור השתתפות בפעילות משותפת"],
+      "מטרות ידניות": [{ description: "שיפור השתתפות בפעילות משותפת" }],
     });
     mockStartBackgroundGeneration.mockResolvedValue({
       data: null,
@@ -270,7 +270,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     ).toBe(true);
 
     fireEvent.click(screen.getByRole("button", { name: "הוסף מטרה" }));
-    const goalInputs = await screen.findAllByPlaceholderText("נסח/י את המטרה...");
+    const goalInputs = await screen.findAllByTestId(/^wizard-approved-goal-edit-/);
     const newGoalInput = goalInputs[goalInputs.length - 1];
     fireEvent.change(newGoalInput, {
       target: { value: "השתתפות בפעילות משותפת" },
@@ -298,7 +298,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     "sends the exact $profession goal-bank description selected in a fresh wizard",
     async ({ profession, description }) => {
       mockFetchGoalBank.mockResolvedValue({
-        "מטרות מאושרות": [description],
+        "מטרות מאושרות": [{ description }],
       });
       renderWizard({ profession });
 
@@ -402,7 +402,10 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     const editedGoal = "  מטרה שהמטפלת ערכה בדיוק  ";
     const customGoal = "  מטרה אישית חדשה בדיוק  ";
     mockFetchGoalBank.mockResolvedValue({
-      "מטרות מאושרות": [firstSourceGoal, secondSourceGoal],
+      "מטרות מאושרות": [
+        { description: firstSourceGoal },
+        { description: secondSourceGoal },
+      ],
     });
     renderWizard();
 
@@ -419,7 +422,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     const blankCustomInput = await screen.findByDisplayValue("");
     fireEvent.change(blankCustomInput, { target: { value: "   " } });
     fireEvent.click(screen.getByRole("button", { name: "הוסף מטרה" }));
-    const approvedGoalInputs = await screen.findAllByPlaceholderText("נסח/י את המטרה...");
+    const approvedGoalInputs = await screen.findAllByTestId(/^wizard-approved-goal-edit-/);
     const customGoalInput = approvedGoalInputs.find(
       (input) => (input as HTMLInputElement).value === "",
     );
@@ -626,9 +629,11 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       });
     mockFetchGoalBank.mockImplementation(async (_client: unknown, selectedProfession: string) => ({
       "מטרות ידניות": [
-        selectedProfession === "קלינאות תקשורת"
-          ? "הרחבת אוצר מילים"
-          : "שיפור השתתפות בפעילות משותפת",
+        {
+          description: selectedProfession === "קלינאות תקשורת"
+            ? "הרחבת אוצר מילים"
+            : "שיפור השתתפות בפעילות משותפת",
+        },
       ],
     }));
 
@@ -707,9 +712,11 @@ describe("OnboardingWizard goal recommendation recovery", () => {
     mockFetchGoalBank.mockImplementation(
       async (_client: unknown, selectedProfession: string) => ({
         "מטרות ידניות": [
-          selectedProfession === "ריפוי בעיסוק"
-            ? "מטרה ידנית בריפוי בעיסוק"
-            : "מטרה ידנית בקלינאות תקשורת",
+          {
+            description: selectedProfession === "ריפוי בעיסוק"
+              ? "מטרה ידנית בריפוי בעיסוק"
+              : "מטרה ידנית בקלינאות תקשורת",
+          },
         ],
       }),
     );
@@ -871,7 +878,7 @@ describe("OnboardingWizard goal recommendation recovery", () => {
       expect(bankResolvers[professions[2]]).toBeDefined();
     });
     bankResolvers[professions[2]]({
-      "מטרות פיזיותרפיה": ["מטרה סופית ידנית"],
+      "מטרות פיזיותרפיה": [{ description: "מטרה סופית ידנית" }],
     });
 
     await waitFor(() => {

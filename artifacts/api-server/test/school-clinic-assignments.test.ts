@@ -975,7 +975,9 @@ describe("school/clinic care-team regression coverage", () => {
       });
       const body = await response.json();
       const approvedText = new Set(getApprovedClinicalGoals(profession, 9)
-        .map((goal) => normalizeApprovedGoalText(goal.base_goal)));
+        .map((goal) => normalizeApprovedGoalText(
+          goal.overarching_goal || goal.base_goal,
+        )));
 
       expect(response.status).toBe(200);
       expect(body.recommendations.length).toBeGreaterThanOrEqual(3);
@@ -986,6 +988,9 @@ describe("school/clinic care-team regression coverage", () => {
         ),
         JSON.stringify(body.recommendations),
       ).toBe(true);
+      expect(body.recommendations.some((goal: Row) =>
+        Array.isArray(goal.suggestedObjectives) && goal.suggestedObjectives.length > 0,
+      )).toBe(true);
     });
   });
 
@@ -1915,10 +1920,12 @@ describe("school/clinic care-team regression coverage", () => {
 
         expect(response.status).toBe(200);
         expect(body.recommendations).toHaveLength(3);
-        const allowedDescriptions = new Set([
-          ownGoal,
-          ...getApprovedClinicalGoals(therapistProfession, 8).map((goal) => goal.base_goal),
-        ].map(normalizeApprovedGoalText));
+      const allowedDescriptions = new Set([
+        ownGoal,
+        ...getApprovedClinicalGoals(therapistProfession, 8).map((goal) =>
+          goal.overarching_goal || goal.base_goal,
+        ),
+      ].map(normalizeApprovedGoalText));
         expect(
           body.recommendations.every((goal: Row) =>
             allowedDescriptions.has(normalizeApprovedGoalText(goal.description)),

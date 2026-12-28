@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { BookOpenCheck, Check, ChevronDown, ClipboardList, Download, Eye, FileText, LoaderCircle, Plus, Send, Target, Trash2 } from "lucide-react";
+import { GOAL_WORDING_ADVISORY, shouldShowFutureTenseGoalAdvisory } from "@workspace/stepup-catalog/goal-wording";
 import {
   isNestedSection,
   isRepeatSection,
@@ -232,15 +233,26 @@ function PlanField({
   onNote: (value: string) => void;
 }) {
   const normalized = value ?? (field.type === "multi_select" ? [] : "");
+  const isOverarchingGoalField = [
+    "annual_goal",
+    "long_term_goal",
+    "overarching_goal",
+    "shared_participation_goal",
+  ].includes(field.id);
+  const [goalTextWasEdited, setGoalTextWasEdited] = useState(false);
+  const handleValue = (nextValue: string | number | string[]) => {
+    if (isOverarchingGoalField) setGoalTextWasEdited(true);
+    onValue(nextValue);
+  };
   let control: ReactNode;
   if (field.type === "single_select") {
-    control = <select className="select" value={String(normalized)} disabled={disabled} required={field.required} onChange={(event) => onValue(event.target.value)} aria-label={field.label}>
+    control = <select className="select" value={String(normalized)} disabled={disabled} required={field.required} onChange={(event) => handleValue(event.target.value)} aria-label={field.label}>
       <option value="">בחירה</option>
       {(field.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
     </select>;
   } else if (field.type === "team_member_select") {
     control = <select className="select" value={String(normalized)} disabled={disabled} required={field.required}
-      onChange={(event) => onValue(event.target.value)} aria-label={field.label}>
+      onChange={(event) => handleValue(event.target.value)} aria-label={field.label}>
       <option value="">בחירת אחראי/ת</option>
       {teamMembers.map((member) => <option key={member.id} value={member.id}>{member.name} · {member.role}</option>)}
     </select>;
@@ -254,19 +266,22 @@ function PlanField({
       </label>)}
     </fieldset>;
   } else if (field.type === "long_text") {
-    control = <textarea className="input" rows={3} value={String(normalized)} disabled={disabled} required={field.required} placeholder={field.placeholder} onChange={(event) => onValue(event.target.value)} aria-label={field.label} />;
+    control = <textarea className="input" rows={3} value={String(normalized)} disabled={disabled} required={field.required} placeholder={field.placeholder} onChange={(event) => handleValue(event.target.value)} aria-label={field.label} />;
   } else {
     control = <input className="input" type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
       value={String(normalized)} disabled={disabled} required={field.required}
       min={field.type === "number" ? 0 : undefined} max={field.type === "number" ? 168 : undefined}
       step={field.type === "number" ? 0.25 : undefined} placeholder={field.placeholder}
-      onChange={(event) => onValue(field.type === "number" && event.target.value !== "" ? Number(event.target.value) : event.target.value)}
+      onChange={(event) => handleValue(field.type === "number" && event.target.value !== "" ? Number(event.target.value) : event.target.value)}
       aria-label={field.label} />;
   }
 
   return <div style={{ display: "grid", gap: 7 }}>
     <label style={{ fontWeight: 650, fontSize: ".92rem" }}>{field.label}{field.required && <span aria-hidden="true"> *</span>}</label>
     {control}
+    {isOverarchingGoalField && goalTextWasEdited
+      && shouldShowFutureTenseGoalAdvisory(String(normalized))
+      && <p role="status" aria-live="polite" data-testid="goal-wording-advisory" style={{ margin: 0, color: "hsl(var(--muted-foreground))", fontSize: ".8rem", lineHeight: 1.5 }}>{GOAL_WORDING_ADVISORY}</p>}
     <details>
       <summary style={{ color: "hsl(var(--muted-foreground))", fontSize: ".8rem", cursor: "pointer" }}>{note?.trim() ? "עריכת הערה" : "הוספת הערה (רשות)"}</summary>
       <textarea className="input" rows={2} value={note ?? ""} disabled={disabled} onChange={(event) => onNote(event.target.value)} aria-label={`הערה: ${field.label}`} style={{ marginTop: 7 }} />

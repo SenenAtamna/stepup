@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildGoalRecommendationsPrompt,
   buildGoalRecommendationsResponseFormat,
+  buildIEPPrompt,
   filterGoalBankForProfessionAndAge,
   fallbackGoalRecommendations,
   getGoalBankProfessionLookupValues,
@@ -230,6 +231,29 @@ describe("safe goal recommendations", () => {
     }
   });
 
+  it.each([
+    "ריפוי בעיסוק",
+    "קלינאות תקשורת",
+    "פיזיותרפיה",
+    "טיפול רגשי",
+    "מנתח/ת התנהגות",
+    "חינוך מיוחד והוראה מותאמת",
+  ])("pairs legacy future-tense catalog entries with a general parent title for %s", (profession) => {
+    const source = getApprovedClinicalGoals(profession, 4).find(
+      (goal) => goal.overarching_goal && goal.suggestedObjectives?.includes(goal.base_goal),
+    );
+    expect(source).toBeDefined();
+    const mapped = mergeApprovedGoalBankWithCatalog([], profession, 4)
+      .find((goal) => goal.id === source!.id);
+
+    expect(mapped).toBeDefined();
+    expect(mapped?.base_goal).toBe(source?.overarching_goal);
+    expect(mapped?.suggestedObjectives).toContain(source?.base_goal);
+    expect(mapped?.indicators).toContain(source?.base_goal);
+    expect(new Set(mapped?.domainIds)).toEqual(new Set(source?.domainIds));
+    expect(mapped?.id).toBe(source?.id);
+  });
+
   it("adds sixteen kindergarten goals across four domains and keeps them diagnosis-free", () => {
     expect(APPROVED_KINDERGARTEN_GOAL_CATALOG).toHaveLength(16);
     expect(new Set(APPROVED_KINDERGARTEN_GOAL_CATALOG.map((goal) => goal.id)).size).toBe(16);
@@ -291,9 +315,13 @@ describe("safe goal recommendations", () => {
 
     expect(merged).toHaveLength(26);
     expect(merged.filter((goal) =>
-      normalizeApprovedGoalText(goal.base_goal) === normalizeApprovedGoalText(existing!.goal),
+      goal.suggestedObjectives?.some((objective) =>
+        normalizeApprovedGoalText(objective) === normalizeApprovedGoalText(existing!.goal),
+      ),
     )).toHaveLength(1);
-    expect(merged.find((goal) => goal.base_goal === existing!.goal)?.id)
+    expect(merged.find((goal) =>
+      goal.suggestedObjectives?.includes(existing!.goal),
+    )?.id)
       .toBe(databaseGoal.id);
     expect(getApprovedGoalDiagnosisClusters("גננת", "DIAGNOSIS_LEAK_SENTINEL", "confirmed"))
       .toEqual([]);
@@ -311,6 +339,9 @@ describe("safe goal recommendations", () => {
         base_goal: `${catalogGoal!.base_goal}.`,
         age_min: 6,
         age_max: 12,
+        short_term_objectives: [
+          { objective: "יבצע רצף מותאם של שלבי התארגנות." },
+        ],
       }],
       "ריפוי בעיסוק",
       9,
@@ -318,11 +349,16 @@ describe("safe goal recommendations", () => {
     );
     const normalizedGoal = normalizeApprovedGoalText(catalogGoal!.base_goal);
     const duplicate = merged.filter((goal) =>
-      normalizeApprovedGoalText(goal.base_goal) === normalizedGoal,
+      goal.suggestedObjectives?.some(
+        (objective) => normalizeApprovedGoalText(objective) === normalizedGoal,
+      ),
     );
     expect(duplicate).toHaveLength(1);
     expect(duplicate[0]?.id).toBe("database-goal-id");
     expect(duplicate[0]?.domainIds).toContain("adaptive_daily_living");
+    expect(duplicate[0]?.suggestedObjectives).toContain(
+      "יבצע רצף מותאם של שלבי התארגנות.",
+    );
   });
 
   it.each([
@@ -408,6 +444,54 @@ describe("safe goal recommendations", () => {
     expect(prompt).toContain("Do not infer a diagnosis");
     expect(prompt).toContain("אוהב פאזלים");
     expect(prompt).not.toContain("ילד שלא נשלח");
+  });
+
+  it("keeps parent titles and linked objective suggestions distinct in recommendation prompts", () => {
+    const prompt = buildGoalRecommendationsPrompt(
+      { name: "", gender: "לא צוין", age: 5 },
+      "ריפוי בעיסוק",
+      [{
+        profession: "ריפוי בעיסוק",
+        category: "השתתפות",
+        base_goal: "קידום השתתפות במשחק",
+        overarching_goal: "קידום השתתפות במשחק",
+        suggestedObjectives: ["התלמיד/ה ישתתף/תשתתף במשחק משותף."],
+        indicators: [],
+        strategies: [],
+      }],
+    );
+
+    expect(prompt).toContain("קידום השתתפות במשחק");
+    expect(prompt).toContain("Suggested objective(s), not the Goal title");
+    expect(prompt).toContain("התלמיד/ה ישתתף/תשתתף במשחק משותף.");
+    expect(prompt).toContain("general verbal-noun title");
+    expect(prompt).toContain("suggested future-tense action sentences belong only under Objectives");
+  });
+
+  it("keeps the IEP prompt's verbal-noun Goal and future-action Objective distinction", () => {
+    const prompt = buildIEPPrompt(
+      { name: "", gender: "לא צוין", age: 6 },
+      "ריפוי בעיסוק",
+      [{
+        profession: "ריפוי בעיסוק",
+        category: "השתתפות",
+        base_goal: "קידום השתתפות במשחק",
+        overarching_goal: "קידום השתתפות במשחק",
+        suggestedObjectives: ["התלמיד/ה ישתתף/תשתתף במשחק משותף."],
+        indicators: [],
+        strategies: [],
+      }],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      ["קידום השתתפות ותקשורת במפגש"],
+    );
+    expect(prompt).toContain("שם פעולה");
+    expect(prompt).toContain("פעולה נצפית בעתיד");
+    expect(prompt).toContain("Suggested objectives, not the Goal title");
+    expect(prompt).toContain("התלמיד/ה ישתתף/תשתתף במשחק משותף.");
+    expect(prompt).toContain("Keep each therapist-approved existing description exactly as provided");
   });
 
   it("includes every selected-domain expansion and validated question note as weighted evidence", () => {

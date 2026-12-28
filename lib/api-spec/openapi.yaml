@@ -3130,6 +3130,10 @@ components:
         id: { type: string }
         description: { type: string }
         category: { type: string }
+        suggestedObjectives:
+          type: array
+          maxItems: 8
+          items: { type: string, maxLength: 500 }
       required: [id, description]
     OrganizationIepGoalRecommendationsResponse:
       type: object

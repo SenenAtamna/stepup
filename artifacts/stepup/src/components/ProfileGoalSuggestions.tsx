@@ -1,10 +1,11 @@
-import React from "react";
+import React, { useState } from "react";
 import { Check, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { displayGoalCategory, displayGoalText } from "@/utils/goal-bank";
 import type { GoalRecommendation } from "@/lib/smartContent";
+import { GOAL_WORDING_ADVISORY, shouldShowFutureTenseGoalAdvisory } from "@workspace/stepup-catalog/goal-wording";
 
 type Props = {
   suggestions: GoalRecommendation[];
@@ -35,6 +36,8 @@ export default function ProfileGoalSuggestions({
   onClearSelection,
   testId = "profile-goal-suggestions",
 }: Props) {
+  const [editedGoalIds, setEditedGoalIds] = useState<Set<string>>(() => new Set());
+  const [editedValues, setEditedValues] = useState<Record<string, string>>({});
   return (
     <section
       className="space-y-3 rounded-2xl border border-violet-100 bg-violet-50/60 p-4"
@@ -63,7 +66,7 @@ export default function ProfileGoalSuggestions({
           {suggestions.slice(0, 6).map((goal) => {
             const added = addedDescriptions.includes(goal.description);
             const selected = selectedIds.includes(goal.id);
-            const description = editedDescriptions[goal.id] ?? goal.description;
+            const description = editedDescriptions[goal.id] ?? editedValues[goal.id] ?? goal.description;
             return (
               <div
                 key={goal.id}
@@ -83,8 +86,14 @@ export default function ProfileGoalSuggestions({
                   {onEdit ? (
                     <Textarea
                       value={description}
-                      onChange={(event) => onEdit(goal, event.target.value)}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setEditedGoalIds((current) => new Set(current).add(goal.id));
+                        setEditedValues((current) => ({ ...current, [goal.id]: value }));
+                        onEdit(goal, value);
+                      }}
                       className="min-h-16 text-sm leading-6"
+                      placeholder="כיוון כללי בשם פעולה, כגון: קידום השתתפות ותקשורת במפגש."
                       aria-label={`עריכת הצעה: ${displayGoalText(goal.description)}`}
                       data-testid={`${testId}-edit-${goal.id}`}
                     />
@@ -96,6 +105,15 @@ export default function ProfileGoalSuggestions({
                       {displayGoalCategory(goal.category)}
                     </p>
                   )}
+                  {goal.suggestedObjectives?.length ? (
+                    <p className="text-xs leading-5 text-slate-600">
+                      <span className="font-semibold">ניסוח מוצע ליעד, לא לכותרת המטרה:</span>{" "}
+                      {goal.suggestedObjectives.join(" · ")}
+                    </p>
+                  ) : null}
+                  {onEdit && editedGoalIds.has(goal.id)
+                    && shouldShowFutureTenseGoalAdvisory(description)
+                    && <p role="status" aria-live="polite" data-testid="goal-wording-advisory" className="text-xs leading-5 text-slate-600">{GOAL_WORDING_ADVISORY}</p>}
                   <p className="text-xs leading-5 text-violet-800">
                     <span className="font-semibold">למה הוצעה?</span>{" "}
                     {goal.fitReason?.trim()

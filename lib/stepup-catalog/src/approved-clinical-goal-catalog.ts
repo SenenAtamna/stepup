@@ -42,6 +42,10 @@ export type ApprovedClinicalGoalCatalogItem = {
     | "גננת";
   category: string;
   base_goal: string;
+  /** Parent-level wording for new recommendations; legacy base_goal stays unchanged. */
+  overarching_goal?: string;
+  /** Existing source goal wording retained as an optional, linked objective. */
+  suggestedObjectives?: readonly string[];
   minAge: number;
   maxAge: number;
   domainIds: readonly ProfileGoalDomainId[];
@@ -748,6 +752,8 @@ const AGE_GOALS: ApprovedClinicalGoalCatalogItem[] = GOAL_FAMILIES.flatMap((fami
       profession: family.profession,
       category: family.category,
       base_goal,
+      overarching_goal: `קידום ${family.category}`,
+      suggestedObjectives: [base_goal],
       minAge: band.minAge,
       maxAge: band.maxAge,
       domainIds: family.domainIds,
@@ -902,6 +908,8 @@ export const APPROVED_KINDERGARTEN_GOAL_CATALOG: readonly ApprovedClinicalGoalCa
       profession: "גננת" as const,
       category: family.category,
       base_goal,
+      overarching_goal: `קידום ${family.category}`,
+      suggestedObjectives: [base_goal],
       minAge: family.key === "transitions_school_readiness" && goalIndex === 3 ? 5 : 3,
       maxAge: 6,
       domainIds: [family.domainId],

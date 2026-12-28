@@ -106,6 +106,7 @@ export interface GoalRecommendation {
   id: string;
   description: string;
   category: string;
+  suggestedObjectives?: string[];
   /** A concise, safe explanation generated from structured profile-to-domain matching. */
   fitReason?: string;
 }

@@ -105,6 +105,10 @@ describe("organization plan goal alignment", () => {
     fireEvent.click(screen.getByTestId("button-new-plan-document"));
     fireEvent.click(screen.getByRole("button", { name: "הוספת מטרה" }));
 
+    const goalField = screen.getByLabelText("מטרת־על מקצועית — כיוון כללי בשם פעולה");
+    fireEvent.change(goalField, { target: { value: "התלמיד ישתתף במשחק משותף" } });
+    expect(screen.getByTestId("goal-wording-advisory")).toHaveTextContent("מתאים בדרך כלל ליעד קצר");
+
     const link = screen.getByTestId(`checkbox-overarching-goal-${goalId}`);
     fireEvent.click(link);
     expect(link).toBeChecked();
@@ -114,6 +118,8 @@ describe("organization plan goal alignment", () => {
     const input = api.save.mock.calls[0][1];
     expect(input.documentType).toBe("individual_discipline_tala");
     expect(input.content.repeatSections.discipline_goals[0].linkedGoalIds).toEqual([goalId]);
+    expect(input.content.repeatSections.discipline_goals[0].values.long_term_goal)
+      .toBe("התלמיד ישתתף במשחק משותף");
   });
 
   it("shows only the primary plan selected by the child's educational setting", async () => {
