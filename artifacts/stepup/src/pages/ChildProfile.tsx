@@ -1099,53 +1099,69 @@ const ChildProfile = () => {
 
           <TabsContent value="programs" className="mt-0 outline-none">
             <div className="space-y-4 outline-none" data-testid="private-programs-tab">
-              <details className="rounded-xl border border-slate-200 bg-white px-3 shadow-sm" data-testid="child-goals-disclosure">
-                <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-semibold text-slate-800">
-                  מטרות מאושרות וסטטוס
-                  <span className="text-xs font-normal text-slate-500">{reportsLoading ? "טוען…" : `${agreedGoals.length} מטרות`}</span>
-                </summary>
-                <div className="space-y-3 pb-3">
-                  <AgreedGoalsSummary
-                    goals={agreedGoals}
-                    loading={reportsLoading}
-                    privateMode
-                    goalStatuses={agreedGoalStatuses}
-                    lastPracticedAt={lastPracticedAt}
-                    onQuickRecordGoal={openQuickSession}
-                  />
-                  {agreedGoals.length > 0 && (
-                    <section data-testid="goal-session-progress-section">
-                      <h3 className="mb-2 text-sm font-semibold text-slate-700">התקדמות מתוך מפגשים</h3>
-                      <GoalSessionProgress
-                        goals={agreedGoals}
-                        sessions={sessions}
-                        mode="private"
-                        adaptiveSteps={adaptiveGoalEvidence}
-                        adaptiveLoading={adaptiveGoalEvidenceQuery.isLoading}
-                        adaptiveUnavailable={Boolean(adaptiveGoalEvidenceQuery.error)}
-                      />
-                    </section>
-                  )}
-                  {yearlyGoals.length > 0 && (
-                    <section className="space-y-2" data-testid="annual-goal-status-section">
-                      <h3 className="text-sm font-semibold text-slate-700">סטטוס מטרות שנתיות</h3>
-                      {yearlyGoals.map((goal) => (
-                        <article key={goal.id} className="flex min-w-0 items-center gap-3 rounded-lg bg-slate-50 p-3">
-                          <button
-                            type="button"
-                            aria-label={`${goal.status === "achieved" ? "סמן בתהליך" : "סמן כהושגה"}: ${goal.description}`}
-                            onClick={() => updateGoalStatus(goal.id, goal.status === "achieved" ? "in_progress" : "achieved")}
-                            className={`shrink-0 transition-colors ${goal.status === "achieved" ? "text-green-600" : "text-slate-400 hover:text-primary"}`}
-                          >
-                            {goal.status === "achieved" ? <CheckCircle2 className="h-6 w-6" /> : <Circle className="h-6 w-6" />}
-                          </button>
-                          <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === "achieved" ? "text-slate-400 line-through" : "text-slate-700"}`}>{goal.description}</p>
-                        </article>
-                      ))}
-                    </section>
-                  )}
+              <section className="rounded-xl border border-slate-200 bg-white px-3 shadow-sm" data-testid="child-goals-section">
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <div className="flex min-h-11 items-center gap-2">
+                    <h2 className="text-sm font-semibold text-slate-800">מטרות מאושרות וסטטוס</h2>
+                    <span className="text-xs text-slate-500">{reportsLoading ? "טוען…" : `${agreedGoals.length} מטרות`}</span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={() => launchWizard("goals")}
+                    data-testid="button-edit-approved-goals-from-section"
+                  >
+                    עריכת מטרות
+                  </Button>
                 </div>
-              </details>
+                <details className="border-t border-slate-100" data-testid="child-goals-disclosure">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-slate-800">
+                    הצגת המטרות וההתקדמות
+                  </summary>
+                  <div className="space-y-3 pb-3">
+                    <AgreedGoalsSummary
+                      goals={agreedGoals}
+                      loading={reportsLoading}
+                      privateMode
+                      goalStatuses={agreedGoalStatuses}
+                      lastPracticedAt={lastPracticedAt}
+                      onQuickRecordGoal={openQuickSession}
+                    />
+                    {agreedGoals.length > 0 && (
+                      <section data-testid="goal-session-progress-section">
+                        <h3 className="mb-2 text-sm font-semibold text-slate-700">התקדמות מתוך מפגשים</h3>
+                        <GoalSessionProgress
+                          goals={agreedGoals}
+                          sessions={sessions}
+                          mode="private"
+                          adaptiveSteps={adaptiveGoalEvidence}
+                          adaptiveLoading={adaptiveGoalEvidenceQuery.isLoading}
+                          adaptiveUnavailable={Boolean(adaptiveGoalEvidenceQuery.error)}
+                        />
+                      </section>
+                    )}
+                    {yearlyGoals.length > 0 && (
+                      <section className="space-y-2" data-testid="annual-goal-status-section">
+                        <h3 className="text-sm font-semibold text-slate-700">סטטוס מטרות שנתיות</h3>
+                        {yearlyGoals.map((goal) => (
+                          <article key={goal.id} className="flex min-w-0 items-center gap-3 rounded-lg bg-slate-50 p-3">
+                            <button
+                              type="button"
+                              aria-label={`${goal.status === "achieved" ? "סמן בתהליך" : "סמן כהושגה"}: ${goal.description}`}
+                              onClick={() => updateGoalStatus(goal.id, goal.status === "achieved" ? "in_progress" : "achieved")}
+                              className={`shrink-0 transition-colors ${goal.status === "achieved" ? "text-green-600" : "text-slate-400 hover:text-primary"}`}
+                            >
+                              {goal.status === "achieved" ? <CheckCircle2 className="h-6 w-6" /> : <Circle className="h-6 w-6" />}
+                            </button>
+                            <p className={`min-w-0 flex-1 break-words text-sm font-medium ${goal.status === "achieved" ? "text-slate-400 line-through" : "text-slate-700"}`}>{goal.description}</p>
+                          </article>
+                        ))}
+                      </section>
+                    )}
+                  </div>
+                </details>
+              </section>
               <button type="button" onClick={() => setSettingsOpen(true)} className="min-h-10 text-xs font-semibold text-[#315c50] underline underline-offset-2" data-testid="button-open-shared-plans-from-programs">
                 תוכניות משותפות למסגרת ולשנה
               </button>

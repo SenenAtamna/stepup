@@ -227,7 +227,9 @@ describe("ecological unsaved changes", () => {
     ));
 
     fireEvent.click(screen.getByTestId("tab-eco-history"));
-    fireEvent.click(await screen.findByTestId("button-reopen-plan-age-three-plan"));
+    const returnToGoals = await screen.findByTestId("button-reopen-plan-age-three-plan");
+    expect(returnToGoals.textContent).toBe("חזרה למטרות ויעדים");
+    fireEvent.click(returnToGoals);
     await screen.findByTestId("goal-row-0");
     expect((screen.getByTestId("select-objective-0-0") as HTMLSelectElement).value).toBe("objective1");
     expect(screen.getByTestId("goal-row-0").textContent).toContain("ישתתף במשחק משותף בחצר");

@@ -1291,6 +1291,27 @@ describe("authenticated therapist routes at responsive viewports", () => {
     await waitFor(() => expect(["profile", "goals"]).toContain(wizardProps.current?.startStep));
   });
 
+  it("keeps direct goal editing visible when approved goals already exist", async () => {
+    profileReports.current = [{
+      id: "current-iep",
+      type: "iep",
+      title: "תוכנית נוכחית",
+      therapist_id: "responsive-fixture-user",
+      therapist_profession: therapist.profession,
+      created_at: "2026-09-01T00:00:00.000Z",
+      content: { goals: [{ id: "approved-goal", description: "מטרה מאושרת", status: "in_progress" }] },
+      is_read: true,
+    }];
+    renderRoute(`/child/${child.id}?section=programs`, "/child/:id", <ChildProfile />);
+
+    const goalsSection = await screen.findByTestId("child-goals-section");
+    expect(within(goalsSection).getByRole("heading", { name: "מטרות מאושרות וסטטוס" })).toBeTruthy();
+    const editGoals = within(goalsSection).getByTestId("button-edit-approved-goals-from-section");
+    expect(editGoals.textContent).toBe("עריכת מטרות");
+    fireEvent.click(editGoals);
+    expect(wizardProps.current?.startStep).toBe("goals");
+  });
+
   it("opens the matching dashboard panel and filter from each quick-summary metric", () => {
     renderRoute("/dashboard", "/dashboard", <Dashboard />);
 

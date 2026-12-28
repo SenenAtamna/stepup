@@ -808,6 +808,43 @@ describe("annual work plan inline workspace", () => {
     expect(screen.getByTestId("button-download-annual-work-plan")).toBeTruthy();
   });
 
+  it("keeps goal editing available beside a saved plan download when approved goals exist", async () => {
+    api.query.data = {
+      plan: {
+        id: "stored-plan",
+        scope: "private",
+        childId: "synthetic-child-id",
+        planJson: generatedPlan,
+        updatedAt: "2026-11-27T10:00:00.000Z",
+      },
+    };
+    const onEditApprovedGoals = vi.fn();
+    render(
+      <AnnualWorkPlanWorkspace
+        childId="synthetic-child-id"
+        childName="שם מטופל סינתטי"
+        profession="קלינאות תקשורת"
+        privateChildProfile={validPrivateProfile}
+        approvedGoals={[{
+          id: "approved-goal",
+          description: "מטרה קיימת",
+          profession: "קלינאות תקשורת",
+          status: "in_progress",
+        }]}
+        approvedGoalsReady
+        onCompleteProfile={vi.fn()}
+        onEditApprovedGoals={onEditApprovedGoals}
+      />,
+    );
+
+    await screen.findByTestId("annual-plan-result");
+    expect(screen.queryByTestId("annual-plan-profile-precheck")).toBeNull();
+    const editGoals = screen.getByTestId("button-edit-approved-goals-near-download");
+    expect(editGoals.textContent).toBe("עריכת מטרות");
+    fireEvent.click(editGoals);
+    expect(onEditApprovedGoals).toHaveBeenCalledOnce();
+  });
+
   it("opens the annual-plan DOCX in the in-app preview on iOS PWA", async () => {
     api.query.data = {
       plan: {
@@ -821,6 +858,7 @@ describe("annual work plan inline workspace", () => {
     };
     api.downloadApiBlob.mockResolvedValue({ blob: new Blob(["docx-content"]), error: null });
     convertToHtml.mockResolvedValue({ value: "<p>תצוגת תוכנית</p>", messages: [] });
+    const onEditApprovedGoals = vi.fn();
     Object.defineProperty(navigator, "userAgent", {
       configurable: true,
       value: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)",
@@ -837,6 +875,7 @@ describe("annual work plan inline workspace", () => {
           childName="שם מטופל סינתטי"
           profession="קלינאות תקשורת"
           onCompleteProfile={vi.fn()}
+          onEditApprovedGoals={onEditApprovedGoals}
         />
       </DocxPreviewProvider>,
     );
@@ -845,6 +884,9 @@ describe("annual work plan inline workspace", () => {
 
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(await screen.findByText("תצוגת תוכנית")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-docx-close-edit-goals"));
+    expect(onEditApprovedGoals).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(anchorClick).not.toHaveBeenCalled();
     expect(api.downloadApiBlob).toHaveBeenCalledWith(
       "annual-work-plans/private/synthetic-child-id/docx",

@@ -137,9 +137,24 @@ export function DocxPreviewDialog({ document, onClose }: DocxPreviewDialogProps)
             <footer className="shrink-0 space-y-2 border-t bg-white px-4 py-3 sm:px-6">
               {shareMessage && <p role="status" className="text-sm text-amber-700">{shareMessage}</p>}
               <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-                <Button type="button" variant="outline" onClick={onClose}>
-                  סגירה
-                </Button>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <Button type="button" variant="outline" onClick={onClose}>
+                    סגירה
+                  </Button>
+                  {document.onEditGoals && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        onClose();
+                        document.onEditGoals?.();
+                      }}
+                      data-testid="button-docx-close-edit-goals"
+                    >
+                      סגירה ועריכת מטרות
+                    </Button>
+                  )}
+                </div>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Button type="button" variant="outline" className="gap-2" onClick={() => void share()} data-testid="button-docx-share">
                     <Share2 className="h-4 w-4" />

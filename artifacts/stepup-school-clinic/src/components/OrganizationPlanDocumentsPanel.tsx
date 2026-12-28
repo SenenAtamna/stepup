@@ -351,7 +351,8 @@ function PlanSection({
 }) {
   if (isNestedSection(section)) return null;
   if (!isRepeatSection(section)) {
-    return <section style={{ display: "grid", gap: 14, padding: 16, border: "1px solid hsl(var(--border))", borderRadius: 14, background: "hsl(var(--card))" }}>
+    return <section id={`organization-plan-section-${section.section_id}`} data-testid={`plan-section-${section.section_id}`} tabIndex={-1}
+      style={{ display: "grid", gap: 14, padding: 16, border: "1px solid hsl(var(--border))", borderRadius: 14, background: "hsl(var(--card))" }}>
       <h4 style={{ margin: 0, fontSize: "1rem" }}>{section.section_title}</h4>
       {section.fields.filter((field) => !field.legacy || Boolean(content.values[field.id])).map((field) => <PlanField key={field.id} field={field} value={content.values[field.id]} note={content.fieldNotes?.[field.id]} disabled={disabled} teamMembers={teamMembers}
         onValue={(value) => onChange(replaceValue(content, field.id, value))}
@@ -387,7 +388,8 @@ function PlanSection({
     },
   });
 
-  return <section style={{ display: "grid", gap: 12, padding: 16, border: "1px solid hsl(var(--border))", borderRadius: 14, background: "hsl(var(--card))" }}>
+  return <section id={`organization-plan-section-${section.section_id}`} data-testid={`plan-section-${section.section_id}`} tabIndex={-1}
+    style={{ display: "grid", gap: 12, padding: 16, border: "1px solid hsl(var(--border))", borderRadius: 14, background: "hsl(var(--card))" }}>
     <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center" }}>
       <h4 style={{ margin: 0, fontSize: "1rem" }}>{section.section_title}</h4>
       {!disabled && !section.fixed_rows && <button type="button" className="btn btn-secondary btn-sm" onClick={addRow} disabled={rows.length >= 20}><Plus size={14} />{section.section_id === "functional_profile" ? "הוספת תחום" : section.section_id === "tachi_goals" ? "הוספת מטרה שנתית" : "הוספת מטרה"}</button>}
@@ -718,6 +720,11 @@ function PlanEditor({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const schema = organizationPlanSchemas[type];
+  const goalsSectionId = type === "individual_discipline_tala"
+    ? "discipline_goals"
+    : type === "tachi_inclusion_plan"
+      ? "tachi_goals"
+      : null;
   const editable = document ? document.canEdit : canCreate;
   const tachiPracticeSummary = type === "tachi_inclusion_plan"
     ? buildTachiPracticeSummary(content, sessions)
@@ -750,7 +757,7 @@ function PlanEditor({
   };
 
   const download = async () => {
-    if (!document || type !== "tachi_inclusion_plan" || downloading) return;
+    if (!document || (type !== "tachi_inclusion_plan" && type !== "individual_discipline_tala") || downloading) return;
     setDownloading(true);
     setError(null);
     try {
@@ -760,6 +767,14 @@ function PlanEditor({
     } finally {
       setDownloading(false);
     }
+  };
+
+  const scrollToGoals = () => {
+    if (!goalsSectionId) return;
+    const target = window.document.getElementById(`organization-plan-section-${goalsSectionId}`);
+    if (!target) return;
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+    target.focus({ preventScroll: true });
   };
 
   return <form onSubmit={(event) => void save(event, "draft")} style={{ display: "grid", gap: 13 }}>
@@ -815,6 +830,12 @@ function PlanEditor({
       </button>
       {type === "tachi_inclusion_plan" && document && <button type="button" className="btn btn-secondary btn-sm" disabled={downloading} onClick={() => void download()}>
         <Download size={15} />{downloading ? "מכין Word..." : "הורדת Word"}
+      </button>}
+      {type === "individual_discipline_tala" && document && <button type="button" className="btn btn-secondary btn-sm" disabled={downloading} onClick={() => void download()}>
+        <Download size={15} />{downloading ? "מכין Word..." : "הורדת Word"}
+      </button>}
+      {document && goalsSectionId && <button type="button" className="btn btn-secondary btn-sm" onClick={scrollToGoals}>
+        <Target size={15} />חזרה למטרות ויעדים
       </button>}
       {editable && <>
         <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={busy}>ביטול</button>

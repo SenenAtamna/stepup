@@ -864,6 +864,9 @@ export function AnnualWorkPlanWorkspace({
         blob: result.blob,
         fileName,
         title: "תוכנית עבודה שנתית",
+        ...(scope === "private" && onEditApprovedGoals
+          ? { onEditGoals: onEditApprovedGoals }
+          : {}),
       });
     } catch (downloadError: any) {
       setError(downloadError?.message || "לא ניתן להוריד את התוכנית כרגע.");
@@ -1112,7 +1115,7 @@ export function AnnualWorkPlanWorkspace({
                     onClick={onEditApprovedGoals}
                     data-testid="button-edit-approved-goals-from-annual-plan"
                   >
-                    לעדכון המטרות בתיק
+                    עריכת מטרות
                   </Button>
                 )}
                 {scope === "organization" && organizationProfileIncomplete && onOpenOrgClinicalProfile && (
@@ -1260,17 +1263,30 @@ export function AnnualWorkPlanWorkspace({
                   {plan.profession} · {plan.ageBand}
                 </p>
               </div>
-              <Button
-                type="button"
-                variant="outline"
-                className="min-h-11 gap-2"
-                onClick={() => void downloadPlan()}
-                disabled={isDownloading}
-                data-testid="button-download-annual-work-plan"
-              >
-                {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
-                הורדת תוכנית Word
-              </Button>
+              <div className="flex flex-col gap-2 sm:flex-row">
+                {scope === "private" && onEditApprovedGoals && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    onClick={onEditApprovedGoals}
+                    data-testid="button-edit-approved-goals-near-download"
+                  >
+                    עריכת מטרות
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-11 gap-2"
+                  onClick={() => void downloadPlan()}
+                  disabled={isDownloading}
+                  data-testid="button-download-annual-work-plan"
+                >
+                  {isDownloading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                  הורדת תוכנית Word
+                </Button>
+              </div>
             </div>
 
             <div className="flex justify-start">

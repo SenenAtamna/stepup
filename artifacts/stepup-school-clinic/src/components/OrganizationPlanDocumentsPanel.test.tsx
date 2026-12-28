@@ -310,8 +310,64 @@ describe("organization plan goal alignment", () => {
     expect(within(preview).getByTestId("tachi-preview-ai-disclaimer").textContent).toContain("אינם משמשים לאימון");
     fireEvent.click(screen.getByRole("button", { name: "סגירת התצוגה" }));
 
+    const tachiGoals = await screen.findByTestId("plan-section-tachi_goals");
+    const scrollGoals = vi.fn();
+    tachiGoals.scrollIntoView = scrollGoals;
+    fireEvent.click(screen.getByRole("button", { name: "חזרה למטרות ויעדים" }));
+    expect(scrollGoals).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+
     fireEvent.click(screen.getByRole("button", { name: /הורדת Word/ }));
     await waitFor(() => expect(api.download).toHaveBeenCalledWith("child-1", "tachi-1"));
+  });
+
+  it("downloads a personal TALA Word file and returns to its goals section", async () => {
+    const personalTala = {
+      ...overarchingDocument,
+      id: "personal-tala-1",
+      documentType: "individual_discipline_tala" as const,
+      disciplineKey: "speech_language_pathology",
+      authorId: "therapist-1",
+      authorName: "קלינאית תקשורת",
+      content: {
+        values: { discipline_role: "קלינאי/ת תקשורת" },
+        repeatSections: {
+          discipline_goals: [{
+            id: "discipline-goal-1",
+            values: { long_term_goal: "תשתתף בשיחה קבוצתית." },
+          }],
+        },
+      },
+    };
+    api.list.mockResolvedValue({
+      documents: [personalTala],
+      professionKey: "speech_language_pathology",
+      childSettings: [{
+        childId: "child-1",
+        schoolYear: "2026-2027",
+        settingType: "mainstream_personal_eligibility",
+        updatedAt: "2026-11-13T00:00:00Z",
+      }],
+    });
+    render(<OrganizationPlanDocumentsPanel
+      childId="child-1"
+      childName="נועה"
+      profession="קלינאי תקשורת"
+      currentUserId="therapist-1"
+      isManager={false}
+      canCreate
+      ecologicalAvailable={false}
+      initialEducationalSettingType="mainstream_personal_eligibility"
+      onOpenEcological={vi.fn()}
+    />);
+
+    const download = await screen.findByRole("button", { name: "הורדת Word" });
+    const goals = await screen.findByTestId("plan-section-discipline_goals");
+    const scrollGoals = vi.fn();
+    goals.scrollIntoView = scrollGoals;
+    fireEvent.click(screen.getByRole("button", { name: "חזרה למטרות ויעדים" }));
+    expect(scrollGoals).toHaveBeenCalledWith({ behavior: "smooth", block: "start" });
+    fireEvent.click(download);
+    await waitFor(() => expect(api.download).toHaveBeenCalledWith("child-1", "personal-tala-1"));
   });
 
   it("lets a manager approve a submitted TACHI without authoring it", async () => {

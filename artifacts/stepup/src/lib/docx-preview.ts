@@ -2,6 +2,7 @@ export type DocxPreviewDocument = {
   blob: Blob;
   fileName: string;
   title: string;
+  onEditGoals?: () => void;
 };
 
 const ALLOWED_ELEMENTS = new Set([

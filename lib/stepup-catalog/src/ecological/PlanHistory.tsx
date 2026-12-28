@@ -96,7 +96,7 @@ export function PlanHistory({ plans, domains, canReopen, onReopen, onDownload, o
         </div>
         <div className="eco-row">
           <button type="button" className="eco-btn eco-btn-sm" onClick={() => setViewing(viewing === p.id ? null : p.id)} data-testid={`button-view-plan-${p.id}`}>{viewing === p.id ? "סגירה" : "צפייה"}</button>
-          {canReopen && <button type="button" className="eco-btn eco-btn-sm" onClick={() => onReopen(p)} data-testid={`button-reopen-plan-${p.id}`}>פתיחה לעריכה</button>}
+          {canReopen && <button type="button" className="eco-btn eco-btn-sm" onClick={() => onReopen(p)} data-testid={`button-reopen-plan-${p.id}`}>חזרה למטרות ויעדים</button>}
           {canReopen && p.status === "final" && onSendDelivery && onRevokeDelivery && <>
             <button type="button" className="eco-btn eco-btn-sm" disabled={deliveryBusy === p.id}
               onClick={() => void deliver(p)} data-testid={`button-send-eco-link-${p.id}`}>
