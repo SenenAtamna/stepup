@@ -431,7 +431,8 @@ export function getProfessionFormConfig(
   for (const key of ROLE_MATCH_ORDER) {
     const config = configs[key];
     if (
-      config.aliases.some((alias) =>
+      normalized === config.key.toLocaleLowerCase("he-IL")
+      || config.aliases.some((alias) =>
         normalized.includes(alias.toLocaleLowerCase("he-IL")),
       )
     ) {

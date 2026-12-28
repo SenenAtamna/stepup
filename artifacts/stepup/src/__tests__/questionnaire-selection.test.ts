@@ -34,6 +34,12 @@ describe("selected questionnaire domains", () => {
     expect(trimCategoryNotesForSave(notes)).toContain(`[stepup:selected-domains:v1] ${domain.id}`);
   });
 
+  it("resolves the same class-teacher aliases and internal key used by the API", () => {
+    expect(getProfessionFormConfig("חינוך מיוחד").professionKey).toBe("class_teacher");
+    expect(getProfessionFormConfig("מורה לחינוך מיוחד").professionKey).toBe("class_teacher");
+    expect(getProfessionFormConfig("class_teacher").professionKey).toBe("class_teacher");
+  });
+
   it("counts a question-specific note as domain evidence without requiring a checked answer", () => {
     const notes = setCategoryQuestionNote(
       "",

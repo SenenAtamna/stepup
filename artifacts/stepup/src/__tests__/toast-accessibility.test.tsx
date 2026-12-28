@@ -14,12 +14,13 @@ afterEach(() => {
 describe("toast announcements", () => {
   it("keeps the RTL close target inside the banner while preserving its 44px target", () => {
     const css = readFileSync("src/index.css", "utf8");
-    expect(css).toMatch(/\[dir="rtl"\]\s+\[data-sonner-toast\]\[data-styled="true"\]\s+\[data-close-button\]/);
-    expect(css).toContain("width: 44px;");
-    expect(css).toContain("height: 44px;");
-    expect(css).toContain("right: 8px;");
-    expect(css).toContain("top: 8px;");
-    expect(css).toContain("transform: none;");
+    expect(css).toMatch(/\[dir="rtl"\]\s+\[data-sonner-toaster\]\s+\[data-sonner-toast\]\[data-styled="true"\]\s+\[data-close-button\]/);
+    expect(css).toContain("width: 44px !important;");
+    expect(css).toContain("height: 44px !important;");
+    expect(css).toContain("right: 8px !important;");
+    expect(css).toContain("top: 8px !important;");
+    expect(css).toContain("transform: none !important;");
+    expect(css).toContain("padding-inline-start: 3.75rem !important;");
   });
 
   it.each([

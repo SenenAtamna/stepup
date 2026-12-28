@@ -92,8 +92,8 @@ describe("edit-patient dialog responsive contract", () => {
       expect((nameInput as HTMLInputElement).readOnly).toBe(true);
       expect(nameInput.getAttribute("aria-readonly")).toBe("true");
       expect(genderSelect.getAttribute("aria-disabled")).toBe("true");
-      expect((ageInput as HTMLInputElement).readOnly).toBe(true);
-      expect(ageInput.getAttribute("aria-readonly")).toBe("true");
+      // Age stays editable so a missing or invalid age can be fixed here.
+      expect((ageInput as HTMLInputElement).readOnly).toBe(false);
     },
     15_000,
   );

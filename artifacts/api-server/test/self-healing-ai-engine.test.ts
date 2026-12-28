@@ -58,6 +58,9 @@ vi.mock("../src/lib/ai-usage-caps", () => ({
 
 import { callOpenAIWithRetry } from "../src/routes/smart-content/engine";
 import smartContentRouter from "../src/routes/smart-content/index";
+import { questionnaire as behaviorAnalystClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/behavior_analyst";
+import { questionnaire as classTeacherClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/class_teacher";
+import { questionnaire as speechClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/speech_language_pathologist";
 
 describe("self-healing AI engine and automatic quality escalation", () => {
   beforeEach(() => {
@@ -132,6 +135,92 @@ describe("self-healing AI engine and automatic quality escalation", () => {
     });
     expect(response.body.error).toContain("גיל");
     expect(mocks.createCompletion).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    speechClientQuestionnaire,
+    classTeacherClientQuestionnaire,
+    behaviorAnalystClientQuestionnaire,
+  ])("accepts four completed domains saved under the client label $professionLabel", async (clientQuestionnaire) => {
+    const childId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const requiredLabels = new Set([
+      "ויסות רגשי",
+      "למידה והשתתפות אקדמית",
+      "התנהגות, יוזמה ועצמאות",
+      "עיבוד וויסות חושי",
+    ]);
+    const selectedDomains = clientQuestionnaire.categories.filter((domain) =>
+      requiredLabels.has(domain.label),
+    );
+    expect(selectedDomains).toHaveLength(4);
+
+    const statusFieldByStorage = {
+      sensory: "sensory_status",
+      motor_gross: "motor_gross_status",
+      motor_fine: "motor_fine_status",
+      social: "social_status",
+      cognitive: "cognitive_status",
+      adl: "adl_status",
+    } as const;
+    const answerLinesByField = new Map<string, string[]>();
+    for (const domain of selectedDomains) {
+      const question = domain.questions[0]!;
+      const statusField = statusFieldByStorage[question.storageKey];
+      const answerLines = answerLinesByField.get(statusField) ?? [];
+      answerLines.push(`[question:${question.id}] ${question.options[0]}`);
+      answerLinesByField.set(statusField, answerLines);
+    }
+    const childRecord = {
+      id: childId,
+      name: "ילד בדיקה",
+      age: 8,
+      gender: "זכר",
+      diagnosis: "",
+      sensory_notes: `[stepup:selected-domains:v1] ${selectedDomains.map((domain) => domain.id).join(",")}`,
+      ...Object.fromEntries(
+        [...answerLinesByField].map(([field, answers]) => [field, answers.join("\n")]),
+      ),
+    };
+
+    const makeQuery = (table: string) => {
+      const builder: Record<string, unknown> = {};
+      Object.assign(builder, {
+        select: () => builder,
+        eq: () => builder,
+        in: () => builder,
+        order: () => builder,
+        limit: () => builder,
+        maybeSingle: async () => {
+          if (table === "profiles") return { data: { profession: clientQuestionnaire.professionLabel }, error: null };
+          if (table === "children") return { data: childRecord, error: null };
+          return { data: null, error: null };
+        },
+        single: async () => (builder.maybeSingle as () => Promise<unknown>)(),
+        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
+          Promise.resolve({ data: [], error: null }).then(resolve),
+      });
+      return builder;
+    };
+    mocks.createClient.mockImplementation(() => ({
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: "therapist-1", email: "therapist@example.test" } },
+          error: null,
+        }),
+      },
+      from: (table: string) => makeQuery(table),
+    }));
+
+    const app = express();
+    app.use(express.json());
+    app.use(smartContentRouter);
+    const response = await request(app)
+      .post("/goal-recommendations")
+      .set("Authorization", "Bearer valid-token")
+      .send({ childId, profession: clientQuestionnaire.professionLabel });
+
+    expect(response.status).toBe(200);
+    expect(response.body.code).not.toBe("selected_profile_domains_incomplete");
   });
 
   it("disables SDK retries, escalates from gpt-6-luna to gpt-6.1-sol on domain failure, and avoids false alerts", async () => {

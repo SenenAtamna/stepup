@@ -5,19 +5,21 @@
 @custom-variant dark (&:is(.dark *));
 
 [data-sonner-toast][data-styled="true"] {
-  padding-inline-start: 3rem;
+  padding-inline-start: 3.75rem !important;
 }
 
 [data-sonner-toast][data-styled="true"] [data-close-button] {
-  width: 44px;
-  height: 44px;
+  width: 44px !important;
+  height: 44px !important;
 }
 
-[dir="rtl"] [data-sonner-toast][data-styled="true"] [data-close-button] {
-  top: 8px;
-  right: 8px;
-  left: auto;
-  transform: none;
+[dir="rtl"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  position: absolute !important;
+  top: 8px !important;
+  right: 8px !important;
+  left: auto !important;
+  transform: none !important;
+  margin: 0 !important;
 }
 
 @theme inline {

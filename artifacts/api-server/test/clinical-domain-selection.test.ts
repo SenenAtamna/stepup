@@ -9,7 +9,10 @@ import {
   resolveSelectedDomainIdsFromProfile,
   stripPrivateQuestionnaireMetadata,
 } from "../src/lib/clinical-domain-selection";
-import { getLibraryProfessionQuestionnaire } from "../src/routes/smart-content/library";
+import {
+  getLibraryProfessionQuestionnaire,
+  PROFESSION_QUESTIONNAIRES,
+} from "../src/routes/smart-content/library";
 import { hasCompleteWorksheetProfile } from "../src/lib/worksheet-profile";
 
 const profession = "ריפוי בעיסוק";
@@ -52,6 +55,15 @@ const profile = (overrides: Record<string, unknown> = {}) => ({
 });
 
 describe("private profile domain selection", () => {
+  it("resolves questionnaire aliases to the same profession the client selects", () => {
+    for (const source of Object.values(PROFESSION_QUESTIONNAIRES)) {
+      for (const value of [source.key, source.professionLabel, ...source.aliases]) {
+        // The generic label is not a profession; unknown values fall back to generic.
+        expect(getLibraryProfessionQuestionnaire(value).key, value).toBe(source.key);
+      }
+    }
+  });
+
   it("prunes stale profession domains and falls back to evidenced domains when all saved IDs are stale", () => {
     const staleMarker = profile({
       sensory_notes: "[stepup:selected-domains:v1] obsolete_domain",

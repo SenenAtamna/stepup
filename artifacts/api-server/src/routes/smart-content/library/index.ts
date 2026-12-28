@@ -167,8 +167,17 @@ const QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION: Record<string, string> = {
 export function getLibraryProfessionQuestionnaire(
   normalizedProfession: string,
 ): LibraryProfessionQuestionnaire {
-  const key = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
-  return questionnaireLibrary[key] || questionnaireLibrary.generic;
+  const mappedKey = QUESTIONNAIRE_KEY_BY_NORMALIZED_PROFESSION[normalizedProfession];
+  if (mappedKey) return questionnaireLibrary[mappedKey];
+
+  // Profiles store the client's labels (for example "קלינאות תקשורת"), so match
+  // the same keys and aliases the client uses to pick its questionnaire.
+  const value = normalizedProfession.trim().toLocaleLowerCase("he-IL");
+  const match = Object.values(questionnaireLibrary).find((questionnaire) =>
+    questionnaire.key === value
+    || questionnaire.aliases.some((alias) => value.includes(alias.toLocaleLowerCase("he-IL"))),
+  );
+  return match ?? questionnaireLibrary.generic;
 }
 
 export interface LibrarySessionNoteTemplate {
