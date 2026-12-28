@@ -228,13 +228,19 @@ function fixtures(): QaOrganizationFlowFixtures {
   };
 }
 
+const TEACHER_SESSION_ID = "dddddddd-4444-4444-8444-444444444444";
+const TEACHER_REPORT_ID = "eeeeeeee-5555-4555-8555-555555555555";
+
 function createHarness(options: {
   allowUnassigned?: boolean;
   allowForeignOrganization?: boolean;
   leakKindergartenDiagnosis?: boolean;
   corruptDocx?: boolean;
   leakMedicalCondition?: boolean;
+  blockTeacherReports?: boolean;
+  leakReportDiagnosis?: boolean;
 } = {}) {
+  let teacherSessionSaved = false;
   const records: QaRunJournal["actions"] = [];
   const journal = {
     version: 1,
@@ -281,6 +287,18 @@ function createHarness(options: {
     organizationId,
     body,
   }) => {
+    if (principal === "kindergartenTeacher" && method === "POST" && path.endsWith("/sessions")) {
+      teacherSessionSaved = true;
+      return jsonResponse({ session: { id: TEACHER_SESSION_ID } }, 201);
+    }
+    if (principal === "kindergartenTeacher" && method === "POST" && path.endsWith("/reports")) {
+      if (options.blockTeacherReports) return jsonResponse({ error: "forbidden" }, 403);
+      if (!teacherSessionSaved) return jsonResponse({ code: "requires_documented_session" }, 422);
+      return jsonResponse({ report: {
+        id: TEACHER_REPORT_ID,
+        content: { summary: options.leakReportDiagnosis ? "QA_CANARY_DIAGNOSIS_901" : "עדכון תפקודי" },
+      } }, 201);
+    }
     if (method === "GET" && path === "/api/school-clinic/workspace") {
       return jsonResponse({ organizationId, children: [] });
     }
@@ -642,5 +660,32 @@ describe("runOrganizationWorkspaceQaFlows", () => {
     });
     const restored = await harness.driver.readClinicalProfileContent(KINDERGARTEN_PROFILE_ID);
     expect(JSON.stringify(restored)).not.toContain("QA_CANARY");
+  });
+
+  it.each([
+    [{ blockTeacherReports: true }, /התקבל HTTP 403/],
+    [{ leakReportDiagnosis: true }, /כלל ערך אבחנה/],
+  ])("fails the teacher report step (%o)", async (options, message) => {
+    const harness = createHarness(options);
+    await expect(runOrganizationWorkspaceQaFlows(harness)).rejects.toThrow(message);
+    expect(harness.session.journal.actions.at(-1)).toMatchObject({
+      action: "קנרית פרטיות: סיכום טיפול ועדכון להורים לגננת",
+      status: "failed",
+    });
+    const restored = await harness.driver.readClinicalProfileContent(KINDERGARTEN_PROFILE_ID);
+    expect(JSON.stringify(restored)).not.toContain("QA_CANARY");
+  });
+
+  it("journals the teacher session, report and stored document for cleanup", async () => {
+    const harness = createHarness();
+    const result = await runOrganizationWorkspaceQaFlows(harness);
+    expect(result.journal.databaseRows).toEqual(expect.arrayContaining([
+      { table: "school_clinic_sessions", id: TEACHER_SESSION_ID },
+      { table: "school_clinic_reports", id: TEACHER_REPORT_ID },
+    ]));
+    expect(result.journal.storageObjects).toContainEqual({
+      bucket: "school-clinic-documents",
+      path: `${ORG_ID}/${CHILD_ID}/reports/${TEACHER_REPORT_ID}.docx`,
+    });
   });
 });

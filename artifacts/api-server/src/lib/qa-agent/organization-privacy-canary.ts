@@ -1,4 +1,4 @@
-import { buildOrganizationReportUserPrompt } from "../organization-report-prompt";
+import { buildOrganizationReportPrompt } from "../organization-report-prompt";
 import {
   ID_TOKEN,
   PATIENT_NAME_TOKEN,
@@ -32,15 +32,17 @@ export async function runKindergartenPrivacyCanary(input: {
   readContent(): Promise<JsonRecord>;
   writeContent(content: JsonRecord): Promise<void>;
   loadTeacherWorkspace(): Promise<unknown>;
+  /** Runs the live report route as the teacher and returns the generated report. */
+  generateTeacherReport(): Promise<unknown>;
 }): Promise<void> {
   const { recorder, module } = input;
   const original = await input.readContent();
   let seeded: JsonRecord = {};
   const prompt = (type: typeof REPORT_TYPES[number], profession: string) =>
-    buildOrganizationReportUserPrompt(type, {
+    Object.values(buildOrganizationReportPrompt(type, {
       child: { name: SYNTHETIC_NAME, profession },
       clinicalProfile: seeded,
-    });
+    }, 1)).join("\n");
 
   try {
     await recorder.run({
@@ -65,8 +67,11 @@ export async function runKindergartenPrivacyCanary(input: {
     await recorder.run({
       module,
       action: "קנרית פרטיות: סיכום טיפול ועדכון להורים לגננת",
-      confirmation: () => "הרכבת הבקשות ל-AI עבור גננת הסירה את כל ערכי הקנרית",
+      confirmation: () => "הנתיב אישר את הגננת, הדוח נוצר, וערכי הקנרית לא נכללו בהקשר ל-AI או בדוח",
     }, async () => {
+      if (containsCanary(await input.generateTeacherReport())) {
+        throw new Error("הדוח שנוצר לגננת כלל ערך אבחנה או מצב רפואי");
+      }
       for (const type of REPORT_TYPES) {
         for (const profession of ["גננת", "kindergarten_teacher"]) {
           if (containsCanary(prompt(type, profession))) {

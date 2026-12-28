@@ -699,6 +699,41 @@ export async function runOrganizationWorkspaceQaFlows(input: {
       }
       return response.json;
     },
+    generateTeacherReport: async () => {
+      const reportsPath = `/api/school-clinic/children/${childId}/reports`;
+      // With no session of her own the route stops after authorization and
+      // profession checks, without calling the AI.
+      for (const type of ["summary", "parent_snapshot"]) {
+        const gate = await call("POST", reportsPath, { type }, "kindergartenTeacher");
+        if (gate.status !== 422) {
+          throw new Error(`נתיב הדוחות לגננת (${type}): ציפינו ל-422 לפני תיעוד מפגש, התקבל HTTP ${gate.status}`);
+        }
+      }
+      const documented = requireSuccessful(await call(
+        "POST",
+        `/api/school-clinic/children/${childId}/sessions`,
+        {
+          type: "גננת",
+          note: "השתתפות בשגרת הבוקר עם תמיכה חזותית",
+          date: new Date().toISOString().slice(0, 10),
+          formData: { profession: "גננת", worked_goals: [] },
+        },
+        "kindergartenTeacher",
+      ), "תיעוד מפגש גננת");
+      await recordRow("school_clinic_sessions", stringField(nestedRecord(documented.json, "session"), "id"));
+      // The only live AI call of this check.
+      const generated = requireSuccessful(await call(
+        "POST",
+        reportsPath,
+        { type: "parent_snapshot" },
+        "kindergartenTeacher",
+      ), "יצירת עדכון להורים לגננת");
+      const report = nestedRecord(generated.json, "report");
+      const id = requireId(report, "id", "יצירת עדכון להורים לגננת");
+      await recordRow("school_clinic_reports", id);
+      await session.recordStorageObject("school-clinic-documents", `${organizationId}/${childId}/reports/${id}.docx`);
+      return report;
+    },
   });
 
   await session.recorder.run({
