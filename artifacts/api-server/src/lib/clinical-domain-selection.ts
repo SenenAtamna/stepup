@@ -1,4 +1,7 @@
-import { getLibraryProfessionQuestionnaire } from "../routes/smart-content/library";
+import {
+  findStorageOwner,
+  getProfileQuestionnaire,
+} from "../routes/smart-content/library";
 
 const SELECTED_DOMAINS_MARKER = /^\[stepup:selected-domains:v1\]\s*(.*)$/;
 const CONFIRMED_DIAGNOSIS_PREFIX = /^אבחנה רשמית:\s*/;
@@ -148,23 +151,24 @@ function domainEvidence(
   profession: string,
   domainId: string,
 ): { validDomain: boolean; hasEvidence: boolean } {
-  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  const questionnaire = getProfileQuestionnaire(profession);
   const domainIndex = questionnaire.categories.findIndex((domain) => domain.id === domainId);
   const domain = questionnaire.categories[domainIndex];
   if (!domain) return { validDomain: false, hasEvidence: false };
 
-  const [statusField, notesField] = STORAGE_FIELDS[domain.notesStorageKey];
-  const status = typeof child[statusField] === "string" ? child[statusField] as string : "";
+  const notesField = STORAGE_FIELDS[domain.notesStorageKey][1];
   const note = typeof child[notesField] === "string" ? child[notesField] as string : "";
-  const knownAnswers = new Set(
-    domain.questions.flatMap((question) =>
-      question.options.map((option) => `${question.id}\u0000${option}`),
-    ),
+  const readStatus = (storageKey: keyof typeof STORAGE_FIELDS) => {
+    const value = child[STORAGE_FIELDS[storageKey][0]];
+    return typeof value === "string" ? value : "";
+  };
+  // Each answer is saved under its question's column, not the domain's.
+  const hasAnswer = domain.questions.some((question) =>
+    readStatus(question.storageKey).split(/\r?\n/).some((entry) => {
+      const match = entry.trim().match(/^\[question:([a-z][a-z0-9_]+)\]\s+(.+)$/);
+      return match?.[1] === question.id && question.options.includes(match[2]);
+    }),
   );
-  const selectedAnswers = status.split(/\r?\n/).flatMap((entry) => {
-    const match = entry.trim().match(/^\[question:([a-z][a-z0-9_]+)\]\s+(.+)$/);
-    return match && knownAnswers.has(`${match[1]}\u0000${match[2]}`) ? [match[0]] : [];
-  });
 
   const parsedNotes = parseNotes(note);
   const categoryKey = `${questionnaire.key}:${domain.id}`;
@@ -174,17 +178,18 @@ function domainEvidence(
       .every((previous) => previous.notesStorageKey !== domain.notesStorageKey)
       ? parsedNotes.prefix
       : "");
-  const hasLegacyStatus =
-    !status.includes("[question:") &&
-    Boolean(status.trim()) &&
-    questionnaire.categories
-      .slice(0, domainIndex)
-      .every((previous) => previous.notesStorageKey !== domain.notesStorageKey);
+  const hasLegacyStatus = (Object.keys(STORAGE_FIELDS) as Array<keyof typeof STORAGE_FIELDS>)
+    .some((storageKey) => {
+      const status = readStatus(storageKey);
+      return Boolean(status.trim())
+        && !status.includes("[question:")
+        && findStorageOwner(questionnaire, storageKey)?.id === domain.id;
+    });
 
   return {
     validDomain: true,
     hasEvidence:
-      selectedAnswers.length > 0 ||
+      hasAnswer ||
       hasQuestionnaireNoteContent(categoryNote) ||
       hasLegacyStatus,
   };
@@ -194,7 +199,7 @@ export function inferSelectedDomainIdsFromProfile(
   child: Record<string, unknown>,
   profession: string,
 ): string[] {
-  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  const questionnaire = getProfileQuestionnaire(profession);
   return questionnaire.categories.flatMap((domain) =>
     domainEvidence(child, profession, domain.id).hasEvidence ? [domain.id] : [],
   );
@@ -214,7 +219,7 @@ export function hasCompleteSelectedDomains(
   selectedDomainIds: readonly string[],
 ): boolean {
   if (selectedDomainIds.length === 0) return false;
-  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  const questionnaire = getProfileQuestionnaire(profession);
   if (new Set(selectedDomainIds).size !== selectedDomainIds.length) return false;
   if (selectedDomainIds.some((id) => !questionnaire.categories.some((domain) => domain.id === id))) {
     return false;
@@ -226,7 +231,7 @@ export function resolveSelectedDomainCompletion(
   child: Record<string, unknown>,
   profession: string,
 ): { selectedDomainIds: string[]; missingDomainIds: string[] } {
-  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  const questionnaire = getProfileQuestionnaire(profession);
   const validDomainIds = new Set(questionnaire.categories.map((domain) => domain.id));
   const explicitSelection = readSelectedDomainIdsFromProfile(child);
   const prunedExplicitSelection = [...new Set(
@@ -274,17 +279,12 @@ export function filterChildProfileToSelectedDomains<T extends Record<string, unk
   selectedDomainIds: readonly string[],
 ): T {
   const filtered: Record<string, unknown> = { ...child };
-  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  const questionnaire = getProfileQuestionnaire(profession);
   const selected = new Set(selectedDomainIds);
   const selectedQuestionIds = new Set(
     questionnaire.categories
       .filter((domain) => selected.has(domain.id))
       .flatMap((domain) => domain.questions.map((question) => question.id)),
-  );
-  const selectedStorageKeys = new Set(
-    questionnaire.categories
-      .filter((domain) => selected.has(domain.id))
-      .map((domain) => domain.notesStorageKey),
   );
   const selectedCategoryKeys = new Set(
     questionnaire.categories
@@ -293,26 +293,22 @@ export function filterChildProfileToSelectedDomains<T extends Record<string, unk
   );
 
   for (const [storageKey, [statusField, notesField]] of Object.entries(STORAGE_FIELDS)) {
-    if (!selectedStorageKeys.has(storageKey as keyof typeof STORAGE_FIELDS)) {
-      filtered[statusField] = null;
-      filtered[notesField] = null;
-      continue;
-    }
     const rawStatus = typeof child[statusField] === "string" ? child[statusField] as string : "";
-    const primarySelected = questionnaire.categories.find((domain) =>
-      domain.notesStorageKey === storageKey,
-    );
+    const owner = findStorageOwner(questionnaire, storageKey);
+    const ownerSelected = Boolean(owner && selected.has(owner.id));
+    // Marked answers follow their question, so a selected domain keeps them even
+    // when the column primarily belongs to an unselected domain.
     filtered[statusField] = rawStatus.includes("[question:")
       ? rawStatus.split(/\r?\n/).filter((entry) => {
           const match = entry.trim().match(/^\[question:([a-z][a-z0-9_]+)\]\s+(.+)$/);
           return Boolean(match && selectedQuestionIds.has(match[1]));
         }).join("\n") || null
-      : primarySelected && selected.has(primarySelected.id)
+      : ownerSelected
         ? rawStatus || null
         : null;
     const parsedNotes = parseNotes(typeof child[notesField] === "string" ? child[notesField] as string : "");
     const selectedNotes: string[] = [];
-    if (primarySelected && selected.has(primarySelected.id) && parsedNotes.prefix) {
+    if (ownerSelected && parsedNotes.prefix) {
       selectedNotes.push(parsedNotes.prefix);
     }
     for (const [categoryKey, note] of parsedNotes.sections) {

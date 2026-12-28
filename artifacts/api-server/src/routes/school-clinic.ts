@@ -79,7 +79,7 @@ import { AiGenerationError } from "../lib/ai-failure-alerts";
 import { recordSystemAlert } from "../lib/system-alerts";
 import { claimOrganizationDocumentWork } from "../lib/organization-document-work";
 import { loadOrganizationCapabilities } from "../lib/organization-capabilities";
-import { getLibraryProfessionQuestionnaire } from "./smart-content/library";
+import { getProfileQuestionnaire } from "./smart-content/library";
 import {
   PROFILE_GOAL_DOMAIN_LABELS,
   getApprovedGoalDiagnosisClusters,
@@ -597,7 +597,7 @@ export function inferOrganizationSelectedDomainIds(
         : [];
     });
   }
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
+  const questionnaire = getProfileQuestionnaire(normalizeOrganizationIepProfession(profession) || profession);
   return questionnaire.categories.flatMap((domain) => {
     const hasAnswer = domain.questions.some((question) =>
       (profile.answers[question.id] || []).some((answer) => answer.trim()),
@@ -637,7 +637,7 @@ export function filterOrganizationProfileToSelectedDomains(
       )),
     };
   }
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
+  const questionnaire = getProfileQuestionnaire(normalizedProfession);
   const selectedDomains = questionnaire.categories.filter((domain) => selectedDomainIds.includes(domain.id));
   const selectedQuestionIds = new Set(selectedDomains.flatMap((domain) => domain.questions.map((question) => question.id)));
   return {
@@ -668,7 +668,7 @@ export function buildOrganizationProfileAiContext(
     : null;
   if (!profile || !normalizedProfile) return null;
 
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
+  const questionnaire = getProfileQuestionnaire(normalizedProfession);
   const selectedDomainIds = new Set(profile.selectedDomainIds || []);
   const diagnosisStatus = isKindergartenTeacher
     ? "none"
@@ -800,7 +800,7 @@ export function isOrganizationProfileComplete(content: unknown, profession?: str
       ) || hasQuestionnaireNoteContent(profile.notes[domainId]),
     );
   }
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
+  const questionnaire = getProfileQuestionnaire(normalizedProfession);
   const selected = questionnaire.categories.filter((domain) =>
     profile.selectedDomainIds?.includes(domain.id),
   );
@@ -4595,7 +4595,7 @@ router.post("/school-clinic/children/:childId/ieps/recommend-goals", async (req,
       return;
     }
 
-    const questionnaire = getLibraryProfessionQuestionnaire(profession);
+    const questionnaire = getProfileQuestionnaire(profession);
     const selectedDomainEvidence = isKindergartenTeacher
       ? kindergartenSelectedDomainEvidence(scopedContent, scopedContent.selectedDomainIds)
       : scopedContent.selectedDomainIds.flatMap((domainId) => {

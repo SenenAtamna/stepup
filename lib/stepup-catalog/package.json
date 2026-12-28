@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./free-limits": "./src/free-limits.ts",
     "./clinical-age": "./src/clinical-age.ts",
+    "./custom-diagnosis-question": "./src/custom-diagnosis-question.ts",
     "./educational-settings": "./src/educational-settings.ts",
     "./organization-capabilities": "./src/organization-capabilities.ts",
     "./capability-boundary": "./src/capability-boundary.tsx",

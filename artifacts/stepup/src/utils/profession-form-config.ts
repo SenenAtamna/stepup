@@ -1,4 +1,9 @@
 import { PROFESSION_QUESTIONNAIRES } from "@/generated/profession-questionnaires";
+import {
+  CUSTOM_DIAGNOSIS_IMPACT_OPTIONS,
+  CUSTOM_DIAGNOSIS_IMPACT_TEXT,
+  customDiagnosisImpactQuestionId,
+} from "@workspace/stepup-catalog/custom-diagnosis-question";
 import kindergartenTeacherProfile from "@/professions/kindergarten_teacher/organization-profile.json";
 import {
   detectDiagnosisClusters,
@@ -67,14 +72,23 @@ export type ResolvedVisibleDomainQuestions = {
   readonly diagnosisClusters: readonly DiagnosisCluster[];
 };
 
-const CUSTOM_DIAGNOSIS_IMPACT_OPTIONS = [
-  "התיאור אינו משפיע באופן ניכר על ההשתתפות בתחום",
-  "ניכרת השפעה נקודתית, והילד/ה מתפקד/ת עם התאמה פשוטה",
-  "נדרשים תיווך או התאמות קבועות כדי להשתתף",
-  "נדרשת תמיכה צמודה או התאמה משמעותית בשגרה",
-  "יש שיקול בטיחות או נגישות שדורש תכנון מקצועי",
-  "לא נצפה / לא רלוונטי",
-] as const;
+function buildCustomDiagnosisQuestion(domain: DomainSection): FormQuestion {
+  return {
+    id: customDiagnosisImpactQuestionId(domain.id),
+    text: CUSTOM_DIAGNOSIS_IMPACT_TEXT,
+    answerType: "multiple",
+    storageKey: domain.notesStorageKey,
+    options: CUSTOM_DIAGNOSIS_IMPACT_OPTIONS,
+  };
+}
+
+/** Every question whose answers or notes count as evidence for a domain. */
+export function getDomainEvidenceQuestions(domain: DomainSection): readonly FormQuestion[] {
+  const custom = buildCustomDiagnosisQuestion(domain);
+  return domain.questions.some((question) => question.id === custom.id)
+    ? domain.questions
+    : [...domain.questions, custom];
+}
 
 export function resolveVisibleDomainQuestions(
   domain: DomainSection,
@@ -151,13 +165,7 @@ export function resolveVisibleDomainQuestions(
     }
   }
 
-  const customQuestion: FormQuestion = {
-    id: `${domain.id}_custom_dx_impact`,
-    text: "כיצד תיאור האבחנה החופשית מתבטא בתחום זה, ואילו התאמות או שיקולי בטיחות מסייעים להשתתפות?",
-    answerType: "multiple",
-    storageKey: domain.notesStorageKey,
-    options: CUSTOM_DIAGNOSIS_IMPACT_OPTIONS,
-  };
+  const customQuestion = buildCustomDiagnosisQuestion(domain);
   const isCustomDiagnosis =
     !suppressDiagnosisFocus &&
     diagnosisStatus !== "none" &&

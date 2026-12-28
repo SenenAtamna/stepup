@@ -60,6 +60,7 @@ import { callOpenAIWithRetry } from "../src/routes/smart-content/engine";
 import smartContentRouter from "../src/routes/smart-content/index";
 import { questionnaire as behaviorAnalystClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/behavior_analyst";
 import { questionnaire as classTeacherClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/class_teacher";
+import { questionnaire as occupationalClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/occupational_therapist";
 import { questionnaire as speechClientQuestionnaire } from "../../stepup/src/generated/profession-questionnaires/speech_language_pathologist";
 
 describe("self-healing AI engine and automatic quality escalation", () => {
@@ -221,6 +222,66 @@ describe("self-healing AI engine and automatic quality escalation", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.code).not.toBe("selected_profile_domains_incomplete");
+  });
+
+  it("accepts a motor domain with only fine-motor answers and sends them to the model", async () => {
+    const motor = occupationalClientQuestionnaire.categories.find((item) => item.id === "motor_function")!;
+    const fine = motor.questions.find((item) => item.storageKey === "motor_fine")!;
+    const childRecord = {
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      name: "ילד בדיקה",
+      age: 8,
+      gender: "זכר",
+      diagnosis: "",
+      sensory_notes: `[stepup:selected-domains:v1] ${motor.id}`,
+      motor_fine_status: `[question:${fine.id}] ${fine.options[1]}`,
+    };
+    const makeQuery = (table: string) => {
+      const builder: Record<string, unknown> = {};
+      Object.assign(builder, {
+        select: () => builder,
+        eq: () => builder,
+        in: () => builder,
+        maybeSingle: async () => {
+          if (table === "profiles") {
+            return { data: { profession: occupationalClientQuestionnaire.professionLabel }, error: null };
+          }
+          return { data: table === "children" ? childRecord : null, error: null };
+        },
+        single: async () => (builder.maybeSingle as () => Promise<unknown>)(),
+        then: (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
+          Promise.resolve({ data: [], error: null }).then(resolve),
+      });
+      return builder;
+    };
+    mocks.createClient.mockImplementation(() => ({
+      auth: {
+        getUser: async () => ({ data: { user: { id: "therapist-1" } }, error: null }),
+      },
+      from: (table: string) => makeQuery(table),
+    }));
+    mocks.createCompletion.mockResolvedValue({
+      choices: [{
+        message: {
+          content: JSON.stringify({
+            recommendations: [1, 2, 3].map((bank_index) => ({ bank_index, reason: "מתאים" })),
+          }),
+        },
+        finish_reason: "stop",
+      }],
+    });
+
+    const app = express();
+    app.use(express.json());
+    app.use(smartContentRouter);
+    const response = await request(app)
+      .post("/goal-recommendations")
+      .set("Authorization", "Bearer valid-token")
+      .send({ childId: childRecord.id });
+
+    expect(response.status).toBe(200);
+    expect(JSON.stringify(mocks.createCompletion.mock.calls[0]?.[0]?.messages))
+      .toContain(fine.options[1]);
   });
 
   it("disables SDK retries, escalates from gpt-6-luna to gpt-6.1-sol on domain failure, and avoids false alerts", async () => {

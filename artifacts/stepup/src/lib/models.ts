@@ -3,11 +3,12 @@
  */
 import { formatAppDate } from "./utils";
 import { DEFAULT_FREE_CHILD_LIMIT } from "./admin-catalog";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { getDomainEvidenceQuestions, getProfessionFormConfig } from "@/utils/profession-form-config";
 import {
   getCategoryNote,
   getCategoryQuestionNote,
   getSelectedDomainIdsFromNotes,
+  getDomainStatusEntries,
   hasDomainClinicalEvidence,
   isPrimaryNotesCategory,
   parseStoredStatus,
@@ -473,14 +474,6 @@ export class Child {
       const selected = config.domains.filter((domain) => this.selectedDomainIds?.includes(domain.id));
       if (selected.length !== this.selectedDomainIds.length) return false;
       return selected.every((domain) => {
-        const statusValue = {
-          sensory: this.sensoryStatus,
-          motor_gross: this.motorGrossStatus,
-          motor_fine: this.motorFineStatus,
-          social: this.socialStatus,
-          cognitive: this.cognitiveStatus,
-          adl: this.adlStatus,
-        }[domain.notesStorageKey];
         const notesValue = {
           sensory: this.sensoryNotes,
           motor_gross: this.motorGrossNotes,
@@ -498,7 +491,7 @@ export class Child {
             domain.id,
             primary,
           ),
-          ...domain.questions.map((question) =>
+          ...getDomainEvidenceQuestions(domain).map((question) =>
             getCategoryQuestionNote(
               notesValue,
               config.professionKey,
@@ -510,7 +503,14 @@ export class Child {
         ].join("\n");
         return hasDomainClinicalEvidence(
           domain,
-          parseStoredStatus(statusValue),
+          getDomainStatusEntries(domain, config.domains, (storageKey) => parseStoredStatus({
+            sensory: this.sensoryStatus,
+            motor_gross: this.motorGrossStatus,
+            motor_fine: this.motorFineStatus,
+            social: this.socialStatus,
+            cognitive: this.cognitiveStatus,
+            adl: this.adlStatus,
+          }[storageKey])),
           domainNotes,
           primary,
         );

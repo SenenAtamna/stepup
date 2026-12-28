@@ -22,6 +22,11 @@ import { PROFESSION_QUESTIONNAIRES } from "./generated/profession-questionnaires
 import { PROFESSION_SESSION_NOTE_TEMPLATES } from "./generated/profession-session-note-templates";
 import { PROFESSION_CLINICAL_DECISION_ENGINE } from "./generated/profession-clinical-decision-engine";
 import { KINDERGARTEN_TEACHER_GOAL_BANK } from "./generated/kindergarten-teacher-goal-bank";
+import {
+  CUSTOM_DIAGNOSIS_IMPACT_OPTIONS,
+  CUSTOM_DIAGNOSIS_IMPACT_TEXT,
+  customDiagnosisImpactQuestionId,
+} from "@workspace/stepup-catalog/custom-diagnosis-question";
 import type { AgeBand, DiagnosisCluster } from "../../../lib/diagnosis";
 
 export {
@@ -178,6 +183,45 @@ export function getLibraryProfessionQuestionnaire(
     || questionnaire.aliases.some((alias) => value.includes(alias.toLocaleLowerCase("he-IL"))),
   );
   return match ?? questionnaireLibrary.generic;
+}
+
+/**
+ * The questionnaire as therapists fill it in: library questions plus the
+ * free-text diagnosis question the client adds to every domain.
+ */
+export function getProfileQuestionnaire(
+  profession: string,
+): LibraryProfessionQuestionnaire {
+  const questionnaire = getLibraryProfessionQuestionnaire(profession);
+  return {
+    ...questionnaire,
+    categories: questionnaire.categories.map((category) => ({
+      ...category,
+      questions: [
+        ...category.questions,
+        {
+          id: customDiagnosisImpactQuestionId(category.id),
+          text: CUSTOM_DIAGNOSIS_IMPACT_TEXT,
+          answerType: "multiple" as const,
+          storageKey: category.notesStorageKey,
+          options: CUSTOM_DIAGNOSIS_IMPACT_OPTIONS,
+        },
+      ],
+    })),
+  };
+}
+
+/**
+ * The domain that older unmarked values in a storage column belong to: the
+ * first domain using it for notes, otherwise (motor_fine) the first writing to it.
+ */
+export function findStorageOwner(
+  questionnaire: LibraryProfessionQuestionnaire,
+  storageKey: string,
+): LibraryQuestionnaireCategory | undefined {
+  return questionnaire.categories.find((category) => category.notesStorageKey === storageKey)
+    ?? questionnaire.categories.find((category) =>
+      category.questions.some((question) => question.storageKey === storageKey));
 }
 
 export interface LibrarySessionNoteTemplate {

@@ -4,10 +4,13 @@ import {
   getProfessionFormConfig,
   getOrganizationProfessionFormConfig,
   isDomainRecommendedForDiagnosis,
+  getDomainEvidenceQuestions,
   resolveVisibleDomainQuestions,
 } from "@/utils/profession-form-config";
 import {
   getCategoryQuestionNote,
+  getDomainStatusEntries,
+  inferSelectedDomainIds,
   getSelectedDomainIdsFromNotes,
   hasDomainClinicalEvidence,
   isPrimaryNotesCategory,
@@ -16,6 +19,36 @@ import {
   stripQuestionnaireMetadata,
   trimCategoryNotesForSave,
 } from "@/utils/questionnaire-storage";
+
+describe("answers saved outside the domain's own column", () => {
+  it("completes the domain for every question in every profession questionnaire", () => {
+    const failures: string[] = [];
+    for (const label of ["ריפוי בעיסוק", "קלינאות תקשורת", "פיזיותרפיה", "טיפול רגשי",
+      "ניתוח התנהגות", "חינוך מיוחד", "כללי"]) {
+      const { domains } = getProfessionFormConfig(label);
+      domains.forEach((domain, index) => {
+        for (const question of getDomainEvidenceQuestions(domain)) {
+          const entries = getDomainStatusEntries(domain, domains, (key) =>
+            key === question.storageKey ? [`[question:${question.id}] ${question.options[0]}`] : []);
+          if (!hasDomainClinicalEvidence(domain, entries, "", isPrimaryNotesCategory(domains, index))) {
+            failures.push(`${label}/${question.id}`);
+          }
+        }
+      });
+    }
+    expect(failures).toEqual([]);
+  });
+
+  it("counts older unmarked fine-motor values for motor function only", () => {
+    const { domains } = getProfessionFormConfig("ריפוי בעיסוק");
+    const inferred = inferSelectedDomainIds(
+      domains,
+      (key) => key === "motor_fine" ? ["מתקשה בגזירה"] : [],
+      () => "",
+    );
+    expect(inferred).toEqual(["motor_function"]);
+  });
+});
 
 describe("selected questionnaire domains", () => {
   const config = getProfessionFormConfig("ריפוי בעיסוק");

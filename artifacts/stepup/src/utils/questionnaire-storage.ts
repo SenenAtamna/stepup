@@ -1,3 +1,4 @@
+import { getDomainEvidenceQuestions } from "@/utils/profession-form-config";
 import type {
   DomainSection,
   FormQuestion,
@@ -355,7 +356,7 @@ export function hasDomainClinicalEvidence(
   const answerEntries = allowLegacyStatus
     ? statusEntries
     : statusEntries.filter((entry) => decodeQuestionAnswer(entry) !== null);
-  const hasAnswer = domain.questions.some((question) =>
+  const hasAnswer = getDomainEvidenceQuestions(domain).some((question) =>
     question.options.some((option) => isQuestionOptionSelected(answerEntries, question, option)),
   );
   const hasLegacyStatus = allowLegacyStatus
@@ -364,15 +365,44 @@ export function hasDomainClinicalEvidence(
   return hasAnswer || hasLegacyStatus || Boolean(domainNote.trim());
 }
 
+/**
+ * Answers are saved under each question's storage key, which can differ from
+ * the domain's notes key (for example fine-motor answers under motor function).
+ * A key that no domain uses for notes (motor_fine) belongs to the first domain
+ * that writes to it, including its older unmarked values.
+ */
+export function getDomainStatusEntries(
+  domain: DomainSection,
+  domains: readonly DomainSection[],
+  getEntries: (storageKey: QuestionnaireStorageKey) => readonly string[],
+): string[] {
+  const questions = getDomainEvidenceQuestions(domain);
+  const secondaryKeys = [...new Set(questions.map((question) => question.storageKey))]
+    .filter((key) => key !== domain.notesStorageKey);
+  return [
+    ...getEntries(domain.notesStorageKey),
+    ...secondaryKeys.flatMap((key) => {
+      const ownsKey = !domains.some((item) => item.notesStorageKey === key)
+        && domains.find((item) => item.questions.some((q) => q.storageKey === key))?.id === domain.id;
+      return getEntries(key).filter((entry) => {
+        const decoded = decodeQuestionAnswer(entry);
+        return decoded
+          ? questions.some((question) => question.id === decoded.questionId)
+          : ownsKey;
+      });
+    }),
+  ];
+}
+
 export function inferSelectedDomainIds(
   domains: readonly DomainSection[],
-  getStatus: (domain: DomainSection) => readonly string[],
+  getEntries: (storageKey: QuestionnaireStorageKey) => readonly string[],
   getNote: (domain: DomainSection, index: number) => string,
 ): string[] {
   return domains.flatMap((domain, index) =>
     hasDomainClinicalEvidence(
       domain,
-      getStatus(domain),
+      getDomainStatusEntries(domain, domains, getEntries),
       getNote(domain, index),
       isPrimaryNotesCategory(domains, index),
     )

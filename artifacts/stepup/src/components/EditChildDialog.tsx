@@ -33,6 +33,7 @@ import ClinicalProfileSummaryFields, {
 } from "@/components/ClinicalProfileSummaryFields";
 import DiagnosisEditor from './DiagnosisEditor';
 import {
+  getDomainEvidenceQuestions,
   getProfessionFormConfig,
   isDomainRecommendedForDiagnosis,
   resolveVisibleDomainQuestions,
@@ -53,6 +54,7 @@ import {
   STATUS_FORM_KEY_BY_STORAGE,
   getCategoryQuestionNote,
   getCategoryNote,
+  getDomainStatusEntries,
   hasDomainClinicalEvidence,
   inferSelectedDomainIds,
   getUnclassifiedHistoricalNotes,
@@ -175,17 +177,14 @@ const EditChildDialog = ({
             ? []
             : inferSelectedDomainIds(
           formConfig.domains,
-          (domain) => {
-            const status = {
-              sensory: child.sensoryStatus,
-              motor_gross: child.motorGrossStatus,
-              motor_fine: child.motorFineStatus,
-              social: child.socialStatus,
-              cognitive: child.cognitiveStatus,
-              adl: child.adlStatus,
-            }[domain.notesStorageKey] ?? "";
-            return parseStoredStatus(status);
-          },
+          (storageKey) => parseStoredStatus({
+            sensory: child.sensoryStatus,
+            motor_gross: child.motorGrossStatus,
+            motor_fine: child.motorFineStatus,
+            social: child.socialStatus,
+            cognitive: child.cognitiveStatus,
+            adl: child.adlStatus,
+          }[storageKey] ?? ""),
           (domain, index) => {
             const notes = {
               sensory: child.sensoryNotes,
@@ -198,7 +197,7 @@ const EditChildDialog = ({
             const primary = isPrimaryNotesCategory(formConfig.domains, index);
             return [
               getCategoryNote(notes, formConfig.professionKey, domain.id, primary),
-              ...domain.questions.map((question) =>
+              ...getDomainEvidenceQuestions(domain).map((question) =>
                 getCategoryQuestionNote(notes, formConfig.professionKey, domain.id, primary, question.id),
               ),
             ].join("\n");
@@ -301,13 +300,15 @@ const EditChildDialog = ({
     const notes = formData[notesKey];
     const evidence = [
       getCategoryNote(notes, formConfig.professionKey, domain.id, primary),
-      ...domain.questions.map((question) =>
+      ...getDomainEvidenceQuestions(domain).map((question) =>
         getCategoryQuestionNote(notes, formConfig.professionKey, domain.id, primary, question.id),
       ),
     ].join("\n");
     return hasDomainClinicalEvidence(
       domain,
-      formData[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+      getDomainStatusEntries(domain, formConfig.domains, (storageKey) =>
+        formData[STATUS_FORM_KEY_BY_STORAGE[storageKey]],
+      ),
       evidence,
       primary,
     );

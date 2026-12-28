@@ -8,7 +8,8 @@ import {
   STRENGTHS_SUCCESS_GROUNDING,
   GOALS_AND_OBJECTIVES_BANK,
   getGoalsBankV2Section,
-  getLibraryProfessionQuestionnaire,
+  findStorageOwner,
+  getProfileQuestionnaire,
   getLibraryReportTemplate,
   getLibrarySessionNoteTemplate,
   getLibraryClinicalDecisionEngine,
@@ -1179,7 +1180,7 @@ export function buildQuestionnaireEvidenceContext(
   includeInternalIdentifiers = true,
   includeUnclassifiedLegacyNotes = selectedDomainIds === undefined,
 ): string {
-  const questionnaire = getLibraryProfessionQuestionnaire(normalizedProfession);
+  const questionnaire = getProfileQuestionnaire(normalizedProfession);
   const selectedDomainSet = selectedDomainIds ? new Set(selectedDomainIds) : null;
   const questionsById = new Map(
     questionnaire.categories.flatMap((category) =>
@@ -1215,11 +1216,12 @@ export function buildQuestionnaireEvidenceContext(
         ? [status.trim()]
         : [];
     if (!status.includes("[question:") && status.trim()) {
-      const primaryCategory = questionnaire.categories.find(
-        (category) => category.notesStorageKey === storageKey,
-      );
-      if (primaryCategory) {
-        legacyStatusByCategory.set(primaryCategory.id, status.trim());
+      const owner = findStorageOwner(questionnaire, storageKey);
+      if (owner) {
+        legacyStatusByCategory.set(
+          owner.id,
+          [legacyStatusByCategory.get(owner.id), status.trim()].filter(Boolean).join("\n"),
+        );
       }
     }
 

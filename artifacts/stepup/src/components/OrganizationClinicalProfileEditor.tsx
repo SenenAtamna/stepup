@@ -17,6 +17,7 @@ import {
   getOrganizationProfessionFormConfig,
   getProfessionFormConfig,
   isDomainRecommendedForDiagnosis,
+  getDomainEvidenceQuestions,
   resolveVisibleDomainQuestions,
   type FormQuestion,
 } from "@/utils/profession-form-config";
@@ -88,7 +89,8 @@ function normalizeContent(value: unknown, domains?: ReturnType<typeof getProfess
         typeof id === "string" && (!domains || domains.some((domain) => domain.id === id)),
       )
     : domains?.filter((domain) =>
-        domain.questions.some((question) => (answers[question.id] || []).some((answer) => answer.trim()))
+        getDomainEvidenceQuestions(domain).some((question) =>
+          (answers[question.id] || []).some((answer) => answer.trim()))
         || hasQuestionnaireNoteContent(notes[domain.id] || ""),
       ).map((domain) => domain.id) || undefined;
   return {
@@ -248,7 +250,7 @@ export function OrganizationClinicalProfileEditor({
       hasSavedQuestionNote: (question) => Boolean(getProfileQuestionNote(domain, question).trim()),
     });
   const isDomainComplete = (domain: (typeof formConfig.domains)[number]) =>
-    domain.questions.some((question) =>
+    getDomainEvidenceQuestions(domain).some((question) =>
       (content.answers[question.id] || []).some((answer) => answer.trim()),
     ) || hasQuestionnaireNoteContent(content.notes[domain.id] || "");
   const allSelectedDomainsComplete = selectedDomains.length > 0

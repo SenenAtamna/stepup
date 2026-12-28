@@ -97,3 +97,4 @@
 - [Auth email callback links](stepup-auth-callback-links.md) — token_hash goes in the query; index.html moves it to the fragment before analytics; client reads both and scrubs.
 - [Signed signup email verification](signup-magiclink-password-restore.md) — use an app-signed one-time token and confirm email without changing password hashes; retain legacy token_hash links.
 - [Profession label lookups](profession-label-lookups.md) — server maps must accept client profession labels; Sonner CSS overrides need !important.
+- [Questionnaire answer columns](questionnaire-storage-columns.md) — read answers by each question storage key, not the domain notes column.

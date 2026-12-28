@@ -53,6 +53,7 @@ import ClinicalProfileSummaryFields, {
 } from "@/components/ClinicalProfileSummaryFields";
 import DiagnosisEditor from '@/components/DiagnosisEditor';
 import {
+  getDomainEvidenceQuestions,
   getProfessionFormConfig,
   isDomainRecommendedForDiagnosis,
   resolveVisibleDomainQuestions,
@@ -70,6 +71,7 @@ import {
   getCategoryNote,
   getCategoryQuestionNote,
   getUnclassifiedHistoricalNotes,
+  getDomainStatusEntries,
   hasDomainClinicalEvidence,
   inferSelectedDomainIds,
   isPrimaryNotesCategory,
@@ -202,13 +204,13 @@ const getInitialSelectedDomainIds = (
   const initial = getInitialFormData(child);
   return inferSelectedDomainIds(
     config.domains,
-    (domain) => initial[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+    (storageKey) => initial[STATUS_FORM_KEY_BY_STORAGE[storageKey]],
     (domain, index) => {
       const notesKey = NOTES_FORM_KEY_BY_STORAGE[domain.notesStorageKey];
       const primary = isPrimaryNotesCategory(config.domains, index);
       const stored = initial[notesKey];
       const general = getCategoryNote(stored, config.professionKey, domain.id, primary);
-      const questionNotes = domain.questions.map((question) =>
+      const questionNotes = getDomainEvidenceQuestions(domain).map((question) =>
         getCategoryQuestionNote(stored, config.professionKey, domain.id, primary, question.id),
       ).filter(Boolean);
       return [general, ...questionNotes].join("\n");
@@ -700,7 +702,7 @@ const OnboardingWizard = ({
     const primary = isPrimaryNotesCategory(formConfig.domains, domainIndex);
     const generalNote = categoryNotes[domain.id]
       ?? getCategoryNote(formData[notesKey], formConfig.professionKey, domain.id, primary);
-    const questionNotes = domain.questions.map((question) =>
+    const questionNotes = getDomainEvidenceQuestions(domain).map((question) =>
       getCategoryQuestionNote(
         formData[notesKey],
         formConfig.professionKey,
@@ -714,7 +716,9 @@ const OnboardingWizard = ({
   const isProfileDomainComplete = (domain: (typeof formConfig.domains)[number], index: number) =>
     hasDomainClinicalEvidence(
       domain,
-      formData[STATUS_FORM_KEY_BY_STORAGE[domain.notesStorageKey]],
+      getDomainStatusEntries(domain, formConfig.domains, (storageKey) =>
+        formData[STATUS_FORM_KEY_BY_STORAGE[storageKey]],
+      ),
       getDomainNoteForCompletion(domain, index),
       isPrimaryNotesCategory(formConfig.domains, index),
     );

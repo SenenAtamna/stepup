@@ -24,10 +24,11 @@ import { buildExportFilename } from "@/lib/export-filename";
 import { getAIJobErrorMessage } from "@/lib/aiJobErrorMessages";
 import { deliverDocxDocument } from "@/lib/docx-delivery";
 import { resolveWorksheetProfession } from "@workspace/stepup-catalog/worksheet-professions";
-import { getProfessionFormConfig } from "@/utils/profession-form-config";
+import { getDomainEvidenceQuestions, getProfessionFormConfig } from "@/utils/profession-form-config";
 import {
   getCategoryNote,
   getCategoryQuestionNote,
+  getDomainStatusEntries,
   hasDomainClinicalEvidence,
   hasQuestionnaireNoteContent,
   isPrimaryNotesCategory,
@@ -260,7 +261,7 @@ export function getPrivateAnnualPlanProfilePrecheck(
           const isPrimary = isPrimaryNotesCategory(config!.domains, index);
           const notes = [
             getCategoryNote(storedNotes, config!.professionKey, domain.id, isPrimary),
-            ...domain.questions.map((question) =>
+            ...getDomainEvidenceQuestions(domain).map((question) =>
               getCategoryQuestionNote(
                 storedNotes,
                 config!.professionKey,
@@ -272,7 +273,9 @@ export function getPrivateAnnualPlanProfilePrecheck(
           ].join("\n");
           return hasDomainClinicalEvidence(
             domain,
-            parseStoredStatus(String(statusByStorageKey[domain.notesStorageKey] || "")),
+            getDomainStatusEntries(domain, config!.domains, (storageKey) =>
+              parseStoredStatus(String(statusByStorageKey[storageKey] || "")),
+            ),
             notes,
             isPrimary,
           ) ? [] : [domain.label];
